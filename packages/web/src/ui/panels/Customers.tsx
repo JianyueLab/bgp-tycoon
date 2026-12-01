@@ -21,7 +21,9 @@ function PriceInput({ price }: { price: number }) {
     <input
       aria-label="Price"
       type="number"
-      min={1}
+      // The sim's setPrice range; values outside it are refused with a toast.
+      min={50}
+      max={5000}
       step={1}
       value={text}
       onInput={(e) => setText(e.currentTarget.value)}
