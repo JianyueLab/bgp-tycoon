@@ -1,5 +1,6 @@
 name: check
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main]
@@ -34,3 +35,4 @@ jobs:
       - run: bun run check
       - run: bun run lint
       - run: bun run test
+      - run: bun run build
