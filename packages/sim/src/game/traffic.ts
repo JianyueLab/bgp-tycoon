@@ -73,7 +73,7 @@ export function computeTraffic(state: GameState, routes: BgpResult): TrafficResu
     }
   }
 
-  // DDoS: DDOS_MULTIPLIER × the target's normal traffic, spread evenly over content ASes.
+  // DDoS: DDOS_MULTIPLIER × the target's normal traffic, spread evenly over every AS with contentSize > 0 (tier2s included).
   const sources: number[] = [];
   for (let i = 0; i < n; i++) if ((state.contentSize[i] ?? 0) > 0) sources.push(i);
   for (const ev of state.events) {
