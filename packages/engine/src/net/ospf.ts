@@ -1,4 +1,4 @@
-import { comparePrefix, formatPrefix, prefixOf, type Af, type IpAddr, type OspfIface, type Prefix, type Protocol, type RouteAttrs } from "@bgp-tycoon/core";
+import { comparePrefix, formatPrefix, prefixEquals, prefixOf, type Af, type IpAddr, type OspfIface, type Prefix, type Protocol, type RouteAttrs } from "@bgp-tycoon/core";
 import { baseRoute, matchAny } from "./connected.ts";
 import { runFilter, type RouterCtx } from "./filter.ts";
 import type { Topology } from "./l2.ts";
@@ -30,8 +30,10 @@ function better(a: Label, b: Label): boolean {
   return a.fh !== null && b.fh !== null && a.fh.neighborId < b.fh.neighborId;
 }
 
-function mismatch(a: { area: number; c: OspfIface }, b: { area: number; c: OspfIface }): string {
+/** `net`: both interface prefixes for OSPFv2 (they must be equal), null for v3, which runs on link-locals. */
+function mismatch(a: { area: number; c: OspfIface }, b: { area: number; c: OspfIface }, net: [Prefix, Prefix] | null): string {
   if (a.area !== b.area) return "area mismatch";
+  if (net && !prefixEquals(net[0], net[1])) return "network mismatch";
   if (a.c.type !== b.c.type) return "network type mismatch";
   if (a.c.hello !== b.c.hello) return "hello interval mismatch";
   if (a.c.dead !== b.c.dead) return "dead interval mismatch";
@@ -85,7 +87,7 @@ export function computeOspf(topo: Topology, rcs: readonly RouterCtx[], local: re
         // A stub (passive) interface sends no hellos; v2 needs IPv4 on both ends, v3 link-locals.
         const nh = v === 2 ? pi.v4?.addr : pi.ll6;
         if (pm.c.stub || !nh || !(v === 2 ? i.v4 : i.ll6)) continue;
-        const reason = mismatch(m, pm);
+        const reason = mismatch(m, pm, v === 2 ? [prefixOf(i.v4!.addr, i.v4!.len), prefixOf(pi.v4!.addr, pi.v4!.len)] : null);
         neighbors[inst.router]!.push({ router: inst.router, proto: inst.proto.name, iface: i.name, neighborRouter: n.router, neighborId: peer.routerId, state: reason ? "Down" : "Full", reason });
         if (reason) continue;
         let list = a.edges.get(inst.idx);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatIp, type RouteAttrs, type World } from "@bgp-tycoon/core";
+import { formatIp, parseIp, type RouteAttrs, type World } from "@bgp-tycoon/core";
 import { computeNetwork } from "../compute.ts";
 import { compileAll, miniWorld, rid } from "../testkit.ts";
 import type { NetState } from "../types.ts";
@@ -85,6 +85,16 @@ describe("OSPF", () => {
     expect(net.routers[1]!.ospf.find((n) => n.iface === "eth0" && n.proto === "o4")?.state).toBe("Down");
     // Without the r1–r2 adjacency, r1 reaches r2's loopback the long way round.
     expect(via(best(net, 0, "10.0.0.2/32"))).toBe("10.1.0.6 eth1 80");
+  });
+
+  test("OSPFv2: different interface prefixes → network mismatch; v3 is unaffected", () => {
+    const w = ring();
+    // Renumber r2's end of the r1–r2 link out of the shared /31.
+    const eth0 = w.routers[1]!.interfaces.find((i) => i.name === "eth0")!;
+    eth0.v4 = { addr: parseIp("10.1.0.9"), len: 31 };
+    const net = computeNetwork(w, compileAll(w, ringConfs()));
+    expect(net.routers[0]!.ospf.find((n) => n.proto === "o4" && n.iface === "eth0")).toMatchObject({ state: "Down", reason: "network mismatch" });
+    expect(net.routers[0]!.ospf.find((n) => n.proto === "o6" && n.iface === "eth0")?.state).toBe("Full");
   });
 
   test("area mismatch → neighbour Down", () => {
