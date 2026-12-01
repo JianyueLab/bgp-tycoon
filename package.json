@@ -1,0 +1,14 @@
+{
+  "name": "bgp-tycoon",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "check": "tsc -p packages/sim --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "oxc-parser": "0.161.0",
+    "typescript": "7.0.2"
+  }
+}
