@@ -1,6 +1,5 @@
 import { money } from "../format.ts";
-import { dailyDate, view } from "../store.ts";
-import { DailySubmit } from "./Daily.tsx";
+import { view } from "../store.ts";
 import { randomSeed } from "./Start.tsx";
 import { profitHistory, startNewGame } from "./uiState.ts";
 
@@ -35,7 +34,6 @@ export function EndScreen() {
             </tr>
           </tbody>
         </table>
-        {dailyDate.value && <DailySubmit date={dailyDate.value} />}
         <button type="button" onClick={() => startNewGame(randomSeed())}>
           New game
         </button>

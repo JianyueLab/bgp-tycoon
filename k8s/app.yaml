@@ -1,3 +1,4 @@
+# v1 image; replaced in v2 Plan 7
 # Applied by .github/workflows/deploy.yml with __IMAGE__ replaced by ghcr.io/jianyuelab/bgp-tycoon:<sha>.
 # The runtime Secret `runtime` (DAILY_SECRET) is rewritten from GitHub secrets on every deploy.
 apiVersion: v1
