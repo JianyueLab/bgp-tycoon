@@ -3,10 +3,11 @@
 Router-level engine for bgp-tycoon v2. It holds the world generator — `generateWorld(seed)` returns a `World`
 (types in `@bgp-tycoon/core`) with cities, datacenters, IXes, ASes, routers, links, IX memberships and a
 generated `bird.conf` for every AI router; the same seed gives a deep-equal world and byte-identical configs —
-and the network computation (`computeNetwork`, `forward`, `routeFlows`, see [Network computation](#network-computation)).
+and the network computation (`computeNetwork`, `forward`, `routeFlows`, see [Network computation](#network-computation)),
+and the game that runs on both (see [Game](#game)).
 
-Spec: `specs/2026-12-01-bgp-tycoon-v2-design.md` §2–§3. Plans: `plans/2026-12-01-bgp-tycoon-v2-03-world.md`,
-`plans/2026-12-01-bgp-tycoon-v2-04-protocols.md`.
+Spec: `specs/2026-12-01-bgp-tycoon-v2-design.md` §2–§4. Plans: `plans/2026-12-01-bgp-tycoon-v2-03-world.md`,
+`plans/2026-12-01-bgp-tycoon-v2-04-protocols.md`, `plans/2026-12-01-bgp-tycoon-v2-05-game.md`.
 
 ## Pipeline
 
@@ -108,6 +109,13 @@ Every AI router gets a BIRD 2 config inside the game's dialect subset (`packages
    Names are `<cust|up|peer|rs>_<asn>_<iface>_<4|6>`.
 
 Bad ASes use the same layout; their hijacks and leaks are config edits made by events.
+
+`regenerateRouterConfig(world, id)` returns one router's config exactly as full generation would for that world.
+The game regenerates AI counterparts the same way (`withConfigs` on the changed world) after the player connects
+to them, replacing only the configs that changed.
+`generatePlayerConfigs(world, { defaultOnly })` runs the same generator for the player's routers (Easy
+difficulty). Its only differences: the header, and customers in `defaultOnly` receive just `0.0.0.0/0` and `::/0`
+from blackhole statics `default4`/`default6`, which `ibgp_out_N` and the full-table customer export reject.
 
 Example: a single-router eyeball network with one upstream (`generateWorld("2026-12-01")`, `br1.cor.onyxcable`):
 
@@ -298,6 +306,129 @@ Scenario tests in `src/net/scenarios/` build small worlds with `miniWorld` and c
 `compileAll` (`src/net/testkit.ts`). `test/network.test.ts` runs every generated AI config on five seeds:
 all AI sessions Established, every AI prefix in every AI FIB, forwarding delivered, no oscillation, determinism
 and timing (about 170 ms warm for 159 routers on an Apple-silicon dev machine).
+
+## Game
+
+`src/game/` runs the phase-1 game on top of the world and the network computation: a day-by-day sandbox with
+no end state except bankruptcy. Plan: `plans/2026-12-01-bgp-tycoon-v2-05-game.md`.
+
+### State and engine
+
+`GameState` (`state.ts`) is plain data: the world (player routers and links live in it, AS 64512), racks,
+owned routers, circuits, transit contracts, IX ports, peerings, customers, open offers, per-router config
+drafts and history, events, the ledger, the score history, the log, named RNG streams and `netVersion`.
+`serialize`/`deserialize` (`serialize.ts`, `GAME_VERSION = 1`) write it as JSON with addresses as text, so a
+saved game survives `JSON.parse(JSON.stringify())`.
+
+An `Engine` (`engine.ts`) wraps the state with caches that are never saved: compiled configs by text, the
+`NetState` of the current `netVersion` (`netOf`) and named values (`derive(e, name, key, fn)`). Anything that
+changes configs, links or `ixDown` bumps `netVersion`; nothing else recomputes the network.
+
+    const e = createEngine(seed, "easy");
+    applyAction(e, { type: "orderTransit", provider, router, mbps: 10_000 }); // throws ActionError
+    step(e);                                                                  // one day
+
+`step` (`day.ts`) runs, in order: RPKI unlock (day 365) → events expire and start → on bill days (30, 60, …)
+new offers, then bills and booked revenue → traffic and daily revenue accrual → score and churn → bankruptcy.
+`applyAction` runs on a copy of the state, so a rejected action leaves the state byte-identical; structural
+actions then regenerate counterpart AI configs and the player's configs per difficulty (`syncConfigs`).
+
+### Actions
+
+|Action|Effect|
+|---|---|
+|`rentRack { datacenter }` / `releaseRack`|A rack holds up to 4 routers.|
+|`buyRouter { datacenter, model }` / `sellRouter`|Needs a rack with space; selling refunds 50%.|
+|`orderCircuit { a, b, mbps }` / `cancelCircuit`|Cross-connect, metro or long haul between two player routers, by location.|
+|`joinIx { ix, router, speedMbps }` / `leaveIx`|10G or 100G port; a router elsewhere in the IX city pays a metro hop. Adds the route-server session.|
+|`orderTransit { provider, router, mbps }` / `cancelTransit`|Tier 1 or 2 with a router in the city; adds a link and a `p2c` relation and regenerates the provider's config.|
+|`requestPeering { asn, via: { ix } \| { pni } }` / `cancelPeering`|Accepted by policy: open always, selective with ≥3 customers, restrictive with ≥10. PNI is a 10G circuit.|
+|`acceptOffer { offer, router }` / `declineOffer`|Wires the customer: link, `p2c` relation, regenerated customer config.|
+|`applyConfig { router, text }` / `rollbackConfig { router, index }`|Compiles with BIRD 2 (`roa_check` locked until RPKI unlocks); errors throw with diagnostics; history keeps 50 per router.|
+
+Interfaces on player routers are created on demand from the model's 10G and 100G ports; running out is an
+`ActionError`. Player infrastructure and customer links take addresses from the player's first `/24` and
+`/48`, transit links from the provider's range, IX ports from the LAN.
+
+### Balance
+
+Money is in cents (`balance.ts`); recurring prices are per month, billed in full on every bill day.
+
+|Item|Price|
+|---|---|
+|Start cash|$250,000|
+|Rack|$2,250|
+|Router|small $8,000 · medium $40,000 · large $180,000 (one-off; the starting router is free)|
+|Power|$0.225/kWh × model draw (150 / 450 / 1,500 W) × 720 h|
+|Cross-connect|$500 setup + $300|
+|Metro circuit|$1,000 setup + $2,250 per started 10G|
+|Long-haul circuit|$18 per km per started 10G|
+|IX port|10G $800 · 100G $3,500|
+|Transit|tier 1 $0.60/Mbps, tier 2 $1.00/Mbps on a commit of 30% of the ordered capacity|
+|Customers|each offer carries its own price, $1.50–$4.00/Mbps|
+
+**Traffic** (`traffic.ts`): every content and hosting AS sends to every eyeball AS. Per-AS volumes are drawn
+once (2–12 Gbps; hosting a quarter) and grow 2% per month; 30% of each flow is IPv6. A customer adds its
+contracted Mbps, half outbound starting at the player router the customer connects to and half inbound ending at that router's loopback,
+spread over the 5 largest ASes: the player carries it, not the customer's other providers. Flows are routed
+with `routeFlows` and cached until `netVersion`, the month or the active events change.
+
+**Revenue** accrues daily per customer, `price × mbps / 30 × min(1, deliveredShare / 0.95)`, and is booked on
+bill days. The delivered share is 0 while the customer's session is down.
+
+**Offers** (`offers.ts`): on each bill day, `round(score / 250)` plus 0–3 extra offers from eyeball and hosting
+ASes with a router in a city where the player has one, at most one per AS. Each asks for 10–40% of the AS's
+current traffic, rounded up to 100 Mbps, with `default` or `full` routes, and expires after 30 days. A customer
+with a delivered share below 95% for 14 consecutive days churns.
+
+**Bankruptcy**: cash below zero for 60 consecutive days ends the game. A truly idle game pays $2,322.90 a month
+(rack and power of the starting medium router): cash goes negative on day 3240 and the game ends on day 3300.
+
+A scripted Easy year (seed `scripted-2`: 10G tier-1 transit, a 10G IX port over a metro hop, the first two
+offers of 700 and 3,300 Mbps) books $97.6k revenue against $91.2k of bills and ends with $256.4k. Across seeds
+the same script ends between about −$39k and +$60k for the year: two customers carry a home-city setup only
+when they are large enough.
+
+### Events
+
+Each kind is rolled daily with its monthly chance / 30, × 1.5 on Hard (`events.ts`). An event covers days
+`[start, end)` and its expiry restores exactly what it changed; a target already under an event is not picked.
+
+|Event|Effect|Chance / month|Days|
+|---|---|---|---|
+|Fibre cut|one up link, any owner, goes down|35%|2–7|
+|IX outage|the IX LAN is down (`ixDown`)|6%|1–2|
+|Route leak|a multi-homed AI router's `export_to_peer_*` filters become `export all;`|12%|2–5|
+|Hijack|a `bad` AS originates a /24 of the player's or a player customer's space as a blackhole route and exports it; the first hijack unlocks RPKI|10%|2–5|
+|DDoS|5× a customer's contracted traffic from the `bad` ASes toward it (does not count toward its share)|10% (needs a customer)|1–3|
+
+Every event logs an alert whose `explain` names the BIRD-level fix: redundant paths and iBGP over loopbacks,
+prefix filters on customer sessions, `roa_check` once unlocked, a blackhole community toward the upstream.
+
+### Score
+
+Five daily components, each 0–1000 (`score.ts`); the displayed score is the mean total of the last 30 days.
+
+|Component|Weight|Daily value|
+|---|---|---|
+|Availability|30%|mbps-weighted delivered share of customer traffic × 1000 (1000 without customers)|
+|Latency|15%|mean over delivering customers of `min(1, ideal / actual)` × 1000, so anything at or faster than the ideal scores 1000; ideal is 1.5 × the straight-line latency between the endpoint cities (10 µs per km)|
+|Stability|15%|1000 − 100 per oscillating prefix touching the player − 50 per player session that changed state since yesterday|
+|Security|20%|1000 − 300 per prefix outside the player's cone that a provider or peer holds from the player − 200 per player best route whose origin does not own the block|
+|Financial|20%|1000 when this month's recurring profit ≥ 0; else linear in runway, 0 at 1 month, 1000 at 12|
+
+The network-only checks (sessions, oscillation, security) are cached per `netVersion`.
+
+### Difficulty
+
+- **Easy**: the generator writes and applies every player router's config after each structural action.
+- **Normal**: structural actions append a commented snippet (router skeleton, OSPF interface, iBGP, transit,
+  peer or customer session with starter filters) to the router's draft; nothing applies until the player
+  applies it. The first router starts with a commented minimal config.
+- **Hard**: blank configs, nothing generated, event chances × 1.5.
+
+On a dev machine (Apple silicon) a scripted Easy day takes about 0.2 ms when nothing changed and about 210 ms
+(max about 310 ms) when the network is recomputed.
 
 ## Tests
 
