@@ -121,7 +121,7 @@ describe("malformed actions", () => {
 });
 
 describe("engine caches", () => {
-  test("routes and traffic recompute only on version change", () => {
+  test("traffic recomputes on version change, routes when the routing input changes", () => {
     const e = fresh();
     const r1 = routesOf(e);
     expect(routesOf(e)).toBe(r1);
@@ -131,8 +131,19 @@ describe("engine caches", () => {
     const t2 = trafficOf(e);
     expect(t2).not.toBe(t1);
     expect(routesOf(e)).toBe(r1);
+    // A new routing version with the same input reuses the result; a link failing and coming back returns to it.
     e.state.routingVersion++;
-    expect(routesOf(e)).not.toBe(r1);
+    expect(routesOf(e)).toBe(r1);
+    const link = e.state.links[0];
+    if (!link) throw new Error("no links");
+    link.status = "down";
+    e.state.routingVersion++;
+    const r2 = routesOf(e);
+    expect(r2).not.toBe(r1);
+    expect(r2.best).not.toEqual(r1.best);
+    link.status = "up";
+    e.state.routingVersion++;
+    expect(routesOf(e)).toBe(r1);
   });
 });
 
@@ -391,7 +402,7 @@ describe("upgradeLink / cancelLink", () => {
     expect(a.state.lastReport?.transit).toBe(charge);
     expect(b.state.lastReport?.transit).toBe(0);
     expect(b.state.cash).toBe(cash0 - charge + (b.state.lastReport?.profit ?? 0));
-    expect(b.state.log.some((l) => l.kind === "money" && l.text.startsWith("Final bill for link"))).toBe(true);
+    expect(b.state.log.some((l) => l.kind === "money" && l.text.startsWith(`Final bill for transit from ${tier1?.name} in `))).toBe(true);
   });
   test("cancelling mid-period pays the elapsed days", () => {
     const e = fresh();

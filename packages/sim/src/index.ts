@@ -6,6 +6,7 @@ export * from "./bgp/policy.ts";
 export * from "./bgp/compute.ts";
 export * from "./balance.ts";
 export * from "./canon.ts";
+export * from "./format.ts";
 export * from "./game/state.ts";
 export * from "./game/engine.ts";
 export * from "./game/actions.ts";

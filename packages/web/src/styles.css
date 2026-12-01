@@ -1,0 +1,429 @@
+/* Colours come from palette.ts via --c-* custom properties set in main.tsx. Whole-pixel sizes only. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--c-black);
+  color: var(--c-text);
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+#app {
+  height: 100%;
+}
+
+.game {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--c-night);
+  border-bottom: 2px solid var(--c-greyDark);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.topbar .id {
+  color: var(--c-green);
+}
+
+.topbar .cash {
+  color: var(--c-amber);
+}
+
+.topbar .cash.negative {
+  color: var(--c-red);
+}
+
+.topbar .speed {
+  min-width: 36px;
+  color: var(--c-green);
+}
+
+.topbar .speed.paused {
+  color: var(--c-amber);
+}
+
+.topbar .latest {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--c-grey);
+}
+
+.topbar .latest.event,
+.topbar .latest.warning {
+  color: var(--c-amber);
+}
+
+.map {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.map canvas {
+  display: block;
+  image-rendering: pixelated;
+  cursor: grab;
+}
+
+.map canvas.dragging {
+  cursor: grabbing;
+}
+
+.start,
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 16px;
+}
+
+.start h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 40px;
+  letter-spacing: 4px;
+  color: var(--c-green);
+}
+
+.start h2 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--c-amber);
+}
+
+/* Continue, New free play and Daily challenge share one box style and width. */
+.start form,
+.start section {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 320px;
+  padding: 16px 24px;
+  background: var(--c-night);
+  border: 2px solid var(--c-greyDark);
+}
+
+.start section p {
+  margin: 0;
+}
+
+.start label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.start label input {
+  flex: 1;
+  min-width: 0;
+}
+
+.start input,
+.start button {
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-black);
+  border: 2px solid var(--c-grey);
+  border-radius: 0;
+  padding: 4px 8px;
+}
+
+.start input:focus,
+.start button:focus-visible {
+  outline: 2px solid var(--c-green);
+  outline-offset: 0;
+}
+
+.start button {
+  color: var(--c-black);
+  background: var(--c-green);
+  border-color: var(--c-greenDark);
+  cursor: pointer;
+}
+
+.start button:disabled {
+  background: var(--c-grey);
+  cursor: default;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice .dim {
+  color: var(--c-grey);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.centre {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.side {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  flex: none;
+  background: var(--c-night);
+  border-left: 2px solid var(--c-greyDark);
+  min-height: 0;
+}
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--c-night);
+}
+
+.tabs.right {
+  flex: 1;
+}
+
+.tabs.bottom {
+  box-sizing: border-box;
+  height: 180px;
+  flex: none;
+  border-top: 2px solid var(--c-greyDark);
+}
+
+.tab-bar {
+  display: flex;
+  flex: none;
+  border-bottom: 2px solid var(--c-greyDark);
+}
+
+.tab {
+  font: inherit;
+  color: var(--c-grey);
+  background: none;
+  border: 0;
+  border-right: 2px solid var(--c-greyDark);
+  border-radius: 0;
+  padding: 4px 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Four labels share the 360 px panel; widths follow the label length. */
+.tabs.right .tab {
+  flex: auto;
+  padding: 4px 0;
+}
+
+.tab.active {
+  color: var(--c-green);
+  background: var(--c-black);
+}
+
+.tab-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px;
+}
+
+/* Six rows must fit the 180 px strip without scrolling. */
+.report table {
+  border-collapse: collapse;
+}
+
+.report td {
+  padding: 0 12px 0 0;
+  line-height: 20px;
+}
+
+.side h2,
+.side h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--c-amber);
+}
+
+.side h3 {
+  margin: 8px 0 4px;
+}
+
+/* :where keeps specificity low so classed controls (.tab, .close) still win. */
+:where(.game) button,
+:where(.game) select,
+:where(.game) input:not([type="checkbox"]) {
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-black);
+  border: 2px solid var(--c-grey);
+  border-radius: 0;
+  padding: 0 6px;
+}
+
+:where(.game) button {
+  cursor: pointer;
+}
+
+:where(.game) input[type="checkbox"] {
+  accent-color: var(--c-green);
+}
+
+:where(.game) button:disabled,
+:where(.game) select:disabled,
+:where(.game) input:disabled {
+  color: var(--c-grey);
+  border-color: var(--c-greyDark);
+  cursor: default;
+}
+
+/* Native spinners are bright white boxes that ignore the palette; values are typed and applied on Enter. */
+:where(.game) input[type="number"] {
+  width: 72px;
+  appearance: textfield;
+}
+
+:where(.game) input[type="number"]::-webkit-inner-spin-button,
+:where(.game) input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+:where(.game) select {
+  appearance: none;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+:where(.game) :focus-visible {
+  outline: 2px solid var(--c-green);
+  outline-offset: 0;
+}
+
+.dim {
+  color: var(--c-grey);
+}
+
+.side p {
+  margin: 4px 0;
+}
+
+.city-panel {
+  flex: none;
+  max-height: 45%;
+  overflow: auto;
+  padding: 8px 12px;
+  border-bottom: 2px solid var(--c-greyDark);
+}
+
+.city-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.city-panel .close {
+  border: 0;
+  background: none;
+}
+
+.actions,
+.row-line,
+.buy-transit,
+.request-peering {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+
+.as-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kind {
+  display: inline-block;
+  width: 64px;
+  color: var(--c-grey);
+}
+
+.kind.tier1 {
+  color: var(--c-cyan);
+}
+
+.kind.tier2 {
+  color: var(--c-green);
+}
+
+.kind.bad {
+  color: var(--c-red);
+}
+
+.link-row {
+  padding: 4px 0;
+  border-bottom: 2px solid var(--c-greyDark);
+}
+
+.link-row.down {
+  color: var(--c-red);
+}
+
+.bar {
+  display: inline-block;
+  width: 96px;
+  height: 8px;
+  background: var(--c-black);
+  border: 2px solid var(--c-greyDark);
+}
+
+.bar .fill {
+  display: block;
+  height: 100%;
+  background: var(--c-green);
+}
+
+.bar .fill.warm {
+  background: var(--c-amber);
+}
+
+.bar .fill.hot {
+  background: var(--c-red);
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 196px;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  color: var(--c-white);
+  background: var(--c-redDark);
+  border: 2px solid var(--c-red);
+  z-index: 20;
+}
+
+.looking-glass tr.best {
+  color: var(--c-green);
+}

@@ -1,6 +1,7 @@
 import { IX_PORT_MAX_MBPS, POP_CAPEX, TRANSIT_PRICE } from "../balance.ts";
 import { sessionKey, type SessionPolicy } from "../bgp/policy.ts";
 import { idiv } from "../fixed.ts";
+import { describeLink } from "../format.ts";
 import { chance } from "../rng.ts";
 import type { As, Link } from "../types.ts";
 import { finalBill } from "./economy.ts";
@@ -219,7 +220,7 @@ export function applyAction(e: Engine, a: Action): void {
       const st = s.links[a.link];
       if (st && link.rel === "p2c") st.commitMbps = a.mbps;
       s.demandVersion++;
-      log(`Upgraded link ${a.link} to ${a.mbps} Mbps.`);
+      log(`Upgraded ${describeLink(s, a.link)} to ${a.mbps} Mbps.`);
       return;
     }
     case "cancelLink": {
@@ -229,7 +230,7 @@ export function applyAction(e: Engine, a: Action): void {
       const st = s.links[a.link];
       if (st) st.status = "removed";
       s.routingVersion++;
-      log(`Cancelled link ${a.link}.`);
+      log(`Cancelled ${describeLink(s, a.link)}.`);
       return;
     }
     case "setPrice": {
@@ -250,7 +251,7 @@ export function applyAction(e: Engine, a: Action): void {
       if (a.med !== undefined) next.med = a.med;
       s.policies.sessions[key] = next;
       s.routingVersion++;
-      log(`Updated the session policy on link ${a.link}.`);
+      log(`Updated the session policy on ${describeLink(s, a.link)}.`);
       return;
     }
     case "setCustomerFilter": {
@@ -265,7 +266,7 @@ export function applyAction(e: Engine, a: Action): void {
       }
       s.policies.sessions[key] = next;
       s.routingVersion++;
-      log(`${a.enabled ? "Enabled" : "Disabled"} the prefix filter for AS${cust.asn}.`);
+      log(`${a.enabled ? "Enabled" : "Disabled"} the prefix filter on ${describeLink(s, a.link)}.`);
       return;
     }
     case "setRov": {
@@ -289,12 +290,12 @@ export function applyAction(e: Engine, a: Action): void {
     }
     case "setBlackhole": {
       if (!s.unlocked.blackhole) fail("Blackhole communities are locked");
-      if (!s.customers.some((c) => c.asn === a.customer)) fail(`AS${a.customer} is not your customer`);
+      const cust = s.customers.find((c) => c.asn === a.customer) ?? fail(`AS${a.customer} is not your customer`);
       const on = s.blackholed.includes(a.customer);
       if (a.enabled && !on) insertSorted(s.blackholed, a.customer);
       else if (!a.enabled && on) s.blackholed.splice(s.blackholed.indexOf(a.customer), 1);
       s.demandVersion++;
-      log(`${a.enabled ? "Enabled" : "Disabled"} blackholing for AS${a.customer}.`);
+      log(`${a.enabled ? "Enabled" : "Disabled"} blackholing for ${describeLink(s, cust.link)}.`);
       return;
     }
     default:
