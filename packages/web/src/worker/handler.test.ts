@@ -1,5 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { compareRoutes, createEngine, replay, routesOf, SIM_VERSION, stateHash, type Action, type ActionLogEntry, type Route, type TraceHop } from "@bgp-tycoon/sim";
+import {
+  applyAction,
+  bgpInputFor,
+  compareRoutes,
+  computeRoutes,
+  createEngine,
+  engineFromState,
+  LOG_LIMIT,
+  replay,
+  routesOf,
+  sessionKey,
+  SIM_VERSION,
+  stateHash,
+  step,
+  type Action,
+  type ActionLogEntry,
+  type GameState,
+  type LogEntry,
+  type Route,
+  type TraceHop,
+} from "@bgp-tycoon/sim";
 import type { FromWorker, View } from "../protocol.ts";
 import { createHandler, type Handler } from "./handler.ts";
 
@@ -202,4 +222,100 @@ describe("worker handler", () => {
     h.onMessage({ type: "action", reqId: 4, action: { type: "upgradeLink", link, mbps: 2000 } });
     expect(lastView(out).links[link]!.capacity).toBe(2000);
   });
+
+  test("a lookingGlass query between ticks uses the engine's own route cache and leaves the state unchanged", () => {
+    const { h, out } = setup();
+    const { city, provider } = tier1Target();
+    h.onMessage({ type: "action", reqId: 1, action: { type: "buildPop", city } });
+    h.onMessage({ type: "action", reqId: 2, action: { type: "buyTransit", provider, city, mbps: 1000 } });
+    const e = h.engine!;
+    expect(e.routesVersion).toBe(e.state.routingVersion);
+    const before = stateHash(e.state);
+    const P = e.state.world.playerAsn;
+    for (const prefix of e.state.world.prefixes.map((p) => p.id))
+      h.onMessage({ type: "query", reqId: 100 + prefix, query: { kind: "lookingGlass", asn: P, prefix } });
+    expect(stateHash(e.state)).toBe(before);
+    expect(out.filter((m) => m.type === "queryResult").length).toBe(e.state.world.prefixes.length);
+  });
+
+  test("unsettled routing after an action: view and queries do not log, and the run matches a replay", () => {
+    const s0 = withDisputeWheel(createEngine(SEED).state);
+    const out: FromWorker[] = [];
+    const h = createHandler((m) => out.push(m));
+    h.onMessage({ type: "load", state: structuredClone(s0), log: [] });
+    run(h, 30);
+    const e = h.engine!;
+    expect(e.state.tick).toBe(30); // a billing tick: step logs the bill before it computes routes
+    const P = e.state.world.playerAsn;
+    const link = e.state.world.links.findLast((l) => l.b === P && l.rel === "p2c")!.id;
+    const action: Action = { type: "setSessionPolicy", link, med: 5 };
+
+    const unsettled = () => e.state.log.filter((l) => l.text === "Routing did not settle").length;
+    const logged = unsettled();
+    h.onMessage({ type: "action", reqId: 1, action });
+    expect(computeRoutes(bgpInputFor(e.state)).converged).toBe(false);
+    expect(lastView(out).tick).toBe(30);
+    h.onMessage({ type: "query", reqId: 2, query: { kind: "lookingGlass", asn: P, prefix: 0 } });
+    h.onMessage({ type: "query", reqId: 3, query: { kind: "traceroute", fromAsn: P, prefix: 0 } });
+    expect(unsettled()).toBe(logged);
+
+    // Replay of the same run: the action applied inside step 30.
+    const replayed = engineFromState(structuredClone(s0));
+    for (let t = 0; t < 30; t++) step(replayed, []);
+    // Between ticks the state is exactly "action applied", whatever the view and queries computed.
+    const actionOnly = engineFromState(structuredClone(replayed.state));
+    applyAction(actionOnly, action);
+    expect(stateHash(e.state)).toBe(stateHash(actionOnly.state));
+
+    step(replayed, [action]);
+    for (let t = 31; t < 60; t++) step(replayed, []);
+    run(h, 30);
+    expect(h.log).toEqual([{ tick: 30, action }]);
+    expect(e.state.tick).toBe(60);
+    expect(stateHash(e.state)).toBe(stateHash(replayed.state));
+  });
+
+  test("explained log entries pause once; older ones from a loaded save never re-post", () => {
+    const s = createEngine(SEED).state;
+    // A full log of explained entries stamped with the current tick: the worst case for telling old from new.
+    s.log = Array.from({ length: LOG_LIMIT }, (_, i) => ({ tick: 0, kind: "info" as const, text: `old ${i}`, explain: "old" }));
+    const out: FromWorker[] = [];
+    const h = createHandler((m) => out.push(m));
+    h.onMessage({ type: "load", state: s, log: [] });
+    const pauses: LogEntry[] = [];
+    for (let i = 0; i < 800 && pauses.length < 3; i++) {
+      if (h.speed === 0) h.onMessage({ type: "speed", speed: 1 });
+      const at = h.engine!.state.tick;
+      out.length = 0;
+      h.tick();
+      const posted = out.flatMap((m) => (m.type === "pause" ? [m.reason] : []));
+      const fresh = h.engine!.state.log.filter((l) => l.tick === at && l.explain !== undefined && !l.text.startsWith("old "));
+      expect(posted).toEqual(fresh);
+      pauses.push(...posted);
+    }
+    expect(pauses.length).toBeGreaterThan(0);
+  });
 });
+
+/**
+ * BAD GADGET on the player prefix (as in the sim engine tests): three tier-1s in a peer ring each sell the player
+ * transit, and each prefers the route from the next tier-1. Routing never settles.
+ */
+function withDisputeWheel(s: GameState): GameState {
+  const P = s.world.playerAsn;
+  const ring = s.world.ases.filter((a) => a.kind === "tier1").slice(0, 3);
+  for (const t of ring) {
+    const id = s.world.links.length;
+    s.world.links.push({ id, a: t.asn, b: P, rel: "p2c", city: t.home, ix: null, capacityMbps: 1000 });
+    s.links.push({ id, status: "up", downUntil: -1, pricePerMbps: 0, commitMbps: 0, loadSum: 0, downDays: 0 });
+  }
+  ring.forEach((x, i) => {
+    const y = ring[(i + 1) % ring.length]!;
+    const peer = s.world.links.find((l) => l.rel === "p2p" && ((l.a === x.asn && l.b === y.asn) || (l.a === y.asn && l.b === x.asn)))!;
+    s.policies.sessions[sessionKey(x.asn, peer.id)] = { localPref: 300 };
+  });
+  s.routingVersion++;
+  const probe = engineFromState(structuredClone(s));
+  if (routesOf(probe).converged) throw new Error("withDisputeWheel: routing settled");
+  return s;
+}

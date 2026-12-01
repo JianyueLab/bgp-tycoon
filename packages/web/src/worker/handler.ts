@@ -8,6 +8,7 @@ import {
   bgpInputFor,
   netWorth,
   playerReach,
+  routesOf,
   step,
   traceroute,
   trafficOf,
@@ -30,14 +31,20 @@ export interface Handler {
 }
 
 /**
- * An engine whose routes are fresh, without touching the real engine's caches.
- * `routesOf` logs a warning when routing does not settle; calling it outside `step`
- * would put that entry at a different log position than `replay` does.
+ * `e` with routes for the current routingVersion, for reading between ticks.
+ * Converged routes go into the engine's own cache: they are exactly what `step` would compute, and `routesOf`
+ * logs nothing for them. Unsettled routes stay in a throwaway copy, because `routesOf` would log
+ * "Routing did not settle" now, ahead of entries that `step` logs before it routes (bills, unlocks, events),
+ * and a replay would put it after them.
  */
-function readEngine(e: Engine): Engine {
+function readable(e: Engine): Engine {
   const v = e.state.routingVersion;
-  if (e.routes !== null && e.routesVersion === v) return { ...e };
-  return { ...e, routes: computeRoutes(bgpInputFor(e.state)), routesVersion: v, traffic: null, trafficKey: "" };
+  if (e.routes !== null && e.routesVersion === v) return e;
+  const routes = computeRoutes(bgpInputFor(e.state));
+  if (!routes.converged) return { ...e, routes, routesVersion: v, traffic: null, trafficKey: "" };
+  e.routes = routes;
+  e.routesVersion = v;
+  return e;
 }
 
 export function createHandler(post: (m: FromWorker) => void): Handler {
@@ -58,7 +65,7 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
 
   function buildView(e: Engine): View {
     const s = e.state;
-    const r = readEngine(e);
+    const r = readable(e);
     const loads = trafficOf(r).loads;
     const links: LinkView[] = s.world.links.map((l) => {
       const st = s.links[l.id];
@@ -121,13 +128,13 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
   function runQuery(e: Engine, q: Query): unknown {
     switch (q.kind) {
       case "lookingGlass": {
-        const routes = readEngine(e).routes!;
+        const routes = routesOf(readable(e));
         const i = asIndex(routes).get(q.asn);
         return i === undefined ? [] : (routes.candidates[i]?.[q.prefix] ?? []);
       }
       case "traceroute": {
-        const r = readEngine(e);
-        return traceroute(e.state, r.routes!, trafficOf(r).loads, q.fromAsn, q.prefix);
+        const r = readable(e);
+        return traceroute(e.state, routesOf(r), trafficOf(r).loads, q.fromAsn, q.prefix);
       }
       case "save":
         return { state: structuredClone(e.state), log: structuredClone(log) };
@@ -185,10 +192,11 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
     tick() {
       if (!engine || speed === 0 || engine.state.ended) return;
       const s = engine.state;
-      const lastSeen = s.log.at(-1);
+      const t = s.tick;
+      // Every entry `step` logs carries tick t; entries already stamped t came from actions or a loaded save.
+      const seen = new Set(s.log.filter((l) => l.tick === t));
       step(engine, []);
-      const from = lastSeen === undefined ? 0 : s.log.lastIndexOf(lastSeen) + 1;
-      const explained: LogEntry[] = s.log.slice(from).filter((l) => l.explain !== undefined);
+      const explained: LogEntry[] = s.log.filter((l) => l.tick === t && l.explain !== undefined && !seen.has(l));
       if (explained.length > 0 || s.ended) speed = 0;
       postWorld(false);
       postView();
