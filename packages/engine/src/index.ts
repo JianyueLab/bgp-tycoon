@@ -17,3 +17,6 @@ export { applyConfig, compileOptions, rollbackConfig, syncConfigs } from "./game
 export { removeCustomer } from "./game/commercial.ts";
 export type { Change } from "./game/player-configs.ts";
 export { deserialize, serialize } from "./game/serialize.ts";
+export { customerTrafficStats, trafficOf, type CustomerTraffic, type GameFlow, type GameTraffic } from "./game/traffic.ts";
+export { monthlyProfit, operationsScore, SCORE_WEIGHTS } from "./game/score.ts";
+export { DIFFICULTY_FACTOR, EVENT_TABLE } from "./game/events.ts";

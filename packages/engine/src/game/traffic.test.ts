@@ -70,12 +70,14 @@ describe("flows", () => {
     expect(trafficOf(e)).not.toBe(t2);
   });
 
-  test("a customer adds half inbound, half outbound flows; an event invalidates the routed flows", () => {
-    const { e, cr } = withCustomer();
+  test("a customer adds half outbound, half inbound flows carried by its player router; DDoS flows do not count toward its share", () => {
+    const { e } = withCustomer();
     const c = e.state.customers[0]!;
+    const pr = e.state.world.routers[c.router]!;
     const own = gameFlows(e.state).filter((f) => f.tag.kind === "customer");
-    const out = own.filter((f) => f.src === cr.id);
+    const out = own.filter((f) => f.src === pr.id);
     expect(out.reduce((t, f) => t + f.mbps, 0)).toBeCloseTo(c.mbps / 2, 9);
+    expect(own.filter((f) => formatIp(f.dst) === formatIp(pr.loopback4)).reduce((t, f) => t + f.mbps, 0)).toBeCloseTo(c.mbps / 2, 9);
     expect(own.reduce((t, f) => t + f.mbps, 0)).toBeCloseTo(c.mbps, 9);
     const stats = customerTrafficStats(e).get(c.id)!;
     expect(stats.deliveredShare).toBeGreaterThan(0.95);
@@ -85,9 +87,18 @@ describe("flows", () => {
     const before = trafficOf(e);
     e.state.events.push({ id: 99, kind: "ddos", start: 0, end: 3, link: null, ix: null, customer: c.id, edits: [], ddosMbps: 5 * c.mbps });
     expect(trafficOf(e)).not.toBe(before);
-    // No extra flows until integration wires events' ddosFlows into extraCustomerFlows.
-    expect(trafficOf(e).flows.filter((f) => f.tag.kind === "ddos")).toEqual([]);
+    const ddos = trafficOf(e).flows.filter((f) => f.tag.kind === "ddos");
+    expect(ddos.reduce((t, f) => t + f.mbps, 0)).toBeCloseTo(5 * c.mbps, 9);
+    expect(ddos.every((f) => f.tag.kind === "ddos" && f.tag.customer === c.id)).toBe(true);
     expect(customerTrafficStats(e).has(c.id)).toBe(true);
+  });
+
+  test("a customer whose session is down delivers nothing through the player", () => {
+    const { e } = withCustomer();
+    const c = e.state.customers[0]!;
+    e.state.world.links[c.link]!.up = false;
+    e.state.netVersion++;
+    expect(customerTrafficStats(e).get(c.id)!.deliveredShare).toBe(0);
   });
 });
 

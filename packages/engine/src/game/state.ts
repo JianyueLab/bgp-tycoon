@@ -112,6 +112,8 @@ export interface GameState {
   demand: Record<number, number> | null;
   /** Revenue accrued per customer since the last bill day (fractional cents); booked and cleared on bill days. */
   revenueAccrued: { customer: number; asn: number; cents: number }[];
+  /** Task 7 (score.ts): yesterday's Established player sessions ("<hostname> <proto>"), null before the first day. */
+  sessionsUp: string[] | null;
 }
 
 /** A new game before configs: the generated world, one rack and the generated router at home, start cash. `createGame` adds configs. */
@@ -150,6 +152,7 @@ export function initialState(seed: string, difficulty: Difficulty): GameState {
     nextId: 1,
     demand: null,
     revenueAccrued: [],
+    sessionsUp: null,
   };
 }
 

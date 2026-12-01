@@ -1,18 +1,20 @@
-import { billingPhase } from "./billing.ts";
-import { eventsPhase } from "./events.ts";
-import { trafficPhase } from "./traffic.ts";
 import { BANKRUPT_DAYS, MONTH_DAYS, RPKI_UNLOCK_DAY } from "./balance.ts";
+import { billingPhase } from "./billing.ts";
 import type { Engine } from "./engine.ts";
 import { ActionError } from "./errors.ts";
+import { eventsPhase } from "./events.ts";
+import { offersPhase } from "./offers.ts";
+import { scorePhase } from "./score.ts";
 import { addLog } from "./state.ts";
+import { trafficPhase } from "./traffic.ts";
 
 /**
  * The day loop. `step` runs every phase in `DAY_PHASES` order for day `state.day`, then advances the day. A phase
  * reads and writes `e.state`; it may call `netOf(e)` / `derive(e, …)` for derived data. A phase that changes the
  * network bumps `state.netVersion`; one that changes relations or links (churn) runs `syncConfigs` with its changes.
  *
- * Order (plan 5 architecture): events expire and start → on bill days offers, churn and bills → traffic and revenue
- * → score → bankruptcy. Each module adds its phase under its own comment below.
+ * Order (plan 5 architecture): unlocks → events expire and start → on bill days offers, then bills → traffic and
+ * revenue accrual → score and churn → bankruptcy.
  */
 export interface DayPhase { name: string; run(e: Engine): void }
 
@@ -50,16 +52,15 @@ export const bankruptcyPhase: DayPhase = {
 
 export const DAY_PHASES: readonly DayPhase[] = [
   unlockPhase,
-  // events.ts (Task 6): expire and start events.
+  // Expire and start events.
   eventsPhase,
-
-  // offers.ts, billing.ts (Tasks 5, 7): on bill days, offers and churn, then bills.
+  // Bill days: new offers (from the score so far), then bills and booked revenue.
+  offersPhase,
   billingPhase,
-
-  // traffic.ts (Task 5): traffic and revenue accrual.
+  // Traffic and daily revenue accrual.
   trafficPhase,
-
-  // score.ts (Task 7): daily score components.
+  // Daily score components, then churn (it counts bad days daily).
+  scorePhase,
 
   bankruptcyPhase,
 ];
