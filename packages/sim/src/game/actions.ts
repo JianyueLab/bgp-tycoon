@@ -181,6 +181,7 @@ export function applyAction(e: Engine, a: Action): void {
       link.capacityMbps = a.mbps;
       const st = s.links[a.link];
       if (st && link.rel === "p2c") st.commitMbps = a.mbps;
+      s.demandVersion++;
       log(`Upgraded link ${a.link} to ${a.mbps} Mbps.`);
       return;
     }

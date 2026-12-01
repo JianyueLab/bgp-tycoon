@@ -125,7 +125,7 @@ describe("closePop", () => {
   });
   test("rejects IX city", () => {
     const e = fresh();
-    if (ixPick.ix.city === HOME) return;
+    expect(ixPick.ix.city).not.toBe(HOME);
     joined(e);
     rejects(e, { type: "closePop", city: ixPick.ix.city });
   });
@@ -185,7 +185,7 @@ describe("joinIx / leaveIx", () => {
   });
   test("join rejects without PoP", () => {
     const ix = world.ixes.find((x) => x.city !== HOME);
-    if (!ix) return;
+    if (!ix) throw new Error("seed has no IX outside home");
     rejects(fresh(), { type: "joinIx", ix: ix.id });
   });
   test("join rejects when member", () => {
@@ -232,7 +232,7 @@ describe("requestPeering", () => {
   });
   test("tier1 always refuses", () => {
     const ix = world.ixes.find((x) => world.ases.some((a) => a.kind === "tier1" && a.cities.includes(x.city)));
-    if (!ix) return;
+    if (!ix) throw new Error("seed has no IX with a tier1");
     const t = world.ases.find((a) => a.kind === "tier1" && a.cities.includes(ix.city)) as (typeof world.ases)[number];
     const e = fresh();
     if (ix.city !== HOME) applyAction(e, { type: "buildPop", city: ix.city });
@@ -255,7 +255,7 @@ describe("requestPeering", () => {
     const e = fresh();
     joined(e);
     const absent = world.ases.find((a) => a.asn !== P && !a.cities.includes(ixPick.ix.city));
-    if (!absent) return;
+    if (!absent) throw new Error("seed has no AS absent from IX city");
     rejects(e, { type: "requestPeering", asn: absent.asn, ix: ixPick.ix.id });
   });
   test("rejects player as target", () => {
@@ -280,6 +280,17 @@ describe("upgradeLink / cancelLink", () => {
     applyAction(e, { type: "upgradeLink", link: id, mbps: 2000 });
     expect(e.state.world.links[id]?.capacityMbps).toBe(2000);
     expect(e.state.links[id]?.commitMbps).toBe(2000);
+  });
+  test("upgrade invalidates traffic", () => {
+    const e = fresh();
+    const id = withTransit(e, 100);
+    const t1 = trafficOf(e);
+    const v = e.state.demandVersion;
+    applyAction(e, { type: "upgradeLink", link: id, mbps: 100_000 });
+    expect(e.state.demandVersion).toBe(v + 1);
+    const t2 = trafficOf(e);
+    expect(t2).not.toBe(t1);
+    expect(t2.delivered).toBeGreaterThanOrEqual(t1.delivered);
   });
   test("upgrade rejects non-player link", () => rejects(fresh(), { type: "upgradeLink", link: 0, mbps: 100_000 }));
   test("upgrade rejects removed link", () => {
