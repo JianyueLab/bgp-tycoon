@@ -31,6 +31,22 @@ export interface AppOptions {
   replay?: typeof replayInWorker;
 }
 
+/** Body of a successful `POST /runs`. */
+export interface SubmitRunResponse {
+  /** Daily date whose seed the run used: today or yesterday (UTC). */
+  date: string;
+  simVersion: string;
+  /** Score computed by the server's replay; `claimedScore` is ignored. */
+  score: number;
+  hash: string;
+  endReason: string;
+  /**
+   * The nickname's rank on that day's leaderboard (best score per nickname).
+   * `null` when the nickname is outside the top 100, the leaderboard size.
+   */
+  rank: number | null;
+}
+
 /** The part of Bun's `Server` the app uses. */
 export interface ServerLike {
   requestIP(req: Request): { address: string } | null;
@@ -189,7 +205,8 @@ export function createApp(opts: AppOptions): App {
       createdAt: t,
     });
     const rank = leaderboard(db, date, simVersion).find((e) => e.nickname === nickname)?.rank ?? null;
-    return json({ date, simVersion, score: r.score, hash: r.hash, endReason: r.endReason, rank });
+    const res: SubmitRunResponse = { date, simVersion, score: r.score, hash: r.hash, endReason: r.endReason, rank };
+    return json(res);
   }
 
   async function serveStatic(req: Request, path: string): Promise<Response> {
