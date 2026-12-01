@@ -9,7 +9,10 @@ for (const [name, value] of Object.entries(PALETTE)) document.documentElement.st
 
 store.connect(new Worker(new URL("./worker/sim.worker.ts", import.meta.url), { type: "module" }));
 
-if (import.meta.env.DEV) (window as unknown as { __bgp: typeof store }).__bgp = store;
+if (import.meta.env.DEV) {
+  const fastForward = () => store.send({ type: "fastForward" });
+  (window as unknown as { __bgp: typeof store & { fastForward: typeof fastForward } }).__bgp = { ...store, fastForward };
+}
 
 const root = document.getElementById("app");
 if (root) render(<App />, root);

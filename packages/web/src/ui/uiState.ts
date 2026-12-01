@@ -3,11 +3,11 @@ import { clearSave } from "../save.ts";
 import { newGame, view, world } from "../store.ts";
 import { emptyTutorial, tutorialProgress, type TutorialUi } from "./model/tutorial.ts";
 
-/** Start a fresh game: the old save and the client-side UI state are dropped. */
-export function startNewGame(seed: string): void {
+/** Start a fresh game: the old save and the client-side UI state are dropped. `daily` marks a daily challenge run. */
+export function startNewGame(seed: string, daily: string | null = null): void {
   clearSave();
   restoreUi(undefined);
-  newGame(seed);
+  newGame(seed, daily);
 }
 
 /** One month's profit, recorded client-side from `view.lastReport` changes. */

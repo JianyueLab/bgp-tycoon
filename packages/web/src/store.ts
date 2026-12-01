@@ -15,6 +15,8 @@ export const pauseReason = signal<LogEntry | null>(null);
 export const snapshot = signal<{ state: GameState; log: ActionLogEntry[] } | null>(null);
 /** The latest worker failure; the app shows it as a toast. `id` makes a repeated message a new value. */
 export const workerError = signal<{ id: number; text: string } | null>(null);
+/** UTC date of the daily challenge being played, or null for free play. Saved with the game. */
+export const dailyDate = signal<string | null>(null);
 
 /** The subset of `Worker` the client needs, so tests can pass a fake. */
 export interface WorkerLike {
@@ -120,10 +122,11 @@ export function setSpeed(s: Speed): void {
   send({ type: "speed", speed: s });
 }
 
-export function newGame(seed: string): void {
+export function newGame(seed: string, daily: string | null = null): void {
   selection.value = null;
   pauseReason.value = null;
   snapshot.value = null;
+  dailyDate.value = daily;
   send({ type: "new", seed });
   setSpeed(1);
 }

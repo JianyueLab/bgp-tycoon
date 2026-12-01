@@ -7,7 +7,9 @@ export type ToWorker =
   | { type: "load"; state: GameState; log: ActionLogEntry[] }
   | { type: "action"; action: Action; reqId: number }
   | { type: "speed"; speed: Speed } // 0 = paused
-  | { type: "query"; reqId: number; query: Query };
+  | { type: "query"; reqId: number; query: Query }
+  // Dev only (`__bgp.fastForward()`): run the game to its end at once, ignoring auto-pauses.
+  | { type: "fastForward" };
 
 export type Query =
   | { kind: "lookingGlass"; asn: number; prefix: number }
