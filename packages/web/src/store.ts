@@ -1,5 +1,5 @@
 import { signal } from "@preact/signals";
-import type { Action, LogEntry, World } from "@bgp-tycoon/sim";
+import type { Action, ActionLogEntry, GameState, LogEntry, World } from "@bgp-tycoon/sim";
 import type { FromWorker, Query, Speed, ToWorker, View } from "./protocol.ts";
 
 export type Selection = { kind: "city"; id: number };
@@ -11,6 +11,8 @@ export const speed = signal<Speed>(0);
 export const selection = signal<Selection | null>(null);
 /** The latest auto-pause reason; Plan 4 shows its explanation. */
 export const pauseReason = signal<LogEntry | null>(null);
+/** The worker's latest copy of the game, written to localStorage by the saver. */
+export const snapshot = signal<{ state: GameState; log: ActionLogEntry[] } | null>(null);
 
 /** The subset of `Worker` the client needs, so tests can pass a fake. */
 export interface WorkerLike {
@@ -45,6 +47,9 @@ function onMessage(m: FromWorker): void {
       return;
     case "pause":
       pauseReason.value = m.reason;
+      return;
+    case "snapshot":
+      snapshot.value = { state: m.state, log: m.log };
       return;
     case "actionResult":
       settle(m.reqId, (p) => (m.ok ? p.resolve(undefined) : p.reject(new Error(m.error))));
@@ -92,6 +97,7 @@ export function setSpeed(s: Speed): void {
 export function newGame(seed: string): void {
   selection.value = null;
   pauseReason.value = null;
+  snapshot.value = null;
   send({ type: "new", seed });
   setSpeed(1);
 }

@@ -20,7 +20,7 @@ function fakeWorker() {
 test("request resolves by reqId, out of order", async () => {
   const w = fakeWorker();
   connect(w);
-  const a = request({ kind: "save" });
+  const a = request({ kind: "traceroute", fromAsn: 1, prefix: 2 });
   const b = request({ kind: "lookingGlass", asn: 1, prefix: 2 });
   const [qa, qb] = w.sent as Extract<ToWorker, { type: "query" }>[];
   expect(qa!.reqId).not.toBe(qb!.reqId);

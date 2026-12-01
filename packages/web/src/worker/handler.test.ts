@@ -21,6 +21,7 @@ import {
   type TraceHop,
 } from "@bgp-tycoon/sim";
 import type { FromWorker, View } from "../protocol.ts";
+import { SNAPSHOT_EVERY } from "../protocol.ts";
 import { createHandler, type Handler } from "./handler.ts";
 
 const SEED = "worker-seed";
@@ -51,9 +52,9 @@ function run(h: Handler, n: number): void {
 const lastView = (out: FromWorker[]): View => (out.filter((m) => m.type === "view").at(-1) as { view: View }).view;
 
 describe("worker handler", () => {
-  test("new posts world then view at tick 0", () => {
+  test("new posts world, view at tick 0, then a snapshot", () => {
     const { out } = setup();
-    expect(out.map((m) => m.type)).toEqual(["world", "view"]);
+    expect(out.map((m) => m.type)).toEqual(["world", "view", "snapshot"]);
     const view = lastView(out);
     expect(view.tick).toBe(0);
     expect(view.speed).toBe(0);
@@ -124,22 +125,30 @@ describe("worker handler", () => {
     expect(h.engine!.state.tick).toBe(t);
   });
 
-  test("save then load continues identically", async () => {
+  test("snapshots follow actions and every SNAPSHOT_EVERY ticks, and load continues identically", async () => {
     const { h, out } = setup();
     const { city, provider } = tier1Target();
+    const snaps = () => out.filter((m): m is Extract<FromWorker, { type: "snapshot" }> => m.type === "snapshot");
     h.onMessage({ type: "action", reqId: 1, action: { type: "buildPop", city } });
     h.onMessage({ type: "action", reqId: 2, action: { type: "buyTransit", provider, city, mbps: 1000 } });
-    run(h, 40);
-    h.onMessage({ type: "query", reqId: 9, query: { kind: "save" } });
-    const saved = out.find((m) => m.type === "queryResult" && m.reqId === 9);
-    if (saved?.type !== "queryResult") throw new Error("no save");
-    const { state, log } = saved.result as { state: never; log: ActionLogEntry[] };
+    expect(snaps().map((s) => s.log.length)).toEqual([0, 1, 2]);
+    run(h, SNAPSHOT_EVERY - 1);
+    expect(snaps()).toHaveLength(3);
+    run(h, 1);
+    expect(snaps()).toHaveLength(4);
+    const { state, log } = snaps().at(-1)!;
+    expect(state.tick).toBe(SNAPSHOT_EVERY);
+    expect(stateHash(state)).toBe(stateHash(h.engine!.state));
     expect(log.length).toBe(2);
+    // A copy: the engine moving on leaves it alone.
+    run(h, 1);
+    expect(state.tick).toBe(SNAPSHOT_EVERY);
 
     const out2: FromWorker[] = [];
     const h2 = createHandler((m) => out2.push(m));
     h2.onMessage({ type: "load", state: structuredClone(state), log: structuredClone(log) });
-    expect(out2.map((m) => m.type)).toEqual(["world", "view"]);
+    expect(out2.map((m) => m.type)).toEqual(["world", "view", "snapshot"]);
+    run(h2, 1);
     run(h, 100);
     run(h2, 100);
     expect(h2.engine!.state.tick).toBe(h.engine!.state.tick);

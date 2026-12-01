@@ -1,10 +1,8 @@
-import { effect } from "@preact/signals";
+import { effect, untracked } from "@preact/signals";
 import { SIM_VERSION, type ActionLogEntry, type GameState } from "@bgp-tycoon/sim";
-import { pauseReason, request, selection, send, view } from "./store.ts";
+import { pauseReason, selection, send, snapshot } from "./store.ts";
 
 export const SAVE_KEY = "bgp-tycoon:save";
-/** Ticks between autosaves. */
-export const SAVE_EVERY = 30;
 
 export interface SaveData {
   version: string;
@@ -61,40 +59,51 @@ export interface SaverDeps {
   storage?: Storage;
 }
 
+/** The page events that may be the last chance to save. */
+export type PageTarget = EventTarget & Pick<Document, "visibilityState">;
+
 export interface Saver {
-  /** Ask the worker for its state and store it with the UI snapshot. */
-  save(): Promise<void>;
+  /** Write the worker's latest snapshot with the UI state; false when there is none yet. Synchronous. */
+  save(): boolean;
   /** Load a save into the worker and restore UI state. */
   continueGame(save: SaveData): void;
-  /** Autosave every SAVE_EVERY ticks and on `beforeunload`; returns the unsubscribe function. */
-  start(target?: EventTarget): () => void;
+  /**
+   * Save each snapshot as it arrives (after every action and every SNAPSHOT_EVERY ticks), and again on
+   * pagehide, beforeunload and visibilitychange to hidden, so UI state changed since then is kept.
+   * Returns the unsubscribe function.
+   */
+  start(win?: EventTarget, doc?: PageTarget): () => void;
 }
 
 export function createSaver({ getUi, restoreUi, storage }: SaverDeps): Saver {
-  async function save(): Promise<void> {
-    const ui = getUi();
-    const { state, log } = (await request({ kind: "save" })) as { state: GameState; log: ActionLogEntry[] };
-    writeSave({ version: SIM_VERSION, seed: state.seed, state, log, ui }, storage);
+  // Synchronous on purpose: during unload there is no time to ask the worker and wait for a reply.
+  function save(): boolean {
+    const snap = snapshot.peek();
+    if (!snap) return false;
+    const { state, log } = snap;
+    writeSave({ version: SIM_VERSION, seed: state.seed, state, log, ui: getUi() }, storage);
+    return true;
   }
-  const quiet = () => void save().catch(() => {});
   return {
     save,
     continueGame: (s) => loadSave(s, restoreUi),
-    start(target: EventTarget = window) {
-      let last = view.peek()?.tick ?? 0;
+    start(win: EventTarget = window, doc: PageTarget = document) {
+      // Only a new snapshot triggers this; the UI signals read by getUi must not.
       const stop = effect(() => {
-        const t = view.value?.tick;
-        if (t === undefined) return;
-        if (t < last) last = t; // new game or load rewound the clock
-        if (t - last >= SAVE_EVERY) {
-          last = t;
-          quiet();
-        }
+        if (snapshot.value) untracked(save);
       });
-      target.addEventListener("beforeunload", quiet);
+      const onLeave = () => void save();
+      const onVisibility = () => {
+        if (doc.visibilityState === "hidden") save();
+      };
+      win.addEventListener("pagehide", onLeave);
+      win.addEventListener("beforeunload", onLeave);
+      doc.addEventListener("visibilitychange", onVisibility);
       return () => {
         stop();
-        target.removeEventListener("beforeunload", quiet);
+        win.removeEventListener("pagehide", onLeave);
+        win.removeEventListener("beforeunload", onLeave);
+        doc.removeEventListener("visibilitychange", onVisibility);
       };
     },
   };

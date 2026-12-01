@@ -19,6 +19,7 @@ import {
   type SessionPolicy,
 } from "@bgp-tycoon/sim";
 import type { FromWorker, LinkView, Query, Speed, ToWorker, View } from "../protocol.ts";
+import { SNAPSHOT_EVERY } from "../protocol.ts";
 
 const VIEW_LOG = 50;
 
@@ -120,12 +121,18 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
     if (engine) post({ type: "view", view: buildView(engine) });
   }
 
+  /** Copied here so the client can keep it while the engine moves on (a real worker clones it again). */
+  function postSnapshot(): void {
+    if (engine) post({ type: "snapshot", state: structuredClone(engine.state), log: structuredClone(log) });
+  }
+
   function start(e: Engine, entries: ActionLogEntry[]): void {
     engine = e;
     log = entries;
     speed = 0;
     postWorld(true);
     postView();
+    postSnapshot();
   }
 
   function runQuery(e: Engine, q: Query): unknown {
@@ -139,8 +146,6 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
         const r = readable(e);
         return traceroute(e.state, routesOf(r), trafficOf(r).loads, q.fromAsn, q.prefix);
       }
-      case "save":
-        return { state: structuredClone(e.state), log: structuredClone(log) };
     }
   }
 
@@ -184,6 +189,7 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
           post({ type: "actionResult", reqId: m.reqId, ok: true });
           postWorld(false);
           postView();
+          postSnapshot();
           return;
         }
         case "query":
@@ -204,6 +210,7 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
       postWorld(false);
       postView();
       for (const reason of explained) post({ type: "pause", reason });
+      if (s.tick % SNAPSHOT_EVERY === 0 || s.ended) postSnapshot();
     },
   };
 }

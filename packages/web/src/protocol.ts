@@ -11,8 +11,7 @@ export type ToWorker =
 
 export type Query =
   | { kind: "lookingGlass"; asn: number; prefix: number }
-  | { kind: "traceroute"; fromAsn: number; prefix: number }
-  | { kind: "save" };
+  | { kind: "traceroute"; fromAsn: number; prefix: number };
 
 /**
  * util is permille of capacity. capacity is current (world.links is only re-sent when links are added, so its
@@ -62,7 +61,12 @@ export type FromWorker =
   | { type: "actionResult"; reqId: number; ok: true }
   | { type: "actionResult"; reqId: number; ok: false; error: string }
   | { type: "queryResult"; reqId: number; result: unknown }
-  | { type: "pause"; reason: LogEntry }; // auto-pause on log entries with `explain`
+  | { type: "pause"; reason: LogEntry } // auto-pause on log entries with `explain`
+  // A copy of the game to save: after new/load, after every applied action and every SNAPSHOT_EVERY ticks.
+  | { type: "snapshot"; state: GameState; log: ActionLogEntry[] };
+
+/** Ticks between periodic snapshots (autosaves). */
+export const SNAPSHOT_EVERY = 30;
 
 /** Ticks per second for each speed. */
 export const TICKS_PER_SECOND: Record<Speed, number> = { 0: 0, 1: 1, 2: 2, 3: 4 };
