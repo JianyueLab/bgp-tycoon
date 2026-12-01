@@ -41,7 +41,7 @@ describe("createGame", () => {
     expect(s.world).toStrictEqual(world);
     expect(s.racks).toEqual([{ datacenter: home.datacenter, since: 0, monthlyCents: RACK_MONTHLY }]);
     expect(s.routers).toEqual([{ router: home.id, since: 0, purchaseCents: 0, monthlyCents: routerPowerMonthly("medium") }]);
-    expect(routerPowerMonthly("medium")).toBe(4860);
+    expect(routerPowerMonthly("medium")).toBe(7290);
     expect([s.circuits, s.contracts, s.ixPorts, s.peerings, s.customers, s.offers, s.events, s.ledger]).toEqual([[], [], [], [], [], [], [], []]);
     expect(home.model).toBe("medium");
   });

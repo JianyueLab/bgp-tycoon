@@ -3,7 +3,7 @@ import { ROUTER_MODELS } from "../world/models.ts";
 
 /** Game balance (plan 5 decision 1). Money in cents; recurring prices are per month unless stated. */
 
-export const START_CASH = 75_000_000;
+export const START_CASH = 25_000_000;
 /** Days per billing month; bills fall on day 30, 60, …. */
 export const MONTH_DAYS = 30;
 /** Cash below zero for this many consecutive days ends the game. */
@@ -11,18 +11,18 @@ export const BANKRUPT_DAYS = 60;
 /** RPKI (`roa_check`) unlocks on this day, or at the first hijack. */
 export const RPKI_UNLOCK_DAY = 365;
 
-export const RACK_MONTHLY = 150_000;
+export const RACK_MONTHLY = 225_000;
 export const ROUTERS_PER_RACK = 4;
 /** Share of the purchase price refunded when a router is sold (percent). */
 export const ROUTER_RESALE_PERCENT = 50;
-export const POWER_CENTS_PER_KWH = 15;
+export const POWER_CENTS_PER_KWH = 22.5;
 export const HOURS_PER_MONTH = 720;
 
 export const XCONNECT_SETUP = 50_000;
-export const XCONNECT_MONTHLY = 20_000;
+export const XCONNECT_MONTHLY = 30_000;
 export const METRO_SETUP = 100_000;
-export const METRO_MONTHLY_PER_10G = 150_000;
-export const LONGHAUL_MONTHLY_PER_KM_PER_10G = 1_200;
+export const METRO_MONTHLY_PER_10G = 225_000;
+export const LONGHAUL_MONTHLY_PER_KM_PER_10G = 1_800;
 
 export const IX_PORT_MONTHLY: Record<number, number> = { 10_000: 80_000, 100_000: 350_000 };
 export const TRANSIT_CENTS_PER_MBPS: Record<"tier1" | "tier2", number> = { tier1: 60, tier2: 100 };
@@ -49,7 +49,7 @@ export function routerPriceCents(model: RouterModelId): number {
   return ROUTER_MODELS[model].priceCents;
 }
 
-/** Monthly power bill of one router: draw × 720 h × $0.15/kWh, rounded to the cent. */
+/** Monthly power bill of one router: draw × 720 h × $0.225/kWh, rounded to the cent. */
 export function routerPowerMonthly(model: RouterModelId): number {
   return Math.round((ROUTER_MODELS[model].powerW * HOURS_PER_MONTH * POWER_CENTS_PER_KWH) / 1000);
 }

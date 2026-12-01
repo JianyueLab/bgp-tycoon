@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { applyAction } from "./actions.ts";
-import { BANKRUPT_DAYS, MONTH_DAYS, START_CASH } from "./balance.ts";
+import { BANKRUPT_DAYS, MONTH_DAYS, RACK_MONTHLY, routerPowerMonthly, START_CASH } from "./balance.ts";
 import { step } from "./day.ts";
 import { createEngine, netOf, type Engine } from "./engine.ts";
 import { operationsScore } from "./score.ts";
 import { deserialize, serialize } from "./serialize.ts";
 import { cityOf, downPlayerSessions, home } from "./testkit.ts";
-import { cityDistanceKm } from "../world/geo.ts";
 
 /** Seed of the scripted Easy year: a tier 1 and an IX in the home city. */
 const SCRIPTED_SEED = "scripted-2";
@@ -91,23 +90,17 @@ describe("scripted Easy year", () => {
 });
 
 describe("bankruptcy", () => {
-  test("a Hard game that overextends on a 100G long haul and then idles goes bankrupt and ends", () => {
-    const e = createEngine("bankrupt-0", "hard");
-    const w = () => e.state.world;
-    const h = home(e);
-    const at = (dc: number) => w().cities[w().datacenters[dc]!.city]!;
-    const far = w().datacenters.reduce((best, dc) => (cityDistanceKm(at(dc.id), at(h.datacenter)) > cityDistanceKm(at(best.id), at(h.datacenter)) ? dc : best));
-    applyAction(e, { type: "buyRouter", datacenter: h.datacenter, model: "large" });
-    applyAction(e, { type: "rentRack", datacenter: far.id });
-    applyAction(e, { type: "buyRouter", datacenter: far.id, model: "large" });
-    const [a, b] = w().routers.filter((r) => r.asn === w().playerAsn && r.model === "large");
-    applyAction(e, { type: "orderCircuit", a: a!.id, b: b!.id, mbps: 100_000 });
-    while (!e.state.ended && e.state.day < 2000) step(e);
-    expect(e.state.ended).toBe(true);
+  // About 160 network recomputations (AI fibre cuts, leaks, hijacks) over 9 years: allow well over the 60 s default.
+  test("a truly idle Easy game pays rack and power until it goes bankrupt on day 3300", () => {
+    const e = createEngine("idle-0", "easy");
+    const monthly = RACK_MONTHLY + routerPowerMonthly(home(e).model);
+    while (!e.state.ended) step(e);
+    // $250,000 at $2,322.90/month: cash goes negative on the 108th bill day (day 3240), the game ends 60 days later.
+    const firstNegative = (Math.floor(START_CASH / monthly) + 1) * MONTH_DAYS;
+    expect(firstNegative).toBe(3240);
+    expect(e.state.day).toBe(firstNegative + BANKRUPT_DAYS);
     expect(e.state.negativeDays).toBe(BANKRUPT_DAYS);
-    // Cash first goes negative on a bill day; bankruptcy follows 60 days later.
-    expect((e.state.day - BANKRUPT_DAYS) % MONTH_DAYS).toBe(0);
     expect(e.state.log.at(-1)!.text).toMatch(/Bankrupt/);
     expect(() => step(e)).toThrow(/ended/);
-  });
+  }, 300_000);
 });

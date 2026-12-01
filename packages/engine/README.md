@@ -356,20 +356,20 @@ Money is in cents (`balance.ts`); recurring prices are per month, billed in full
 
 |Item|Price|
 |---|---|
-|Start cash|$750,000|
-|Rack|$1,500|
+|Start cash|$250,000|
+|Rack|$2,250|
 |Router|small $8,000 · medium $40,000 · large $180,000 (one-off; the starting router is free)|
-|Power|$0.15/kWh × model draw (150 / 450 / 1,500 W) × 720 h|
-|Cross-connect|$500 setup + $200|
-|Metro circuit|$1,000 setup + $1,500 per started 10G|
-|Long-haul circuit|$12 per km per started 10G|
+|Power|$0.225/kWh × model draw (150 / 450 / 1,500 W) × 720 h|
+|Cross-connect|$500 setup + $300|
+|Metro circuit|$1,000 setup + $2,250 per started 10G|
+|Long-haul circuit|$18 per km per started 10G|
 |IX port|10G $800 · 100G $3,500|
 |Transit|tier 1 $0.60/Mbps, tier 2 $1.00/Mbps on a commit of 30% of the ordered capacity|
 |Customers|each offer carries its own price, $1.50–$4.00/Mbps|
 
 **Traffic** (`traffic.ts`): every content and hosting AS sends to every eyeball AS. Per-AS volumes are drawn
 once (2–12 Gbps; hosting a quarter) and grow 2% per month; 30% of each flow is IPv6. A customer adds its
-contracted Mbps, half outbound from the player router of its link and half inbound to that router's loopback,
+contracted Mbps, half outbound starting at the player router the customer connects to and half inbound ending at that router's loopback,
 spread over the 5 largest ASes: the player carries it, not the customer's other providers. Flows are routed
 with `routeFlows` and cached until `netVersion`, the month or the active events change.
 
@@ -381,11 +381,12 @@ ASes with a router in a city where the player has one, at most one per AS. Each 
 current traffic, rounded up to 100 Mbps, with `default` or `full` routes, and expires after 30 days. A customer
 with a delivered share below 95% for 14 consecutive days churns.
 
-**Bankruptcy**: cash below zero for 60 consecutive days ends the game.
+**Bankruptcy**: cash below zero for 60 consecutive days ends the game. A truly idle game pays $2,322.90 a month
+(rack and power of the starting medium router): cash goes negative on day 3240 and the game ends on day 3300.
 
 A scripted Easy year (seed `scripted-2`: 10G tier-1 transit, a 10G IX port over a metro hop, the first two
-offers of 700 and 3,300 Mbps) books $97.6k revenue against $71.7k of bills and ends with $772.8k. Across seeds
-the same script ends between about −$19k and +$71k for the year: two customers carry a home-city setup only
+offers of 700 and 3,300 Mbps) books $97.6k revenue against $91.2k of bills and ends with $256.4k. Across seeds
+the same script ends between about −$39k and +$60k for the year: two customers carry a home-city setup only
 when they are large enough.
 
 ### Events

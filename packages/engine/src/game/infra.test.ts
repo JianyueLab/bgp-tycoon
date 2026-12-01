@@ -25,7 +25,7 @@ describe("racks and routers", () => {
     const e = fresh();
     const { cash, netVersion } = e.state;
     applyAction(e, { type: "rentRack", datacenter: 0 });
-    expect(e.state.racks.at(-1)).toEqual({ datacenter: 0, since: 0, monthlyCents: 150_000 });
+    expect(e.state.racks.at(-1)).toEqual({ datacenter: 0, since: 0, monthlyCents: 225_000 });
     expect(e.state.cash).toBe(cash);
     expect(e.state.netVersion).toBe(netVersion);
   });
@@ -45,7 +45,7 @@ describe("racks and routers", () => {
     expect(e.state.cash).toBe(cash - 800_000);
     expect(e.state.ledger.at(-1)).toEqual({ day: 0, category: "router", text: `Router ${r.hostname} (small)`, cents: -800_000 });
     expect(e.state.routers.at(-1)).toEqual({ router: r.id, since: 0, purchaseCents: 800_000, monthlyCents: routerPowerMonthly("small") });
-    expect(routerPowerMonthly("small")).toBe(1620);
+    expect(routerPowerMonthly("small")).toBe(2430);
     expect(e.state.netVersion).toBeGreaterThan(netVersion);
     expectConsistentWorld(e.state.world);
   });
@@ -146,7 +146,7 @@ describe("circuits", () => {
     const b = routerIn(e, d2);
     const cash = e.state.cash;
     applyAction(e, { type: "orderCircuit", a: a.id, b: b.id, mbps: 20_000 });
-    expect(e.state.circuits.at(-1)).toMatchObject({ kind: "metro", mbps: 20_000, setupCents: METRO_SETUP, monthlyCents: 300_000 });
+    expect(e.state.circuits.at(-1)).toMatchObject({ kind: "metro", mbps: 20_000, setupCents: METRO_SETUP, monthlyCents: 450_000 });
     expect(e.state.world.links.at(-1)).toMatchObject({ kind: "metro", latencyUs: 500 });
     expect(e.state.cash).toBe(cash - METRO_SETUP);
   });
@@ -160,7 +160,7 @@ describe("circuits", () => {
     const cash = e.state.cash;
     applyAction(e, { type: "orderCircuit", a: h.id, b: r.id, mbps: 15_000 });
     const km = cityDistanceKm(w.cities[cityOf(w, h)]!, w.cities[far.city]!);
-    expect(e.state.circuits.at(-1)).toMatchObject({ kind: "longhaul", km, setupCents: 0, monthlyCents: Math.round(1200 * km) * 2 });
+    expect(e.state.circuits.at(-1)).toMatchObject({ kind: "longhaul", km, setupCents: 0, monthlyCents: Math.round(1800 * km) * 2 });
     expect(e.state.world.links.at(-1)).toMatchObject({ kind: "longhaul", latencyUs: Math.round(km * 10) });
     expect(e.state.cash).toBe(cash);
     // A link above 10G takes a 100G port.
@@ -265,7 +265,7 @@ describe("IX ports", () => {
     const r = routerIn(e, dc.id);
     const cash = e.state.cash;
     applyAction(e, { type: "joinIx", ix: ix.id, router: r.id, speedMbps: 100_000 });
-    expect(e.state.ixPorts.at(-1)).toMatchObject({ metro: true, setupCents: METRO_SETUP, monthlyCents: 350_000 + 10 * 150_000 });
+    expect(e.state.ixPorts.at(-1)).toMatchObject({ metro: true, setupCents: METRO_SETUP, monthlyCents: 350_000 + 10 * 225_000 });
     expect(e.state.cash).toBe(cash - METRO_SETUP);
     expectRejected(e, () => applyAction(e, { type: "joinIx", ix: ix.id, router: r.id, speedMbps: 10_000 }), /already has a port/);
     applyAction(e, { type: "leaveIx", ix: ix.id, router: r.id });
