@@ -1,20 +1,14 @@
 import { useEffect, useState } from "preact/hooks";
 import { bindKeys } from "./keys.ts";
 import { setSpeed, speed, world } from "./store.ts";
-import { MapView } from "./ui/MapView.tsx";
+import { Layout } from "./ui/Layout.tsx";
 import { Start } from "./ui/Start.tsx";
-import { TopBar } from "./ui/TopBar.tsx";
 
 const MIN_WIDTH = 960;
 
 function Game() {
   useEffect(() => bindKeys(window, { getSpeed: () => speed.value, setSpeed }), []);
-  return (
-    <div class="game">
-      <TopBar />
-      <MapView />
-    </div>
-  );
+  return <Layout />;
 }
 
 export function App() {
