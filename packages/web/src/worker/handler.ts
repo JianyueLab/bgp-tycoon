@@ -150,6 +150,72 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
     }
   }
 
+  function handle(m: ToWorker): void {
+    switch (m.type) {
+      case "new":
+        start(createEngine(m.seed), []);
+        return;
+      case "load":
+        start(engineFromState(m.state), m.log.slice());
+        return;
+      case "speed":
+        speed = m.speed;
+        postView();
+        return;
+      case "action": {
+        if (!engine) {
+          post({ type: "actionResult", reqId: m.reqId, ok: false, error: "No game running" });
+          return;
+        }
+        try {
+          if (engine.state.ended) throw new ActionError("Run has ended");
+          applyAction(engine, m.action);
+        } catch (err) {
+          if (!(err instanceof ActionError)) throw err;
+          post({ type: "actionResult", reqId: m.reqId, ok: false, error: err.message });
+          return;
+        }
+        log.push({ tick: engine.state.tick, action: m.action });
+        post({ type: "actionResult", reqId: m.reqId, ok: true });
+        postWorld(false);
+        postView();
+        postSnapshot();
+        return;
+      }
+      case "query":
+        post({ type: "queryResult", reqId: m.reqId, result: engine ? runQuery(engine, m.query) : null });
+        return;
+    }
+  }
+
+  function advance(): void {
+    if (!engine || speed === 0 || engine.state.ended) return;
+    const s = engine.state;
+    const t = s.tick;
+    // Every entry `step` logs carries tick t; entries already stamped t came from actions or a loaded save.
+    const seen = new Set(s.log.filter((l) => l.tick === t));
+    step(engine, []);
+    const explained: LogEntry[] = s.log.filter((l) => l.tick === t && l.explain !== undefined && !seen.has(l));
+    if (explained.length > 0 || s.ended) speed = 0;
+    postWorld(false);
+    postView();
+    for (const reason of explained) post({ type: "pause", reason });
+    if (s.tick % SNAPSHOT_EVERY === 0 || s.ended) postSnapshot();
+  }
+
+  /**
+   * A bug (anything but an ActionError) pauses the game and is reported instead of killing the worker silently;
+   * the client fails its pending requests. No view is posted here: building it may be what threw.
+   */
+  function guard(fn: () => void): void {
+    try {
+      fn();
+    } catch (err) {
+      speed = 0;
+      post({ type: "error", message: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
   return {
     get speed() {
       return speed;
@@ -160,58 +226,7 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
     get log() {
       return log;
     },
-
-    onMessage(m) {
-      switch (m.type) {
-        case "new":
-          start(createEngine(m.seed), []);
-          return;
-        case "load":
-          start(engineFromState(m.state), m.log.slice());
-          return;
-        case "speed":
-          speed = m.speed;
-          postView();
-          return;
-        case "action": {
-          if (!engine) {
-            post({ type: "actionResult", reqId: m.reqId, ok: false, error: "No game running" });
-            return;
-          }
-          try {
-            if (engine.state.ended) throw new ActionError("Run has ended");
-            applyAction(engine, m.action);
-          } catch (err) {
-            if (!(err instanceof ActionError)) throw err;
-            post({ type: "actionResult", reqId: m.reqId, ok: false, error: err.message });
-            return;
-          }
-          log.push({ tick: engine.state.tick, action: m.action });
-          post({ type: "actionResult", reqId: m.reqId, ok: true });
-          postWorld(false);
-          postView();
-          postSnapshot();
-          return;
-        }
-        case "query":
-          post({ type: "queryResult", reqId: m.reqId, result: engine ? runQuery(engine, m.query) : null });
-          return;
-      }
-    },
-
-    tick() {
-      if (!engine || speed === 0 || engine.state.ended) return;
-      const s = engine.state;
-      const t = s.tick;
-      // Every entry `step` logs carries tick t; entries already stamped t came from actions or a loaded save.
-      const seen = new Set(s.log.filter((l) => l.tick === t));
-      step(engine, []);
-      const explained: LogEntry[] = s.log.filter((l) => l.tick === t && l.explain !== undefined && !seen.has(l));
-      if (explained.length > 0 || s.ended) speed = 0;
-      postWorld(false);
-      postView();
-      for (const reason of explained) post({ type: "pause", reason });
-      if (s.tick % SNAPSHOT_EVERY === 0 || s.ended) postSnapshot();
-    },
+    onMessage: (m) => guard(() => handle(m)),
+    tick: () => guard(advance),
   };
 }

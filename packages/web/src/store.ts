@@ -13,11 +13,14 @@ export const selection = signal<Selection | null>(null);
 export const pauseReason = signal<LogEntry | null>(null);
 /** The worker's latest copy of the game, written to localStorage by the saver. */
 export const snapshot = signal<{ state: GameState; log: ActionLogEntry[] } | null>(null);
+/** The latest worker failure; the app shows it as a toast. `id` makes a repeated message a new value. */
+export const workerError = signal<{ id: number; text: string } | null>(null);
 
 /** The subset of `Worker` the client needs, so tests can pass a fake. */
 export interface WorkerLike {
   postMessage(m: ToWorker): void;
   onmessage: ((ev: MessageEvent<FromWorker>) => void) | null;
+  onerror?: ((ev: ErrorEvent) => void) | null;
 }
 
 interface Pending {
@@ -34,6 +37,17 @@ function settle(reqId: number, fn: (p: Pending) => void): void {
   if (!p) return;
   pending.delete(reqId);
   fn(p);
+}
+
+/** The worker failed: nothing pending will be answered, and the game is paused. */
+function fail(message: string): void {
+  // Same text for the rejections and the toast, so a failed action's own toast says the same thing.
+  const text = `Simulation error: ${message}`;
+  const all = [...pending.values()];
+  pending.clear();
+  for (const p of all) p.reject(new Error(text));
+  speed.value = 0;
+  workerError.value = { id: (workerError.peek()?.id ?? 0) + 1, text };
 }
 
 function onMessage(m: FromWorker): void {
@@ -57,6 +71,9 @@ function onMessage(m: FromWorker): void {
     case "queryResult":
       settle(m.reqId, (p) => p.resolve(m.result));
       return;
+    case "error":
+      fail(m.message);
+      return;
   }
 }
 
@@ -65,6 +82,15 @@ export function connect(w: WorkerLike): void {
   worker = w;
   pending.clear();
   w.onmessage = (ev) => onMessage(ev.data);
+  // An error that escaped the handler (or a worker that failed to load): pause in case it is still ticking.
+  w.onerror = (ev) => {
+    fail(ev.message || "The simulation stopped unexpectedly");
+    try {
+      w.postMessage({ type: "speed", speed: 0 });
+    } catch {
+      // A worker that cannot take messages is not ticking either.
+    }
+  };
 }
 
 export function send(m: ToWorker): void {

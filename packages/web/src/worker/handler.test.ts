@@ -304,6 +304,21 @@ describe("worker handler", () => {
     }
     expect(pauses.length).toBeGreaterThan(0);
   });
+
+  test("an unexpected failure pauses and posts an error instead of throwing", () => {
+    const { h, out } = setup();
+    h.onMessage({ type: "speed", speed: 3 });
+    // Break the engine the way a bug would: the next tick throws a TypeError, not an ActionError.
+    Object.assign(h.engine!.state, { world: null });
+    expect(() => h.tick()).not.toThrow();
+    expect(h.speed).toBe(0);
+    expect(out.at(-1)).toEqual({ type: "error", message: expect.any(String) });
+
+    // Messages are guarded too: a corrupt save fails inside `load`.
+    const n = out.length;
+    expect(() => h.onMessage({ type: "load", state: {} as never, log: [] })).not.toThrow();
+    expect(out.slice(n).map((m) => m.type)).toEqual(["error"]);
+  });
 });
 
 /**

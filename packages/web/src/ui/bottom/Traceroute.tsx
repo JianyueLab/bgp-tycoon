@@ -18,10 +18,13 @@ export function Traceroute(): JSX.Element | null {
 
   const run = (e: Event) => {
     e.preventDefault();
-    void request({ kind: "traceroute", fromAsn: f, prefix: p }).then((r) => {
-      setLines(tracerouteLines(w, r as TracerouteResult));
-      setTutorialFlag("traceroute", true);
-    });
+    request({ kind: "traceroute", fromAsn: f, prefix: p }).then(
+      (r) => {
+        setLines(tracerouteLines(w, r as TracerouteResult));
+        setTutorialFlag("traceroute", true);
+      },
+      () => {}, // a worker failure, already shown as a toast
+    );
   };
 
   return (

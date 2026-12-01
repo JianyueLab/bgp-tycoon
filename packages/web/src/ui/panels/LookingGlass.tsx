@@ -19,11 +19,14 @@ export function LookingGlass(): JSX.Element | null {
   useEffect(() => {
     if (!w || a === null || p === null) return;
     let live = true;
-    void request({ kind: "lookingGlass", asn: a, prefix: p }).then((r) => {
-      if (!live) return;
-      setRows(routeRows(w, r as Route[]));
-      if (a === w.playerAsn) setTutorialFlag("lookingGlassOwn", true);
-    });
+    request({ kind: "lookingGlass", asn: a, prefix: p }).then(
+      (r) => {
+        if (!live) return;
+        setRows(routeRows(w, r as Route[]));
+        if (a === w.playerAsn) setTutorialFlag("lookingGlassOwn", true);
+      },
+      () => {}, // a worker failure, already shown as a toast
+    );
     return () => {
       live = false;
     };

@@ -1,9 +1,11 @@
+import { effect } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
 import { bindKeys } from "./keys.ts";
 import { createSaver } from "./save.ts";
-import { setSpeed, speed, world } from "./store.ts";
+import { setSpeed, speed, workerError, world } from "./store.ts";
 import { Layout } from "./ui/Layout.tsx";
 import { Start } from "./ui/Start.tsx";
+import { showToast } from "./ui/Toast.tsx";
 import { restoreUi, startUiTracking, uiSnapshot, type UiSnapshot } from "./ui/uiState.ts";
 
 const MIN_WIDTH = 960;
@@ -25,7 +27,12 @@ export function App() {
   useEffect(() => {
     const stopTracking = startUiTracking();
     const stopSaving = saver.start();
+    const stopErrors = effect(() => {
+      const e = workerError.value;
+      if (e) showToast(e.text);
+    });
     return () => {
+      stopErrors();
       stopSaving();
       stopTracking();
     };

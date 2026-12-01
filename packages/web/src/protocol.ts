@@ -65,7 +65,9 @@ export type FromWorker =
   | { type: "queryResult"; reqId: number; result: unknown }
   | { type: "pause"; reason: LogEntry } // auto-pause on log entries with `explain`
   // A copy of the game to save: after new/load, after every applied action and every SNAPSHOT_EVERY ticks.
-  | { type: "snapshot"; state: GameState; log: ActionLogEntry[] };
+  | { type: "snapshot"; state: GameState; log: ActionLogEntry[] }
+  // An unexpected failure in the worker; it has paused itself.
+  | { type: "error"; message: string };
 
 /** Ticks between periodic snapshots (autosaves). */
 export const SNAPSHOT_EVERY = 30;
