@@ -1,0 +1,56 @@
+import type { Action, ActionLogEntry, ActiveEvent, Customer, GameState, LogEntry, MonthReport, World } from "@bgp-tycoon/sim";
+
+export type Speed = 0 | 1 | 2 | 3;
+
+export type ToWorker =
+  | { type: "new"; seed: string }
+  | { type: "load"; state: GameState; log: ActionLogEntry[] }
+  | { type: "action"; action: Action; reqId: number }
+  | { type: "speed"; speed: Speed } // 0 = paused
+  | { type: "query"; reqId: number; query: Query };
+
+export type Query =
+  | { kind: "lookingGlass"; asn: number; prefix: number }
+  | { kind: "traceroute"; fromAsn: number; prefix: number }
+  | { kind: "save" };
+
+/** util is permille of capacity. */
+export interface LinkView {
+  id: number;
+  status: "up" | "down" | "removed";
+  load: number;
+  util: number;
+}
+
+export interface View {
+  tick: number;
+  cash: number;
+  netWorth: number;
+  playerPrice: number;
+  marketPrice: number;
+  pops: number[];
+  ixMemberships: number[];
+  customers: Customer[];
+  links: LinkView[];
+  events: ActiveEvent[];
+  log: LogEntry[];
+  lastReport: MonthReport | null;
+  unlocked: GameState["unlocked"];
+  blackholed: number[];
+  reach: number;
+  ended: boolean;
+  endReason: GameState["endReason"];
+  speed: Speed;
+  worldLinkCount: number;
+}
+
+export type FromWorker =
+  | { type: "world"; world: World } // after new/load and whenever world.links or world.roas grows
+  | { type: "view"; view: View }
+  | { type: "actionResult"; reqId: number; ok: true }
+  | { type: "actionResult"; reqId: number; ok: false; error: string }
+  | { type: "queryResult"; reqId: number; result: unknown }
+  | { type: "pause"; reason: LogEntry }; // auto-pause on log entries with `explain`
+
+/** Ticks per second for each speed. */
+export const TICKS_PER_SECOND: Record<Speed, number> = { 0: 0, 1: 1, 2: 2, 3: 4 };
