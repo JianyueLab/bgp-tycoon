@@ -4,6 +4,7 @@
   "workspaces": ["packages/*"],
   "scripts": {
     "check": "tsc -p packages/sim --noEmit",
+    "lint": "bun scripts/check-sim-purity.ts",
     "test": "bun test"
   },
   "devDependencies": {
