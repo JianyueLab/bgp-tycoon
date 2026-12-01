@@ -7,7 +7,10 @@ export const MAP_PX_H = MAP_H * TILE_PX;
 
 export type Zoom = 1 | 2 | 3;
 
-/** Viewport in screen pixels; `offX/offY` is where the map origin lands on screen. */
+/**
+ * Viewport in device pixels (the canvas backing store), so integer scales land on whole device
+ * pixels at any devicePixelRatio. `offX/offY` is where the map origin lands.
+ */
 export interface Camera {
   viewW: number;
   viewH: number;
@@ -15,6 +18,33 @@ export interface Camera {
   zoom: Zoom;
   offX: number;
   offY: number;
+}
+
+export interface BackingSize {
+  /** Backing store in device pixels. */
+  w: number;
+  h: number;
+  /** CSS size that makes one backing pixel exactly one device pixel. */
+  cssW: number;
+  cssH: number;
+}
+
+/**
+ * Canvas backing size for a CSS box: the observer's device-pixel box when the browser reports one
+ * (ResizeObserver `devicePixelContentBoxSize`) and it agrees with css × dpr to within pixel snapping,
+ * else round(css × dpr). Chromium's emulated device scale factor reports the unscaled box, so a box
+ * that disagrees with the DPR is ignored.
+ */
+export function backingSize(cssW: number, cssH: number, dpr: number, deviceBox: { w: number; h: number } | null): BackingSize {
+  const box = deviceBox && Math.abs(deviceBox.w - cssW * dpr) <= 1 && Math.abs(deviceBox.h - cssH * dpr) <= 1 ? deviceBox : null;
+  const w = Math.max(1, box?.w ?? Math.round(cssW * dpr));
+  const h = Math.max(1, box?.h ?? Math.round(cssH * dpr));
+  return { w, h, cssW: w / dpr, cssH: h / dpr };
+}
+
+/** A point relative to the canvas in CSS pixels, in backing (device) pixels. */
+export function cssToDevice(x: number, y: number, rect: { width: number; height: number }, backing: { w: number; h: number }): { x: number; y: number } {
+  return { x: (x * backing.w) / rect.width, y: (y * backing.h) / rect.height };
 }
 
 export function fitScale(availW: number, availH: number): number {

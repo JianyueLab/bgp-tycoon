@@ -1,10 +1,23 @@
 import { useEffect, useRef } from "preact/hooks";
-import { createCamera, MAP_PX_H, MAP_PX_W, pan, resizeCamera, screenToMap, zoomAt, type Camera, type Zoom } from "../camera.ts";
+import {
+  backingSize,
+  createCamera,
+  cssToDevice,
+  MAP_PX_H,
+  MAP_PX_W,
+  pan,
+  resizeCamera,
+  screenToMap,
+  zoomAt,
+  type BackingSize,
+  type Camera,
+  type Zoom,
+} from "../camera.ts";
 import { cityAt, drawFrame } from "../render/map.ts";
 import { drawTerrain, generateTerrain } from "../render/terrain.ts";
 import { selection, view, world } from "../store.ts";
 
-/** Pointer travel (screen px) below which a press counts as a click, not a drag. */
+/** Pointer travel (CSS px) below which a press counts as a click, not a drag. */
 const CLICK_SLOP = 4;
 
 export function MapView() {
@@ -25,19 +38,43 @@ export function MapView() {
     const tctx = terrain.getContext("2d");
     if (tctx) drawTerrain(tctx, generateTerrain(w.seed, w.cities));
 
+    // The camera works in device pixels: the backing store matches the device-pixel box and the
+    // CSS size is backing / dpr, so the integer scale lands on whole device pixels at any DPR.
     let camera: Camera | null = null;
+    let backing: BackingSize = backingSize(1, 1, 1, null);
+    let last = { cssW: wrap.clientWidth, cssH: wrap.clientHeight, box: null as { w: number; h: number } | null };
     const fit = () => {
-      const cw = Math.max(1, Math.floor(wrap.clientWidth));
-      const ch = Math.max(1, Math.floor(wrap.clientHeight));
-      canvas.width = cw;
-      canvas.height = ch;
-      canvas.style.width = `${cw}px`;
-      canvas.style.height = `${ch}px`;
-      camera = camera ? resizeCamera(camera, cw, ch) : createCamera(cw, ch);
+      const b = backingSize(last.cssW, last.cssH, window.devicePixelRatio || 1, last.box);
+      if (canvas.width !== b.w) canvas.width = b.w;
+      if (canvas.height !== b.h) canvas.height = b.h;
+      canvas.style.width = `${b.cssW}px`;
+      canvas.style.height = `${b.cssH}px`;
+      backing = b;
+      camera = camera ? resizeCamera(camera, b.w, b.h) : createCamera(b.w, b.h);
     };
     fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(wrap);
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const box = entry.devicePixelContentBoxSize?.[0];
+      last = { cssW: entry.contentRect.width, cssH: entry.contentRect.height, box: box ? { w: box.inlineSize, h: box.blockSize } : null };
+      fit();
+    });
+    try {
+      ro.observe(wrap, { box: "device-pixel-content-box" });
+    } catch {
+      ro.observe(wrap); // browsers without device-pixel-content-box
+    }
+    // A DPR change (browser zoom, other monitor) may not resize the element. Refit: backingSize drops
+    // a device box that no longer matches the new DPR, and a later observer callback corrects it.
+    let dprQuery: MediaQueryList | null = null;
+    const onDpr = () => {
+      dprQuery?.removeEventListener("change", onDpr);
+      dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      dprQuery.addEventListener("change", onDpr);
+      fit();
+    };
+    onDpr();
 
     let raf = 0;
     const frame = (time: number) => {
@@ -48,22 +85,25 @@ export function MapView() {
     };
     raf = requestAnimationFrame(frame);
 
+    // Pointer positions are converted to device pixels; drag tracks the last applied device position.
     let drag: { id: number; x: number; y: number; travel: number } | null = null;
     const local = (e: MouseEvent) => {
       const r = canvas.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top };
+      return cssToDevice(e.clientX - r.left, e.clientY - r.top, r, backing);
     };
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 };
+      const p = local(e);
+      drag = { id: e.pointerId, x: p.x, y: p.y, travel: 0 };
     };
     const onMove = (e: PointerEvent) => {
       if (!drag || drag.id !== e.pointerId || !camera) return;
-      const dx = Math.round(e.clientX - drag.x);
-      const dy = Math.round(e.clientY - drag.y);
+      const p = local(e);
+      const dx = Math.round(p.x - drag.x);
+      const dy = Math.round(p.y - drag.y);
       if (dx === 0 && dy === 0) return;
-      drag.travel += Math.abs(dx) + Math.abs(dy);
+      drag.travel += (Math.abs(dx) + Math.abs(dy)) / (window.devicePixelRatio || 1);
       drag.x += dx;
       drag.y += dy;
       if (drag.travel >= CLICK_SLOP) canvas.classList.add("dragging");
@@ -97,6 +137,7 @@ export function MapView() {
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      dprQuery?.removeEventListener("change", onDpr);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
