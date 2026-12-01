@@ -157,3 +157,15 @@ test("generated worlds give every non-player AS a route to every non-player pref
     }
   }
 });
+
+test("maxRounds caps the computation", () => {
+  const spec: [number, number, LinkRel][] = [[1, 4, "p2c"], [2, 4, "p2c"], [3, 4, "p2c"], [1, 2, "p2p"], [2, 3, "p2p"], [3, 1, "p2p"]];
+  const policies = emptyPolicies();
+  policies.sessions[sessionKey(1, 3)] = { localPref: 300 };
+  policies.sessions[sessionKey(2, 4)] = { localPref: 300 };
+  policies.sessions[sessionKey(3, 5)] = { localPref: 300 };
+  const ls = links(spec);
+  const res = computeRoutes({ asns: [1, 2, 3, 4], links: ls, origins: [1, 2, 3, 4].map((asn) => ({ prefix: asn - 1, asn })), roas: [], policies, prefixCount: 4, maxRounds: 3 });
+  expect(res.rounds).toBe(3);
+  expect(res.converged).toBe(false);
+});
