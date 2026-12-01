@@ -1,7 +1,7 @@
 import { DDOS_MULTIPLIER, DEMAND_DIV } from "../balance.ts";
 import type { BgpResult } from "../bgp/compute.ts";
 import { idiv } from "../fixed.ts";
-import { asIndex, forwardWith, type ForwardOutcome } from "./routing.ts";
+import { asIndex, forwardInto } from "./routing.ts";
 import type { GameState } from "./state.ts";
 
 export interface TrafficResult {
@@ -15,10 +15,30 @@ export interface TrafficResult {
   asTraffic: number[];
 }
 
-interface Flow {
-  mbps: number;
-  outcome: ForwardOutcome;
-  links: number[];
+/** Decision 7: content AS `c` sends `down` Mbps to eyeball AS `e`, which sends `up` back, for every such pair in order. */
+function forEachDemand(state: GameState, visit: (c: number, e: number, down: number, up: number) => void): void {
+  const n = state.world.ases.length;
+  const div = 1000 * DEMAND_DIV;
+  for (let c = 0; c < n; c++) {
+    const cs = state.contentSize[c] ?? 0;
+    if (cs <= 0) continue;
+    for (let e = 0; e < n; e++) {
+      const es = state.eyeballSize[e] ?? 0;
+      if (es <= 0 || e === c) continue;
+      const down = idiv(cs * es * state.demandMul, div);
+      visit(c, e, down, idiv(down, 8));
+    }
+  }
+}
+
+/** `computeTraffic(...).asTraffic` without forwarding anything: it depends on demand only, not on routing. */
+export function asTrafficOf(state: GameState): number[] {
+  const asTraffic = new Array<number>(state.world.ases.length).fill(0);
+  forEachDemand(state, (c, e, down, up) => {
+    asTraffic[c] = (asTraffic[c] ?? 0) + down + up;
+    asTraffic[e] = (asTraffic[e] ?? 0) + down + up;
+  });
+  return asTraffic;
 }
 
 /**
@@ -40,38 +60,41 @@ export function computeTraffic(state: GameState, routes: BgpResult): TrafficResu
   }
 
   const loads = new Array<number>(world.links.length).fill(0);
-  const asTraffic = new Array<number>(n).fill(0);
-  const flows: Flow[] = [];
+  const asTraffic = asTrafficOf(state);
+  // Delivered flows: Mbps and the slice flowLinks[flowStart[f] .. flowStart[f + 1]) of their links.
+  const flowMbps: number[] = [];
+  const flowStart: number[] = [0];
+  const flowLinks: number[] = [];
+  const asPath: number[] = [];
+  const hops: number[] = [];
   let dropped = 0;
+  let hijacked = 0;
 
   const send = (from: number, to: number, mbps: number): void => {
     const prefix = prefixOf[to] ?? -1;
-    const fromAsn = world.ases[from]?.asn ?? -1;
     if (mbps <= 0) return;
     if (prefix < 0) {
       dropped += mbps;
       return;
     }
-    const f = forwardWith(state, routes, index, fromAsn, prefix);
-    for (const id of f.links) loads[id] = (loads[id] ?? 0) + mbps;
-    flows.push({ mbps, outcome: f.outcome, links: f.links });
+    asPath.length = 0;
+    asPath.push(world.ases[from]?.asn ?? -1);
+    hops.length = 0;
+    const outcome = forwardInto(state, routes, index, prefix, asPath, hops);
+    for (const id of hops) loads[id] = (loads[id] ?? 0) + mbps;
+    if (outcome === "dropped") dropped += mbps;
+    else if (outcome === "hijacked") hijacked += mbps;
+    else {
+      flowMbps.push(mbps);
+      for (const id of hops) flowLinks.push(id);
+      flowStart.push(flowLinks.length);
+    }
   };
 
-  const div = 1000 * DEMAND_DIV;
-  for (let c = 0; c < n; c++) {
-    const cs = state.contentSize[c] ?? 0;
-    if (cs <= 0) continue;
-    for (let e = 0; e < n; e++) {
-      const es = state.eyeballSize[e] ?? 0;
-      if (es <= 0 || e === c) continue;
-      const down = idiv(cs * es * state.demandMul, div);
-      const up = idiv(down, 8);
-      asTraffic[c] = (asTraffic[c] ?? 0) + down + up;
-      asTraffic[e] = (asTraffic[e] ?? 0) + down + up;
-      send(c, e, down);
-      send(e, c, up);
-    }
-  }
+  forEachDemand(state, (c, e, down, up) => {
+    send(c, e, down);
+    send(e, c, up);
+  });
 
   // DDoS: DDOS_MULTIPLIER × the target's normal traffic, spread evenly over every AS with contentSize > 0 (tier2s included).
   const sources: number[] = [];
@@ -91,20 +114,13 @@ export function computeTraffic(state: GameState, routes: BgpResult): TrafficResu
   }
 
   let delivered = 0;
-  let hijacked = 0;
-  for (const f of flows) {
-    if (f.outcome === "dropped") {
-      dropped += f.mbps;
-      continue;
-    }
-    if (f.outcome === "hijacked") {
-      hijacked += f.mbps;
-      continue;
-    }
+  for (let f = 0; f < flowMbps.length; f++) {
+    const mbps = flowMbps[f] as number;
     // Worst capacity/load ratio: compare cap_a/load_a < cap_b/load_b by cross-multiplying.
     let cap = 1;
     let load = 1;
-    for (const id of f.links) {
+    for (let k = flowStart[f] as number; k < (flowStart[f + 1] as number); k++) {
+      const id = flowLinks[k] as number;
       const c = world.links[id]?.capacityMbps ?? 0;
       const l = loads[id] ?? 0;
       if (l > c && c * load < cap * l) {
@@ -112,9 +128,9 @@ export function computeTraffic(state: GameState, routes: BgpResult): TrafficResu
         load = l;
       }
     }
-    const got = idiv(f.mbps * cap, load);
+    const got = idiv(mbps * cap, load);
     delivered += got;
-    dropped += f.mbps - got;
+    dropped += mbps - got;
   }
 
   return { loads, delivered, dropped, hijacked, asTraffic };

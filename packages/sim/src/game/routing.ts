@@ -29,7 +29,9 @@ export interface ForwardResult {
 
 function originates(state: GameState, asn: number, prefix: number): boolean {
   if (state.world.prefixes[prefix]?.owner === asn) return true;
-  return state.extraOrigins.some((o) => o.prefix === prefix && o.asn === asn);
+  // A loop, not `some`: this runs on every hop of every flow.
+  for (const o of state.extraOrigins) if (o.prefix === prefix && o.asn === asn) return true;
+  return false;
 }
 
 /** asn -> index into `routes.asns`. Build once and pass to `forwardWith` when forwarding many flows. */
@@ -52,10 +54,25 @@ export function forwardWith(
 ): ForwardResult {
   const asPath = [fromAsn];
   const links: number[] = [];
+  return { outcome: forwardInto(state, routes, index, prefix, asPath, links), asPath, links };
+}
+
+/**
+ * `forwardWith` into caller-owned arrays, for callers that forward many flows: `asPath` holds just the source ASN
+ * and `links` is empty on entry. Appends the ASes and link ids walked.
+ */
+export function forwardInto(
+  state: GameState,
+  routes: BgpResult,
+  index: Map<number, number>,
+  prefix: number,
+  asPath: number[],
+  links: number[],
+): ForwardOutcome {
   const owner = state.world.prefixes[prefix]?.owner ?? -1;
-  let cur = fromAsn;
+  let cur = asPath[0] as number;
   for (;;) {
-    if (originates(state, cur, prefix)) return { outcome: cur === owner ? "delivered" : "hijacked", asPath, links };
+    if (originates(state, cur, prefix)) return cur === owner ? "delivered" : "hijacked";
     if (links.length >= MAX_HOPS) break;
     const i = index.get(cur) ?? -1;
     const route = i < 0 ? null : (routes.best[i]?.[prefix] ?? null);
@@ -66,7 +83,7 @@ export function forwardWith(
     links.push(route.via);
     cur = next;
   }
-  return { outcome: "dropped", asPath, links };
+  return "dropped";
 }
 
 /** latencyMs is fixed-point (×1000) and cumulative. */

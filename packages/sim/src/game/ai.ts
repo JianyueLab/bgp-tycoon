@@ -4,6 +4,7 @@ import { chance } from "../rng.ts";
 import { routesOf, trafficOf, type Engine } from "./engine.ts";
 import { asIndex, forwardWith } from "./routing.ts";
 import { addLog, type Customer } from "./state.ts";
+import { asTrafficOf } from "./traffic.ts";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -30,7 +31,7 @@ export function playerReach(e: Engine): number {
 export function resizeCustomerLinks(e: Engine): void {
   const s = e.state;
   if (s.customers.length === 0) return;
-  const { asTraffic } = trafficOf(e);
+  const asTraffic = asTrafficOf(s);
   let changed = false;
   for (const c of s.customers) {
     const link = s.world.links[c.link];
@@ -105,7 +106,7 @@ export function acquire(e: Engine): void {
   const reputation =
     s.customers.length === 0 ? 700 : idiv(s.customers.reduce((sum, c) => sum + c.satisfaction, 0), s.customers.length);
   const permille = idiv(ACQUIRE_BASE * priceFactor * reputation * reach, 1_000_000_000);
-  const { asTraffic } = trafficOf(e);
+  const asTraffic = asTrafficOf(s);
   let signed = 0;
   // world.ases is sorted by asn: ascending order.
   s.world.ases.forEach((a, i) => {
