@@ -1,0 +1,7 @@
+diagnostics:
+bird.conf:4:3 bgp_community is locked: communities are not available yet [error locked]
+bird.conf:4:21 pair literals are locked: communities are not available yet [error locked]
+bird.conf:5:6 bgp_large_community is locked: communities are not available yet [error locked]
+bird.conf:5:29 large community literals are locked: communities are not available yet [error locked]
+bird.conf:6:3 type clist is locked: communities are not available yet [error locked]
+config: null

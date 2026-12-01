@@ -1,0 +1,6 @@
+diagnostics:
+bird.conf:3:3 loops are not supported by the game [error unsupported]
+bird.conf:4:6 attribute bgp_ext_community is not supported by the game [error unsupported]
+bird.conf:5:3 modifying gw is not supported by the game [error unsupported]
+bird.conf:6:3 unset() is not supported by the game [error unsupported]
+config: null

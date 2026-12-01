@@ -197,24 +197,35 @@ class Machine {
   }
 
   private prop(v: Value, name: string): Value {
-    switch (`${v.t}.${name}`) {
-      case "bgppath.len": return int((v as Extract<Value, { t: "bgppath" }>).v.length);
-      case "bgppath.first": return int((v as Extract<Value, { t: "bgppath" }>).v[0] ?? 0);
-      case "bgppath.last": return int((v as Extract<Value, { t: "bgppath" }>).v.at(-1) ?? 0);
-      case "clist.len":
-      case "lclist.len": return int((v as Extract<Value, { t: "clist" | "lclist" }>).v.length);
-      case "prefix.len": return int((v as Extract<Value, { t: "prefix" }>).v.len);
-      case "prefix.ip": {
-        const p = (v as Extract<Value, { t: "prefix" }>).v;
-        return { t: "ip", v: p.af === 4 ? { af: 4, v: p.v } : { af: 6, v: p.v } };
+    switch (v.t) {
+      case "bgppath":
+        if (name === "len") return int(v.v.length);
+        if (name === "first") return int(v.v[0] ?? 0);
+        if (name === "last") return int(v.v.at(-1) ?? 0);
+        break;
+      case "clist":
+      case "lclist":
+        if (name === "len") return int(v.v.length);
+        break;
+      case "prefix": {
+        const p = v.v;
+        if (name === "len") return int(p.len);
+        if (name === "ip") return { t: "ip", v: p.af === 4 ? { af: 4, v: p.v } : { af: 6, v: p.v } };
+        if (name === "type") return { t: "enum", kind: "net", v: p.af === 4 ? "NET_IP4" : "NET_IP6" };
+        break;
       }
-      case "prefix.type": return { t: "enum", kind: "net", v: (v as Extract<Value, { t: "prefix" }>).v.af === 4 ? "NET_IP4" : "NET_IP6" };
-      case "ip.is_v4": return bool((v as Extract<Value, { t: "ip" }>).v.af === 4);
-      case "pair.asn": return int((v as Extract<Value, { t: "pair" }>).v[0]);
-      case "pair.data": return int((v as Extract<Value, { t: "pair" }>).v[1]);
-      case "lc.asn": return int((v as Extract<Value, { t: "lc" }>).v[0]);
-      case "lc.data1": return int((v as Extract<Value, { t: "lc" }>).v[1]);
-      case "lc.data2": return int((v as Extract<Value, { t: "lc" }>).v[2]);
+      case "ip":
+        if (name === "is_v4") return bool(v.v.af === 4);
+        break;
+      case "pair":
+        if (name === "asn") return int(v.v[0]);
+        if (name === "data") return int(v.v[1]);
+        break;
+      case "lc":
+        if (name === "asn") return int(v.v[0]);
+        if (name === "data1") return int(v.v[1]);
+        if (name === "data2") return int(v.v[2]);
+        break;
     }
     throw new FilterError(`Unknown property .${name} of ${v.t}`);
   }
@@ -385,12 +396,11 @@ class Machine {
   // ---- set literals ----
 
   buildSet(items: readonly SetItem[], env: Env): Value {
-    const first = items[0];
-    if (first === undefined) return { t: "int set", v: [] };
-    if (items.some((i) => (i.k === "prefix") !== (first.k === "prefix"))) throw new FilterError("Mixed types in set");
-    if (first.k === "prefix") {
-      const pats = items.map((i) => {
-        const it = i as Extract<SetItem, { k: "prefix" }>;
+    if (items.length === 0) return { t: "int set", v: [] };
+    const prefixItems = items.filter((i) => i.k === "prefix");
+    if (prefixItems.length !== 0 && prefixItems.length !== items.length) throw new FilterError("Mixed types in set");
+    if (prefixItems.length !== 0) {
+      const pats = prefixItems.map((it) => {
         const pat = prefixPattern(it.p, it.mod);
         if (pat.lo > pat.hi || pat.hi > maxLen(it.p.af)) throw new FilterError(`Invalid prefix pattern range {${pat.lo}, ${pat.hi}} for ${formatPrefix(it.p)}`);
         return pat;

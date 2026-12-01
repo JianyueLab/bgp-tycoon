@@ -12,6 +12,8 @@ class ParseError extends Error {
     super("parse error");
   }
 }
+/** An item already reported (as unsupported) that the caller skips without a syntax error. */
+class SkipItem extends ParseError {}
 
 const TYPE_WORDS = new Set(["int", "bool", "ip", "prefix", "string", "pair", "quad", "lc", "ec", "rd", "enum", "bytestring", "bgppath", "bgpmask", "clist", "eclist", "lclist"]);
 const SET_TYPES = new Set(["int", "pair", "prefix", "lc", "quad", "ip", "ec", "rd", "enum", "string"]);
@@ -85,7 +87,7 @@ class Parser {
         if (d !== null) decls.push(d);
       } catch (e) {
         if (!(e instanceof ParseError)) throw e;
-        this.syntax(e.tok);
+        if (!(e instanceof SkipItem)) this.syntax(e.tok);
         this.recover(true);
       }
     }
@@ -142,6 +144,18 @@ class Parser {
     this.i++;
     return t.value;
   }
+  /**
+   * A number in a protocol option. BIRD also accepts constant expressions there (`local as MYAS`);
+   * the game does not, and says so instead of reporting a syntax error.
+   */
+  private optNumber(): number {
+    const t = this.peek();
+    if (t.kind === "ident" && !RESERVED.has(t.text)) {
+      this.report(posOf(t), "unsupported", "constants in protocol options are not supported by the game");
+      throw new SkipItem(t);
+    }
+    return this.expectNumber();
+  }
   private expectString(): string {
     const t = this.peek();
     if (t.kind !== "string") this.fail();
@@ -157,8 +171,7 @@ class Parser {
   /** A number or a dotted-quad IPv4 address as an unsigned 32-bit value. */
   private expectQuad(): number {
     const t = this.peek();
-    if (t.kind === "number") return this.expectNumber();
-    if (t.kind !== "ip") this.fail();
+    if (t.kind !== "ip") return this.optNumber();
     this.i++;
     if (t.value.af !== 4) {
       this.report(posOf(t), "semantic", "IPv4 address expected");
@@ -261,7 +274,7 @@ class Parser {
         item();
       } catch (e) {
         if (!(e instanceof ParseError)) throw e;
-        this.syntax(e.tok);
+        if (!(e instanceof SkipItem)) this.syntax(e.tok);
         this.recover(false);
       }
     }
@@ -348,7 +361,7 @@ class Parser {
     this.expectP("{");
     const opts = this.protoBody(kind);
     if (isTemplate) return { k: "template", pos, kind: "bgp", name: nameTok!.text, namePos: posOf(nameTok!), from, fromPos, opts };
-    return { k: "protocol", pos, kind, version, name: nameTok?.text ?? null, namePos: posOf(nameTok ?? kindTok), from, fromPos, opts };
+    return { k: "protocol", pos, kind, version, name: nameTok?.text ?? null, namePos: nameTok === null ? pos : posOf(nameTok), from, fromPos, opts };
   }
 
   private func(): Decl {
@@ -474,7 +487,7 @@ class Parser {
           this.recover(false);
           return { k: w, pos, ip, asn: null };
         }
-        if (this.eatId("as")) asn = this.expectNumber();
+        if (this.eatId("as")) asn = this.optNumber();
         if (ip === null && asn === null) this.fail();
         this.semi();
         return { k: w, pos, ip, asn };
@@ -486,7 +499,7 @@ class Parser {
         return { k: "sourceAddress", pos, ip };
       }
       case "multihop": {
-        const n = this.peek().kind === "number" ? this.expectNumber() : 64;
+        const n = this.isP(";") ? 64 : this.optNumber();
         this.semi();
         return { k: "multihop", pos, n };
       }
@@ -508,7 +521,7 @@ class Parser {
         }
       case "default": {
         this.expectKw("bgp_local_pref");
-        const v = this.expectNumber();
+        const v = this.optNumber();
         this.semi();
         return { k: "defaultLocalPref", pos, v };
       }
@@ -590,7 +603,7 @@ class Parser {
       case "cost":
       case "hello":
       case "dead":
-        o = { k: t.text, pos, v: this.expectNumber() };
+        o = { k: t.text, pos, v: this.optNumber() };
         break;
       case "stub":
         o = { k: "stub", pos, v: this.switchValue() };
@@ -628,7 +641,7 @@ class Parser {
       case "export": {
         if (t.text === "import" && this.eatId("limit")) {
           let limit: number | null = null;
-          if (!this.eatId("off")) limit = this.expectNumber();
+          if (!this.eatId("off")) limit = this.optNumber();
           if (this.eatId("action")) {
             this.next();
             this.report(pos, "unsupported", "import limit action is ignored by the game", "warning");
@@ -796,9 +809,10 @@ class Parser {
           return;
         }
       }
-      if (cur === null) this.fail();
+      const body: Stmt[] | null = cur;
+      if (body === null) this.fail();
       const s = this.stmt();
-      if (s !== null) (cur as Stmt[]).push(s);
+      if (s !== null) body.push(s);
     });
     return { k: "case", pos, e, arms, else: els };
   }

@@ -1,0 +1,12 @@
+diagnostics:
+config:
+{
+  "routerId": 3221225985,
+  "protocols": [
+    {
+      "kind": "device",
+      "name": "device1"
+    }
+  ],
+  "roaTables": []
+}

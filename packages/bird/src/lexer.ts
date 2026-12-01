@@ -1,5 +1,5 @@
 import type { Diagnostic, DiagnosticKind, IpAddr, Prefix } from "@bgp-tycoon/core";
-import { IpError, formatPrefix, parseIp, parsePrefix } from "@bgp-tycoon/core";
+import { IpError, formatPrefix, parseIp, parsePrefix, prefixOf } from "@bgp-tycoon/core";
 
 interface TokenBase { line: number; col: number; text: string }
 export type Token =
@@ -87,6 +87,8 @@ export function lex(text: string, file: string): LexResult {
       if (addr === null || addr.af !== 6 || isIdentChar(end)) {
         while (isIdentChar(end) || text[end] === ":") end++;
         diag(startLine, col, "syntax", "invalid IPv6 address");
+        // A placeholder keeps the parser from reporting a second error for the same text.
+        tokens.push({ kind: "ip", text: text.slice(i, end), value: { af: 6, v: 0n }, line: startLine, col });
         advance(end);
         continue;
       }
@@ -108,7 +110,12 @@ export function lex(text: string, file: string): LexResult {
         if (dotted.split(".").length === 4) {
           try { addr = parseIp(dotted); } catch (e) { if (!(e instanceof IpError)) throw e; }
         }
-        if (addr === null) { diag(startLine, col, "syntax", "invalid IPv4 address"); advance(end); continue; }
+        if (addr === null) {
+          diag(startLine, col, "syntax", "invalid IPv4 address");
+          tokens.push({ kind: "ip", text: dotted, value: { af: 4, v: 0 }, line: startLine, col });
+          advance(end);
+          continue;
+        }
         pushAddr(dotted, addr, end, startLine, col);
         continue;
       }
@@ -149,13 +156,18 @@ export function lex(text: string, file: string): LexResult {
     const len = Number(px.slice(1));
     const max = addr.af === 4 ? 32 : 128;
     advance(end + px.length);
-    if (len > max) { diag(l, c, "syntax", `Invalid prefix length ${len}`); return; }
+    if (len > max) {
+      diag(l, c, "syntax", `Invalid prefix length ${len}`);
+      tokens.push({ kind: "prefix", text: full, value: prefixOf(addr, max), line: l, col: c });
+      return;
+    }
     try {
       tokens.push({ kind: "prefix", text: full, value: parsePrefix(full), line: l, col: c });
     } catch (e) {
       if (!(e instanceof IpError)) throw e;
       const fixed = parsePrefix(full, { normalize: true });
       diag(l, c, "syntax", `Invalid IPv${addr.af} prefix ${full}, maybe you wanted ${formatPrefix(fixed)}`);
+      tokens.push({ kind: "prefix", text: full, value: fixed, line: l, col: c });
     }
   }
 }

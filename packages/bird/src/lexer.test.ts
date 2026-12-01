@@ -96,6 +96,12 @@ test("invalid addresses and prefixes", () => {
   expect(diags("1:2:3::4::5")).toEqual(["1:1 syntax invalid IPv6 address"]);
 });
 
+test("invalid literals leave a placeholder token so the parser does not report them twice", () => {
+  expect(kinds("1.2.3; 1:2:3::4::5; 10.0.0.0/33; 10.0.0.1/8;")).toEqual([
+    "ip:0.0.0.0", "punct:;", "ip:::", "punct:;", "prefix:10.0.0.0/32", "punct:;", "prefix:10.0.0.0/8", "punct:;", "eof:",
+  ]);
+});
+
 test("unknown characters", () => {
   expect(diags("a $ b")).toEqual(["1:3 syntax unexpected character '$'"]);
 });

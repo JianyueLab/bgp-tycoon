@@ -1,0 +1,3 @@
+diagnostics:
+bird.conf:4:1 syntax error, unexpected end of file [error syntax]
+config: null

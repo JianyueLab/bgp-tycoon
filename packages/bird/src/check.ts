@@ -76,7 +76,8 @@ const METHODS: Record<string, Record<string, Ty[]>> = {
 };
 
 const own = <T>(rec: Record<string, T>, k: string): T | undefined => (Object.hasOwn(rec, k) ? rec[k] : undefined);
-const show = (t: Ty): string => (t.startsWith("enum:") ? "enum" : t);
+const ENUM_NAMES: Record<string, string> = { rts: "RTS_* enum", net: "NET_* enum", origin: "ORIGIN_* enum", roa: "ROA_* enum" };
+const show = (t: Ty): string => (t.startsWith("enum:") ? ENUM_NAMES[t.slice(5)]! : t);
 function compat(want: Ty, got: Ty): boolean {
   if (want === "any" || got === "any" || want === got) return true;
   return (want === "enum" && got.startsWith("enum:")) || (got === "enum" && want.startsWith("enum:"));
@@ -224,8 +225,9 @@ class Checker {
         continue;
       }
       const k = out.findIndex((x) => x.k === "channel" && x.af === o.af);
-      if (k < 0) out.push(o);
-      else out[k] = { ...o, opts: [...(out[k] as typeof o).opts, ...o.opts] };
+      const prev = out[k];
+      if (prev?.k !== "channel") out.push(o);
+      else out[k] = { ...o, opts: [...prev.opts, ...o.opts] };
     }
     return out;
   }

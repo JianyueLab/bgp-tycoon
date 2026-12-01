@@ -94,8 +94,8 @@ function deepEqual(a: unknown, b: unknown): boolean {
 const INCOMPATIBLE = "Can't compare values of incompatible types";
 
 function sameType(a: Value, b: Value): boolean {
-  if (a.t !== b.t) return false;
-  return a.t !== "enum" || a.kind === (b as typeof a).kind;
+  if (a.t === "enum") return b.t === "enum" && a.kind === b.kind;
+  return a.t === b.t;
 }
 
 export function valuesEqual(a: Value, b: Value): boolean {
@@ -105,16 +105,12 @@ export function valuesEqual(a: Value, b: Value): boolean {
 
 /** Ordering for `< > <= >=`: integers, addresses, prefixes, strings, pairs and large communities. */
 export function compareValues(a: Value, b: Value): number {
-  if (!sameType(a, b)) throw new FilterError(INCOMPATIBLE);
-  switch (a.t) {
-    case "int": return a.v - (b as typeof a).v;
-    case "ip": return compareIp(a.v, (b as typeof a).v);
-    case "prefix": return comparePrefix(a.v, (b as typeof a).v);
-    case "string": return a.v < (b as typeof a).v ? -1 : a.v > (b as typeof a).v ? 1 : 0;
-    case "pair":
-    case "lc": return compareTuple(a.v, (b as typeof a).v);
-    default: throw new FilterError(INCOMPATIBLE);
-  }
+  if (a.t === "int" && b.t === "int") return a.v - b.v;
+  if (a.t === "ip" && b.t === "ip") return compareIp(a.v, b.v);
+  if (a.t === "prefix" && b.t === "prefix") return comparePrefix(a.v, b.v);
+  if (a.t === "string" && b.t === "string") return a.v < b.v ? -1 : a.v > b.v ? 1 : 0;
+  if ((a.t === "pair" && b.t === "pair") || (a.t === "lc" && b.t === "lc")) return compareTuple(a.v, b.v);
+  throw new FilterError(INCOMPATIBLE);
 }
 
 const ORDERED: readonly Ty[] = ["int", "ip", "prefix", "string", "pair", "lc"];
