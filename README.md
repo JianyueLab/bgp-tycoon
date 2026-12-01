@@ -9,6 +9,16 @@ Spec: `specs/2026-12-01-bgp-tycoon-design.md` in the JianyueLab workspace repo.
 - `packages/sim`: deterministic simulation core. No DOM, no wall clock, no floating point.
 - `packages/web`: the browser game. Vite, Preact for the DOM, Canvas 2D for the map. The sim runs in a Web Worker.
 
+## v2 (in progress)
+
+v2 rewrites the game at router level: you configure real routers in BIRD syntax. Spec: `specs/2026-12-01-bgp-tycoon-v2-design.md` in the JianyueLab workspace repo.
+
+- `packages/core`: dual-stack IP library (addresses, prefixes, longest-prefix match, address allocator) and the shared world, route and config types. No dependencies, no game logic.
+- `packages/bird` (coming): the BIRD 2 config dialect.
+- `packages/engine` (coming): the router-level simulation.
+
+The v1 `sim` and `web` packages remain playable until v2 Plan 6.
+
 ## Commands
 
     bun install
