@@ -51,17 +51,41 @@ function mount(el: preact.JSX.Element, unlocked = { rov: false, roa: false, blac
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** Type into a box the way a user does: the value changes and an input event fires. */
+function typeInto(input: HTMLInputElement, text: string): void {
+  flush(() => {
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+const enter = (input: HTMLInputElement) => flush(() => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+const actionsOf = (sent: ToWorker[]) => sent.filter((m) => m.type === "action").map((m) => (m as Extract<ToWorker, { type: "action" }>).action);
+
 test("Policy sends setSessionPolicy with only the changed field on Enter", () => {
   const sent = fake();
   mount(<Policy />);
   const link = game!.transitLink;
   const input = root.querySelector<HTMLInputElement>(`input[name="prepend-${link}"]`)!;
-  input.value = "2";
-  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  typeInto(input, "2");
+  enter(input);
   // Unchanged value on another field sends nothing.
-  root.querySelector<HTMLInputElement>(`input[name="med-${link}"]`)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  const actions = sent.filter((m) => m.type === "action").map((m) => (m as Extract<ToWorker, { type: "action" }>).action);
-  expect(actions).toEqual([{ type: "setSessionPolicy", link, prepend: 2 }]);
+  enter(root.querySelector<HTMLInputElement>(`input[name="med-${link}"]`)!);
+  expect(actionsOf(sent)).toEqual([{ type: "setSessionPolicy", link, prepend: 2 }]);
+});
+
+test("Policy applies on blur, and a new view mid-edit keeps what was typed", () => {
+  const sent = fake();
+  mount(<Policy />);
+  const link = game!.transitLink;
+  const input = root.querySelector<HTMLInputElement>(`input[name="med-${link}"]`)!;
+  typeInto(input, "37");
+  // A tick: a fresh view object with the same session values.
+  flush(() => {
+    view.value = { ...view.value!, tick: view.value!.tick + 1 };
+  });
+  expect(input.value).toBe("37");
+  flush(() => void input.dispatchEvent(new Event("blur")));
+  expect(actionsOf(sent)).toEqual([{ type: "setSessionPolicy", link, med: 37 }]);
 });
 
 test("ROV toggle is disabled with the unlock text while locked", () => {
@@ -101,8 +125,8 @@ test("A refused session value shows a toast and the box returns to the current v
   mount(<Policy />);
   const input = root.querySelector<HTMLInputElement>(`input[name="prepend-${game!.transitLink}"]`)!;
   const before = input.value;
-  input.value = "9";
-  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  typeInto(input, "9");
+  enter(input);
   await flush(tick);
   expect(toast.value?.text).toBe("Prepend must be an integer 0..5, got 9");
   expect(input.value).toBe(before);

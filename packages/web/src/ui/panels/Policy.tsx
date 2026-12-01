@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
 import { view, world } from "../../store.ts";
 import { perform } from "../Toast.tsx";
 import { lockText } from "../model/customers.ts";
@@ -16,24 +17,46 @@ const FIELDS: { key: Field; label: string; min: number; max: number }[] = [
 
 const ROA_TEXT = { missing: "No ROA for your prefix", published: "ROA published" } as const;
 
+/**
+ * One session value. The text is local state, synced only when the applied value changes: binding the number
+ * straight to `value` let every tick's re-render overwrite what the player was typing.
+ */
+function PolicyInput({ row, field }: { row: PolicyRow; field: (typeof FIELDS)[number] }) {
+  const current = row[field.key];
+  const [text, setText] = useState(String(current));
+  useEffect(() => setText(String(current)), [current]);
+  const apply = () => {
+    const n = Number(text);
+    if (text.trim() === "" || !Number.isInteger(n)) return setText(String(current));
+    if (n === current) return;
+    // A refused value would otherwise stay in the box looking applied.
+    void perform({ type: "setSessionPolicy", link: row.link, [field.key]: n }).then((ok) => {
+      if (!ok) setText(String(current));
+    });
+  };
+  return (
+    <input
+      type="number"
+      name={`${field.key}-${row.link}`}
+      aria-label={`${field.label} ${row.name}`}
+      min={field.min}
+      max={field.max}
+      value={text}
+      style={S.input}
+      onInput={(e) => setText(e.currentTarget.value)}
+      onBlur={apply}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") apply();
+      }}
+    />
+  );
+}
+
 /** Decision 4: per-session local-pref / prepend / MED, ROV toggle and Create ROA. */
 export function Policy(): JSX.Element | null {
   const w = world.value;
   const v = view.value;
   if (!w || !v) return null;
-
-  const apply = (row: PolicyRow, field: Field, el: HTMLInputElement) => {
-    const n = Number(el.value);
-    if (el.value.trim() === "" || !Number.isInteger(n)) {
-      el.value = String(row[field]);
-      return;
-    }
-    if (n === row[field]) return;
-    // A refused value would otherwise stay in the box looking applied.
-    void perform({ type: "setSessionPolicy", link: row.link, [field]: n }).then((ok) => {
-      if (!ok) el.value = String(row[field]);
-    });
-  };
 
   const rows = policyRows(w, v);
   const roa = roaState(w, v);
@@ -62,18 +85,7 @@ export function Policy(): JSX.Element | null {
                 </td>
                 {FIELDS.map((f) => (
                   <td key={f.key} style={S.td}>
-                    <input
-                      type="number"
-                      name={`${f.key}-${r.link}`}
-                      aria-label={`${f.label} ${r.name}`}
-                      min={f.min}
-                      max={f.max}
-                      value={r[f.key]}
-                      style={S.input}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") apply(r, f.key, e.currentTarget);
-                      }}
-                    />
+                    <PolicyInput row={r} field={f} />
                   </td>
                 ))}
               </tr>
