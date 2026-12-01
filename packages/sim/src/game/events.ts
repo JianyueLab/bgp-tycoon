@@ -1,5 +1,6 @@
 import { EVENT_CHANCE, EVENT_DURATION, PRICE_WAR_FACTOR } from "../balance.ts";
 import { idiv } from "../fixed.ts";
+import { describeLink } from "../format.ts";
 import { chance, pick, randRange } from "../rng.ts";
 import type { Engine } from "./engine.ts";
 import { addLog, type ActiveEvent, type EventKind, type GameState } from "./state.ts";
@@ -14,13 +15,6 @@ function kindOf(s: GameState, asn: number): string {
 function nameOf(s: GameState, asn: number): string {
   const a = s.world.ases.find((x) => x.asn === asn);
   return a ? `${a.name} (AS${asn})` : `AS${asn}`;
-}
-
-function linkLabel(s: GameState, id: number): string {
-  const l = s.world.links[id];
-  if (!l) return `link ${id}`;
-  const city = s.world.cities.find((c) => c.id === l.city)?.name ?? "?";
-  return `AS${l.a}–AS${l.b} in ${city}`;
 }
 
 function leakCandidates(s: GameState): number[] {
@@ -129,7 +123,7 @@ export function startEvent(e: Engine, ev: Omit<ActiveEvent, "id">): void {
       s.routingVersion++;
       const days = event.end - event.start;
       if (event.kind === "fiberCut") {
-        text = `Fiber cut: ${linkLabel(s, event.links[0] ?? -1)} is down for ${days} days.`;
+        text = `Fiber cut: ${describeLink(s, event.links[0] ?? -1)} is down for ${days} days.`;
         explain = "A backhoe cut a fiber and the link is down until repairs finish. Traffic shifts to other paths if any exist. Keep a second upstream or peer in another city so one cut never isolates you.";
       } else if (event.kind === "ixOutage") {
         const ixName = s.world.ixes.find((x) => x.id === event.ix)?.name ?? `IX ${event.ix}`;
@@ -137,7 +131,7 @@ export function startEvent(e: Engine, ev: Omit<ActiveEvent, "id">): void {
         explain = "The exchange's switching fabric failed and every session across it dropped. Peers there are unreachable directly until it recovers. Transit or private links outside the IX keep you online.";
       } else {
         const l = s.world.links[event.links[0] ?? -1];
-        text = `Depeering: AS${l?.a ?? "?"} and AS${l?.b ?? "?"} stopped peering for ${days} days.`;
+        text = `Depeering: ${l ? nameOf(s, l.a) : "?"} and ${l ? nameOf(s, l.b) : "?"} stopped peering for ${days} days.`;
         explain = "Two tier 1 networks fell out over money and disconnected their peering. Some destinations may become unreachable through a single tier 1. Buying transit from two different tier 1s protects you.";
       }
       break;
@@ -201,7 +195,13 @@ function undoEvent(s: GameState, ev: ActiveEvent): void {
         changed = true;
       }
       if (changed) s.routingVersion++;
-      addLog(s, { tick: s.tick, kind: "info", text: ev.kind === "depeer" ? "Depeering ended; the networks peer again." : ev.kind === "ixOutage" ? "IX outage resolved." : "Fiber repaired." });
+      const text =
+        ev.kind === "depeer"
+          ? "Depeering ended; the networks peer again."
+          : ev.kind === "ixOutage"
+            ? `${s.world.ixes[ev.ix]?.name ?? "IX"} outage resolved.`
+            : `Fiber repaired: ${describeLink(s, ev.links[0] ?? -1)} is back.`;
+      addLog(s, { tick: s.tick, kind: "info", text });
       break;
     }
     case "routeLeak": {
@@ -211,19 +211,19 @@ function undoEvent(s: GameState, ev: ActiveEvent): void {
         if (Object.keys(pol).length === 0) delete s.policies.ases[ev.asn];
       }
       s.routingVersion++;
-      addLog(s, { tick: s.tick, kind: "info", text: `Route leak from AS${ev.asn} fixed.` });
+      addLog(s, { tick: s.tick, kind: "info", text: `Route leak from ${nameOf(s, ev.asn)} fixed.` });
       break;
     }
     case "hijack": {
       const i = s.extraOrigins.findIndex((o) => o.prefix === ev.prefix && o.asn === ev.asn);
       if (i >= 0) s.extraOrigins.splice(i, 1);
       s.routingVersion++;
-      addLog(s, { tick: s.tick, kind: "info", text: `Hijack by AS${ev.asn} ended.` });
+      addLog(s, { tick: s.tick, kind: "info", text: `Hijack by ${nameOf(s, ev.asn)} ended.` });
       break;
     }
     case "ddos":
       s.demandVersion++;
-      addLog(s, { tick: s.tick, kind: "info", text: `DDoS on AS${ev.asn} stopped.` });
+      addLog(s, { tick: s.tick, kind: "info", text: `DDoS on ${nameOf(s, ev.asn)} stopped.` });
       break;
     case "priceWar":
       break;

@@ -51,7 +51,7 @@ describe("routesOf", () => {
   });
 
   test("a whole run with routing that never settles keeps its pinned hash", () => {
-    // Recorded on d1dcc2e. Customers sign up, so billing ticks log "Routing did not settle" while resizing, judging
+    // Re-recorded for SIM_VERSION 3 (log text only). Customers sign up, so billing ticks log "Routing did not settle" while resizing, judging
     // and signing customers: the log position of that entry is part of the hash.
     const e = createEngine("wheel");
     const s = e.state;
@@ -70,7 +70,7 @@ describe("routesOf", () => {
         unsettledOnBillingWithCustomers++;
     }
     expect(unsettledOnBillingWithCustomers).toBeGreaterThan(0);
-    expect([stateHash(s), s.tick]).toEqual(["c7916222", 3650]);
+    expect([stateHash(s), s.tick]).toEqual(["8201d816", 3650]);
   }, 60_000);
 });
 
