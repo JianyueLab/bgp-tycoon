@@ -1,15 +1,11 @@
 import { BILLING_PERIOD, IX_PORT_FEE, POP_CAPEX, POP_RENT } from "../balance.ts";
 import { idiv } from "../fixed.ts";
+import { describeLink, formatMoney } from "../format.ts";
 import type { Engine } from "./engine.ts";
 import { addLog, type GameState, type MonthReport } from "./state.ts";
 
 function popCount(state: GameState): number {
   return state.world.ases.find((a) => a.asn === state.world.playerAsn)?.cities.length ?? 0;
-}
-
-function dollars(cents: number): string {
-  const sign = cents < 0 ? "-" : "";
-  return `${sign}$${idiv(Math.abs(cents), 100)}`;
 }
 
 /**
@@ -44,7 +40,7 @@ export function bill(e: Engine): MonthReport {
   addLog(s, {
     tick: s.tick,
     kind: "money",
-    text: `Monthly bill: revenue ${dollars(revenue)}, transit ${dollars(transit)}, IX ${dollars(ixFees)}, rent ${dollars(rent)}, profit ${dollars(profit)}.`,
+    text: `Monthly bill: revenue ${formatMoney(revenue)}, transit ${formatMoney(transit)}, IX ${formatMoney(ixFees)}, rent ${formatMoney(rent)}, profit ${formatMoney(profit)}.`,
   });
   return report;
 }
@@ -71,5 +67,5 @@ export function finalBill(state: GameState, linkId: number): void {
   ls.loadSum = 0;
   ls.downDays = 0;
   state.cash -= cost;
-  addLog(state, { tick: t, kind: "money", text: `Final bill for link ${linkId}: ${dollars(cost)} for ${days} days.` });
+  addLog(state, { tick: t, kind: "money", text: `Final bill for ${describeLink(state, linkId)}: ${formatMoney(cost)} for ${days} days.` });
 }

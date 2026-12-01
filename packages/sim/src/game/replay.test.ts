@@ -109,15 +109,16 @@ describe("replay", () => {
   });
 
   test("final state hashes are pinned", () => {
-    // Recorded before the routing performance work; any change here means the simulation changed (bump SIM_VERSION).
+    // Re-recorded for SIM_VERSION 3 (log text only; scores unchanged). Guards perf refactors: any change here means the
+    // simulation changed (bump SIM_VERSION).
     const scripted = replay(SEED, scriptedLog(SEED), SIM_VERSION);
-    expect([scripted.hash, scripted.score, scripted.state.tick]).toEqual(["0b5c5730", 4609203250, RUN_TICKS]);
+    expect([scripted.hash, scripted.score, scripted.state.tick]).toEqual(["514bf90d", 4609203250, RUN_TICKS]);
     const idle = replay(SEED, [], SIM_VERSION);
-    expect([idle.hash, idle.state.tick]).toEqual(["cdd3bf33", 3120]);
+    expect([idle.hash, idle.state.tick]).toEqual(["d9336df1", 3120]);
     const pins: [string, number, string, number][] = [
-      [SEED, 344, "beb6c029", 6108206000],
-      ["rich-1", 367, "432a35e8", 8175910400],
-      ["rich-2", 283, "1d7c8c7e", 9992682300],
+      [SEED, 344, "50b02a20", 6108206000],
+      ["rich-1", 367, "e0fa4111", 8175910400],
+      ["rich-2", 283, "0a0dfb42", 9992682300],
     ];
     for (const [seed, actions, hash, points] of pins) {
       const log = richLog(seed);
