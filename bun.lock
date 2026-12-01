@@ -10,6 +10,13 @@
         "typescript": "7.0.2",
       },
     },
+    "packages/bird": {
+      "name": "@bgp-tycoon/bird",
+      "version": "0.0.0",
+      "dependencies": {
+        "@bgp-tycoon/core": "workspace:*",
+      },
+    },
     "packages/core": {
       "name": "@bgp-tycoon/core",
       "version": "0.0.0",
@@ -40,6 +47,8 @@
     },
   },
   "packages": {
+    "@bgp-tycoon/bird": ["@bgp-tycoon/bird@workspace:packages/bird"],
+
     "@bgp-tycoon/core": ["@bgp-tycoon/core@workspace:packages/core"],
 
     "@bgp-tycoon/engine": ["@bgp-tycoon/engine@workspace:packages/engine"],
