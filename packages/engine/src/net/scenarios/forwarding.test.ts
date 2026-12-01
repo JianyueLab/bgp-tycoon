@@ -135,6 +135,13 @@ describe("traffic", () => {
     expect([t.offeredMbps, t.deliveredMbps, t.droppedMbps]).toEqual([1650, 1000, 650]);
   });
 
+  test("dropped flows load the links they crossed; a loop loads each link once", () => {
+    const partial = routeFlows(line().net, [{ src: 0, dst: parseIp("192.0.2.1"), mbps: 100 }]);
+    expect([partial.flows[0]!.outcome, partial.linkLoads]).toEqual(["no-route", [100, 0, 0]]);
+    const loop = routeFlows(line(true).net, [{ src: 0, dst: parseIp("192.0.2.1"), mbps: 100 }]);
+    expect([loop.flows[0]!.outcome, loop.linkLoads, loop.droppedMbps]).toEqual(["loop", [100, 0, 0], 100]);
+  });
+
   test("congestion above 70% adds 2 ms per 10 points", () => {
     const { net } = line();
     const t = routeFlows(net, [{ src: 0, dst: parseIp("10.0.0.3"), mbps: 800 }]);

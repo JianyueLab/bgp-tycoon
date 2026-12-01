@@ -230,7 +230,7 @@ ports. Same inputs give a deep-equal result (routers by id, sessions by router a
 |BGP|`bgp.ts`|Per family and prefix, a worklist of speakers (routers and IX route servers) until no Adj-RIB-In changes; 64 rounds at most.|
 |Tables, FIB|`fib.ts`|Per prefix the route of highest preference (direct 240, static 200, OSPF 150, BGP 100; ties keep the earlier protocol). The FIB holds every selected usable route plus connected networks as the kernel knows them.|
 |Forwarding|`forward.ts`|Delivered at a router holding the address; else LPM and on to the layer-2 neighbour holding the next hop. Outcomes `delivered`, `no-route`, `blackhole`, `loop` (TTL 64), `down`.|
-|Traffic|`traffic.ts`|Flows → loads per link and IX port (both directions summed), delivered share = worst capacity/load on the path, latency = link latencies (+50 µs per IX crossing) + 2 ms per 10 points of utilisation above 70%.|
+|Traffic|`traffic.ts`|Flows → loads per link and IX port (both directions summed), delivered share = worst capacity/load on the path, latency = link latencies (+50 µs per IX crossing) + 2 ms per 10 points of utilisation above 70%. Dropped flows (no route, blackhole, loop, down) still load every link and port they crossed before the drop, as real packets do; a looping flow loads each link or port once.|
 
 ### Session state
 

@@ -15,9 +15,11 @@ function ixPorts(net: NetState, prev: number, h: Hop): [string, string] {
 
 /**
  * Forwards every flow and loads what it crosses, both directions summed (decision 12, as v1): links by id and
- * IX ports. A delivered flow keeps the worst capacity/load ratio on its path (at most 1); everything else is
- * dropped, so delivered + dropped = offered. Latency of a delivered flow: link latencies plus
- * `IX_LATENCY_US` per IX crossing, plus 2 ms per 10 points of utilisation above 70% on each segment.
+ * IX ports. Flows that are dropped (no route, blackhole, loop, down) still load everything they crossed before
+ * being dropped; a looping flow loads each link or port once. A delivered flow keeps the worst capacity/load
+ * ratio on its path (at most 1); everything else is dropped, so delivered + dropped = offered. Latency of a
+ * delivered flow: link latencies plus `IX_LATENCY_US` per IX crossing, plus 2 ms per 10 points of utilisation
+ * above 70% on each segment.
  */
 export function routeFlows(net: NetState, flows: readonly Flow[]): TrafficResult {
   const world = net.topo.world;
@@ -26,12 +28,16 @@ export function routeFlows(net: NetState, flows: readonly Flow[]): TrafficResult
   const paths: ForwardResult[] = flows.map((f) => forward(net, f.src, f.dst));
   paths.forEach((p, k) => {
     const mbps = flows[k]!.mbps;
+    const links = new Set<number>();
+    const crossed = new Set<string>();
     let prev = flows[k]!.src;
     for (const h of p.hops) {
-      if (h.link !== null) linkLoads[h.link]! += mbps;
-      else for (const key of ixPorts(net, prev, h)) ports.set(key, (ports.get(key) ?? 0) + mbps);
+      if (h.link !== null) links.add(h.link);
+      else for (const key of ixPorts(net, prev, h)) crossed.add(key);
       prev = h.router;
     }
+    for (const l of links) linkLoads[l]! += mbps;
+    for (const key of crossed) ports.set(key, (ports.get(key) ?? 0) + mbps);
   });
 
   const portCap = (key: string) => {
