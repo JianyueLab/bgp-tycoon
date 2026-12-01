@@ -45,8 +45,9 @@ export function compile(symbols: Symbols): CompiledConfig {
 }
 
 /**
- * Channel defaults: import all / export none, except BGP where eBGP defaults to none both ways
- * (RFC 8212) and iBGP to all (BIRD 2 user guide §3.5, §6.4).
+ * Channel defaults: import all / export none (BIRD 2 user guide §3.5: import "Default: all (except for
+ * EBGP)", export "Default: none (except for EBGP and L3VPN)"). eBGP defaults to none both ways (RFC 8212),
+ * so iBGP gets the general import all / export none.
  */
 function channel(c: Extract<ProtoOpt, { k: "channel" }>, def: { import: FilterRef; export: FilterRef }, ref: (s: FilterSpec) => FilterRef): Channel {
   const out: Channel = { af: c.af, table: null, import: def.import, export: def.export, nextHopSelf: false, importLimit: null };
@@ -143,7 +144,7 @@ function bgp(p: ResolvedProtocol, ref: (s: FilterSpec) => FilterRef): Protocol {
       default: break;
     }
   }
-  const def = p.ibgp ? { import: ALL, export: ALL } : { import: NONE, export: NONE };
+  const def = p.ibgp ? { import: ALL, export: NONE } : { import: NONE, export: NONE };
   const channels = p.opts.filter((o) => o.k === "channel").map((c) => channel(c, def, ref));
   return {
     kind: "bgp", name: p.name, localAs, neighbor: { addr: neighborAddr!, asn: neighborAs }, sourceAddress, multihop, rrClient, rrClusterId,

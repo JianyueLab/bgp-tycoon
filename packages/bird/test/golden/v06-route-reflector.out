@@ -107,7 +107,7 @@ config:
             "kind": "all"
           },
           "export": {
-            "kind": "all"
+            "kind": "none"
           },
           "nextHopSelf": false,
           "importLimit": null

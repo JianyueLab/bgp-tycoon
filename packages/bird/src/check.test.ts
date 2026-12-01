@@ -171,7 +171,7 @@ describe("locked features", () => {
 });
 
 describe("protocol checks", () => {
-  test("RFC 8212 warning on eBGP channels without filters; iBGP defaults to all", () => {
+  test("RFC 8212 warning on eBGP channels without filters; none for iBGP", () => {
     expect(diags([
       "protocol bgp e { local as 65000; neighbor 10.0.0.2 as 65001; ipv4; ipv6 { import all; export none; }; }",
       `protocol bgp i { ${BGP} ipv4; }`,

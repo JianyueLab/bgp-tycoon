@@ -41,9 +41,10 @@ override; channels of the same family merge.
 | `bgp` | `local [IP] [as N];` `neighbor IP as N;` `source address IP;` `multihop [N];` `direct;` `rr client [switch];` `rr cluster id IPv4\|N;` `default bgp_local_pref N;` `password "s";` |
 | `rpki` | `roa4 { table NAME; };` `roa6 { table NAME; };` Cache options (`remote`, `port`, `refresh`, `retry`, `expire`, `transport`, …) → warning "ignored by the game". |
 
-Defaults: direct/static/OSPF channels import `all`, export `none`. BGP channels without `import`/`export`
-are `none` for eBGP (RFC 8212, with the warning `RFC 8212: no filter on eBGP channel, defaulting to none`)
-and `all` for iBGP. `default bgp_local_pref` 100. iBGP sessions are multihop (TTL 64) unless `direct`;
+Defaults (BIRD 2 user guide §3.5): channels import `all` and export `none`. eBGP channels without
+`import`/`export` are `none` both ways (RFC 8212, with the warning
+`RFC 8212: no filter on eBGP channel, defaulting to none`); iBGP keeps import `all` / export `none`, so an
+iBGP session announces nothing without an `export` line. `default bgp_local_pref` 100. iBGP sessions are multihop (TTL 64) unless `direct`;
 eBGP sessions are direct unless `multihop`. OSPF interfaces: cost 10, broadcast, hello 10, dead 4 × hello.
 
 ## Filter language

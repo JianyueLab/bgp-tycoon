@@ -96,17 +96,18 @@ describe("full router config", () => {
       areas: [{ id: 0, interfaces: [{ patterns: ["eth0"], cost: 10, type: "broadcast", stub: false, hello: 10, dead: 30 }] }],
     });
   });
-  test("iBGP from a template: options copied, channels merged, defaults all/all, multihop on", () => {
+  test("iBGP from a template: options copied, channels merged, defaults import all / export none, multihop on", () => {
     const [, , , , , , rr1, rr2] = view(r.config!.protocols) as unknown[];
     const all = { kind: "all" };
+    const none = { kind: "none" };
     expect(rr1).toEqual({
       kind: "bgp", name: "rr1", localAs: 65000, neighbor: { addr: "192.0.2.2", asn: 65000 }, sourceAddress: "192.0.2.1", multihop: 64,
       rrClient: false, rrClusterId: null, defaultLocalPref: 100, password: null,
-      channels: [ch(4, all, all, { nextHopSelf: true }), ch(6, all, all, { nextHopSelf: true, importLimit: 1000 })],
+      channels: [ch(4, all, none, { nextHopSelf: true }), ch(6, all, none, { nextHopSelf: true, importLimit: 1000 })],
     });
     expect(rr2).toMatchObject({
       name: "rr2", rrClient: true, rrClusterId: 0xc0000201,
-      channels: [ch(4, all, all, { nextHopSelf: true }), ch(6, all, { kind: "none" }, { nextHopSelf: true, importLimit: 1000 })],
+      channels: [ch(4, all, none, { nextHopSelf: true }), ch(6, all, none, { nextHopSelf: true, importLimit: 1000 })],
     });
   });
   test("eBGP with filters", () => {
