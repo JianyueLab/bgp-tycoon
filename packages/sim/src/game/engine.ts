@@ -1,5 +1,5 @@
 import { BANKRUPT_DAYS, BILLING_PERIOD, DEMAND_GROWTH, RUN_TICKS, UNLOCK_BLACKHOLE_TICK, UNLOCK_ROV_TICK } from "../balance.ts";
-import { computeRoutes, type BgpResult } from "../bgp/compute.ts";
+import { computeRoutes, routingKey, type BgpResult } from "../bgp/compute.ts";
 import { idiv } from "../fixed.ts";
 import { ActionError, applyAction, type Action } from "./actions.ts";
 import { acquire, churn, resizeCustomerLinks, updateSatisfaction } from "./ai.ts";
@@ -9,39 +9,52 @@ import { bgpInputFor } from "./routing.ts";
 import { addLog, createGame, type GameState } from "./state.ts";
 import { computeTraffic, type TrafficResult } from "./traffic.ts";
 
+/** Routing results kept per engine. A link that fails and comes back returns routing to an input seen a few versions ago. */
+const ROUTE_CACHE_SIZE = 8;
+
 /** Game state plus derived caches. Caches are never hashed or saved. */
 export interface Engine {
   state: GameState;
   routes: BgpResult | null;
   routesVersion: number;
+  /** Recent routing results by `routingKey` of their input, least recently used first. */
+  routeCache: Map<string, BgpResult>;
   traffic: TrafficResult | null;
   trafficKey: string;
 }
 
 export function engineFromState(state: GameState): Engine {
-  return { state, routes: null, routesVersion: -1, traffic: null, trafficKey: "" };
+  return { state, routes: null, routesVersion: -1, routeCache: new Map(), traffic: null, trafficKey: "" };
 }
 
 export function createEngine(seed: string): Engine {
   return engineFromState(createGame(seed));
 }
 
-/** Drop both caches. */
+/** Drop every cache. */
 export function invalidate(e: Engine): void {
   e.routes = null;
   e.routesVersion = -1;
+  e.routeCache.clear();
   e.traffic = null;
   e.trafficKey = "";
 }
 
 /**
- * Best routes for the current state; recomputed when routingVersion changed.
+ * Best routes for the current state; looked up again when routingVersion changed, and computed only when the
+ * routing input differs from every cached one.
  * Logs "Routing did not settle" once per unsettled routingVersion, so cache rebuilds do not change the state.
  */
 export function routesOf(e: Engine): BgpResult {
   const s = e.state;
   if (e.routes === null || e.routesVersion !== s.routingVersion) {
-    e.routes = computeRoutes(bgpInputFor(s));
+    const input = bgpInputFor(s);
+    const key = routingKey(input);
+    const routes = e.routeCache.get(key) ?? computeRoutes(input);
+    e.routeCache.delete(key);
+    e.routeCache.set(key, routes);
+    if (e.routeCache.size > ROUTE_CACHE_SIZE) e.routeCache.delete(e.routeCache.keys().next().value as string);
+    e.routes = routes;
     e.routesVersion = s.routingVersion;
     if (!e.routes.converged && s.lastUnsettledVersion !== s.routingVersion) {
       s.lastUnsettledVersion = s.routingVersion;
