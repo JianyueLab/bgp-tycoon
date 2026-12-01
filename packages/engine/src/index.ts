@@ -10,6 +10,7 @@ export { generatePlayerConfigs, regenerateRouterConfig } from "./world/configs/a
 export * from "./game/balance.ts";
 export * from "./game/state.ts";
 export { compiledOf, createEngine, createGame, derive, engineFromState, gameRoas, netOf, type Engine } from "./game/engine.ts";
+export { applyAction, type Action } from "./game/actions.ts";
 export { ActionError } from "./game/errors.ts";
 export { DAY_PHASES, isBillDay, step, type DayPhase } from "./game/day.ts";
 export { applyConfig, compileOptions, rollbackConfig, syncConfigs } from "./game/configs.ts";
