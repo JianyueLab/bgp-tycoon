@@ -203,7 +203,10 @@ describe("circuits", () => {
     const firstAddr = iface(e.state.world.routers[h.id]!, "eth0").v4;
     applyAction(e, { type: "orderCircuit", a: h.id, b: r.id, mbps: 10_000 });
     const second = e.state.world.links.at(-1)!;
+    const cut = { id: 99, kind: "fibreCut" as const, start: 0, end: 5, ix: null, customer: null, edits: [], ddosMbps: 0 };
+    e.state.events.push({ ...cut, link: first.id }, { ...cut, link: second.id });
     applyAction(e, { type: "cancelCircuit", link: first.id });
+    expect(e.state.events.map((x) => x.link)).toEqual([null, second.id - 1]);
     const w = e.state.world;
     expect(w.links.length).toBe(second.id);
     expect(e.state.circuits.map((c) => c.link)).toEqual([second.id - 1]);

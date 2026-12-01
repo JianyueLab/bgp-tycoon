@@ -176,10 +176,14 @@ export function removeIxMember(s: GameState, ixId: number, routerId: number): vo
   r.interfaces = r.interfaces.filter((i) => i.name !== m.iface);
 }
 
-/** Removes a link and its two interfaces; later links are renumbered. The caller drops every record of the link first. */
+/**
+ * Removes a link and its two interfaces; later links are renumbered. The caller drops every record of the link first;
+ * an event acting on it (a fibre cut) is detached (`link: null`), so its expiry has nothing to restore.
+ */
 export function removeLink(s: GameState, id: number): void {
   const w = s.world;
   const link = w.links[id] ?? reject(`No link ${id}`);
+  for (const e of s.events) if (e.link === id) e.link = null;
   for (const end of [link.a, link.b]) {
     const r = routerOf(w, end.router);
     r.interfaces = r.interfaces.filter((i) => i.name !== end.iface);
