@@ -3,7 +3,7 @@
  * The state hash covers every value derived from these and the log text, so changing any value here,
  * any log message or any simulation rule changes hashes of existing runs: bump SIM_VERSION with it.
  */
-export const SIM_VERSION = "1";
+export const SIM_VERSION = "2";
 
 export const START_CASH = 50_000_000;
 export const POP_CAPEX = 5_000_000;
