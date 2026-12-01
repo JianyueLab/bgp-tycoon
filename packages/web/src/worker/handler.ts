@@ -9,6 +9,7 @@ import {
   netWorth,
   playerReach,
   routesOf,
+  routingKey,
   step,
   traceroute,
   trafficOf,
@@ -32,18 +33,20 @@ export interface Handler {
 
 /**
  * `e` with routes for the current routingVersion, for reading between ticks.
- * Converged routes go into the engine's own cache: they are exactly what `step` would compute, and `routesOf`
- * logs nothing for them. Unsettled routes stay in a throwaway copy, because `routesOf` would log
- * "Routing did not settle" now, ahead of entries that `step` logs before it routes (bills, unlocks, events),
- * and a replay would put it after them.
+ * Converged routes go into the engine's own route cache, and `routesOf` installs them: they are exactly what
+ * `step` would compute, and `routesOf` logs nothing for them. Unsettled routes stay in a throwaway copy, because
+ * `routesOf` would log "Routing did not settle" now, ahead of entries that `step` logs before it routes (bills,
+ * unlocks, events), and a replay would put it after them.
  */
 function readable(e: Engine): Engine {
   const v = e.state.routingVersion;
   if (e.routes !== null && e.routesVersion === v) return e;
-  const routes = computeRoutes(bgpInputFor(e.state));
+  const input = bgpInputFor(e.state);
+  const key = routingKey(input);
+  const routes = e.routeCache.get(key) ?? computeRoutes(input);
   if (!routes.converged) return { ...e, routes, routesVersion: v, traffic: null, trafficKey: "" };
-  e.routes = routes;
-  e.routesVersion = v;
+  e.routeCache.set(key, routes);
+  routesOf(e);
   return e;
 }
 
