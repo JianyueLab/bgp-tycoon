@@ -1,4 +1,8 @@
-/** Balance values. Money in cents, rates per month unless stated. Changing any value bumps SIM_VERSION. */
+/**
+ * Balance values. Money in cents, rates per month unless stated.
+ * The state hash covers every value derived from these and the log text, so changing any value here,
+ * any log message or any simulation rule changes hashes of existing runs: bump SIM_VERSION with it.
+ */
 export const SIM_VERSION = "1";
 
 export const START_CASH = 50_000_000;

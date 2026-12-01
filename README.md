@@ -60,4 +60,6 @@ Import everything from `packages/sim/src/index.ts`.
 - `log` is a list of `{ tick, action }` sorted by tick.
 - `replay` throws `ActionError` if `simVersion` differs or the log is invalid.
 - `stateHash(state)` is FNV-1a 32 of the canonical JSON, as 8 hex chars.
-- `SIM_VERSION` changes whenever a balance value changes.
+- The hash covers the whole state, log text included.
+- Changing a balance value, a log message or any simulation rule changes hashes of existing runs.
+- Bump `SIM_VERSION` in `balance.ts` with every such change, so stored logs are not replayed against new rules.
