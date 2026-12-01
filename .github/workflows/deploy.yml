@@ -93,13 +93,16 @@ jobs:
           if grep -q '__IMAGE__' "$workdir/app.yaml"; then echo 'app.yaml: image not substituted'; exit 1; fi
           "${kubectl[@]}" apply -f "$workdir/app.yaml"
           "${kubectl[@]}" rollout status deployment/app --timeout=600s
+      # The zone WAF challenges any User-Agent without "Mozilla/", and GitHub runner IPs are not allowlisted.
       - name: Smoke check
         shell: bash
+        env:
+          UA: Mozilla/5.0 (compatible; bgp-tycoon-deploy-smoke; +https://github.com/JianyueLab/bgp-tycoon)
         run: |
           set -euo pipefail
           for i in $(seq 1 10); do
-            if curl -fsS "$URL/healthz" >/dev/null \
-              && curl -fsS "$URL/daily" | grep -q '"simVersion"'; then
+            if curl -fsS -A "$UA" "$URL/healthz" >/dev/null \
+              && curl -fsS -A "$UA" "$URL/daily" | grep -q '"simVersion"'; then
               echo "smoke ok (attempt $i)"
               exit 0
             fi
