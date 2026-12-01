@@ -144,7 +144,10 @@ export interface PeeringCandidate {
   ixName: string;
 }
 
-/** ASes at IXes the player is a member of, without a live link to the player; by IX then ASN. */
+/** Most willing first, so the default choice is one that may accept. */
+export const POLICY_ORDER: readonly PeeringCandidate["policyLabel"][] = ["open", "selective", "restrictive", "never peers"];
+
+/** ASes at IXes the player is a member of, without a live link to the player; most willing first, then IX, then ASN. */
 export function peeringCandidates(world: World, view: View): PeeringCandidate[] {
   const out: PeeringCandidate[] = [];
   for (const ixId of view.ixMemberships) {
@@ -163,7 +166,7 @@ export function peeringCandidates(world: World, view: View): PeeringCandidate[] 
       });
     }
   }
-  return out;
+  return out.sort((x, y) => POLICY_ORDER.indexOf(x.policyLabel) - POLICY_ORDER.indexOf(y.policyLabel) || x.ix - y.ix || x.asn - y.asn);
 }
 
 export interface PolicyRow {

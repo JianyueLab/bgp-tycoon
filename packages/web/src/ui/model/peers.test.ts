@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { LOCAL_PREF, TRANSIT_PRICE } from "@bgp-tycoon/sim";
 import { newGame, playedGame } from "./fixture.ts";
-import { buyCities, MBPS_STEPS, peeringCandidates, peeringRows, policyRows, transitOffers, transitRows, upgradeSteps } from "./peers.ts";
+import { buyCities, MBPS_STEPS, peeringCandidates, POLICY_ORDER, peeringRows, policyRows, transitOffers, transitRows, upgradeSteps } from "./peers.ts";
 
 describe("transitOffers", () => {
   test("only tier-1/tier-2 present in a player PoP city, priced with transitPriceFactor", () => {
@@ -72,7 +72,7 @@ describe("transit and peering rows", () => {
     expect(rows[0]).toMatchObject({ asn: g.peer, ix: g.ix, ixName: g.world.ixes[g.ix]!.name });
   });
 
-  test("peeringCandidates: ASes at member IXes without a link; tier-1s never peer", () => {
+  test("peeringCandidates: ASes at member IXes without a link, most willing first; tier-1s never peer", () => {
     const g = playedGame();
     const w = g.world;
     const cands = peeringCandidates(w, g.view);
@@ -80,7 +80,10 @@ describe("transit and peering rows", () => {
     const expected = w.ases
       .filter((a) => a.kind !== "player" && a.cities.includes(ixCity) && a.asn !== g.peer && a.asn !== g.provider)
       .map((a) => a.asn);
-    expect(cands.map((c) => c.asn)).toEqual(expected);
+    expect(cands.map((c) => c.asn).sort((x, y) => x - y)).toEqual(expected);
+    const ranks = cands.map((c) => POLICY_ORDER.indexOf(c.policyLabel));
+    expect(ranks).toEqual([...ranks].sort((x, y) => x - y));
+    expect(cands.at(-1)!.policyLabel).toBe("never peers");
     expect(cands.every((c) => c.ix === g.ix)).toBe(true);
     for (const c of cands) expect(c.policyLabel).toBe(c.kind === "tier1" ? "never peers" : c.policy);
     expect(cands.some((c) => c.kind === "tier1")).toBe(true);

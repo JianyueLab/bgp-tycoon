@@ -96,6 +96,18 @@ test("A refused Policy action shows as a toast", async () => {
   expect(root.querySelector(".error")).toBeNull();
 });
 
+test("A refused session value shows a toast and the box returns to the current value", async () => {
+  fake(undefined, "Prepend must be an integer 0..5, got 9");
+  mount(<Policy />);
+  const input = root.querySelector<HTMLInputElement>(`input[name="prepend-${game!.transitLink}"]`)!;
+  const before = input.value;
+  input.value = "9";
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flush(tick);
+  expect(toast.value?.text).toBe("Prepend must be an integer 0..5, got 9");
+  expect(input.value).toBe(before);
+});
+
 test("Looking glass queries the player AS and renders the best row first", async () => {
   restoreUi(undefined);
   let asked: unknown = null;

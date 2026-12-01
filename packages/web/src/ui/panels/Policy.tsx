@@ -7,9 +7,10 @@ import { roaState } from "../model/routes.ts";
 import { S } from "./style.ts";
 
 type Field = "localPref" | "prepend" | "med";
+// Ranges match the sim's setSessionPolicy validation.
 const FIELDS: { key: Field; label: string; min: number; max: number }[] = [
   { key: "localPref", label: "Local-pref", min: 0, max: 1000 },
-  { key: "prepend", label: "Prepend", min: 0, max: 10 },
+  { key: "prepend", label: "Prepend", min: 0, max: 5 },
   { key: "med", label: "MED", min: 0, max: 1000 },
 ];
 
@@ -28,11 +29,15 @@ export function Policy(): JSX.Element | null {
       return;
     }
     if (n === row[field]) return;
-    void perform({ type: "setSessionPolicy", link: row.link, [field]: n });
+    // A refused value would otherwise stay in the box looking applied.
+    void perform({ type: "setSessionPolicy", link: row.link, [field]: n }).then((ok) => {
+      if (!ok) el.value = String(row[field]);
+    });
   };
 
   const rows = policyRows(w, v);
   const roa = roaState(w, v);
+  const rovLock = v.unlocked.rov ? null : lockText("rov");
   return (
     <div class="policy-panel" style={S.panel}>
       {rows.length === 0 ? (
@@ -52,7 +57,7 @@ export function Policy(): JSX.Element | null {
           <tbody>
             {rows.map((r) => (
               <tr key={r.link}>
-                <td style={S.td} title={`AS${r.asn} · ${r.rel}`}>
+                <td style={S.tdWrap} title={`AS${r.asn} · ${r.rel}`}>
                   {r.name} · {r.cityName}
                 </td>
                 {FIELDS.map((f) => (
@@ -76,24 +81,31 @@ export function Policy(): JSX.Element | null {
           </tbody>
         </table>
       )}
-      <label style={S.row} title={v.unlocked.rov ? "" : lockText("rov")}>
+      <label title={rovLock ?? ""}>
         <input
           type="checkbox"
           name="rov"
           checked={v.rov}
-          disabled={!v.unlocked.rov}
+          disabled={rovLock !== null}
           onChange={(e) => void perform({ type: "setRov", enabled: e.currentTarget.checked })}
-        />
+        />{" "}
         Route origin validation (drop RPKI-invalid routes)
       </label>
-      {!v.unlocked.rov && <p class="lock" style={S.muted}>{lockText("rov")}</p>}
+      {rovLock && (
+        <p class="lock" style={S.muted}>
+          {rovLock}
+        </p>
+      )}
       <div style={S.row}>
-        <button type="button" name="roa" style={S.control} disabled={roa !== "missing"} onClick={() => void perform({ type: "createRoa" })}>
+        <button type="button" name="roa" disabled={roa !== "missing"} onClick={() => void perform({ type: "createRoa" })}>
           Create ROA
         </button>
-        <span class="roa-status" style={S.muted}>
-          {roa === "locked" ? lockText("roa") : ROA_TEXT[roa]}
-        </span>
+        {/* While both are locked behind the same condition, the ROV line above covers the ROA too. */}
+        {!(roa === "locked" && lockText("roa") === rovLock) && (
+          <span class="roa-status" style={S.muted}>
+            {roa === "locked" ? lockText("roa") : ROA_TEXT[roa]}
+          </span>
+        )}
       </div>
     </div>
   );

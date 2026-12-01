@@ -61,10 +61,11 @@ function RequestPeering() {
   const w = world.value!;
   const v = view.value!;
   const cands = peeringCandidates(w, v);
-  const [pick, setPick] = useState(0);
+  // Keyed by AS and IX, not index: the list re-sorts and shrinks as peerings come up.
+  const [pick, setPick] = useState("");
   if (v.ixMemberships.length === 0) return <p class="dim">Join an IX to request peering.</p>;
   if (cands.length === 0) return <p class="dim">No more networks to peer with at your IXes.</p>;
-  const c = cands[pick] ?? cands[0]!;
+  const c = cands.find((x) => `${x.asn}:${x.ix}` === pick) ?? cands[0]!;
   return (
     <form
       class="request-peering"
@@ -74,9 +75,9 @@ function RequestPeering() {
         void perform({ type: "requestPeering", asn: c.asn, ix: c.ix });
       }}
     >
-      <select aria-label="Peer" value={cands.indexOf(c)} onChange={(e) => setPick(Number(e.currentTarget.value))}>
-        {cands.map((x, i) => (
-          <option value={i}>
+      <select aria-label="Peer" value={`${c.asn}:${c.ix}`} onChange={(e) => setPick(e.currentTarget.value)}>
+        {cands.map((x) => (
+          <option value={`${x.asn}:${x.ix}`}>
             AS{x.asn} {x.name} @ {x.ixName} ({x.policyLabel})
           </option>
         ))}

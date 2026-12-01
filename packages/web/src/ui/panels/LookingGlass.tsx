@@ -32,14 +32,14 @@ export function LookingGlass(): JSX.Element | null {
   return (
     <div class="looking-glass" style={S.panel}>
       <div style={S.row}>
-        <select name="asn" aria-label="AS" style={S.control} value={a} onChange={(e) => setAsn(Number(e.currentTarget.value))}>
+        <select name="asn" aria-label="AS" value={a} onChange={(e) => setAsn(Number(e.currentTarget.value))}>
           {w.ases.map((x) => (
             <option key={x.asn} value={x.asn}>
               AS{x.asn} {x.name}
             </option>
           ))}
         </select>
-        <select name="prefix" aria-label="Prefix" style={S.control} value={p} onChange={(e) => setPrefix(Number(e.currentTarget.value))}>
+        <select name="prefix" aria-label="Prefix" value={p} onChange={(e) => setPrefix(Number(e.currentTarget.value))}>
           {prefixOptions(w).map((o) => (
             <option key={o.id} value={o.id}>
               {o.label}
@@ -53,8 +53,9 @@ export function LookingGlass(): JSX.Element | null {
         <table style={S.table}>
           <thead>
             <tr>
-              {["", "#", "AS path", "Next hop", "LP", "MED", "Rel", "RPKI"].map((h, i) => (
-                <th key={i} style={S.th}>
+              {/* Mark and rank share a column, and path and next hop wrap, so eight fields fit 360 px. */}
+              {["#", "AS path", "Next hop", "LP", "MED", "Rel", "RPKI"].map((h) => (
+                <th key={h} style={S.th}>
                   {h}
                 </th>
               ))}
@@ -63,12 +64,14 @@ export function LookingGlass(): JSX.Element | null {
           <tbody>
             {rows.map((r) => (
               <tr key={r.rank} class={r.best ? "best" : ""}>
-                <td style={S.td}>{r.mark}</td>
-                <td style={S.td}>{r.rank}</td>
-                <td style={S.td} title={r.pathTitle}>
+                <td style={S.td}>
+                  {r.mark}
+                  {r.rank}
+                </td>
+                <td style={S.tdWrap} title={r.pathTitle}>
                   {r.pathText}
                 </td>
-                <td style={S.td}>{r.nextHopCity}</td>
+                <td style={S.tdWrap}>{r.nextHopCity}</td>
                 <td style={S.td}>{r.localPref}</td>
                 <td style={S.td}>{r.med}</td>
                 <td style={S.td}>{r.rel}</td>

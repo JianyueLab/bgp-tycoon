@@ -105,19 +105,32 @@ body {
   color: var(--c-amber);
 }
 
-.start form {
+/* Continue, New free play and Daily challenge share one box style and width. */
+.start form,
+.start section {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 320px;
   padding: 16px 24px;
   background: var(--c-night);
   border: 2px solid var(--c-greyDark);
+}
+
+.start section p {
+  margin: 0;
 }
 
 .start label {
   display: flex;
   gap: 12px;
   align-items: center;
+}
+
+.start label input {
+  flex: 1;
+  min-width: 0;
 }
 
 .start input,
@@ -212,7 +225,14 @@ body {
   border-right: 2px solid var(--c-greyDark);
   border-radius: 0;
   padding: 4px 12px;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+/* Four labels share the 360 px panel; widths follow the label length. */
+.tabs.right .tab {
+  flex: auto;
+  padding: 4px 0;
 }
 
 .tab.active {
@@ -227,6 +247,16 @@ body {
   padding: 8px 12px;
 }
 
+/* Six rows must fit the 180 px strip without scrolling. */
+.report table {
+  border-collapse: collapse;
+}
+
+.report td {
+  padding: 0 12px 0 0;
+  line-height: 20px;
+}
+
 .side h2,
 .side h3 {
   margin: 0;
@@ -238,9 +268,10 @@ body {
   margin: 8px 0 4px;
 }
 
-.side button,
-.side select,
-.side input {
+/* :where keeps specificity low so classed controls (.tab, .close) still win. */
+:where(.game) button,
+:where(.game) select,
+:where(.game) input:not([type="checkbox"]) {
   font: inherit;
   color: var(--c-text);
   background: var(--c-black);
@@ -249,27 +280,41 @@ body {
   padding: 0 6px;
 }
 
-.side button {
+:where(.game) button {
   cursor: pointer;
 }
 
-.side button:disabled,
-.side input:disabled {
+:where(.game) input[type="checkbox"] {
+  accent-color: var(--c-green);
+}
+
+:where(.game) button:disabled,
+:where(.game) select:disabled,
+:where(.game) input:disabled {
   color: var(--c-grey);
   border-color: var(--c-greyDark);
   cursor: default;
 }
 
-.side input[type="number"] {
+/* Native spinners are bright white boxes that ignore the palette; values are typed and applied on Enter. */
+:where(.game) input[type="number"] {
   width: 72px;
+  appearance: textfield;
 }
 
-.side select {
+:where(.game) input[type="number"]::-webkit-inner-spin-button,
+:where(.game) input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+:where(.game) select {
   appearance: none;
   max-width: 100%;
+  text-overflow: ellipsis;
 }
 
-.side :focus-visible {
+:where(.game) :focus-visible {
   outline: 2px solid var(--c-green);
   outline-offset: 0;
 }
@@ -367,23 +412,6 @@ body {
   background: var(--c-red);
 }
 
-.customers table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.customers th,
-.customers td {
-  padding: 0 2px;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.customers .bar {
-  width: 40px;
-}
-
 .toast {
   position: fixed;
   left: 50%;
@@ -394,4 +422,8 @@ body {
   background: var(--c-redDark);
   border: 2px solid var(--c-red);
   z-index: 20;
+}
+
+.looking-glass tr.best {
+  color: var(--c-green);
 }

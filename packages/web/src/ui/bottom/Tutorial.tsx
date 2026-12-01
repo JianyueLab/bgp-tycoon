@@ -18,7 +18,9 @@ export function Tutorial() {
       <label>
         <input type="checkbox" checked={hidden} onChange={(e) => setTutorialFlag("hidden", (e.currentTarget as HTMLInputElement).checked)} /> Hide tutorial
       </label>
-      <ol style={{ margin: "8px 0 0", paddingLeft: "24px" }}>
+      {p.current === -1 && <span style={{ marginLeft: "16px", color: "var(--c-green)" }}>Tutorial complete.</span>}
+      {/* Two columns so all eight steps fit the 180 px strip. */}
+      <ol style={{ margin: "8px 0 0", paddingLeft: "32px", columns: 2, columnGap: "32px" }}>
         {p.steps.map((s, i) => (
           <li key={s.text} class={i === p.current ? "current" : s.done ? "done" : ""} style={{ color: s.done ? "var(--c-green)" : i === p.current ? "var(--c-amber)" : "var(--c-grey)" }}>
             {s.done ? "✓ " : ""}
@@ -26,7 +28,6 @@ export function Tutorial() {
           </li>
         ))}
       </ol>
-      {p.current === -1 && <p>Tutorial complete.</p>}
     </div>
   );
 }

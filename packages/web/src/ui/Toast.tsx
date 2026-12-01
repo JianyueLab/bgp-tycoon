@@ -16,9 +16,15 @@ export function showToast(text: string): void {
   }, TOAST_MS);
 }
 
-/** Apply a player action; a refusal from the worker shows as a toast (decision 13). */
-export function perform(action: Action): Promise<void> {
-  return act(action).catch((e: unknown) => showToast(e instanceof Error ? e.message : String(e)));
+/** Apply a player action; a refusal from the worker shows as a toast (decision 13). Resolves to whether it applied. */
+export function perform(action: Action): Promise<boolean> {
+  return act(action).then(
+    () => true,
+    (e: unknown) => {
+      showToast(e instanceof Error ? e.message : String(e));
+      return false;
+    },
+  );
 }
 
 export function Toast() {

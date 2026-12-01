@@ -27,21 +27,21 @@ export function Traceroute(): JSX.Element | null {
   return (
     <form class="traceroute" style={S.panel} onSubmit={run}>
       <div style={S.row}>
-        <select name="from" aria-label="From AS" style={S.control} value={f} onChange={(e) => setFrom(Number(e.currentTarget.value))}>
+        <select name="from" aria-label="From AS" value={f} onChange={(e) => setFrom(Number(e.currentTarget.value))}>
           {w.ases.map((x) => (
             <option key={x.asn} value={x.asn}>
               AS{x.asn} {x.name}
             </option>
           ))}
         </select>
-        <select name="prefix" aria-label="To prefix" style={S.control} value={p} onChange={(e) => setPrefix(Number(e.currentTarget.value))}>
+        <select name="prefix" aria-label="To prefix" value={p} onChange={(e) => setPrefix(Number(e.currentTarget.value))}>
           {prefixOptions(w).map((o) => (
             <option key={o.id} value={o.id}>
               {o.label}
             </option>
           ))}
         </select>
-        <button type="submit" style={S.control}>
+        <button type="submit">
           Trace
         </button>
       </div>
