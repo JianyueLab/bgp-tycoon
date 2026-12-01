@@ -62,7 +62,13 @@ export function trafficOf(e: Engine): TrafficResult {
   return e.traffic;
 }
 
-/** Advance one tick. Applies `actions` in order first (each may throw ActionError). Throws if the run has ended. */
+/**
+ * Advance one tick. Applies `actions` in order first, then simulates the tick. Throws ActionError if the run has ended.
+ *
+ * Not atomic: if an action throws ActionError, the actions before it stay applied and the tick does not advance.
+ * Callers that need all-or-nothing batches apply actions one by one with `applyAction` (as the web worker does)
+ * and then call `step(engine, [])`.
+ */
 export function step(e: Engine, actions: readonly Action[]): void {
   const s = e.state;
   if (s.ended) throw new ActionError("Run has ended");

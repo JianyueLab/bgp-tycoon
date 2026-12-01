@@ -23,8 +23,11 @@ Import everything from `packages/sim/src/index.ts`.
 - `Engine.state` is the `GameState`. The other fields are caches.
 - `step(engine, actions)` applies `actions` in order, then advances one tick.
 - `step` throws `ActionError` if an action is invalid or the run has ended.
+- `step` is not atomic. If one action throws, the actions before it stay applied and the tick does not advance.
+- For all-or-nothing batches, apply actions one by one with `applyAction`, then call `step(engine, [])`. The web worker does this.
 - `applyAction(engine, action)` applies one action without advancing time.
 - A rejected action throws `ActionError` before any state change.
+- Malformed input (not an object, unknown `type`, a missing or wrongly typed field) is rejected the same way.
 - `routesOf(engine)` and `trafficOf(engine)` return derived routes and traffic.
 - Derived data never enters `GameState`.
 
