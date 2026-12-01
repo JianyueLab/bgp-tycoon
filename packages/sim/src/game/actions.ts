@@ -3,6 +3,7 @@ import { sessionKey, type SessionPolicy } from "../bgp/policy.ts";
 import { idiv } from "../fixed.ts";
 import { chance } from "../rng.ts";
 import type { As, Link } from "../types.ts";
+import { finalBill } from "./economy.ts";
 import type { Engine } from "./engine.ts";
 import { addLog, type GameState } from "./state.ts";
 
@@ -188,6 +189,7 @@ export function applyAction(e: Engine, a: Action): void {
     case "cancelLink": {
       livePlayerLink(s, a.link);
       if (isCustomerLink(s, a.link)) fail("You cannot cancel a customer link: customers leave on their own");
+      finalBill(s, a.link);
       const st = s.links[a.link];
       if (st) st.status = "removed";
       s.routingVersion++;

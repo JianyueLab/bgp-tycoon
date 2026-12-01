@@ -54,3 +54,22 @@ export function netWorth(state: GameState): number {
   const profit = state.lastReport?.profit ?? 0;
   return state.cash + 12 * Math.max(0, profit) + idiv(popCount(state) * POP_CAPEX, 2);
 }
+
+/**
+ * Bill a player transit link that is being removed for the days elapsed this period, so cancelling
+ * before the monthly bill cannot dodge it. Actions run before `bill` on a bill tick, so a link removed
+ * on that tick pays the whole period. Call before marking the link removed.
+ */
+export function finalBill(state: GameState, linkId: number): void {
+  const link = state.world.links[linkId];
+  const ls = state.links[linkId];
+  if (!link || !ls || link.rel !== "p2c" || link.b !== state.world.playerAsn || ls.pricePerMbps <= 0) return;
+  const t = state.tick;
+  const days = t > 0 && t % BILLING_PERIOD === 0 ? BILLING_PERIOD : t % BILLING_PERIOD;
+  const billed = Math.max(ls.commitMbps, idiv(ls.loadSum, Math.max(1, days)));
+  const cost = idiv(billed * ls.pricePerMbps * days, BILLING_PERIOD);
+  ls.loadSum = 0;
+  ls.downDays = 0;
+  state.cash -= cost;
+  addLog(state, { tick: t, kind: "money", text: `Final bill for link ${linkId}: ${dollars(cost)} for ${days} days.` });
+}

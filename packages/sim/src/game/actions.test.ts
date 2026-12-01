@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { POP_CAPEX, TRANSIT_PRICE } from "../balance.ts";
+import { BILLING_PERIOD, POP_CAPEX, TRANSIT_PRICE } from "../balance.ts";
 import { sessionKey } from "../bgp/policy.ts";
 import { stateHash } from "../canon.ts";
 import { ActionError, applyAction, type Action } from "./actions.ts";
-import { createEngine, routesOf, trafficOf, type Engine } from "./engine.ts";
+import { createEngine, routesOf, step, trafficOf, type Engine } from "./engine.ts";
 import { forward } from "./routing.ts";
 
 const SEED = "actions";
@@ -326,6 +326,40 @@ describe("upgradeLink / cancelLink", () => {
     rejects(e, { type: "cancelLink", link: id });
     const c = withCustomer(e);
     rejects(e, { type: "cancelLink", link: c.link }, /customers leave/i);
+  });
+  test("cancelling on the bill tick still pays that period", () => {
+    const a = fresh();
+    withTransit(a);
+    const b = fresh();
+    const id = withTransit(b);
+    while (b.state.tick < BILLING_PERIOD) {
+      step(a, []);
+      step(b, []);
+    }
+    const ls = b.state.links[id];
+    if (!ls) throw new Error("no link state");
+    const charge = Math.max(ls.commitMbps, Math.trunc(ls.loadSum / BILLING_PERIOD)) * ls.pricePerMbps;
+    expect(charge).toBeGreaterThan(0);
+    const cash0 = b.state.cash;
+    step(a, []);
+    step(b, [{ type: "cancelLink", link: id }]);
+    expect(a.state.lastReport?.transit).toBe(charge);
+    expect(b.state.lastReport?.transit).toBe(0);
+    expect(b.state.cash).toBe(cash0 - charge + (b.state.lastReport?.profit ?? 0));
+    expect(b.state.log.some((l) => l.kind === "money" && l.text.startsWith("Final bill for link"))).toBe(true);
+  });
+  test("cancelling mid-period pays the elapsed days", () => {
+    const e = fresh();
+    const id = withTransit(e);
+    while (e.state.tick < BILLING_PERIOD + 15) step(e, []);
+    const ls = e.state.links[id];
+    if (!ls) throw new Error("no link state");
+    const charge = Math.trunc((Math.max(ls.commitMbps, Math.trunc(ls.loadSum / 15)) * ls.pricePerMbps * 15) / BILLING_PERIOD);
+    expect(charge).toBeGreaterThan(0);
+    const cash0 = e.state.cash;
+    applyAction(e, { type: "cancelLink", link: id });
+    expect(e.state.cash).toBe(cash0 - charge);
+    expect(ls.loadSum).toBe(0);
   });
 });
 
