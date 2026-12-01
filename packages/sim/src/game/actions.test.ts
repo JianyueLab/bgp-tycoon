@@ -402,7 +402,7 @@ describe("upgradeLink / cancelLink", () => {
     expect(a.state.lastReport?.transit).toBe(charge);
     expect(b.state.lastReport?.transit).toBe(0);
     expect(b.state.cash).toBe(cash0 - charge + (b.state.lastReport?.profit ?? 0));
-    expect(b.state.log.some((l) => l.kind === "money" && l.text.startsWith("Final bill for link"))).toBe(true);
+    expect(b.state.log.some((l) => l.kind === "money" && l.text.startsWith(`Final bill for transit from ${tier1?.name} in `))).toBe(true);
   });
   test("cancelling mid-period pays the elapsed days", () => {
     const e = fresh();
