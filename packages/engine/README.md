@@ -109,6 +109,13 @@ Every AI router gets a BIRD 2 config inside the game's dialect subset (`packages
 
 Bad ASes use the same layout; their hijacks and leaks are config edits made by events.
 
+`regenerateRouterConfig(world, id)` returns one router's config exactly as full generation would for that world.
+The game regenerates AI counterparts the same way (`withConfigs` on the changed world) after the player connects
+to them, replacing only the configs that changed.
+`generatePlayerConfigs(world, { defaultOnly })` runs the same generator for the player's routers (Easy
+difficulty). Its only differences: the header, and customers in `defaultOnly` receive just `0.0.0.0/0` and `::/0`
+from blackhole statics `default4`/`default6`, which `ibgp_out_N` and the full-table customer export reject.
+
 Example: a single-router eyeball network with one upstream (`generateWorld("2026-12-01")`, `br1.cor.onyxcable`):
 
 ```
