@@ -1,3 +1,4 @@
+import { eventsPhase } from "./events.ts";
 import { BANKRUPT_DAYS, MONTH_DAYS, RPKI_UNLOCK_DAY } from "./balance.ts";
 import type { Engine } from "./engine.ts";
 import { ActionError } from "./errors.ts";
@@ -48,6 +49,7 @@ export const bankruptcyPhase: DayPhase = {
 export const DAY_PHASES: readonly DayPhase[] = [
   unlockPhase,
   // events.ts (Task 6): expire and start events.
+  eventsPhase,
 
   // offers.ts, billing.ts (Tasks 5, 7): on bill days, offers and churn, then bills.
 
