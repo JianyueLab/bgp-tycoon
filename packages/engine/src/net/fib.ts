@@ -26,10 +26,17 @@ export function entries(row: TableRow): TableEntry[] {
   return out.sort((a, b) => Number(b.best) - Number(a.best) || b.preference - a.preference);
 }
 
+/** `formatPrefix` per prefix object: rows of one prefix share it across routers. */
+const keys = new WeakMap<Prefix, string>();
+
 /** Tables keyed by `formatPrefix`, in `comparePrefix` order. */
 export function tablesOf(rows: readonly TableRow[]): Record<Af, Map<string, TableEntry[]>> {
   const out: Record<Af, Map<string, TableEntry[]>> = { 4: new Map(), 6: new Map() };
-  for (const row of [...rows].sort((a, b) => comparePrefix(a.prefix, b.prefix))) out[row.prefix.af].set(formatPrefix(row.prefix), entries(row));
+  for (const row of [...rows].sort((a, b) => comparePrefix(a.prefix, b.prefix))) {
+    let key = keys.get(row.prefix);
+    if (key === undefined) keys.set(row.prefix, (key = formatPrefix(row.prefix)));
+    out[row.prefix.af].set(key, entries(row));
+  }
   return out;
 }
 

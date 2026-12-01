@@ -22,7 +22,8 @@ interface Sess {
   ibgp: boolean; localAs: number; neighborAs: number; defaultLocalPref: number;
   /** Address used as `next hop self`, per family. */
   self: Record<Af, IpAddr | null>;
-  peerAddr: IpAddr; peerRouterId: number;
+  /** `peerAddr` as table entries show it. */
+  peerAddr: IpAddr; from: string; peerRouterId: number;
   /** Shared interface of a single-hop session; next hops must be on a connected network (BIRD `gateway direct`). */
   direct: string | null;
   rrClient: boolean; clusterId: number | null; rsClient: boolean;
@@ -124,7 +125,7 @@ function run(
   const speakers: Speaker[] = rcs.map((rc) => {
     const nb: Record<Af, Map<string, RouteAttrs[]>> = { 4: new Map(), 6: new Map() };
     for (const r of nonBgp[rc.id]!) {
-      const key = formatPrefix(r.net);
+      const key = `${r.net.v}/${r.net.len}`;
       const list = nb[r.net.af].get(key);
       if (list) list.push(r);
       else nb[r.net.af].set(key, [r]);
@@ -151,7 +152,7 @@ function run(
       return {
         idx: sessions.length, speaker: e.router, peer: -1, name: e.proto.name, channels: { 4: ch(4), 6: ch(6) }, ibgp: l.ibgp,
         localAs: e.proto.localAs, neighborAs: e.proto.neighbor.asn, defaultLocalPref: e.proto.defaultLocalPref,
-        self: { 4: selfAddr(topo, e, 4), 6: selfAddr(topo, e, 6) }, peerAddr: e.peerAddr, peerRouterId, direct: e.direct,
+        self: { 4: selfAddr(topo, e, 4), 6: selfAddr(topo, e, 6) }, peerAddr: e.peerAddr, from: formatIp(e.peerAddr), peerRouterId, direct: e.direct,
         rrClient, clusterId: rrClient ? (e.proto.rrClusterId ?? rcs[e.router]!.routerId) : null, rsClient: false, state: e.state, link: li,
       };
     };
@@ -172,7 +173,7 @@ function run(
         idx: sessions.length, speaker: rsSpeaker.get(rs.ix)!, peer: -1, name: `rs${rs.ix}`,
         channels: { 4: l.families.includes(4) ? all : null, 6: l.families.includes(6) ? { ...all, af: 6 } : null },
         ibgp: false, localAs: rs.asn, neighborAs: rs.memberAsn, defaultLocalPref: 100, self: { 4: ix.addr4, 6: ix.addr6 },
-        peerAddr: rs.peerAddr, peerRouterId: rcs[a.router]!.routerId, direct: RS_IFACE, rrClient: false, clusterId: null, rsClient: true, state: null, link: li,
+        peerAddr: rs.peerAddr, from: formatIp(rs.peerAddr), peerRouterId: rcs[a.router]!.routerId, direct: RS_IFACE, rrClient: false, clusterId: null, rsClient: true, state: null, link: li,
       };
       sessions.push(y);
     }
@@ -190,15 +191,21 @@ function run(
   const oscillating: Prefix[] = [];
 
   for (const af of [4, 6] as const) {
-    const universe = new Map<string, Prefix>();
-    for (const s of speakers) for (const [k, list] of s.nonBgp[af]) if (!universe.has(k)) universe.set(k, list[0]!.net);
-    const prefixes = [...universe.entries()].sort((p, q) => comparePrefix(p[1], q[1]));
-    for (const [key, prefix] of prefixes) {
+    // Prefixes with a non-BGP route somewhere, with the speakers that have one.
+    const universe = new Map<string, { prefix: Prefix; origins: number[] }>();
+    for (const s of speakers) {
+      for (const [k, list] of s.nonBgp[af]) {
+        const u = universe.get(k);
+        if (u) u.origins.push(s.id);
+        else universe.set(k, { prefix: list[0]!.net, origins: [s.id] });
+      }
+    }
+    const prefixes = [...universe.entries()].sort((p, q) => comparePrefix(p[1].prefix, q[1].prefix));
+    for (const [key, { prefix, origins }] of prefixes) {
       const adjIn = new Map<number, RouteAttrs>();
       const sent = new Map<number, RouteAttrs>();
       const best = new Map<number, { route: RouteAttrs; src: Sess | null } | null>();
-      let dirty = new Set<number>();
-      for (const s of speakers) if (s.nonBgp[af].has(key)) dirty.add(s.id);
+      let dirty = new Set<number>(origins);
 
       const exportRoute = (sp: Speaker, sess: Sess, b: { route: RouteAttrs; src: Sess | null } | null): RouteAttrs | null => {
         const ch = sess.channels[af]!;
@@ -320,26 +327,28 @@ function run(
       }
       if (dirty.size > 0) {
         oscillating.push(prefix);
-        for (const id of [...dirty].sort((p, q) => p - q)) speakers[id]!.rc.logs.push(`BGP: ${key} did not converge in ${ROUND_CAP} rounds (oscillating)`);
+        for (const id of [...dirty].sort((p, q) => p - q)) speakers[id]!.rc.logs.push(`BGP: ${formatPrefix(prefix)} did not converge in ${ROUND_CAP} rounds (oscillating)`);
       }
 
       for (const [idx] of sent) {
         const st = sessions[idx]!.state;
         if (st !== null) counts.get(st)!.exported[af]++;
       }
+      const touched = new Set(origins);
       for (const [idx] of adjIn) {
-        const st = sessions[idx]!.state;
-        if (st !== null) counts.get(st)!.imported[af]++;
+        const s = sessions[idx]!;
+        touched.add(s.speaker);
+        if (s.state !== null) counts.get(s.state)!.imported[af]++;
       }
-      for (const sp of speakers) {
+      for (const id of [...touched].sort((p, q) => p - q)) {
+        const sp = speakers[id]!;
         if (sp.router === null) continue;
-        const nb = sp.nonBgp[af].get(key) ?? [];
-        const learned = sp.sessions.flatMap((s) => {
+        const routes: TableRow["routes"] = (sp.nonBgp[af].get(key) ?? []).map((route) => ({ route, from: null }));
+        for (const s of sp.sessions) {
           const r = adjIn.get(s.idx);
-          return r ? [{ route: r, from: formatIp(s.peerAddr) }] : [];
-        });
-        if (nb.length === 0 && learned.length === 0) continue;
-        rows[sp.router]!.push({ prefix, routes: [...nb.map((route) => ({ route, from: null })), ...learned], best: select(sp)?.route ?? null });
+          if (r) routes.push({ route: r, from: s.from });
+        }
+        rows[sp.router]!.push({ prefix, routes, best: select(sp)?.route ?? null });
       }
     }
   }

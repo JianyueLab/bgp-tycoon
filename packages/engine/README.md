@@ -99,7 +99,9 @@ Every AI router gets a BIRD 2 config inside the game's dialect subset (`packages
 7. iBGP between loopbacks with `source address`, `multihop` and `next hop self`, via templates `ibgp4`/`ibgp6`.
    ASes with up to 4 routers run a full mesh; larger ones use the two routers with the most internal links
    as route reflectors (`rr client`, `rr cluster id` = the reflector's loopback), and every other router
-   peers with both.
+   peers with both. Route reflectors drop `next hop self` (rewriting reflected next hops makes clients forward
+   through the reflector and loop); their `ibgp_out_N` sets `bgp_next_hop` to the loopback only for routes not
+   learned over iBGP (`proto !~ "ibgp_*"`), which is BIRD's `next hop self ebgp`.
 8. eBGP, one session per address family per inter-AS link end, IX route server and bilateral IX peer.
    Names are `<cust|up|peer|rs>_<asn>_<iface>_<4|6>`.
 
