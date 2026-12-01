@@ -63,3 +63,7 @@ Import everything from `packages/sim/src/index.ts`.
 - The hash covers the whole state, log text included.
 - Changing a balance value, a log message or any simulation rule changes hashes of existing runs.
 - Bump `SIM_VERSION` in `balance.ts` with every such change, so stored logs are not replayed against new rules.
+
+## Licence
+
+MIT. See `LICENSE`.
