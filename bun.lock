@@ -10,6 +10,13 @@
         "typescript": "7.0.2",
       },
     },
+    "packages/server": {
+      "name": "@bgp-tycoon/server",
+      "version": "0.0.0",
+      "dependencies": {
+        "@bgp-tycoon/sim": "workspace:*",
+      },
+    },
     "packages/sim": {
       "name": "@bgp-tycoon/sim",
       "version": "0.0.0",
@@ -29,6 +36,8 @@
     },
   },
   "packages": {
+    "@bgp-tycoon/server": ["@bgp-tycoon/server@workspace:packages/server"],
+
     "@bgp-tycoon/sim": ["@bgp-tycoon/sim@workspace:packages/sim"],
 
     "@bgp-tycoon/web": ["@bgp-tycoon/web@workspace:packages/web"],

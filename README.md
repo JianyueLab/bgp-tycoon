@@ -12,9 +12,9 @@ Spec: `specs/2026-12-01-bgp-tycoon-design.md` in the JianyueLab workspace repo.
 ## Commands
 
     bun install
-    bun run check   # tsc for sim and web
+    bun run check   # tsc for sim, web and server
     bun run lint    # sim purity lint
-    bun test
+    bun run test    # bun test with a 60 s per-test timeout
     bun run build   # static build into packages/web/dist
 
 ## Run locally

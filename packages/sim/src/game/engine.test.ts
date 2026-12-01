@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { BILLING_PERIOD, UNLOCK_BLACKHOLE_TICK, UNLOCK_ROV_TICK } from "../balance.ts";
 import { sessionKey } from "../bgp/policy.ts";
 import { stateHash } from "../canon.ts";
+import { applyAction } from "./actions.ts";
 import { createEngine, engineFromState, invalidate, routesOf, step, type Engine } from "./engine.ts";
 
 /**
@@ -48,6 +49,29 @@ describe("routesOf", () => {
     for (let i = 0; i < 10; i++) step(c, []);
     expect(stateHash(c.state)).toBe(stateHash(a.state));
   });
+
+  test("a whole run with routing that never settles keeps its pinned hash", () => {
+    // Recorded on d1dcc2e. Customers sign up, so billing ticks log "Routing did not settle" while resizing, judging
+    // and signing customers: the log position of that entry is part of the hash.
+    const e = createEngine("wheel");
+    const s = e.state;
+    withDisputeWheel(e);
+    const me = s.world.ases.find((a) => a.asn === s.world.playerAsn);
+    if (!me) throw new Error("no player");
+    const homes = [...new Set(s.world.ases.filter((a) => a.kind === "eyeball" || a.kind === "content").map((a) => a.home))];
+    for (const city of homes.filter((c) => !me.cities.includes(c)).slice(0, 4)) applyAction(e, { type: "buildPop", city });
+    applyAction(e, { type: "setPrice", pricePerMbps: 100 });
+    let unsettledOnBillingWithCustomers = 0;
+    while (!s.ended) {
+      const t = s.tick;
+      const hadCustomers = s.customers.length > 0;
+      step(e, []);
+      if (t % BILLING_PERIOD === 0 && hadCustomers && s.log.some((l) => l.tick === t && l.text === "Routing did not settle"))
+        unsettledOnBillingWithCustomers++;
+    }
+    expect(unsettledOnBillingWithCustomers).toBeGreaterThan(0);
+    expect([stateHash(s), s.tick]).toEqual(["c7916222", 3650]);
+  }, 60_000);
 });
 
 describe("step", () => {
