@@ -34,12 +34,19 @@ export function invalidate(e: Engine): void {
   e.trafficKey = "";
 }
 
-/** Best routes for the current state; recomputed when routingVersion changed. */
+/**
+ * Best routes for the current state; recomputed when routingVersion changed.
+ * Logs "Routing did not settle" once per unsettled routingVersion, so cache rebuilds do not change the state.
+ */
 export function routesOf(e: Engine): BgpResult {
-  if (e.routes === null || e.routesVersion !== e.state.routingVersion) {
-    e.routes = computeRoutes(bgpInputFor(e.state));
-    e.routesVersion = e.state.routingVersion;
-    if (!e.routes.converged) addLog(e.state, { tick: e.state.tick, kind: "warning", text: "Routing did not settle" });
+  const s = e.state;
+  if (e.routes === null || e.routesVersion !== s.routingVersion) {
+    e.routes = computeRoutes(bgpInputFor(s));
+    e.routesVersion = s.routingVersion;
+    if (!e.routes.converged && s.lastUnsettledVersion !== s.routingVersion) {
+      s.lastUnsettledVersion = s.routingVersion;
+      addLog(s, { tick: s.tick, kind: "warning", text: "Routing did not settle" });
+    }
   }
   return e.routes;
 }

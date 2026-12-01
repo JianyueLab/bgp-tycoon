@@ -81,6 +81,8 @@ export interface GameState {
   unlocked: { rov: boolean; roa: boolean; blackhole: boolean };
   blackholed: number[];         // customer ASNs with blackhole on, ascending
   routingVersion: number;
+  /** routingVersion last logged as unsettled; -1 when none. Keeps the log independent of cache rebuilds. */
+  lastUnsettledVersion: number;
   demandVersion: number;
   negativeDays: number;
   lastReport: MonthReport | null;
@@ -137,6 +139,7 @@ export function createGame(seed: string): GameState {
     unlocked: { rov: false, roa: false, blackhole: false },
     blackholed: [],
     routingVersion: 1,
+    lastUnsettledVersion: -1,
     demandVersion: 1,
     negativeDays: 0,
     lastReport: null,

@@ -1,6 +1,54 @@
 import { describe, expect, test } from "bun:test";
 import { BILLING_PERIOD, UNLOCK_BLACKHOLE_TICK, UNLOCK_ROV_TICK } from "../balance.ts";
-import { createEngine, step } from "./engine.ts";
+import { sessionKey } from "../bgp/policy.ts";
+import { stateHash } from "../canon.ts";
+import { createEngine, engineFromState, invalidate, routesOf, step, type Engine } from "./engine.ts";
+
+/**
+ * BAD GADGET on the player prefix: three tier1s (a peer ring) each provide transit to the player,
+ * and each prefers the route from the next tier1 in the ring. Routing never settles.
+ */
+function withDisputeWheel(e: Engine): void {
+  const s = e.state;
+  const P = s.world.playerAsn;
+  const t1 = s.world.ases.filter((a) => a.kind === "tier1").slice(0, 3);
+  if (t1.length < 3) throw new Error("need 3 tier1s");
+  for (const t of t1) {
+    const id = s.world.links.length;
+    s.world.links.push({ id, a: t.asn, b: P, rel: "p2c", city: t.home, ix: null, capacityMbps: 1000 });
+    s.links.push({ id, status: "up", downUntil: -1, pricePerMbps: 0, commitMbps: 0, loadSum: 0, downDays: 0 });
+  }
+  const ring = t1.map((a) => a.asn);
+  ring.forEach((x, i) => {
+    const y = ring[(i + 1) % ring.length];
+    const peer = s.world.links.find((l) => l.rel === "p2p" && ((l.a === x && l.b === y) || (l.a === y && l.b === x)));
+    if (!peer) throw new Error("tier1s not peered");
+    s.policies.sessions[sessionKey(x, peer.id)] = { localPref: 300 };
+  });
+  s.routingVersion++;
+}
+
+describe("routesOf", () => {
+  test("logs an unsettled routing version once, regardless of cache rebuilds", () => {
+    const a = createEngine("wheel");
+    withDisputeWheel(a);
+    expect(routesOf(a).converged).toBe(false);
+    for (let i = 0; i < 20; i++) step(a, []);
+
+    const b = createEngine("wheel");
+    withDisputeWheel(b);
+    for (let i = 0; i < 10; i++) step(b, []);
+    const c = engineFromState(structuredClone(b.state));
+    const before = c.state.log.filter((l) => l.text === "Routing did not settle").length;
+    expect(before).toBeGreaterThan(0);
+    invalidate(c);
+    routesOf(c);
+    routesOf(c);
+    expect(c.state.log.filter((l) => l.text === "Routing did not settle").length).toBe(before);
+    for (let i = 0; i < 10; i++) step(c, []);
+    expect(stateHash(c.state)).toBe(stateHash(a.state));
+  });
+});
 
 describe("step", () => {
   test("advances the tick and accumulates load on up links", () => {
