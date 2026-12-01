@@ -19,17 +19,20 @@ function roaCheck(rc: RouterCtx, table: string, net: RouteAttrs["net"], asn: num
   return covered ? "invalid" : "unknown";
 }
 
-/** Runs a channel filter; `null` when the route is rejected. Runtime errors are logged as BIRD does. */
-export function runFilter(rc: RouterCtx, proto: string, ref: FilterRef, route: RouteAttrs): RouteAttrs | null {
+/**
+ * Runs a channel filter; `null` when the route is rejected. `print` output and runtime errors (logged as BIRD
+ * does) go to `log`, the router's log unless the caller collects them.
+ */
+export function runFilter(rc: RouterCtx, proto: string, ref: FilterRef, route: RouteAttrs, log: string[] = rc.logs): RouteAttrs | null {
   if (ref.kind === "all") return route;
   if (ref.kind === "none") return null;
   const ctx: FilterContext = {
     protoName: proto,
     roaCheck: (table, net, asn) => roaCheck(rc, table, net, asn),
-    log: (m) => rc.logs.push(m),
+    log: (m) => log.push(m),
     maxSteps: rc.maxSteps,
   };
   const res = ref.filter.run(route, ctx);
-  if (res.error !== undefined) rc.logs.push(`${proto}: filter ${ref.filter.name}: ${res.error}`);
+  if (res.error !== undefined) log.push(`${proto}: filter ${ref.filter.name}: ${res.error}`);
   return res.action === "accept" ? res.route : null;
 }

@@ -216,8 +216,12 @@ function run(
       const sent = new Map<number, RouteAttrs>();
       const best = new Map<number, { route: RouteAttrs; src: Sess | null } | null>();
       let dirty = new Set<number>(origins);
+      // `print` output and filter errors of the last evaluation per session and direction; earlier rounds' are dropped.
+      const filterLogs = new Map<string, { rc: RouterCtx; lines: string[] }>();
 
       const exportRoute = (sp: Speaker, sess: Sess, b: { route: RouteAttrs; src: Sess | null } | null): RouteAttrs | null => {
+        const lines: string[] = [];
+        filterLogs.set(`x${sess.idx}`, { rc: sp.rc, lines });
         const ch = sess.channels[af]!;
         const self = sess.self[af];
         if (b === null || self === null || b.src === sess) return null;
@@ -233,7 +237,7 @@ function run(
           fromAsn: 0, fromAddr: route.nextHop ?? ZERO[af], ibgp: false, originatorId: null, clusterList: [],
         };
         const pre: RouteAttrs = route.bgp ? route : { ...route, bgp: preBgp };
-        const out = runFilter(sp.rc, sess.name, ch.export, pre);
+        const out = runFilter(sp.rc, sess.name, ch.export, pre, lines);
         if (!out) return null;
         const o = out.bgp!;
         const transparent = sess.ibgp || sess.rsClient;
@@ -278,6 +282,8 @@ function run(
 
       const importRoute = (sess: Sess, wire: RouteAttrs): RouteAttrs | null => {
         const sp = speakers[sess.speaker]!;
+        const lines: string[] = [];
+        filterLogs.set(`i${sess.idx}`, { rc: sp.rc, lines });
         const w = wire.bgp!;
         // Loop prevention (BIRD `bgp_decode_attrs`): own AS in the path, own router id as originator, own cluster id.
         if (w.path.includes(sess.localAs)) return null;
@@ -290,7 +296,7 @@ function run(
             originatorId: sess.ibgp ? w.originatorId : null, clusterList: sess.ibgp ? w.clusterList : [],
           },
         };
-        const r = runFilter(sp.rc, sess.name, sess.channels[af]!.import, route);
+        const r = runFilter(sp.rc, sess.name, sess.channels[af]!.import, route, lines);
         if (!r) return null;
         if (sp.igp === null) return { ...r, nextHop: r.bgp!.nextHop, iface: RS_IFACE, igpMetric: 0 };
         const res = resolve(sp.igp, r.bgp!.nextHop, sess.direct !== null);
@@ -328,6 +334,7 @@ function run(
             else sent.delete(sess.idx);
             const peer = sessions[sess.peer]!;
             const imp = out && importRoute(peer, out);
+            if (!out) filterLogs.delete(`i${peer.idx}`);
             if (sameRoute(imp, adjIn.get(peer.idx) ?? null)) continue;
             if (imp) adjIn.set(peer.idx, imp);
             else adjIn.delete(peer.idx);
@@ -339,6 +346,7 @@ function run(
         oscillating.push(prefix);
         for (const id of [...dirty].sort((p, q) => p - q)) speakers[id]!.rc.logs.push(`BGP: ${formatPrefix(prefix)} did not converge in ${ROUND_CAP} rounds (oscillating)`);
       }
+      for (const { rc, lines } of filterLogs.values()) rc.logs.push(...lines);
 
       for (const [idx] of sent) {
         const st = sessions[idx]!.state;

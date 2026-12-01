@@ -9,6 +9,9 @@ import { computeOspf } from "./ospf.ts";
 import { computeSessions } from "./sessions.ts";
 import type { NetOptions, NetState, RouterNet, SessionState } from "./types.ts";
 
+/** Log lines kept per router; the rest is summarised in one line. */
+export const MAX_LOGS = 200;
+
 /**
  * Converged network state of a world: `configs` is indexed by router id, `null` for a router without a valid
  * config (it only knows its connected networks). Pipeline: L2 → connected/direct/static → OSPF → IGP →
@@ -53,7 +56,7 @@ export function computeNetwork(world: World, configs: readonly (CompiledConfig |
     tables: tablesOf(bgp.rows[rc.id]!),
     fib: buildFib(conn[rc.id]!, bgp.rows[rc.id]!),
     ospf: ospf.neighbors[rc.id]!,
-    logs: rc.logs,
+    logs: rc.logs.length > MAX_LOGS ? [...rc.logs.slice(0, MAX_LOGS), `… ${rc.logs.length - MAX_LOGS} more`] : rc.logs,
   }));
   return { routers, sessions: states, oscillating: bgp.oscillating, computeMs: performance.now() - t0, topo };
 }

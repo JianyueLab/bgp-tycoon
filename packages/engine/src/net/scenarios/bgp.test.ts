@@ -435,6 +435,36 @@ describe("policy", () => {
     expect(net.routers[1]!.logs).toEqual(["a: Route limit exceeded, shutting down", "b: Route limit exceeded, shutting down"]);
   });
 
+  test("filter print output comes from the final evaluation only; router logs are capped", () => {
+    // r3 first exports r1's route to r4, then prefers r4's and withdraws it: that first export's print is gone.
+    const w = miniWorld({
+      routers: [
+        { name: "r1", asn: 65001, lo4: "10.0.0.1" },
+        { name: "r3", asn: 65003, lo4: "10.0.0.3" },
+        { name: "r4", asn: 65004, lo4: "10.0.0.4" },
+      ],
+      links: [
+        { a: "r1:eth0", b: "r3:eth0", v4: "10.1.0.0/31" },
+        { a: "r4:eth0", b: "r3:eth1", v4: "10.1.0.2/31" },
+        { a: "r1:eth1", b: "r4:eth1", v4: "10.1.0.4/31" },
+      ],
+    });
+    const net = run(w, {
+      r1: origin(P) + bgp("a", 65001, "10.1.0.1", 65003, "import none; export all;") + bgp("b", 65001, "10.1.0.5", 65004, "import none; export all;"),
+      r3: bgp("a", 65003, "10.1.0.0", 65001, `import filter { print "in-a"; accept; }; export none;`)
+        + bgp("b", 65003, "10.1.0.2", 65004, `import filter { bgp_local_pref = 200; accept; }; export filter { print "out-b"; accept; };`),
+      r4: bgp("c", 65004, "10.1.0.3", 65003, `import filter { print "in-c"; accept; }; export all;`) + bgp("r1", 65004, "10.1.0.4", 65001, "import all; export none;"),
+    });
+    expect(best(net, 1)?.from).toBe("10.1.0.2");
+    expect(net.routers[1]!.logs).toEqual(["in-a"]);
+    expect(net.routers[2]!.logs).toEqual([]);
+
+    const many = Array.from({ length: 210 }, (_, k) => `route 10.${k >> 8}.${k & 255}.0/24 blackhole;`).join(" ");
+    const capped = run(tri(), { r1: `protocol static { ipv4 { import filter { print "s"; accept; }; }; ${many} }` });
+    expect(capped.routers[0]!.logs).toHaveLength(201);
+    expect(capped.routers[0]!.logs.at(-1)).toBe("… 10 more");
+  });
+
   test("a 3-AS dispute wheel oscillates: reported, deterministic", () => {
     const w = miniWorld({
       routers: [
