@@ -14,6 +14,13 @@
       "name": "@bgp-tycoon/core",
       "version": "0.0.0",
     },
+    "packages/engine": {
+      "name": "@bgp-tycoon/engine",
+      "version": "0.0.0",
+      "dependencies": {
+        "@bgp-tycoon/core": "workspace:*",
+      },
+    },
     "packages/sim": {
       "name": "@bgp-tycoon/sim",
       "version": "0.0.0",
@@ -34,6 +41,8 @@
   },
   "packages": {
     "@bgp-tycoon/core": ["@bgp-tycoon/core@workspace:packages/core"],
+
+    "@bgp-tycoon/engine": ["@bgp-tycoon/engine@workspace:packages/engine"],
 
     "@bgp-tycoon/sim": ["@bgp-tycoon/sim@workspace:packages/sim"],
 
