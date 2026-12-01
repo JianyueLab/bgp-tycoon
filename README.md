@@ -7,13 +7,67 @@ Spec: `specs/2026-12-01-bgp-tycoon-design.md` in the JianyueLab workspace repo.
 ## Packages
 
 - `packages/sim`: deterministic simulation core. No DOM, no wall clock, no floating point.
+- `packages/web`: the browser game. Vite, Preact for the DOM, Canvas 2D for the map. The sim runs in a Web Worker.
 
 ## Commands
 
     bun install
-    bun run check   # tsc
+    bun run check   # tsc for sim, web and server
     bun run lint    # sim purity lint
-    bun run test    # bun test with a 60 s per-test timeout (bunfig.toml cannot set one)
+    bun run test    # bun test with a 60 s per-test timeout
+    bun run build   # static build into packages/web/dist
+
+## Run locally
+
+    bun install
+    bun run dev
+
+Open the URL Vite prints, usually `http://localhost:5173/`.
+The game needs a window at least 960 pixels wide.
+
+## Keyboard
+
+| Key | Action |
+|---|---|
+| Space | Pause or resume |
+| 1 | 1 tick per second |
+| 2 | 2 ticks per second |
+| 3 | 4 ticks per second |
+
+On the map, drag to pan, use the mouse wheel to zoom (1×, 2×, 3×) and click a city to select it.
+The game pauses by itself when an event needs your attention.
+
+## Gameplay
+
+You run a young network, AS64512, in a ten-year game. You start with one PoP in your home city and $500,000. Build reach, buy transit, peer, sign customers and keep the network up when events hit. Money is in whole dollars; per-Mbps prices are in cents.
+
+**Start screen.** Continue resumes the saved game. Saves from an older sim version are discarded with a notice. New free play starts a game from the seed in the box (random by default, editable); the same seed gives the same world. Starting a new game deletes the old save. Daily challenge stays disabled until the leaderboard server exists.
+
+**Top bar and hint.** The top bar shows your AS, the date, cash, the speed and the latest log line. While the tutorial is on, the line under it shows the current step.
+
+**Map and city panel.** Click a city to open it above the right tabs. The panel shows population (relative, 1–100), the IX if the city has one, and every AS present, by kind and then ASN. From here you build or close a PoP and join or leave the IX. Buttons are disabled when the action cannot apply, for example when you cannot afford it.
+
+**Peers.** Transit lists your upstream links: provider, city, capacity, a utilisation bar, the monthly cost (`max(commit, load) × price`), Upgrade and Cancel. Buy transit picks a tier-1 or tier-2 present in one of your PoP cities, the city, and the capacity. Peering lists your settlement-free links, and Request peering offers every network at your IXes you do not yet peer with. The most willing networks come first, each labelled with its policy. Tier-1s never peer, and a refusal shows in the log.
+
+**Customers.** Set your price in cents per Mbps per month (50–5000; Enter or leaving the box applies it). The market price and your reach are shown beside it. Each customer shows its city, the date it signed, load against commit, utilisation and a satisfaction bar. It also has two toggles: Prefix filter, which drops routes the customer should not send, and Blackhole, which unlocks in year 4 or after the first DDoS.
+
+**Policy.** For every live session you can set local-pref (0–1000), AS-path prepend (0–5) and MED (0–1000). Type a value and press Enter. Route origin validation drops RPKI-invalid routes, and Create ROA publishes a ROA for your prefix. Both unlock in year 3 or after the first hijack.
+
+**Looking glass.** Choose any AS and any prefix to see every candidate route that AS holds, best first and marked `*`. Each route shows its AS path (hover for names), next-hop city, local-pref, MED, the relation it was learnt over, and its RPKI status (valid, invalid or not-found).
+
+**Report.** Last month's revenue, transit, IX fees, rent and profit, plus net worth. The chart shows the last 12 months of profit, green above the line and red below.
+
+**Log.** Every event, newest first, coloured by kind. Entries with a longer explanation have a Why? button that reopens it.
+
+**Traceroute.** Pick a source AS and a destination prefix, then Trace. You get one line per hop with the AS, the city and the cumulative latency. The last line says whether the traffic was delivered, dropped or hijacked.
+
+**Tutorial.** Eight steps: build a PoP in a city with a tier-1, buy transit, join an IX, request peering, wait for your first customer, open the looking glass on your own AS, run a traceroute, and turn on a prefix filter. Each step ticks off when its condition holds. Hide tutorial removes the hint line.
+
+**Explainer.** Major events pause the game and open an explanation. Closing it keeps the game paused; press Space to resume.
+
+**End screen.** When the ten years are up or you go bankrupt, the end screen shows the reason, your final net worth, the months played and your best month. New game starts again with a random seed.
+
+**Saving.** The game saves to `localStorage` every 30 ticks and when the page closes. The save includes tutorial progress and profit history.
 
 ## Sim API
 

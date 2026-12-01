@@ -3,7 +3,9 @@
   "private": true,
   "workspaces": ["packages/*"],
   "scripts": {
-    "check": "tsc -p packages/sim --noEmit && tsc -p packages/server --noEmit",
+    "build": "bun run --cwd packages/web build",
+    "check": "tsc -p packages/sim --noEmit && tsc -p packages/web --noEmit && tsc -p packages/server --noEmit",
+    "dev": "bun run --cwd packages/web dev",
     "lint": "bun scripts/check-sim-purity.ts",
     "test": "bun test --timeout=60000"
   },
