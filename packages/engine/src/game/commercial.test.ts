@@ -83,6 +83,22 @@ describe("transit", () => {
     expect(missing).toEqual([]);
   });
 
+  test("a structural change updates every active event edit of a counterpart and keeps the edited config", () => {
+    const e2 = createEngine(SEED, "hard");
+    const pr = e2.state.world.routers.find((r) => r.asn === provider && cityOf(e2.state.world, r) === cityOf(e2.state.world, h))!;
+    const original = conf(e2.state.world, pr.id);
+    const edited = `${original}# edited by an event\n`;
+    pr.configs = { "bird.conf": edited };
+    const ev = (id: number) => ({ id, kind: "routeLeak" as const, start: 0, end: 5, link: null, ix: null, customer: null, edits: [{ router: pr.id, original, edited }], ddosMbps: 0 });
+    e2.state.events.push(ev(1), ev(2));
+    applyAction(e2, { type: "orderTransit", provider, router: h.id, mbps: 10_000 });
+    const w2 = e2.state.world;
+    const regenerated = regenerateRouterConfig(w2, w2.links.at(-1)!.a.router);
+    expect(regenerated).not.toBe(original);
+    expect(e2.state.events.map((x) => x.edits[0]!.original)).toEqual([regenerated, regenerated]);
+    expect(conf(w2, w2.links.at(-1)!.a.router)).toBe(edited);
+  });
+
   test("cancelTransit removes the relation, link, circuit and session", () => {
     const e2 = createEngine(SEED, "easy");
     applyAction(e2, { type: "orderTransit", provider, router: h.id, mbps: 10_000 });

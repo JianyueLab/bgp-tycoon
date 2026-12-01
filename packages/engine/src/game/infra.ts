@@ -166,5 +166,8 @@ export function leaveIx(s: GameState, a: { ix: number; router: number }): Change
   removeIxMember(s, p.ix, p.router);
   const r = routerOf(s.world, p.router);
   addLog(s, { kind: "info", text: `Left ${ix.name} with ${r.hostname}` });
-  return [{ kind: "note", router: r.id, title: `Left ${ix.name}`, lines: [`Delete the sessions on ${p.iface}; it no longer exists.`] }];
+  const names = [...(ix.routeServer ? [sessionName("rs", ix.routeServer.asn, p.iface)] : []), ...s.peerings.filter((x) => x.ix === p.ix).map((x) => sessionName("peer", x.asn, p.iface))];
+  const protos = names.flatMap((n) => [`${n}_4`, `${n}_6`]);
+  const lines = protos.length > 0 ? [`Delete protocols ${protos.join(", ")} and their filters; ${p.iface} no longer exists.`] : [`${p.iface} no longer exists.`];
+  return [{ kind: "note", router: r.id, title: `Left ${ix.name}`, lines }];
 }

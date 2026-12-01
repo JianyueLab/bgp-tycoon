@@ -1,12 +1,14 @@
 import type { LinkKind, World } from "@bgp-tycoon/core";
 import { rngFromSeed, type RngState } from "../rng.ts";
 import { generateWorld } from "../world/generate.ts";
-import { LOG_CAP, RACK_MONTHLY, routerPowerMonthly, routerPriceCents, START_CASH } from "./balance.ts";
+import { LOG_CAP, RACK_MONTHLY, routerPowerMonthly, START_CASH } from "./balance.ts";
 
 /**
  * Game state: plain data. Everything except `IpAddr`/`Prefix` values (which may hold a `bigint`) survives
  * `JSON.parse(JSON.stringify(…))`; `serialize`/`deserialize` encode those as text. No `undefined` values, no
  * classes, maps or sets. Derived data (compiled configs, `NetState`, traffic) lives on the `Engine`.
+ * `serialize` finds addresses by shape: any plain object with exactly `{ af: 4, v: number }` or `{ af: 6, v: bigint }`
+ * (plus a numeric `len` for a prefix) is encoded as text. Never store another object of that shape in the state.
  *
  * Ids: `world.routers[i].id === i` and `world.links[i].id === i` always hold, so removing a router or link renumbers
  * the ones after it. Every field below that holds a router or link id is remapped by `remapIds` in `topology.ts`;
@@ -121,7 +123,8 @@ export function initialState(seed: string, difficulty: Difficulty): GameState {
     netVersion: 0,
     unlocked: { rpki: false },
     racks: [{ datacenter: home.datacenter, since: 0, monthlyCents: RACK_MONTHLY }],
-    routers: [{ router: home.id, since: 0, purchaseCents: routerPriceCents(home.model), monthlyCents: routerPowerMonthly(home.model) }],
+    // The starting router was free: selling it refunds nothing.
+    routers: [{ router: home.id, since: 0, purchaseCents: 0, monthlyCents: routerPowerMonthly(home.model) }],
     circuits: [],
     contracts: [],
     ixPorts: [],

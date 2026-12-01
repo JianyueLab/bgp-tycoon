@@ -90,6 +90,20 @@ describe("racks and routers", () => {
     expectRejected(e, () => applyAction(e, { type: "sellRouter", router: home(e).id }), /last router/);
   });
 
+  test("the free starting router sells for nothing; every later router is renumbered", () => {
+    const e = fresh();
+    const h = home(e);
+    applyAction(e, { type: "buyRouter", datacenter: h.datacenter, model: "small" });
+    const bought = playerRouters(e.state.world)[1]!.hostname;
+    const cash = e.state.cash;
+    applyAction(e, { type: "sellRouter", router: h.id });
+    expect(e.state.cash).toBe(cash);
+    expect(e.state.ledger.at(-1)).toMatchObject({ category: "router", cents: 0 });
+    expect(playerRouters(e.state.world).map((r) => r.hostname)).toEqual([bought]);
+    expect(e.state.routers.map((o) => o.router)).toEqual([playerRouters(e.state.world)[0]!.id]);
+    expectConsistentWorld(e.state.world);
+  });
+
   test("releaseRack only when the routers still fit", () => {
     const e = fresh();
     const h = home(e);

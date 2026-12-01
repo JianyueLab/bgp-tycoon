@@ -63,9 +63,9 @@ export function refreshAiConfigs(s: GameState): void {
   for (const r of s.world.routers) {
     if (r.asn === s.world.playerAsn) continue;
     const text = conf(fresh[r.id]!);
-    const edit = s.events.flatMap((e) => e.edits).find((x) => x.router === r.id);
-    if (edit) edit.original = text;
-    else if (conf(r) !== text) {
+    const edits = s.events.flatMap((e) => e.edits).filter((x) => x.router === r.id);
+    for (const edit of edits) edit.original = text;
+    if (edits.length === 0 && conf(r) !== text) {
       r.configs = { ...r.configs, "bird.conf": text };
       s.netVersion++;
     }
