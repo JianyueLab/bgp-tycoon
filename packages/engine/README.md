@@ -430,6 +430,24 @@ The network-only checks (sessions, oscillation, security) are cached per `netVer
 On a dev machine (Apple silicon) a scripted Easy day takes about 0.2 ms when nothing changed and about 210 ms
 (max about 310 ms) when the network is recomputed.
 
+## CLI and config diff
+
+`runCommand(net, world, router, line)` (`src/cli/`) answers one BIRD 2 CLI line in BIRD's output shape;
+keywords may be abbreviated (`sh ro`), anything else returns `syntax error, unexpected <token>`.
+
+|Command|Output|
+|---|---|
+|`show protocols [all] [name]`|`Name Proto Table State Since Info` in config order (the applied `bird.conf`); `all` adds neighbour, channel, filters and route counts|
+|`show route [all] [count] [for <ip\|prefix>] [<prefix>] [protocol <name>]`|`<prefix> unicast [<proto> <since>] * (<pref>) [AS<n>i] via <ip> on <iface>` per table entry, alternatives below the best; `all` adds `BGP.*` attributes; `for` picks the longest matching network in the table|
+|`show ospf neighbors [name]`|Router ID, state, interface and neighbour address per OSPF protocol; down neighbours carry the mismatch reason|
+|`show interfaces`|State, flags and addresses per interface|
+
+There is no clock inside a day, so `Since` is always `00:00:00`. OSPF routes omit BIRD's `I`/`E2` type and
+advertising router, which `RouteAttrs` does not carry.
+
+`diffLines(a, b)` returns a unified diff (`--- a`/`+++ b`, 3 lines of context, Myers' shortest edit script),
+empty when the texts are line-identical.
+
 ## Tests
 
     bun test packages/engine
