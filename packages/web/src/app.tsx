@@ -17,12 +17,29 @@ function Game() {
   return <Layout />;
 }
 
+/** Pause a running game; the player resumes with Space. */
+function pause(): void {
+  if (world.peek() && speed.peek() !== 0) setSpeed(0);
+}
+
 export function App() {
   const [width, setWidth] = useState(window.innerWidth);
   useEffect(() => {
     const onResize = () => setWidth(window.innerWidth);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const narrow = width < MIN_WIDTH;
+  // The game is hidden behind the notice, so it must not run on.
+  useEffect(() => {
+    if (narrow) pause();
+  }, [narrow]);
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") pause();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
   useEffect(() => {
     const stopTracking = startUiTracking();
@@ -37,7 +54,7 @@ export function App() {
       stopTracking();
     };
   }, []);
-  if (width < MIN_WIDTH)
+  if (narrow)
     return (
       <main class="notice">
         <p>Desktop browser required.</p>
