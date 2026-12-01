@@ -33,6 +33,7 @@ export interface BgpInput {
   prefixCount: number;
 }
 
+/** Derived data: recompute from World and Policies; never store it in game state that is cloned, hashed or saved. */
 export interface BgpResult {
   /** Ascending. `best[i]` and `candidates[i]` belong to `asns[i]`. */
   asns: number[];
