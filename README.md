@@ -8,6 +8,7 @@ Spec: `specs/2026-12-01-bgp-tycoon-design.md` in the JianyueLab workspace repo.
 
 - `packages/sim`: deterministic simulation core. No DOM, no wall clock, no floating point.
 - `packages/web`: the browser game. Vite, Preact for the DOM, Canvas 2D for the map. The sim runs in a Web Worker.
+- `packages/server`: the daily challenge and leaderboard server. Bun, `bun:sqlite`. It also serves the built web client.
 
 ## Commands
 
@@ -22,8 +23,34 @@ Spec: `specs/2026-12-01-bgp-tycoon-design.md` in the JianyueLab workspace repo.
     bun install
     bun run dev
 
+This starts the server on port 8080 (`DAILY_SECRET=dev-secret`, data in `.temp/dev-data`) and Vite, which proxies `/daily`, `/runs` and `/leaderboard` to it. Ctrl-C stops both.
 Open the URL Vite prints, usually `http://localhost:5173/`.
 The game needs a window at least 960 pixels wide.
+In development, `__bgp.fastForward()` in the browser console runs the current game to its end at once.
+
+## Server
+
+    DAILY_SECRET=… bun run --cwd packages/server start
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DAILY_SECRET` | required | Derives each day's seed; keep it secret or players can see future seeds. |
+| `PORT` | `8080` | Listen port. |
+| `DATA_DIR` | `./data` | Directory of `bgp-tycoon.sqlite`. |
+| `STATIC_DIR` | `packages/web/dist` | Built web client, served for every other path. |
+| `TRUST_PROXY` | unset | `1` takes the client IP from `CF-Connecting-IP`, else the last `X-Forwarded-For` entry. |
+
+| Endpoint | Does |
+|---|---|
+| `GET /daily` | `{ date, seed, simVersion }` for today (UTC). |
+| `POST /runs` | Body `{ nickname, seed, simVersion, actions, claimedScore }`. Returns `{ date, simVersion, score, hash, endReason, rank }`; `rank` is null outside the top 100. |
+| `GET /leaderboard?date=YYYY-MM-DD` | Top 100 for that day and sim version, best score per nickname. |
+| `GET /healthz` | `ok`. |
+
+Errors are `{ error: { code, message } }`. Nicknames are 1–24 letters, digits, spaces or `-_.`. A run may use today's or yesterday's seed. Submissions are limited to 10 per IP per 10 minutes, bodies to 2 MiB and replays to 10 seconds.
+
+Anti-cheat: the server replays the action log from the seed and records its own score; the client's `claimedScore` is only logged when it differs.
+Nothing stops a player from finding a good action log offline, but every submitted score is one the sim really produces.
 
 ## Keyboard
 
@@ -41,7 +68,7 @@ The game pauses by itself when an event needs your attention.
 
 You run a young network, AS64512, in a ten-year game. You start with one PoP in your home city and $500,000. Build reach, buy transit, peer, sign customers and keep the network up when events hit. Money is in whole dollars; per-Mbps prices are in cents.
 
-**Start screen.** Continue resumes the saved game. Saves from an older sim version are discarded with a notice. New free play starts a game from the seed in the box (random by default, editable); the same seed gives the same world. Starting a new game deletes the old save. Daily challenge stays disabled until the leaderboard server exists.
+**Start screen.** Continue resumes the saved game. Saves from an older sim version are discarded with a notice. New free play starts a game from the seed in the box (random by default, editable); the same seed gives the same world. Starting a new game deletes the old save. Daily challenge fetches today's seed from the server and starts a game everyone plays the same day; Leaderboard shows today's board.
 
 **Top bar and hint.** The top bar shows your AS, the date, cash, the speed and the latest log line. While the tutorial is on, the line under it shows the current step.
 
@@ -65,7 +92,7 @@ You run a young network, AS64512, in a ten-year game. You start with one PoP in 
 
 **Explainer.** Major events pause the game and open an explanation. Closing it keeps the game paused; press Space to resume.
 
-**End screen.** When the ten years are up or you go bankrupt, the end screen shows the reason, your final net worth, the months played and your best month. New game starts again with a random seed.
+**End screen.** When the ten years are up or you go bankrupt, the end screen shows the reason, your final net worth, the months played and your best month. After a daily challenge it also asks for a nickname (remembered for next time); Submit sends the run, then shows the server's score, your rank and the leaderboard. New game starts again with a random seed.
 
 **Saving.** The game saves to `localStorage` every 30 ticks and when the page closes. The save includes tutorial progress and profit history.
 

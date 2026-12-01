@@ -427,3 +427,73 @@ body {
 .looking-glass tr.best {
   color: var(--c-green);
 }
+
+/* Daily challenge: start-screen secondary button, end-screen submit form and the leaderboard. */
+.start button.secondary {
+  color: var(--c-text);
+  background: var(--c-black);
+  border-color: var(--c-grey);
+}
+
+.error {
+  margin: 0;
+  color: var(--c-red);
+}
+
+.daily-submit,
+.daily-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.daily-submit h3,
+.leaderboard h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--c-amber);
+}
+
+.daily-submit label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.daily-submit input,
+.daily-submit button {
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-black);
+  border: 2px solid var(--c-grey);
+  padding: 4px 8px;
+}
+
+.daily-submit button:not(:disabled) {
+  color: var(--c-black);
+  background: var(--c-green);
+  cursor: pointer;
+}
+
+.daily-result .submitted {
+  margin: 0;
+  color: var(--c-green);
+}
+
+.leaderboard {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.leaderboard p {
+  margin: 4px 0;
+}
+
+.leaderboard td {
+  padding: 0 8px 0 0;
+}
+
+.leaderboard tr.me {
+  color: var(--c-green);
+}

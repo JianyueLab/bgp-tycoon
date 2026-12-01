@@ -185,6 +185,14 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
       case "query":
         post({ type: "queryResult", reqId: m.reqId, result: engine ? runQuery(engine, m.query) : null });
         return;
+      case "fastForward":
+        if (!engine) return;
+        while (!engine.state.ended) step(engine, []);
+        speed = 0;
+        postWorld(false);
+        postView();
+        postSnapshot();
+        return;
     }
   }
 

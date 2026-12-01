@@ -1,6 +1,6 @@
 import { effect, untracked } from "@preact/signals";
 import { SIM_VERSION, type ActionLogEntry, type GameState } from "@bgp-tycoon/sim";
-import { pauseReason, selection, send, snapshot } from "./store.ts";
+import { dailyDate, pauseReason, selection, send, snapshot } from "./store.ts";
 
 export const SAVE_KEY = "bgp-tycoon:save";
 
@@ -10,6 +10,8 @@ export interface SaveData {
   state: GameState;
   log: ActionLogEntry[];
   ui: unknown;
+  /** UTC date when this is a daily challenge run. */
+  daily?: string;
 }
 
 export interface ReadResult {
@@ -49,6 +51,7 @@ export function clearSave(storage?: Storage): void {
 export function loadSave(save: SaveData, restoreUi?: (s: unknown) => void): void {
   selection.value = null;
   pauseReason.value = null;
+  dailyDate.value = save.daily ?? null;
   restoreUi?.(save.ui);
   send({ type: "load", state: save.state, log: save.log });
 }
@@ -81,7 +84,8 @@ export function createSaver({ getUi, restoreUi, storage }: SaverDeps): Saver {
     const snap = snapshot.peek();
     if (!snap) return false;
     const { state, log } = snap;
-    writeSave({ version: SIM_VERSION, seed: state.seed, state, log, ui: getUi() }, storage);
+    const daily = dailyDate.peek();
+    writeSave({ version: SIM_VERSION, seed: state.seed, state, log, ui: getUi(), ...(daily ? { daily } : {}) }, storage);
     return true;
   }
   return {
