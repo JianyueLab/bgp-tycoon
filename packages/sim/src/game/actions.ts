@@ -89,8 +89,44 @@ function cityName(state: GameState, id: number): string {
   return state.world.cities[id]?.name ?? `city ${id}`;
 }
 
+/** Required integer, optional integer and required boolean fields per action type. */
+const SHAPES: { [K in Action["type"]]: { ints: string[]; optInts?: string[]; bools?: string[] } } = {
+  buildPop: { ints: ["city"] },
+  closePop: { ints: ["city"] },
+  buyTransit: { ints: ["provider", "city", "mbps"] },
+  joinIx: { ints: ["ix"] },
+  leaveIx: { ints: ["ix"] },
+  requestPeering: { ints: ["asn", "ix"] },
+  upgradeLink: { ints: ["link", "mbps"] },
+  cancelLink: { ints: ["link"] },
+  setPrice: { ints: ["pricePerMbps"] },
+  setSessionPolicy: { ints: ["link"], optInts: ["localPref", "prepend", "med"] },
+  setCustomerFilter: { ints: ["link"], bools: ["enabled"] },
+  setRov: { ints: [], bools: ["enabled"] },
+  createRoa: { ints: [] },
+  setBlackhole: { ints: ["customer"], bools: ["enabled"] },
+};
+
+function isActionType(t: string): t is Action["type"] {
+  return Object.hasOwn(SHAPES, t);
+}
+
+/** Replayed logs are untrusted: reject anything that is not a well-formed Action. */
+function checkShape(a: unknown): asserts a is Action {
+  if (typeof a !== "object" || a === null || Array.isArray(a)) fail("Action must be an object");
+  const fields: Record<string, unknown> = { ...a };
+  const type = fields.type;
+  if (typeof type !== "string" || !isActionType(type)) fail(`Unknown action type ${String(type)}`);
+  const shape = SHAPES[type];
+  for (const k of shape.ints) if (!Number.isSafeInteger(fields[k])) fail(`Field ${k} of ${type} must be an integer`);
+  for (const k of shape.optInts ?? [])
+    if (fields[k] !== undefined && !Number.isSafeInteger(fields[k])) fail(`Field ${k} of ${type} must be an integer`);
+  for (const k of shape.bools ?? []) if (typeof fields[k] !== "boolean") fail(`Field ${k} of ${type} must be a boolean`);
+}
+
 /** Validate and apply one player action. Throws ActionError with the state untouched on rejection. */
 export function applyAction(e: Engine, a: Action): void {
+  checkShape(a);
   const s = e.state;
   const P = s.world.playerAsn;
   const me = playerAs(s);
@@ -261,5 +297,7 @@ export function applyAction(e: Engine, a: Action): void {
       log(`${a.enabled ? "Enabled" : "Disabled"} blackholing for AS${a.customer}.`);
       return;
     }
+    default:
+      fail("Unknown action type");
   }
 }

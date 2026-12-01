@@ -75,6 +75,51 @@ function rejects(e: Engine, a: Action, msg?: RegExp): void {
   expect(stateHash(e.state)).toBe(before);
 }
 
+describe("malformed actions", () => {
+  /** Replayed logs are untrusted JSON: feed shapes the type system would reject. */
+  const each = (values: unknown[], msg: RegExp) => {
+    const e = fresh();
+    e.state.unlocked = { rov: true, roa: true, blackhole: true };
+    for (const v of values) rejects(e, v as Action, msg);
+  };
+  test("non-object action", () => each([null, undefined, 5, "buildPop", [], true], /must be an object/));
+  test("unknown type", () =>
+    each([{}, { type: "nope" }, { type: "toString" }, JSON.parse('{"type":"__proto__"}'), { type: 3 }], /unknown action type/i));
+  test("missing fields", () =>
+    each(
+      [
+        { type: "buildPop" },
+        { type: "buyTransit", provider: tier1.asn, city: T1CITY },
+        { type: "upgradeLink", mbps: 1000 },
+        { type: "requestPeering", ix: 0 },
+      ],
+      /must be an integer/,
+    ));
+  test("non-integer numbers", () =>
+    each(
+      [
+        { type: "setPrice", pricePerMbps: 400.5 },
+        { type: "buildPop", city: String(freeCity) },
+        { type: "upgradeLink", link: Number.NaN, mbps: 1000 },
+        { type: "buyTransit", provider: tier1.asn, city: T1CITY, mbps: Number.POSITIVE_INFINITY },
+        { type: "setSessionPolicy", link: 0, localPref: 1.5 },
+        { type: "setSessionPolicy", link: 0, prepend: "2" },
+        { type: "setSessionPolicy", link: 0, med: null },
+      ],
+      /must be an integer/,
+    ));
+  test("non-boolean enabled", () =>
+    each(
+      [
+        { type: "setRov", enabled: 1 },
+        { type: "setRov" },
+        { type: "setCustomerFilter", link: 0, enabled: "true" },
+        { type: "setBlackhole", customer: P },
+      ],
+      /must be a boolean/,
+    ));
+});
+
 describe("engine caches", () => {
   test("routes and traffic recompute only on version change", () => {
     const e = fresh();

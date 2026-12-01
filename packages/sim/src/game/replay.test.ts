@@ -86,6 +86,8 @@ describe("replay", () => {
       ActionError,
     );
     expect(() => replay(SEED, [], "0")).toThrow(ActionError);
+    const untrusted: unknown[] = [null, 7, { tick: "0", action: { type: "createRoa" } }, { tick: 0, action: { type: "bogus" } }, { tick: 0 }];
+    for (const entry of untrusted) expect(() => replay(SEED, [entry as ActionLogEntry], SIM_VERSION)).toThrow(ActionError);
   });
 
   test("cloned state continued via engineFromState matches the uninterrupted run", () => {
