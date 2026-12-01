@@ -22,7 +22,7 @@ export interface AppOptions {
   now: () => number;
   /** Directory of the built web client; `null` disables static serving. */
   staticDir: string | null;
-  /** Take the client IP from the first `X-Forwarded-For` entry. */
+  /** Take the client IP from `CF-Connecting-IP`, else the last `X-Forwarded-For` entry. */
   trustProxy: boolean;
   replayTimeoutMs?: number;
 }
@@ -87,10 +87,16 @@ export function createApp(opts: AppOptions): App {
   const limiter = createLimiter({ max: RATE_MAX, windowMs: RATE_WINDOW_MS, now });
   const staticRoot = staticDir === null ? null : resolve(staticDir);
 
+  /**
+   * Behind the Cloudflare tunnel, `CF-Connecting-IP` is set by Cloudflare and cannot be spoofed.
+   * Otherwise the last `X-Forwarded-For` entry is the one our proxy appended; earlier entries are client-controlled.
+   */
   function clientIp(req: Request, server: ServerLike): string {
     if (trustProxy) {
-      const first = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-      if (first) return first;
+      const cf = req.headers.get("cf-connecting-ip")?.trim();
+      if (cf) return cf;
+      const last = req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+      if (last) return last;
     }
     return server.requestIP(req)?.address ?? "unknown";
   }

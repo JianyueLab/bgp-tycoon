@@ -181,16 +181,38 @@ describe("POST /runs", () => {
     expect((await post(runBody({ nickname: "" }), "10.0.0.10", app)).status).toBe(400);
   });
 
-  test("with trustProxy the client IP is the first X-Forwarded-For entry", async () => {
-    const { app } = makeApp({ trustProxy: true });
-    const send = (xff: string) =>
-      app.fetch(
-        new Request("http://x/runs", { method: "POST", headers: { "x-forwarded-for": xff }, body: JSON.stringify(runBody({ nickname: "" })) }),
-        serverFor("127.0.0.1"),
-      );
-    for (let i = 0; i < 10; i++) expect((await send("203.0.113.1, 127.0.0.1")).status).toBe(400);
-    expect((await send("203.0.113.1")).status).toBe(429);
-    expect((await send("203.0.113.2, 203.0.113.1")).status).toBe(400);
+  describe("client IP with trustProxy", () => {
+    function sender(trustProxy: boolean) {
+      const { app } = makeApp({ trustProxy });
+      return (headers: Record<string, string>) =>
+        app.fetch(new Request("http://x/runs", { method: "POST", headers, body: JSON.stringify(runBody({ nickname: "" })) }), serverFor("127.0.0.1"));
+    }
+
+    test("CF-Connecting-IP wins over X-Forwarded-For", async () => {
+      const send = sender(true);
+      for (let i = 0; i < 10; i++) expect((await send({ "cf-connecting-ip": "203.0.113.1", "x-forwarded-for": `198.51.100.${i}` })).status).toBe(400);
+      expect((await send({ "cf-connecting-ip": "203.0.113.1", "x-forwarded-for": "198.51.100.99" })).status).toBe(429);
+      expect((await send({ "cf-connecting-ip": "203.0.113.2", "x-forwarded-for": "198.51.100.0" })).status).toBe(400);
+    });
+
+    test("falls back to the last X-Forwarded-For entry; a spoofed first entry is ignored", async () => {
+      const send = sender(true);
+      for (let i = 0; i < 10; i++) expect((await send({ "x-forwarded-for": `10.9.9.${i}, 203.0.113.1` })).status).toBe(400);
+      expect((await send({ "x-forwarded-for": "203.0.113.1" })).status).toBe(429);
+      expect((await send({ "x-forwarded-for": "203.0.113.1, 203.0.113.2" })).status).toBe(400);
+    });
+
+    test("falls back to the socket address without proxy headers", async () => {
+      const send = sender(true);
+      for (let i = 0; i < 10; i++) expect((await send({})).status).toBe(400);
+      expect((await send({})).status).toBe(429);
+    });
+
+    test("headers are ignored without trustProxy", async () => {
+      const send = sender(false);
+      for (let i = 0; i < 10; i++) expect((await send({ "cf-connecting-ip": `203.0.113.${i}`, "x-forwarded-for": `198.51.100.${i}` })).status).toBe(400);
+      expect((await send({ "cf-connecting-ip": "203.0.113.50" })).status).toBe(429);
+    });
   });
 
   test("body over 2 MiB gets 413", async () => {
