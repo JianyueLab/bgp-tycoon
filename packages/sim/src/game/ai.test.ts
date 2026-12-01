@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { BILLING_PERIOD, DEMAND_GROWTH } from "../balance.ts";
 import { stateHash } from "../canon.ts";
-import { acquire, churn, playerReach, updateSatisfaction } from "./ai.ts";
-import { createEngine, type Engine } from "./engine.ts";
+import { acquire, churn, playerReach, resizeCustomerLinks, updateSatisfaction } from "./ai.ts";
+import { createEngine, step, trafficOf, type Engine } from "./engine.ts";
 
 function me(e: Engine) {
   const a = e.state.world.ases.find((x) => x.asn === e.state.world.playerAsn);
@@ -182,5 +183,59 @@ describe("updateSatisfaction", () => {
     ls.downDays = 3;
     updateSatisfaction(e);
     expect(e.state.customers[0]?.satisfaction).toBe(q(reach - 400));
+  });
+});
+
+describe("resizeCustomerLinks", () => {
+  test("customer links grow with demand: utilisation stays ≤ 850‰ over 24 months", () => {
+    const e = createEngine("ai");
+    halfFootprint(e);
+    withTransit(e);
+    for (let i = 0; i < 24 && e.state.customers.length === 0; i++) acquire(e);
+    const s = e.state;
+    expect(s.customers.length).toBeGreaterThan(0);
+    const cap0 = s.customers.map((c) => s.world.links[c.link]?.capacityMbps ?? 0);
+    for (let m = 0; m < 24; m++) {
+      s.demandMul = Math.trunc((s.demandMul * DEMAND_GROWTH) / 1000);
+      s.demandVersion++;
+      resizeCustomerLinks(e);
+      const { loads } = trafficOf(e);
+      for (const c of s.customers) {
+        const link = s.world.links[c.link];
+        if (!link) throw new Error("no customer link");
+        expect(link.capacityMbps % 100).toBe(0);
+        expect(s.links[c.link]?.commitMbps).toBe(link.capacityMbps);
+        expect(Math.trunc(((loads[c.link] ?? 0) * 1000) / link.capacityMbps)).toBeLessThanOrEqual(850);
+      }
+    }
+    s.customers.forEach((c, i) => expect(s.world.links[c.link]?.capacityMbps ?? 0).toBeGreaterThan(cap0[i] ?? 0));
+  });
+
+  test("step resizes on the billing tick and bumps demandVersion only on change", () => {
+    const e = createEngine("sat-seed");
+    withTransit(e);
+    const s = e.state;
+    const P = s.world.playerAsn;
+    const i = s.world.ases.findIndex((a) => a.kind === "eyeball");
+    const c = s.world.ases[i];
+    if (!c) throw new Error("no eyeball");
+    const id = s.world.links.length;
+    s.world.links.push({ id, a: P, b: c.asn, rel: "p2c", city: c.home, ix: null, capacityMbps: 100 });
+    s.links.push({ id, status: "up", downUntil: -1, pricePerMbps: 400, commitMbps: 100, loadSum: 0, downDays: 0 });
+    s.customers.push({ asn: c.asn, link: id, satisfaction: 1000, since: 0 });
+    s.routingVersion++;
+    const expected = Math.max(100, Math.ceil(Math.trunc(((trafficOf(e).asTraffic[i] ?? 0) * 1250) / 1000) / 100) * 100);
+    expect(expected).toBeGreaterThan(100);
+    const v = s.demandVersion;
+    resizeCustomerLinks(e);
+    expect(s.world.links[id]?.capacityMbps).toBe(expected);
+    expect(s.demandVersion).toBe(v + 1);
+    resizeCustomerLinks(e);
+    expect(s.demandVersion).toBe(v + 1);
+    const link = s.world.links[id];
+    if (!link) throw new Error("no link");
+    link.capacityMbps = 100;
+    while (s.tick <= BILLING_PERIOD) step(e, []);
+    expect(link.capacityMbps).toBe(expected);
   });
 });

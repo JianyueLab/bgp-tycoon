@@ -24,6 +24,29 @@ export function playerReach(e: Engine): number {
 }
 
 /**
+ * Monthly: size each customer link to 125% of the customer's current traffic, rounded up to 100 Mbps
+ * (minimum 100), and commit to the new capacity. Customers grow with demand instead of congesting.
+ */
+export function resizeCustomerLinks(e: Engine): void {
+  const s = e.state;
+  if (s.customers.length === 0) return;
+  const { asTraffic } = trafficOf(e);
+  let changed = false;
+  for (const c of s.customers) {
+    const link = s.world.links[c.link];
+    const ls = s.links[c.link];
+    if (!link || !ls) continue;
+    const wanted = idiv((asTraffic[s.world.ases.findIndex((a) => a.asn === c.asn)] ?? 0) * 1250, 1000);
+    const capacity = Math.max(100, idiv(wanted + 99, 100) * 100);
+    if (link.capacityMbps === capacity && ls.commitMbps === capacity) continue;
+    link.capacityMbps = capacity;
+    ls.commitMbps = capacity;
+    changed = true;
+  }
+  if (changed) s.demandVersion++;
+}
+
+/**
  * Decision 9: each customer's satisfaction moves a quarter of the way to its target.
  * Reads this month's downDays, so it must run before `bill` resets them.
  */

@@ -2,7 +2,7 @@ import { BANKRUPT_DAYS, BILLING_PERIOD, DEMAND_GROWTH, RUN_TICKS, UNLOCK_BLACKHO
 import { computeRoutes, type BgpResult } from "../bgp/compute.ts";
 import { idiv } from "../fixed.ts";
 import { ActionError, applyAction, type Action } from "./actions.ts";
-import { acquire, churn, updateSatisfaction } from "./ai.ts";
+import { acquire, churn, resizeCustomerLinks, updateSatisfaction } from "./ai.ts";
 import { bill } from "./economy.ts";
 import { drawMonthlyEvents, expireEvents } from "./events.ts";
 import { bgpInputFor } from "./routing.ts";
@@ -101,6 +101,7 @@ export function step(e: Engine, actions: readonly Action[]): void {
 
   if (t > 0 && t % BILLING_PERIOD === 0) {
     drawMonthlyEvents(e);
+    resizeCustomerLinks(e);
     updateSatisfaction(e);
     churn(e);
     acquire(e);
