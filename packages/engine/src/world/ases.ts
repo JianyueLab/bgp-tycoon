@@ -147,6 +147,8 @@ function relate(r: RngState, plans: AsPlan[], ixes: readonly Ix[]): AsRelation[]
     buy(p, local.length > 0 ? local : t1, 1);
   }
 
+  // Public peering: IX members never include tier 1s (they peer through the clique, realised as links),
+  // so every p2p rolled here is realised as an IX session.
   for (const x of ixes) {
     const members = ixMemberPlans(plans, x);
     for (let i = 0; i < members.length; i++) {

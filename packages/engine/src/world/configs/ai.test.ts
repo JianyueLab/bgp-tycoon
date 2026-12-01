@@ -165,3 +165,14 @@ test("no AS block, infrastructure range or IX LAN is a bogon", () => {
     }
   }
 });
+
+test("every relation is realised by a link or a configured IX session", () => {
+  for (const w of worlds) {
+    const asnOf = (id: number) => w.routers[id]!.asn;
+    for (const rel of w.relations) {
+      const link = w.links.some((l) => asnOf(l.a.router) === rel.a && asnOf(l.b.router) === rel.b);
+      const session = w.routers.some((r) => r.asn === rel.a && new RegExp(`^protocol bgp peer_${rel.b}_eth\\d+_4 \\{$`, "m").test(conf(r)));
+      expect(link || session).toBe(true);
+    }
+  }
+});
