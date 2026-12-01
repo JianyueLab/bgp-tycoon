@@ -1,8 +1,64 @@
 import { expect } from "bun:test";
-import type { As, Router, World } from "@bgp-tycoon/core";
-import type { AsPlan } from "../src/world/ases.ts";
+import { containsIp, formatIp, ipEquals, prefixOf, type As, type Router, type World } from "@bgp-tycoon/core";
+import { infra4, infra6, type AsPlan } from "../src/world/ases.ts";
 import { cityDistanceKm } from "../src/world/geo.ts";
 import { BACKBONE_MBPS, CLIQUE_MBPS, isClique, ixPortMbps, TRANSIT_MBPS } from "../src/world/links.ts";
+
+/** Task 5 invariants: unique addresses, shared link subnets, address sources, IX LANs, link-locals. */
+export function checkAddressing(w: World): void {
+  const { as, router } = lookups(w);
+  const seen = new Set<string>();
+  for (const r of w.routers) {
+    const lo = r.interfaces[0]!;
+    expect(lo.v4).toEqual({ addr: r.loopback4, len: 32 });
+    expect(lo.v6).toEqual({ addr: r.loopback6, len: 128 });
+    expect(lo.ll6).toBeNull();
+    expect(containsIp(infra4(as(r.asn)), r.loopback4)).toBe(true);
+    expect(containsIp(infra6(as(r.asn)), r.loopback6)).toBe(true);
+    for (const i of r.interfaces) {
+      for (const a of [i.v4, i.v6]) {
+        if (!a) throw new Error(`${r.hostname} ${i.name} has no address`);
+        const key = formatIp(a.addr);
+        if (seen.has(key)) throw new Error(`duplicate address ${key}`);
+        seen.add(key);
+      }
+      if (i.name !== "lo") expect(formatIp(i.ll6!)).toStartWith("fe80::");
+    }
+  }
+  for (const x of w.ixes) {
+    if (x.routeServer) {
+      expect(seen.has(formatIp(x.routeServer.addr4))).toBe(false);
+      expect(seen.has(formatIp(x.routeServer.addr6))).toBe(false);
+    }
+  }
+  const ifc = (id: number, name: string) => router(id).interfaces.find((i) => i.name === name)!;
+  for (const l of w.links) {
+    const a = ifc(l.a.router, l.a.iface);
+    const b = ifc(l.b.router, l.b.iface);
+    expect([a.v4!.len, b.v4!.len, a.v6!.len, b.v6!.len]).toEqual([31, 31, 127, 127]);
+    expect(prefixOf(a.v4!.addr, 31)).toEqual(prefixOf(b.v4!.addr, 31));
+    expect(prefixOf(a.v6!.addr, 127)).toEqual(prefixOf(b.v6!.addr, 127));
+    const asA = router(l.a.router).asn;
+    const asB = router(l.b.router).asn;
+    const rel = w.relations.find((x) => x.a === asA && x.b === asB);
+    const source = asA === asB ? asA : rel?.rel === "p2c" ? rel.a : Math.min(asA, asB);
+    expect(source).toBe(asA);
+    expect(containsIp(infra4(as(source)), a.v4!.addr)).toBe(true);
+    expect(containsIp(infra6(as(source)), a.v6!.addr)).toBe(true);
+  }
+  for (const m of w.ixMembers) {
+    const x = w.ixes[m.ix]!;
+    const i = ifc(m.router, m.iface);
+    expect(i.v4!.len).toBe(x.lan4.len);
+    expect(i.v6!.len).toBe(x.lan6.len);
+    expect(containsIp(x.lan4, i.v4!.addr)).toBe(true);
+    expect(containsIp(x.lan6, i.v6!.addr)).toBe(true);
+    if (x.routeServer) {
+      expect(ipEquals(i.v4!.addr, x.routeServer.addr4)).toBe(false);
+      expect(ipEquals(i.v6!.addr, x.routeServer.addr6)).toBe(false);
+    }
+  }
+}
 
 export function lookups(w: World) {
   const asOf = new Map<number, As>(w.ases.map((a) => [a.asn, a]));
