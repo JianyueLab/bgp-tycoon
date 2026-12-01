@@ -106,6 +106,12 @@ export interface GameState {
   rng: Record<string, RngState>;
   /** Next id for offers, customers and events. */
   nextId: number;
+
+  // Traffic and revenue (Task 5). Keyed by ASN and customer id, which are stable: nothing to remap.
+  /** Per-AS demand volume (Mbps, month 0) drawn from the `traffic` stream on first use; `null` until then. */
+  demand: Record<number, number> | null;
+  /** Revenue accrued per customer since the last bill day (fractional cents); booked and cleared on bill days. */
+  revenueAccrued: { customer: number; asn: number; cents: number }[];
 }
 
 /** A new game before configs: the generated world, one rack and the generated router at home, start cash. `createGame` adds configs. */
@@ -142,6 +148,8 @@ export function initialState(seed: string, difficulty: Difficulty): GameState {
     ended: false,
     rng: {},
     nextId: 1,
+    demand: null,
+    revenueAccrued: [],
   };
 }
 

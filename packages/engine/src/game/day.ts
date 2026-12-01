@@ -1,3 +1,5 @@
+import { billingPhase } from "./billing.ts";
+import { trafficPhase } from "./traffic.ts";
 import { BANKRUPT_DAYS, MONTH_DAYS, RPKI_UNLOCK_DAY } from "./balance.ts";
 import type { Engine } from "./engine.ts";
 import { ActionError } from "./errors.ts";
@@ -50,8 +52,10 @@ export const DAY_PHASES: readonly DayPhase[] = [
   // events.ts (Task 6): expire and start events.
 
   // offers.ts, billing.ts (Tasks 5, 7): on bill days, offers and churn, then bills.
+  billingPhase,
 
   // traffic.ts (Task 5): traffic and revenue accrual.
+  trafficPhase,
 
   // score.ts (Task 7): daily score components.
 
