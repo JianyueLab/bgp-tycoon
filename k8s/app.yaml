@@ -1,0 +1,78 @@
+# Applied by .github/workflows/deploy.yml with __IMAGE__ replaced by ghcr.io/jianyuelab/bgp-tycoon:<sha>.
+# The runtime Secret `runtime` (DAILY_SECRET) is rewritten from GitHub secrets on every deploy.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: data, namespace: bgp-tycoon }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn-storage
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: bgp-tycoon
+  labels: { app: bgp-tycoon }
+spec:
+  # One replica: SQLite is single-writer and the rate limiter lives in process memory.
+  # Recreate stops the old pod before the new one mounts the ReadWriteOnce volume.
+  replicas: 1
+  strategy: { type: Recreate }
+  # Kept >= the `rollout status --timeout` in .github/workflows/deploy.yml; change the two together.
+  progressDeadlineSeconds: 600
+  selector: { matchLabels: { app: bgp-tycoon } }
+  template:
+    metadata: { labels: { app: bgp-tycoon } }
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets: [{ name: ghcr-pull }]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: __IMAGE__
+          ports: [{ containerPort: 8080 }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          env:
+            - { name: PORT, value: "8080" }
+            - { name: DATA_DIR, value: /data }
+            - { name: STATIC_DIR, value: /app/packages/web/dist }
+            - { name: TRUST_PROXY, value: "1" }
+          envFrom: [{ secretRef: { name: runtime } }]
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            # SQLite and Bun may need a scratch directory; the root filesystem is read-only.
+            - { name: tmp, mountPath: /tmp }
+          readinessProbe: { httpGet: { path: /healthz, port: 8080 }, initialDelaySeconds: 2, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8080 }, initialDelaySeconds: 15, periodSeconds: 15 }
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: data }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: app, namespace: bgp-tycoon }
+spec:
+  selector: { app: bgp-tycoon }
+  ports: [{ port: 80, targetPort: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: app, namespace: bgp-tycoon }
+spec:
+  ingressClassName: cloudflare-tunnel
+  rules:
+    - host: play-bgp.jianyuelab.net
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: app, port: { number: 80 } } } }]
