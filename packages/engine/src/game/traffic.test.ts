@@ -70,7 +70,7 @@ describe("flows", () => {
     expect(trafficOf(e)).not.toBe(t2);
   });
 
-  test("a customer adds half inbound, half outbound flows; DDoS flows do not count toward its share", () => {
+  test("a customer adds half inbound, half outbound flows; an event invalidates the routed flows", () => {
     const { e, cr } = withCustomer();
     const c = e.state.customers[0]!;
     const own = gameFlows(e.state).filter((f) => f.tag.kind === "customer");
@@ -82,9 +82,11 @@ describe("flows", () => {
     expect(stats.latencyUs).toBeGreaterThan(0);
     expect(stats.idealUs).toBeGreaterThanOrEqual(0);
 
+    const before = trafficOf(e);
     e.state.events.push({ id: 99, kind: "ddos", start: 0, end: 3, link: null, ix: null, customer: c.id, edits: [], ddosMbps: 5 * c.mbps });
-    const ddos = trafficOf(e).flows.filter((f) => f.tag.kind === "ddos");
-    expect(ddos.reduce((t, f) => t + f.mbps, 0)).toBeCloseTo(5 * c.mbps, 9);
+    expect(trafficOf(e)).not.toBe(before);
+    // No extra flows until integration wires events' ddosFlows into extraCustomerFlows.
+    expect(trafficOf(e).flows.filter((f) => f.tag.kind === "ddos")).toEqual([]);
     expect(customerTrafficStats(e).has(c.id)).toBe(true);
   });
 });

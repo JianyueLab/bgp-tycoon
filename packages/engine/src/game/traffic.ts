@@ -12,8 +12,9 @@ import { gameRng, type GameState } from "./state.ts";
 /**
  * Traffic and revenue (plan 5 decisions 9 and 10). Demand is v1's, re-expressed as flows between routers: every
  * content/hosting AS sends to every eyeball AS, sized by per-AS volumes drawn once from the `traffic` stream and
- * growing 2% per month. Player customers add their own flows; DDoS events add flows toward a customer. Flows are
- * routed with `routeFlows` and cached until `netVersion`, the month or the set of active DDoS events changes.
+ * growing 2% per month. Player customers add their own flows; `extraCustomerFlows` adds attack flows toward
+ * customers. Flows are routed with `routeFlows` and cached until `netVersion`, the month, the event ids or the extra
+ * flows change.
  */
 
 /** Total volume (Mbps) an AS sends (content, hosting) or receives (eyeball) in month 0. Hosting is a quarter. */
@@ -112,26 +113,32 @@ export function gameFlows(s: GameState): GameFlow[] {
     }
   }
 
-  // DDoS: active events send `ddosMbps` toward the customer, split over the `bad` ASes.
+  // Extra customer-bound flows (DDoS), split over the `bad` ASes.
   const bad = w.ases.filter((a) => a.kind === "bad").map((a) => firstRouter(w, a.asn)).filter((r): r is Router => r !== undefined);
-  for (const ev of activeDdos(s)) {
-    const c = s.customers.find((x) => x.id === ev.customer);
+  for (const x of extraCustomerFlows(s)) {
+    const c = s.customers.find((y) => y.id === x.customer);
     if (!c || bad.length === 0) continue;
     const cr = customerRouter(w, c.link, c.router);
-    for (const br of bad) push(br, cr, c.asn, ev.ddosMbps / bad.length, { kind: "ddos", customer: c.id }, false);
+    for (const br of bad) push(br, cr, c.asn, x.mbps / bad.length, { kind: "ddos", customer: c.id }, false);
   }
   return flows;
 }
 
-function activeDdos(s: GameState) {
-  return s.events.filter((ev) => ev.kind === "ddos" && ev.customer !== null && ev.start <= s.day && s.day < ev.end);
+/**
+ * Hook for attack flows toward customers. Integration wires `ddosFlows(state)` from `events.ts` (Task 6) in here;
+ * until then there are none. Its flows are tagged `ddos` and excluded from the customer's delivered share.
+ */
+export function extraCustomerFlows(_s: GameState): { customer: number; mbps: number }[] {
+  return [];
 }
 
 /** Today's routed flows, recomputed when `netVersion`, the month or the active DDoS events change. */
 export function trafficOf(e: Engine): GameTraffic {
   const s = e.state;
-  const ddos = activeDdos(s).map((ev) => `${ev.id}/${ev.customer}/${ev.ddosMbps}`).join(",");
-  const key = `${s.netVersion}:${Math.floor(s.day / MONTH_DAYS)}:${ddos}`;
+  // Events do not bump netVersion: key on their ids and on the extra flows they produce.
+  const events = s.events.map((ev) => ev.id).join(",");
+  const extra = extraCustomerFlows(s).map((x) => `${x.customer}/${x.mbps}`).join(",");
+  const key = `${s.netVersion}:${Math.floor(s.day / MONTH_DAYS)}:${events}:${extra}`;
   return derive(e, "traffic", key, () => {
     const flows = gameFlows(s);
     return { flows, result: routeFlows(netOf(e), flows) };
