@@ -1,29 +1,18 @@
-import { formatPrefix, type CompiledConfig, type RouteAttrs, type World } from "@bgp-tycoon/core";
+import type { CompiledConfig, World } from "@bgp-tycoon/core";
+import { computeBgp } from "./bgp.ts";
 import { connectedOf, localRoutes } from "./connected.ts";
-import { bestNonBgp, buildFib, tablesOf, type TableRow } from "./fib.ts";
+import { buildFib, tablesOf } from "./fib.ts";
 import { MAX_STEPS, type RouterCtx } from "./filter.ts";
 import { buildIgp } from "./igp.ts";
 import { Topology } from "./l2.ts";
 import { computeOspf } from "./ospf.ts";
 import { computeSessions } from "./sessions.ts";
-import type { NetOptions, NetState, RouterNet } from "./types.ts";
-
-/** Groups non-BGP routes by prefix, in route order. */
-function rowsOf(routes: readonly RouteAttrs[]): TableRow[] {
-  const rows = new Map<string, TableRow>();
-  for (const r of routes) {
-    const key = formatPrefix(r.net);
-    let row = rows.get(key);
-    if (!row) rows.set(key, (row = { prefix: r.net, routes: [], best: null }));
-    row.routes.push({ route: r, from: null });
-  }
-  for (const row of rows.values()) row.best = bestNonBgp(row.routes.map((x) => x.route));
-  return [...rows.values()];
-}
+import type { NetOptions, NetState, RouterNet, SessionState } from "./types.ts";
 
 /**
  * Converged network state of a world: `configs` is indexed by router id, `null` for a router without a valid
- * config (it only knows its connected networks). Pipeline: L2 → connected/direct/static → OSPF → tables → FIB.
+ * config (it only knows its connected networks). Pipeline: L2 → connected/direct/static → OSPF → IGP →
+ * BGP sessions → BGP → tables and FIB.
  */
 export function computeNetwork(world: World, configs: readonly (CompiledConfig | null)[], opts: NetOptions = {}): NetState {
   const t0 = performance.now();
@@ -46,14 +35,25 @@ export function computeNetwork(world: World, configs: readonly (CompiledConfig |
   const nonBgp = rcs.map((rc) => [...local[rc.id]!, ...ospf.routes[rc.id]!]);
   const igps = rcs.map((rc) => buildIgp(rc.id, conn[rc.id]!, nonBgp[rc.id]!));
   const sessions = computeSessions(topo, rcs, igps);
-  const rows = rcs.map((rc) => rowsOf(nonBgp[rc.id]!));
+  const bgp = computeBgp(topo, rcs, igps, nonBgp, sessions.links);
+  const states: SessionState[] = sessions.states.map((s, i) => {
+    const c = bgp.counts.get(i);
+    return c ? { ...s, routesImported: c.imported, routesExported: c.exported } : s;
+  });
+  // `import limit` (BIRD proto/bgp/bgp.c `bgp_shutdown`): the limited end shuts down; its peer gets a Cease notification.
+  for (const [state, li] of bgp.limited) {
+    const link = sessions.links[li]!;
+    const peer = link.a.state === state ? (link.b.kind === "router" ? link.b.state : null) : link.a.state;
+    states[state] = { ...states[state]!, state: "Idle", info: "Automatic shutdown: Route limit exceeded", families: [] };
+    if (peer !== null) states[peer] = { ...states[peer]!, state: "Active", info: "Received: Maximum number of prefixes reached", families: [] };
+  }
   const routers: RouterNet[] = rcs.map((rc) => ({
     router: rc.id,
     routerId: rc.routerId,
-    tables: tablesOf(rows[rc.id]!),
-    fib: buildFib(conn[rc.id]!, rows[rc.id]!),
+    tables: tablesOf(bgp.rows[rc.id]!),
+    fib: buildFib(conn[rc.id]!, bgp.rows[rc.id]!),
     ospf: ospf.neighbors[rc.id]!,
     logs: rc.logs,
   }));
-  return { routers, sessions: sessions.states, oscillating: [], computeMs: performance.now() - t0, topo };
+  return { routers, sessions: states, oscillating: bgp.oscillating, computeMs: performance.now() - t0, topo };
 }
