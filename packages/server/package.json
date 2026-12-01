@@ -1,0 +1,13 @@
+{
+  "name": "@bgp-tycoon/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/main.ts",
+    "dev": "bun --watch src/main.ts"
+  },
+  "dependencies": {
+    "@bgp-tycoon/sim": "workspace:*"
+  }
+}

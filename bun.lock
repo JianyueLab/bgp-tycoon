@@ -10,12 +10,21 @@
         "typescript": "7.0.2",
       },
     },
+    "packages/server": {
+      "name": "@bgp-tycoon/server",
+      "version": "0.0.0",
+      "dependencies": {
+        "@bgp-tycoon/sim": "workspace:*",
+      },
+    },
     "packages/sim": {
       "name": "@bgp-tycoon/sim",
       "version": "0.0.0",
     },
   },
   "packages": {
+    "@bgp-tycoon/server": ["@bgp-tycoon/server@workspace:packages/server"],
+
     "@bgp-tycoon/sim": ["@bgp-tycoon/sim@workspace:packages/sim"],
 
     "@oxc-parser/binding-android-arm-eabi": ["@oxc-parser/binding-android-arm-eabi@0.161.0", "", { "os": "android", "cpu": "arm" }, "sha512-7rZxHs0ZndC5wp8OAooueAJp+qMjycAvhGerKMg8Kc3y2x7pdvqJ6m9YxIwZ/cao0/w9R5/HL63zRMWrL7+PYQ=="],
