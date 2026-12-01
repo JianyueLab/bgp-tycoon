@@ -7,13 +7,35 @@ Spec: `specs/2026-12-01-bgp-tycoon-design.md` in the JianyueLab workspace repo.
 ## Packages
 
 - `packages/sim`: deterministic simulation core. No DOM, no wall clock, no floating point.
+- `packages/web`: the browser game. Vite, Preact for the DOM, Canvas 2D for the map. The sim runs in a Web Worker.
 
 ## Commands
 
     bun install
-    bun run check   # tsc
+    bun run check   # tsc for sim and web
     bun run lint    # sim purity lint
     bun test
+    bun run build   # static build into packages/web/dist
+
+## Run locally
+
+    bun install
+    bun run dev
+
+Open the URL Vite prints, usually `http://localhost:5173/`.
+The game needs a window at least 960 pixels wide.
+
+## Keyboard
+
+| Key | Action |
+|---|---|
+| Space | Pause or resume |
+| 1 | 1 tick per second |
+| 2 | 2 ticks per second |
+| 3 | 4 ticks per second |
+
+On the map, drag to pan, use the mouse wheel to zoom (1×, 2×, 3×) and click a city to select it.
+The game pauses by itself when an event needs your attention.
 
 ## Sim API
 
