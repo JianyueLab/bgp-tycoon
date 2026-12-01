@@ -31,6 +31,8 @@ export function playerReach(e: Engine): number {
 export function resizeCustomerLinks(e: Engine): void {
   const s = e.state;
   if (s.customers.length === 0) return;
+  // Routes are not needed here, but computing them here keeps the "Routing did not settle" log where it always was.
+  routesOf(e);
   const asTraffic = asTrafficOf(s);
   let changed = false;
   for (const c of s.customers) {
@@ -106,6 +108,8 @@ export function acquire(e: Engine): void {
   const reputation =
     s.customers.length === 0 ? 700 : idiv(s.customers.reduce((sum, c) => sum + c.satisfaction, 0), s.customers.length);
   const permille = idiv(ACQUIRE_BASE * priceFactor * reputation * reach, 1_000_000_000);
+  // Same log position as before; playerReach above has already computed the routes, so this does nothing.
+  routesOf(e);
   const asTraffic = asTrafficOf(s);
   let signed = 0;
   // world.ases is sorted by asn: ascending order.
