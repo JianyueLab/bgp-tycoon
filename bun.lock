@@ -25,10 +25,8 @@
       "name": "@bgp-tycoon/engine",
       "version": "0.0.0",
       "dependencies": {
-        "@bgp-tycoon/core": "workspace:*",
-      },
-      "devDependencies": {
         "@bgp-tycoon/bird": "workspace:*",
+        "@bgp-tycoon/core": "workspace:*",
       },
     },
     "packages/sim": {
