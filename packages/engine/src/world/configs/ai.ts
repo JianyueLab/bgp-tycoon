@@ -153,8 +153,14 @@ export function aiConfig(ctx: ConfigContext, r: Router): string {
 
   const strip = `bgp_community.delete([(${as.asn}, *)]);`;
   const filter = (name: string, body: string[]) => emit(`filter ${name} {`, ...body.map((l) => `  ${l}`), "}", "");
+  // A route reflector must not rewrite the next hop of reflected routes (`next hop self` would make clients
+  // forward through it and loop); it sets itself only on routes it learned outside iBGP, like BIRD's
+  // `next hop self ebgp`. Other routers never reflect and use plain `next hop self`.
+  const reflector = ibgp.some((n) => n.rrClient);
   for (const af of [4, 6] as const) {
-    if (ibgp.length > 0) filter(`ibgp_out_${af}`, [`if net ~ OWN${af} then accept;`, `if net ~ OWN_SPACE${af} then reject;`, "accept;"]);
+    const self = formatIp(af === 4 ? r.loopback4 : r.loopback6);
+    const nhs = reflector ? [`if proto !~ "ibgp_*" then bgp_next_hop = ${self};`] : [];
+    if (ibgp.length > 0) filter(`ibgp_out_${af}`, [`if net ~ OWN${af} then accept;`, `if net ~ OWN_SPACE${af} then reject;`, ...nhs, "accept;"]);
     if (ebgp.length === 0) continue;
     const imports = (role: Role, extra: string[]) => [
       `if net ~ OWN_SPACE${af} then reject;`,
@@ -189,7 +195,7 @@ export function aiConfig(ctx: ConfigContext, r: Router): string {
   if (ibgp.length > 0) {
     for (const af of [4, 6] as const) {
       emit(`template bgp ibgp${af} {`, `  local as ${as.asn};`, `  source address ${formatIp(af === 4 ? r.loopback4 : r.loopback6)};`, "  multihop;");
-      emit(`  ipv${af} { import all; export filter ibgp_out_${af}; next hop self; };`, "}", "");
+      emit(`  ipv${af} { import all; export filter ibgp_out_${af};${reflector ? "" : " next hop self;"} };`, "}", "");
     }
     for (const n of ibgp) {
       const tag = n.router.hostname.split(".").slice(0, 2).join("_");

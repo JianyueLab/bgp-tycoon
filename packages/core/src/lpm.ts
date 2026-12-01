@@ -7,9 +7,16 @@ interface Node<T> {
 
 const newNode = <T>(): Node<T> => ({ child: [undefined, undefined] });
 
-/** Bit `i` (0 = most significant) of an address or prefix value. */
-function bit(af: Af, v: number | bigint, i: number): 0 | 1 {
-  return (af === 4 ? (Number(v) >>> (31 - i)) & 1 : Number((BigInt(v) >> BigInt(127 - i)) & 1n)) as 0 | 1;
+/** An address or prefix value as 32-bit words, most significant first: one for IPv4, four for IPv6. */
+function words(af: Af, v: number | bigint): number[] {
+  if (af === 4) return [Number(v)];
+  const x = BigInt(v);
+  return [Number(x >> 96n), Number((x >> 64n) & 0xffffffffn), Number((x >> 32n) & 0xffffffffn), Number(x & 0xffffffffn)];
+}
+
+/** Bit `i` (0 = most significant) of a value split by `words`. */
+function bit(w: readonly number[], i: number): 0 | 1 {
+  return ((w[i >>> 5]! >>> (31 - (i & 31))) & 1) as 0 | 1;
 }
 
 /** Binary trie per address family; longest-prefix match. */
@@ -24,8 +31,9 @@ export class Lpm<T> {
   /** Replaces an existing exact entry. */
   insert(p: Prefix, value: T): void {
     let n = this.#roots[p.af];
+    const w = words(p.af, p.v);
     for (let i = 0; i < p.len; i++) {
-      const b = bit(p.af, p.v, i);
+      const b = bit(w, i);
       n = n.child[b] ??= newNode();
     }
     if (!n.entry) this.#size++;
@@ -34,8 +42,9 @@ export class Lpm<T> {
 
   remove(p: Prefix): boolean {
     const path: Node<T>[] = [this.#roots[p.af]];
+    const w = words(p.af, p.v);
     for (let i = 0; i < p.len; i++) {
-      const next = path[i]!.child[bit(p.af, p.v, i)];
+      const next = path[i]!.child[bit(w, i)];
       if (!next) return false;
       path.push(next);
     }
@@ -47,14 +56,15 @@ export class Lpm<T> {
     for (let i = p.len; i > 0; i--) {
       const node = path[i]!;
       if (node.entry || node.child[0] || node.child[1]) break;
-      path[i - 1]!.child[bit(p.af, p.v, i - 1)] = undefined;
+      path[i - 1]!.child[bit(w, i - 1)] = undefined;
     }
     return true;
   }
 
   exact(p: Prefix): T | undefined {
     let n: Node<T> | undefined = this.#roots[p.af];
-    for (let i = 0; i < p.len && n; i++) n = n.child[bit(p.af, p.v, i)];
+    const w = words(p.af, p.v);
+    for (let i = 0; i < p.len && n; i++) n = n.child[bit(w, i)];
     return n?.entry?.value;
   }
 
@@ -62,8 +72,9 @@ export class Lpm<T> {
     let n: Node<T> | undefined = this.#roots[a.af];
     let best = n.entry;
     const max = a.af === 4 ? 32 : 128;
+    const w = words(a.af, a.v);
     for (let i = 0; i < max && n; i++) {
-      n = n.child[bit(a.af, a.v, i)];
+      n = n.child[bit(w, i)];
       if (n?.entry) best = n.entry;
     }
     return best && { prefix: { ...best.prefix }, value: best.value };

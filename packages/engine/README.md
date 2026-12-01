@@ -1,10 +1,12 @@
 # @bgp-tycoon/engine
 
-Router-level engine for bgp-tycoon v2. So far it holds the world generator: `generateWorld(seed)` returns a
-`World` (types in `@bgp-tycoon/core`) with cities, datacenters, IXes, ASes, routers, links, IX memberships and
-a generated `bird.conf` for every AI router. The same seed gives a deep-equal world and byte-identical configs.
+Router-level engine for bgp-tycoon v2. It holds the world generator — `generateWorld(seed)` returns a `World`
+(types in `@bgp-tycoon/core`) with cities, datacenters, IXes, ASes, routers, links, IX memberships and a
+generated `bird.conf` for every AI router; the same seed gives a deep-equal world and byte-identical configs —
+and the network computation (`computeNetwork`, `forward`, `routeFlows`, see [Network computation](#network-computation)).
 
-Spec: `specs/2026-12-01-bgp-tycoon-v2-design.md` §2–§3. Plan: `plans/2026-12-01-bgp-tycoon-v2-03-world.md`.
+Spec: `specs/2026-12-01-bgp-tycoon-v2-design.md` §2–§3. Plans: `plans/2026-12-01-bgp-tycoon-v2-03-world.md`,
+`plans/2026-12-01-bgp-tycoon-v2-04-protocols.md`.
 
 ## Pipeline
 
@@ -99,7 +101,9 @@ Every AI router gets a BIRD 2 config inside the game's dialect subset (`packages
 7. iBGP between loopbacks with `source address`, `multihop` and `next hop self`, via templates `ibgp4`/`ibgp6`.
    ASes with up to 4 routers run a full mesh; larger ones use the two routers with the most internal links
    as route reflectors (`rr client`, `rr cluster id` = the reflector's loopback), and every other router
-   peers with both.
+   peers with both. Route reflectors drop `next hop self` (rewriting reflected next hops makes clients forward
+   through the reflector and loop); their `ibgp_out_N` sets `bgp_next_hop` to the loopback only for routes not
+   learned over iBGP (`proto !~ "ibgp_*"`), which is BIRD's `next hop self ebgp`.
 8. eBGP, one session per address family per inter-AS link end, IX route server and bilateral IX peer.
    Names are `<cust|up|peer|rs>_<asn>_<iface>_<4|6>`.
 
@@ -202,6 +206,98 @@ protocol bgp up_64604_eth0_6 {
   ipv6 { import filter import_from_provider_6; export filter export_to_peer_6; };
 }
 ```
+
+## Network computation
+
+`computeNetwork(world, configs, opts)` turns a `World` and one `CompiledConfig` per router (indexed by router id;
+`null` for a router without a valid config, which only knows its connected networks) into the converged state:
+session states, OSPF neighbours, per-router routing tables and FIBs. There are no timers: one call converges
+everything. `forward(net, src, dst)` walks a packet hop by hop and `routeFlows(net, flows)` loads links and IX
+ports. Same inputs give a deep-equal result (routers by id, sessions by router and protocol order, prefixes by
+`comparePrefix`).
+
+### Pipeline
+
+`src/net/` is a chain of functions over immutable inputs; `compute.ts` wires them.
+
+|Stage|File|Does|
+|---|---|---|
+|L2|`l2.ts`|`Topology`: interface state (up when `lo`, its link is up, or an IX port whose IX is not in `opts.ixDown`), neighbours over up links and IX LANs, address owners.|
+|Connected|`connected.ts`|Prefixes of up interfaces; `protocol direct` (shell patterns `*`, `?`) and `protocol static` routes through their channel import filters. A static `via` must be on a connected network, else it is logged and not installed.|
+|OSPF|`ospf.ts`|v2 (IPv4 interface addresses) and v3 (IPv6, link-local next hops) separately. Adjacency when both ends match a non-stub clause of a same-version protocol with equal area, type, hello and dead (and, for v2, the same interface prefix); otherwise a `Down` neighbour with `area mismatch`, `network mismatch`, `network type mismatch`, `hello interval mismatch` or `dead interval mismatch`. One LSDB per (version, area): router links plus stub networks (every interface matched by a clause, `stub` and `lo` included). SPF per instance; equal cost keeps the lower first-hop router id.|
+|IGP|`igp.ts`|Per router LPM of connected networks, non-blackhole static and OSPF routes (240 > 200 > 150); resolves BGP next hops one level deep and tests multihop reachability.|
+|Sessions|`sessions.ts`|BGP session state per `protocol bgp` (below).|
+|BGP|`bgp.ts`|Per family and prefix, a worklist of speakers (routers and IX route servers) until no Adj-RIB-In changes; 64 rounds at most.|
+|Tables, FIB|`fib.ts`|Per prefix the route of highest preference (direct 240, static 200, OSPF 150, BGP 100; ties keep the earlier protocol). The FIB holds every selected usable route plus connected networks as the kernel knows them.|
+|Forwarding|`forward.ts`|Delivered at a router holding the address; else LPM and on to the layer-2 neighbour holding the next hop. Outcomes `delivered`, `no-route`, `blackhole`, `loop` (TTL 64), `down`.|
+|Traffic|`traffic.ts`|Flows → loads per link and IX port (both directions summed), delivered share = worst capacity/load on the path, latency = link latencies (+50 µs per IX crossing) + 2 ms per 10 points of utilisation above 70%. Dropped flows (no route, blackhole, loop, down) still load every link and port they crossed before the drop, as real packets do; a looping flow loads each link or port once.|
+
+### Session state
+
+For `neighbor N as A` on router R, the peer is the router owning N; its matching protocol has `neighbor` equal to
+R's address for the session (`source address`, or R's address on the shared subnet). First failing check wins:
+
+|Condition|State|Info|
+|---|---|---|
+|Nobody owns N, or N is unreachable|Connect|`Socket: No route to host`|
+|The owner has no matching protocol|Active|`Socket: Connection refused`|
+|Not directly connected and either end lacks `multihop` (or the path exceeds its TTL)|Connect|`Socket: No route to host`|
+|Our `neighbor ... as` is wrong / the peer's is|Idle|`BGP Error: Bad peer AS` / `Received: Bad peer AS`|
+|Passwords differ|Connect|`Error: Authentication failed`|
+|`import limit` exceeded after convergence (BGP then runs once more without the session)|Idle / peer Active|`Automatic shutdown: Route limit exceeded` / `Received: Maximum number of prefixes reached`|
+
+Error prefixes follow BIRD's error classes (`proto/bgp/bgp.c`, `bgp_err_classes`): the end that rejects the OPEN
+shows `BGP Error:`, the end that receives the notification `Received:`. Negotiated families are the channels
+both ends configure. An IX with a `routeServer` answers every member on its LAN: it is a transparent route
+server (RFC 7947: no AS prepend, next hop kept) that exports its best route to every other member.
+
+### BGP
+
+- **Best path** (BIRD `bgp_rte_better`): resolvable next hop; highest local-pref; shortest AS path; lowest
+  origin; lowest MED between routes from the same neighbour AS; eBGP over iBGP; lowest IGP metric; lowest
+  router id (originator id for reflected routes); shortest cluster list; lowest neighbour address. Non-BGP
+  routes in the table win by preference and are what BGP then exports.
+- **Import**: eBGP sets `bgp_local_pref` to `default bgp_local_pref` before the filter; MED is kept. Loops are
+  rejected: own AS in the path, own router id as originator id (iBGP), own cluster id in the cluster list (on
+  `rr client` sessions, as BIRD).
+- **Export**: a route never goes back to the session it came from. Before the export filter a non-BGP route gets
+  default attributes (empty path, origin IGP as BIRD sets it, `default bgp_local_pref`, no MED, next hop = the
+  local session address) so filters can set `bgp_*` on it. After the filter, eBGP prepends the local AS, drops
+  local-pref, and keeps MED only when the filter set it. Next hop (BIRD `bgp_update_next_hop_ip`): `next hop self`;
+  else kept when set by the filter, for iBGP, and between single-hop sessions on the same interface (IX
+  third-party next hop); else the route's gateway towards iBGP or the same interface; else self. MP-BGP next
+  hops of the other family use the shared interface's address or the loopback.
+- **iBGP**: iBGP-learned routes go to iBGP peers only through a route reflector (source or destination session
+  is `rr client`); reflection sets the originator id (the peer the route came from) and prepends the cluster id
+  (`rr cluster id`, default the router id).
+- **Next-hop resolution**: single-hop sessions need the next hop on a connected network; multihop sessions
+  resolve it through the IGP. An unresolved route stays in the table (`iface` null), is never selected, never
+  exported and never installed.
+- **Convergence**: a round processes every queued speaker in id order; a changed Adj-RIB-In queues the receiver
+  for the next round. After 64 rounds the prefix is listed in `NetState.oscillating`, the routers still queued log
+  it, and the last round's state is kept.
+
+### Phase-1 limitations
+
+- Master tables only: a channel `table X` other than `master4`/`master6` is logged and treated as master.
+- OSPF `export` applies to direct and static routes only; exported routes become E2 (type 2) externals with
+  metric 0, always worse than intra-area routes. Among externals the closest ASBR wins (ties: lower first-hop
+  router id), and the route's `igpMetric` is the distance to that ASBR.
+- Each OSPF area is computed separately: no inter-area routes (a router in several areas logs it).
+- No ECMP, no DR election on broadcast LANs, no `next hop self ebgp` or `next hop keep` options.
+
+### Output
+
+Types live in `src/net/types.ts`: `NetState { routers, sessions, oscillating, computeMs, topo }`, `RouterNet
+{ router, routerId, tables, fib, ospf, logs }` (tables keyed by `formatPrefix`, best entry first), `SessionState`,
+`OspfNeighbor`, `TableEntry`, `ForwardResult`/`Hop` (hops exclude the source; `addr` is the ingress interface
+address for traceroute) and `TrafficResult`. Route sources in the FIB: `direct`, `static`, `ospf`, `bgp`, and
+`device` (proto `kernel`) for connected networks no `protocol direct` covers.
+
+Scenario tests in `src/net/scenarios/` build small worlds with `miniWorld` and compile real configs with
+`compileAll` (`src/net/testkit.ts`). `test/network.test.ts` runs every generated AI config on five seeds:
+all AI sessions Established, every AI prefix in every AI FIB, forwarding delivered, no oscillation, determinism
+and timing (about 170 ms warm for 159 routers on an Apple-silicon dev machine).
 
 ## Tests
 
