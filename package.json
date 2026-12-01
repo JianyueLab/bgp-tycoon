@@ -3,7 +3,7 @@
   "private": true,
   "workspaces": ["packages/*"],
   "scripts": {
-    "check": "tsc -p packages/sim --noEmit",
+    "check": "tsc -p packages/sim --noEmit && tsc -p packages/server --noEmit",
     "lint": "bun scripts/check-sim-purity.ts",
     "test": "bun test --timeout=60000"
   },
