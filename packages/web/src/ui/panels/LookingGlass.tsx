@@ -1,7 +1,7 @@
 import type { Route } from "@bgp-tycoon/sim";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { request, world } from "../../store.ts";
+import { request, view, world } from "../../store.ts";
 import { prefixOptions, routeRows, type RouteRow } from "../model/routes.ts";
 import { setTutorialFlag } from "../uiState.ts";
 import { S } from "./style.ts";
@@ -9,6 +9,7 @@ import { S } from "./style.ts";
 /** Decision 5: candidate routes of one AS for one prefix, best first. */
 export function LookingGlass(): JSX.Element | null {
   const w = world.value;
+  const routingVersion = view.value?.routingVersion;
   const [asn, setAsn] = useState<number | null>(null);
   const [prefix, setPrefix] = useState<number | null>(null);
   const [rows, setRows] = useState<RouteRow[] | null>(null);
@@ -26,7 +27,7 @@ export function LookingGlass(): JSX.Element | null {
     return () => {
       live = false;
     };
-  }, [w, a, p]);
+  }, [w, a, p, routingVersion]);
 
   if (!w || a === null || p === null) return null;
   return (

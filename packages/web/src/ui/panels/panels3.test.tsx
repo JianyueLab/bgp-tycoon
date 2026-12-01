@@ -154,6 +154,27 @@ test("Looking glass queries the player AS and renders the best row first", async
   expect(tutorialUi.value.lookingGlassOwn).toBe(true);
 });
 
+test("Looking glass queries again when routing changes, not on every view", async () => {
+  let queries = 0;
+  fake((m, reply) => {
+    queries++;
+    reply({ type: "queryResult", reqId: m.reqId, result: [] });
+  });
+  mount(<LookingGlass />);
+  await flush(tick);
+  expect(queries).toBe(1);
+  flush(() => {
+    view.value = { ...view.value!, tick: view.value!.tick + 1 };
+  });
+  await flush(tick);
+  expect(queries).toBe(1);
+  flush(() => {
+    view.value = { ...view.value!, routingVersion: view.value!.routingVersion + 1 };
+  });
+  await flush(tick);
+  expect(queries).toBe(2);
+});
+
 test("Traceroute prints one line per hop and the outcome", async () => {
   restoreUi(undefined);
   fake((m, reply) => {

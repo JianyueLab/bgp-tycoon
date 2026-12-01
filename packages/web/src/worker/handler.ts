@@ -114,6 +114,7 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
       sessions,
       rov: s.policies.ases[P]?.rov === true,
       transitPriceFactor: s.transitPriceFactor,
+      routingVersion: s.routingVersion,
     };
   }
 

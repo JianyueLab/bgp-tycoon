@@ -53,6 +53,8 @@ export interface View {
   rov: boolean;
   /** ‰ applied to AI transit list prices (price wars lower it). */
   transitPriceFactor: number;
+  /** Bumps whenever routing inputs change; panels showing routes re-query on it. */
+  routingVersion: number;
 }
 
 export type FromWorker =
