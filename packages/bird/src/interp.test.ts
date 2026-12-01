@@ -83,6 +83,10 @@ describe("control flow", () => {
     expect(a.steps).toBe(1);
     expect(b.steps).toBeGreaterThan(a.steps);
   });
+  test("integer arithmetic wraps as unsigned 32-bit, like BIRD (user guide §5.2: int is unsigned 32-bit, overflows unchecked)", () => {
+    const src = 'filter f { print 0 - 1, " ", 4294967295 + 1, " ", 65536 * 65536, " ", 4294967295 * 2, " ", -1, " ", 7 / 2, " ", 0 - 1 > 0; accept; }';
+    expect(run(src, staticRoute()).log).toEqual(["4294967295 0 0 4294967294 4294967295 3 TRUE"]);
+  });
   test("run-time errors reject with the error", () => {
     expect(run("filter f { if 1 / (net.len - 8) > 0 then accept; reject; }", staticRoute())).toMatchObject({ action: "reject", error: "Division by zero" });
   });
