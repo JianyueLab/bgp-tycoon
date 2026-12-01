@@ -6,10 +6,11 @@ function splitLines(text: string): string[] {
   return lines;
 }
 
-type Op = { kind: " " | "-" | "+"; line: string };
+/** One line of an edit script: kept (` `), removed from `a` (`-`) or added from `b` (`+`). */
+export interface DiffLine { op: " " | "-" | "+"; text: string }
 
 /** Myers' O(ND) shortest edit script (deletions before insertions within a change). */
-function editScript(a: string[], b: string[]): Op[] {
+function editScript(a: string[], b: string[]): DiffLine[] {
   const n = a.length;
   const m = b.length;
   const max = n + m;
@@ -34,7 +35,7 @@ function editScript(a: string[], b: string[]): Op[] {
     }
   }
   // Backtrack from (n, m) through the saved V arrays.
-  const ops: Op[] = [];
+  const ops: DiffLine[] = [];
   let x = n;
   let y = m;
   for (let d = trace.length - 1; d >= 0; d--) {
@@ -46,11 +47,11 @@ function editScript(a: string[], b: string[]): Op[] {
     const py = d === 0 ? 0 : px - pk;
     while (x > px && y > py) {
       y--;
-      ops.push({ kind: " ", line: a[--x]! });
+      ops.push({ op: " ", text: a[--x]! });
     }
     if (d === 0) break;
-    if (down) ops.push({ kind: "+", line: b[--y]! });
-    else ops.push({ kind: "-", line: a[--x]! });
+    if (down) ops.push({ op: "+", text: b[--y]! });
+    else ops.push({ op: "-", text: a[--x]! });
   }
   return ops.reverse();
 }
@@ -62,10 +63,14 @@ function range(start: number, count: number): string {
   return `${count === 0 ? start - 1 : start},${count}`;
 }
 
-/** Unified diff (`--- a` / `+++ b`, 3 lines of context) of two texts; empty when they are line-identical. */
-export function diffLines(a: string, b: string): string {
-  const ops = editScript(splitLines(a), splitLines(b));
-  const changed = ops.flatMap((o, i) => (o.kind === " " ? [] : [i]));
+/** Every line of `a` and `b` as Myers' shortest edit script (a final newline does not start another line). */
+export function diffLines(a: string, b: string): DiffLine[] {
+  return editScript(splitLines(a), splitLines(b));
+}
+
+/** Unified diff text (`--- a` / `+++ b`, 3 lines of context) of an edit script; empty when nothing changed. */
+export function formatUnified(ops: DiffLine[]): string {
+  const changed = ops.flatMap((o, i) => (o.op === " " ? [] : [i]));
   if (changed.length === 0) return "";
   let out = "--- a\n+++ b\n";
   let i = 0;
@@ -78,14 +83,14 @@ export function diffLines(a: string, b: string): string {
     let aLine = 1;
     let bLine = 1;
     for (let k = 0; k < from; k++) {
-      if (ops[k]!.kind !== "+") aLine++;
-      if (ops[k]!.kind !== "-") bLine++;
+      if (ops[k]!.op !== "+") aLine++;
+      if (ops[k]!.op !== "-") bLine++;
     }
     const hunk = ops.slice(from, to);
-    const aCount = hunk.filter((o) => o.kind !== "+").length;
-    const bCount = hunk.filter((o) => o.kind !== "-").length;
+    const aCount = hunk.filter((o) => o.op !== "+").length;
+    const bCount = hunk.filter((o) => o.op !== "-").length;
     out += `@@ -${range(aLine, aCount)} +${range(bLine, bCount)} @@\n`;
-    for (const o of hunk) out += `${o.kind}${o.line}\n`;
+    for (const o of hunk) out += `${o.op}${o.text}\n`;
     i = j + 1;
   }
   return out;

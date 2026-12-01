@@ -6,7 +6,7 @@ import { showOspfNeighbors } from "./show-ospf.ts";
 import { showProtocols } from "./show-protocols.ts";
 import { showRoute } from "./show-route.ts";
 
-export { diffLines } from "./diff.ts";
+export { diffLines, formatUnified, type DiffLine } from "./diff.ts";
 
 /**
  * Runs one BIRD CLI line on `router` and returns its text output: `show protocols [all] [name]`,

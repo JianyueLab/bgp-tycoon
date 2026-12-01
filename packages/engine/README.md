@@ -445,8 +445,9 @@ keywords may be abbreviated (`sh ro`), anything else returns `syntax error, unex
 There is no clock inside a day, so `Since` is always `00:00:00`. OSPF routes omit BIRD's `I`/`E2` type and
 advertising router, which `RouteAttrs` does not carry.
 
-`diffLines(a, b)` returns a unified diff (`--- a`/`+++ b`, 3 lines of context, Myers' shortest edit script),
-empty when the texts are line-identical.
+`diffLines(a, b)` returns Myers' shortest edit script as `DiffLine[]` (`{ op: " " | "+" | "-"; text }`, every line
+of both texts); `formatUnified(lines)` renders it as a unified diff (`--- a`/`+++ b`, 3 lines of context), empty
+when nothing changed.
 
 ## Tests
 
