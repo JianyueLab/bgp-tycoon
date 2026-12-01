@@ -1,4 +1,3 @@
-/** @jsxImportSource preact */
 import { pauseReason } from "../store.ts";
 import { dateLabel } from "../calendar.ts";
 

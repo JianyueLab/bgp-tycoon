@@ -1,9 +1,9 @@
-/** @jsxImportSource preact */
 import type { Route } from "@bgp-tycoon/sim";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { request, world } from "../../store.ts";
 import { prefixOptions, routeRows, type RouteRow } from "../model/routes.ts";
+import { setTutorialFlag } from "../uiState.ts";
 import { S } from "./style.ts";
 
 /** Decision 5: candidate routes of one AS for one prefix, best first. */
@@ -19,7 +19,9 @@ export function LookingGlass(): JSX.Element | null {
     if (!w || a === null || p === null) return;
     let live = true;
     void request({ kind: "lookingGlass", asn: a, prefix: p }).then((r) => {
-      if (live) setRows(routeRows(w, r as Route[]));
+      if (!live) return;
+      setRows(routeRows(w, r as Route[]));
+      if (a === w.playerAsn) setTutorialFlag("lookingGlassOwn", true);
     });
     return () => {
       live = false;

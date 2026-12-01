@@ -1,4 +1,3 @@
-/** @jsxImportSource preact */
 import { view, world } from "../../store.ts";
 import { tutorialProgress } from "../model/tutorial.ts";
 import { setTutorialFlag, tutorialUi } from "../uiState.ts";

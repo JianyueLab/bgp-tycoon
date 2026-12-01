@@ -1,4 +1,3 @@
-/** @jsxImportSource preact */
 import type { LogEntry } from "@bgp-tycoon/sim";
 import { dateLabel } from "../../calendar.ts";
 import { pauseReason, view } from "../../store.ts";

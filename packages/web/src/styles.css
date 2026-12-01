@@ -227,10 +227,6 @@ body {
   padding: 8px 12px;
 }
 
-.todo-panel {
-  color: var(--c-grey);
-}
-
 .side h2,
 .side h3 {
   margin: 0;

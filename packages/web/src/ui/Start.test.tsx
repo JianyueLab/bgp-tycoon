@@ -1,4 +1,3 @@
-/** @jsxImportSource preact */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { render } from "preact";
@@ -41,7 +40,8 @@ test("no save: no Continue; daily challenge disabled with its notice", () => {
   expect(root.textContent).toContain("Leaderboard arrives with the server");
 });
 
-test("New free play starts with the edited seed", () => {
+test("New free play starts with the edited seed and drops the old save", () => {
+  writeSave(fakeSave());
   render(<Start />, root);
   const input = root.querySelector("input")!;
   expect(input.value).toMatch(/^[0-9a-z]{8}$/);
@@ -49,6 +49,7 @@ test("New free play starts with the edited seed", () => {
   act(() => void input.dispatchEvent(new Event("input", { bubbles: true })));
   root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   expect(sent[0]).toEqual({ type: "new", seed: "my-seed" });
+  expect(localStorage.getItem(SAVE_KEY)).toBeNull();
 });
 
 test("Continue appears for a current save and hands it to onContinue", () => {

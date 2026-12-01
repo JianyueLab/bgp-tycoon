@@ -1,4 +1,3 @@
-/** @jsxImportSource preact */
 import { money } from "../format.ts";
 import { selection, view, world } from "../store.ts";
 import { cityModel } from "./model/city.ts";

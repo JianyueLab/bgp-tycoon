@@ -1,7 +1,6 @@
-/** @jsxImportSource preact */
 import { useState } from "preact/hooks";
 import { loadSave, readSave, type SaveData } from "../save.ts";
-import { newGame } from "../store.ts";
+import { startNewGame } from "./uiState.ts";
 
 /** 8 random base36 characters. */
 export function randomSeed(): string {
@@ -20,7 +19,7 @@ export function Start({ onContinue = (s) => loadSave(s) }: StartProps = {}) {
   const start = (e: Event) => {
     e.preventDefault();
     const s = seed.trim();
-    if (s !== "") newGame(s);
+    if (s !== "") startNewGame(s);
   };
   const save = found.save;
   return (

@@ -1,4 +1,3 @@
-/** @jsxImportSource preact */
 import { useEffect, useState } from "preact/hooks";
 import { dateLabel } from "../../calendar.ts";
 import { mbps, percent } from "../../format.ts";

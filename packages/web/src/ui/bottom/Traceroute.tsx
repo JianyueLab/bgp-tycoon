@@ -1,8 +1,8 @@
-/** @jsxImportSource preact */
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import { request, world } from "../../store.ts";
 import { prefixOptions, tracerouteLines, type TracerouteResult } from "../model/routes.ts";
+import { setTutorialFlag } from "../uiState.ts";
 import { S } from "../panels/style.ts";
 
 /** Decision 6: forward path from one AS towards a prefix, one monospace line per hop. */
@@ -18,7 +18,10 @@ export function Traceroute(): JSX.Element | null {
 
   const run = (e: Event) => {
     e.preventDefault();
-    void request({ kind: "traceroute", fromAsn: f, prefix: p }).then((r) => setLines(tracerouteLines(w, r as TracerouteResult)));
+    void request({ kind: "traceroute", fromAsn: f, prefix: p }).then((r) => {
+      setLines(tracerouteLines(w, r as TracerouteResult));
+      setTutorialFlag("traceroute", true);
+    });
   };
 
   return (

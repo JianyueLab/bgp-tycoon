@@ -14,6 +14,5 @@ export const S = {
   },
   control: { color: "var(--c-text)", background: "var(--c-black)", border: "2px solid var(--c-grey)", font: "inherit" },
   muted: { color: "var(--c-grey)" },
-  error: { color: "var(--c-red)" },
   mono: { fontFamily: "monospace", whiteSpace: "pre", margin: 0, color: "var(--c-green)" },
 };

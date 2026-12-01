@@ -1,6 +1,14 @@
 import { effect, signal } from "@preact/signals";
-import { view, world } from "../store.ts";
+import { clearSave } from "../save.ts";
+import { newGame, view, world } from "../store.ts";
 import { emptyTutorial, tutorialProgress, type TutorialUi } from "./model/tutorial.ts";
+
+/** Start a fresh game: the old save and the client-side UI state are dropped. */
+export function startNewGame(seed: string): void {
+  clearSave();
+  restoreUi(undefined);
+  newGame(seed);
+}
 
 /** One month's profit, recorded client-side from `view.lastReport` changes. */
 export interface ProfitPoint {

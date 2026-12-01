@@ -1,4 +1,3 @@
-/** @jsxImportSource preact */
 import { signal } from "@preact/signals";
 import type { Action } from "@bgp-tycoon/sim";
 import { act } from "../store.ts";

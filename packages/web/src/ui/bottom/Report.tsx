@@ -1,4 +1,3 @@
-/** @jsxImportSource preact */
 import { useEffect, useRef } from "preact/hooks";
 import { PALETTE } from "../../render/palette.ts";
 import { money } from "../../format.ts";

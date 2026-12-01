@@ -1,10 +1,11 @@
-/** @jsxImportSource preact */
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Route } from "@bgp-tycoon/sim";
 import type { FromWorker, ToWorker } from "../../protocol.ts";
 import { connect, view, world, type WorkerLike } from "../../store.ts";
 import { playedGame, type Played } from "../model/fixture.ts";
+import { toast } from "../Toast.tsx";
+import { restoreUi, tutorialUi } from "../uiState.ts";
 
 beforeAll(() => GlobalRegistrator.register());
 afterAll(() => GlobalRegistrator.unregister());
@@ -22,7 +23,7 @@ afterEach(() => {
   root.remove();
 });
 
-function fake(onQuery?: (q: Extract<ToWorker, { type: "query" }>, reply: (m: FromWorker) => void) => void) {
+function fake(onQuery?: (q: Extract<ToWorker, { type: "query" }>, reply: (m: FromWorker) => void) => void, refuse?: string) {
   const sent: ToWorker[] = [];
   const w: WorkerLike = {
     onmessage: null,
@@ -30,7 +31,8 @@ function fake(onQuery?: (q: Extract<ToWorker, { type: "query" }>, reply: (m: Fro
       sent.push(m);
       const reply = (r: FromWorker) => w.onmessage?.({ data: r } as MessageEvent<FromWorker>);
       if (m.type === "query") onQuery?.(m, reply);
-      if (m.type === "action") reply({ type: "actionResult", reqId: m.reqId, ok: true });
+      if (m.type === "action")
+        reply(refuse === undefined ? { type: "actionResult", reqId: m.reqId, ok: true } : { type: "actionResult", reqId: m.reqId, ok: false, error: refuse });
     },
   };
   connect(w);
@@ -83,7 +85,19 @@ test("ROV toggle sends setRov once unlocked", () => {
   expect(actions).toEqual([{ type: "setRov", enabled: true }, { type: "createRoa" }]);
 });
 
+test("A refused Policy action shows as a toast", async () => {
+  fake(undefined, "ROV is locked");
+  mount(<Policy />, { rov: true, roa: false, blackhole: false });
+  const rov = root.querySelector<HTMLInputElement>('input[name="rov"]')!;
+  rov.checked = true;
+  rov.dispatchEvent(new Event("change", { bubbles: true }));
+  await flush(tick);
+  expect(toast.value?.text).toBe("ROV is locked");
+  expect(root.querySelector(".error")).toBeNull();
+});
+
 test("Looking glass queries the player AS and renders the best row first", async () => {
+  restoreUi(undefined);
   let asked: unknown = null;
   fake((m, reply) => {
     asked = m.query;
@@ -101,9 +115,11 @@ test("Looking glass queries the player AS and renders the best row first", async
   expect(rows[0]!.textContent).toStartWith("*1");
   expect(rows[0]!.textContent).toContain(`AS${game!.peer}`);
   expect(rows[0]!.querySelector("td[title]")!.getAttribute("title")).toContain("AS");
+  expect(tutorialUi.value.lookingGlassOwn).toBe(true);
 });
 
 test("Traceroute prints one line per hop and the outcome", async () => {
+  restoreUi(undefined);
   fake((m, reply) => {
     reply({ type: "queryResult", reqId: m.reqId, result: { outcome: "delivered", hops: [{ asn: game!.world.playerAsn, city: game!.city, latencyMs: 3000 }] } });
   });
@@ -112,4 +128,5 @@ test("Traceroute prints one line per hop and the outcome", async () => {
   await flush(tick);
   const text = root.querySelector("pre")!.textContent!;
   expect(text).toMatch(/^1  AS\d+ .+  3\.0 ms\ndelivered$/);
+  expect(tutorialUi.value.traceroute).toBe(true);
 });

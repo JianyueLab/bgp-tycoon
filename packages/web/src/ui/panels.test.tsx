@@ -1,4 +1,3 @@
-/** @jsxImportSource preact */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Action } from "@bgp-tycoon/sim";

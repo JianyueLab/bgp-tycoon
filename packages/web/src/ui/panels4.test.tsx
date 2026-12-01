@@ -1,5 +1,4 @@
-/** @jsxImportSource preact */
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { LogEntry } from "@bgp-tycoon/sim";
 import type { FromWorker, ToWorker, View } from "../protocol.ts";
@@ -32,12 +31,22 @@ function fakeWorker() {
   return w;
 }
 
+// Unmounted after each test: a mounted component stays subscribed to the store signals and would
+// re-render into later test files after happy-dom is unregistered.
+const roots: HTMLElement[] = [];
 function mount(node: preact.ComponentChild): HTMLElement {
   const root = document.createElement("div");
   document.body.append(root);
+  roots.push(root);
   flush(() => render(node, root));
   return root;
 }
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    render(null, root);
+    root.remove();
+  }
+});
 
 let w: ReturnType<typeof fakeWorker>;
 let stop: (() => void) | null = null;

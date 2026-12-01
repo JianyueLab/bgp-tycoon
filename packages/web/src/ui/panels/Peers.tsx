@@ -1,4 +1,3 @@
-/** @jsxImportSource preact */
 import { useState } from "preact/hooks";
 import { mbps, money, percent } from "../../format.ts";
 import { view, world } from "../../store.ts";

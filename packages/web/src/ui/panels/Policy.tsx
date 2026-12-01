@@ -1,7 +1,6 @@
-/** @jsxImportSource preact */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
-import { act, view, world } from "../../store.ts";
+import { view, world } from "../../store.ts";
+import { perform } from "../Toast.tsx";
 import { lockText } from "../model/customers.ts";
 import { policyRows, type PolicyRow } from "../model/peers.ts";
 import { roaState } from "../model/routes.ts";
@@ -20,12 +19,7 @@ const ROA_TEXT = { missing: "No ROA for your prefix", published: "ROA published"
 export function Policy(): JSX.Element | null {
   const w = world.value;
   const v = view.value;
-  const [error, setError] = useState("");
   if (!w || !v) return null;
-  const run = (p: Promise<void>) => {
-    setError("");
-    p.catch((e: Error) => setError(e.message));
-  };
 
   const apply = (row: PolicyRow, field: Field, el: HTMLInputElement) => {
     const n = Number(el.value);
@@ -34,7 +28,7 @@ export function Policy(): JSX.Element | null {
       return;
     }
     if (n === row[field]) return;
-    run(act({ type: "setSessionPolicy", link: row.link, [field]: n }));
+    void perform({ type: "setSessionPolicy", link: row.link, [field]: n });
   };
 
   const rows = policyRows(w, v);
@@ -88,20 +82,19 @@ export function Policy(): JSX.Element | null {
           name="rov"
           checked={v.rov}
           disabled={!v.unlocked.rov}
-          onChange={(e) => run(act({ type: "setRov", enabled: e.currentTarget.checked }))}
+          onChange={(e) => void perform({ type: "setRov", enabled: e.currentTarget.checked })}
         />
         Route origin validation (drop RPKI-invalid routes)
       </label>
       {!v.unlocked.rov && <p class="lock" style={S.muted}>{lockText("rov")}</p>}
       <div style={S.row}>
-        <button type="button" name="roa" style={S.control} disabled={roa !== "missing"} onClick={() => run(act({ type: "createRoa" }))}>
+        <button type="button" name="roa" style={S.control} disabled={roa !== "missing"} onClick={() => void perform({ type: "createRoa" })}>
           Create ROA
         </button>
         <span class="roa-status" style={S.muted}>
           {roa === "locked" ? lockText("roa") : ROA_TEXT[roa]}
         </span>
       </div>
-      {error && <p class="error" style={S.error}>{error}</p>}
     </div>
   );
 }
