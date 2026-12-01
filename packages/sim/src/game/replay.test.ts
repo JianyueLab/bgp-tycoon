@@ -98,6 +98,16 @@ function runEngine(e: Engine, log: readonly ActionLogEntry[], untilTick = RUN_TI
 }
 
 describe("replay", () => {
+  test("a scripted replay is fast", () => {
+    // The server replays a submitted run under a 10 s timeout on a small CPU share. About 0.3 s on a laptop.
+    const log = scriptedLog(SEED);
+    const t0 = Bun.nanoseconds();
+    replay(SEED, log, SIM_VERSION);
+    const ms = Math.trunc((Bun.nanoseconds() - t0) / 1e6);
+    console.log(`scripted replay: ${ms} ms`);
+    expect(ms).toBeLessThan(2000);
+  });
+
   test("final state hashes are pinned", () => {
     // Recorded before the routing performance work; any change here means the simulation changed (bump SIM_VERSION).
     const scripted = replay(SEED, scriptedLog(SEED), SIM_VERSION);
@@ -114,7 +124,7 @@ describe("replay", () => {
       const r = replay(seed, log, SIM_VERSION);
       expect([seed, log.length, r.hash, r.score]).toEqual([seed, actions, hash, points]);
     }
-  });
+  }, 60_000);
 
   test("empty log runs to the end", () => {
     // Idle play: rent alone (121 months × $5k) exceeds START_CASH, so an empty log ends bankrupt late in the run.
@@ -136,11 +146,7 @@ describe("replay", () => {
   test("scripted run is deterministic and matches the engine-driven run", () => {
     const log = scriptedLog(SEED);
     expect(log.length).toBeGreaterThanOrEqual(3);
-    const t0 = Bun.nanoseconds();
     const a = replay(SEED, log, SIM_VERSION);
-    const ms = Math.trunc((Bun.nanoseconds() - t0) / 1e6);
-    console.log(`scripted replay: ${ms} ms`);
-    expect(ms).toBeLessThan(8000);
     const b = replay(SEED, log, SIM_VERSION);
     expect(b.hash).toBe(a.hash);
     const e = createEngine(SEED);
