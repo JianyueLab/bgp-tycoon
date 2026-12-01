@@ -27,6 +27,9 @@
       "dependencies": {
         "@bgp-tycoon/core": "workspace:*",
       },
+      "devDependencies": {
+        "@bgp-tycoon/bird": "workspace:*",
+      },
     },
     "packages/sim": {
       "name": "@bgp-tycoon/sim",
