@@ -15,7 +15,7 @@ v2 rewrites the game at router level: you configure real routers in BIRD syntax.
 
 - `packages/core`: dual-stack IP library (addresses, prefixes, longest-prefix match, address allocator) and the shared world, route and config types. No dependencies, no game logic.
 - `packages/bird`: the BIRD 2 config dialect: `bird.conf` → `CompiledConfig` with BIRD-style diagnostics, plus the filter interpreter. See `packages/bird/README.md`.
-- `packages/engine` (coming): the router-level simulation.
+- `packages/engine`: the router-level simulation: world generator, network computation and the day-by-day game (state, actions, economy, events, score, saves). See `packages/engine/README.md`.
 
 The v1 `sim` and `web` packages remain playable until v2 Plan 6.
 
