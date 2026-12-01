@@ -280,8 +280,9 @@ server (RFC 7947: no AS prepend, next hop kept) that exports its best route to e
 ### Phase-1 limitations
 
 - Master tables only: a channel `table X` other than `master4`/`master6` is logged and treated as master.
-- OSPF `export` applies to direct and static routes only; exported routes become external routes, always worse
-  than intra-area ones.
+- OSPF `export` applies to direct and static routes only; exported routes become E2 (type 2) externals with
+  metric 0, always worse than intra-area routes. Among externals the closest ASBR wins (ties: lower first-hop
+  router id), and the route's `igpMetric` is the distance to that ASBR.
 - Each OSPF area is computed separately: no inter-area routes (a router in several areas logs it).
 - No ECMP, no DR election on broadcast LANs, no `next hop self ebgp` or `next hop keep` options.
 
