@@ -32,8 +32,24 @@ function originates(state: GameState, asn: number, prefix: number): boolean {
   return state.extraOrigins.some((o) => o.prefix === prefix && o.asn === asn);
 }
 
+/** asn -> index into `routes.asns`. Build once and pass to `forwardWith` when forwarding many flows. */
+export function asIndex(routes: BgpResult): Map<number, number> {
+  return new Map(routes.asns.map((asn, i) => [asn, i]));
+}
+
 /** Hop-by-hop forwarding from `fromAsn` toward `prefix` using best routes. asPath starts with fromAsn. */
 export function forward(state: GameState, routes: BgpResult, fromAsn: number, prefix: number): ForwardResult {
+  return forwardWith(state, routes, asIndex(routes), fromAsn, prefix);
+}
+
+/** `forward` with a prebuilt `asIndex(routes)`. */
+export function forwardWith(
+  state: GameState,
+  routes: BgpResult,
+  index: Map<number, number>,
+  fromAsn: number,
+  prefix: number,
+): ForwardResult {
   const asPath = [fromAsn];
   const links: number[] = [];
   const owner = state.world.prefixes[prefix]?.owner ?? -1;
@@ -41,7 +57,7 @@ export function forward(state: GameState, routes: BgpResult, fromAsn: number, pr
   for (;;) {
     if (originates(state, cur, prefix)) return { outcome: cur === owner ? "delivered" : "hijacked", asPath, links };
     if (links.length >= MAX_HOPS) break;
-    const i = routes.asns.indexOf(cur);
+    const i = index.get(cur) ?? -1;
     const route = i < 0 ? null : (routes.best[i]?.[prefix] ?? null);
     if (!route || route.via < 0 || state.links[route.via]?.status !== "up") break;
     const next = route.from;
