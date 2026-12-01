@@ -109,13 +109,23 @@ function selfAddr(topo: Topology, e: RouterEnd, af: Af): IpAddr | null {
  * Processing a speaker selects its best route (non-BGP routes win by preference) and exports it on every
  * session through the export filter; a changed import re-queues the receiver. A round is one pass over the
  * queued speakers; after `ROUND_CAP` rounds the prefix is oscillating and the last round's state is kept.
- * `import limit`: sessions over their limit after convergence are shut down and BGP runs once more.
+ * `import limit`: sessions over their limit after convergence are shut down and BGP runs again without them,
+ * until no further session exceeds its limit. Only the last run's logs are kept, then the shutdown lines.
  */
 export function computeBgp(topo: Topology, rcs: readonly RouterCtx[], igps: readonly Igp[], nonBgp: readonly RouteAttrs[][], links: readonly BgpLink[]): BgpResult {
-  const first = run(topo, rcs, igps, nonBgp, links, new Map());
-  if (first.limited.size === 0) return first;
-  for (const h of first.hits) rcs[h.router]!.logs.push(`${h.name}: Route limit exceeded, shutting down`);
-  return { ...run(topo, rcs, igps, nonBgp, links, first.limited), limited: first.limited };
+  const marks = rcs.map((rc) => rc.logs.length);
+  const down = new Map<number, number>();
+  const shutdowns: { router: number; name: string }[] = [];
+  for (;;) {
+    const res = run(topo, rcs, igps, nonBgp, links, down);
+    if (res.limited.size === 0) {
+      for (const h of shutdowns) rcs[h.router]!.logs.push(`${h.name}: Route limit exceeded, shutting down`);
+      return { rows: res.rows, oscillating: res.oscillating, counts: res.counts, limited: down };
+    }
+    for (const rc of rcs) rc.logs.length = marks[rc.id]!;
+    for (const [state, link] of res.limited) down.set(state, link);
+    shutdowns.push(...res.hits);
+  }
 }
 
 function run(
