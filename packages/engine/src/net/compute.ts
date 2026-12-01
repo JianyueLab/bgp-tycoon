@@ -2,8 +2,10 @@ import { formatPrefix, type CompiledConfig, type RouteAttrs, type World } from "
 import { connectedOf, localRoutes } from "./connected.ts";
 import { bestNonBgp, buildFib, tablesOf, type TableRow } from "./fib.ts";
 import { MAX_STEPS, type RouterCtx } from "./filter.ts";
+import { buildIgp } from "./igp.ts";
 import { Topology } from "./l2.ts";
 import { computeOspf } from "./ospf.ts";
+import { computeSessions } from "./sessions.ts";
 import type { NetOptions, NetState, RouterNet } from "./types.ts";
 
 /** Groups non-BGP routes by prefix, in route order. */
@@ -41,7 +43,10 @@ export function computeNetwork(world: World, configs: readonly (CompiledConfig |
   const conn = world.routers.map((r) => connectedOf(topo, r.id));
   const local = rcs.map((rc) => localRoutes(rc, conn[rc.id]!));
   const ospf = computeOspf(topo, rcs, local);
-  const rows = rcs.map((rc) => rowsOf([...local[rc.id]!, ...ospf.routes[rc.id]!]));
+  const nonBgp = rcs.map((rc) => [...local[rc.id]!, ...ospf.routes[rc.id]!]);
+  const igps = rcs.map((rc) => buildIgp(rc.id, conn[rc.id]!, nonBgp[rc.id]!));
+  const sessions = computeSessions(topo, rcs, igps);
+  const rows = rcs.map((rc) => rowsOf(nonBgp[rc.id]!));
   const routers: RouterNet[] = rcs.map((rc) => ({
     router: rc.id,
     routerId: rc.routerId,
@@ -50,5 +55,5 @@ export function computeNetwork(world: World, configs: readonly (CompiledConfig |
     ospf: ospf.neighbors[rc.id]!,
     logs: rc.logs,
   }));
-  return { routers, sessions: [], oscillating: [], computeMs: performance.now() - t0, topo };
+  return { routers, sessions: sessions.states, oscillating: [], computeMs: performance.now() - t0, topo };
 }
