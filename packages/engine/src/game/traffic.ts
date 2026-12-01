@@ -29,10 +29,12 @@ export const V6_PERCENT = 30;
 export const CUSTOMER_TOP_DESTINATIONS = 5;
 /** Revenue is paid in full at this delivered share; below it, pro rata (decision 10). */
 export const FULL_REVENUE_SHARE = 0.95;
+/** A flow's ideal latency is this many times the straight-line latency (10 µs per km) between its endpoint cities. */
+export const IDEAL_LATENCY_FACTOR = 1.5;
 
 /** What a flow is for: background AS-to-AS demand, a player customer's own traffic, or a DDoS toward a customer. */
 export type FlowTag = { kind: "background" } | { kind: "customer"; customer: number } | { kind: "ddos"; customer: number };
-/** A flow with its tag and the great-circle latency between its endpoint cities. */
+/** A flow with its tag and its ideal latency (`IDEAL_LATENCY_FACTOR` × straight-line latency between its endpoint cities). */
 export interface GameFlow extends Flow { tag: FlowTag; idealUs: number }
 export interface GameTraffic { flows: GameFlow[]; result: TrafficResult }
 export interface CustomerTraffic { deliveredShare: number; latencyUs: number; idealUs: number }
@@ -70,7 +72,7 @@ export function gameFlows(s: GameState): GameFlow[] {
   const demand = demandOf(s);
   const growth = growthOf(s.day);
   const flows: GameFlow[] = [];
-  const ideal = (src: Router, dst: Router) => cityDistanceKm(cityOf(w, src), cityOf(w, dst)) * LONGHAUL_US_PER_KM;
+  const ideal = (src: Router, dst: Router) => IDEAL_LATENCY_FACTOR * cityDistanceKm(cityOf(w, src), cityOf(w, dst)) * LONGHAUL_US_PER_KM;
   const push = (src: Router, dst: Router, prefixAs: number, mbps: number, tag: FlowTag, v6: boolean) => {
     const as = w.ases.find((a) => a.asn === prefixAs)!;
     const v4 = as.blocks4[0];

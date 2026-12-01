@@ -411,7 +411,7 @@ Five daily components, each 0–1000 (`score.ts`); the displayed score is the me
 |Component|Weight|Daily value|
 |---|---|---|
 |Availability|30%|mbps-weighted delivered share of customer traffic × 1000 (1000 without customers)|
-|Latency|15%|mean over delivering customers of `min(1, ideal / actual)` × 1000; ideal is 10 µs per great-circle km|
+|Latency|15%|mean over delivering customers of `min(1, ideal / actual)` × 1000, so anything at or faster than the ideal scores 1000; ideal is 1.5 × the straight-line latency between the endpoint cities (10 µs per km)|
 |Stability|15%|1000 − 100 per oscillating prefix touching the player − 50 per player session that changed state since yesterday|
 |Security|20%|1000 − 300 per prefix outside the player's cone that a provider or peer holds from the player − 200 per player best route whose origin does not own the block|
 |Financial|20%|1000 when this month's recurring profit ≥ 0; else linear in runway, 0 at 1 month, 1000 at 12|
