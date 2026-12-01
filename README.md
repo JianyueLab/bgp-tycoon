@@ -145,6 +145,26 @@ Import everything from `packages/sim/src/index.ts`.
 - Changing a balance value, a log message or any simulation rule changes hashes of existing runs.
 - Bump `SIM_VERSION` in `balance.ts` with every such change, so stored logs are not replayed against new rules.
 
+## Deploy
+
+Live at https://play-bgp.jianyuelab.net, on the `jyl-tyo` cluster in namespace `bgp-tycoon`.
+
+**Once, before the first deploy.** An operator applies `k8s/bootstrap.yaml` with an Omni/OIDC kubeconfig. It creates the namespace and lets the CI deployer (`web/deployer`) deploy into it. The deployer cannot create namespaces itself.
+
+**Secrets.** Repo secret `DAILY_SECRET` seeds the daily challenge. Rotating it changes today's seed and splits today's leaderboard, so do not rotate it casually. Org secrets `KUBECONFIG_B64` and `GHCR_PULL_TOKEN` are shared with other apps. The k8s Secrets `runtime` and `ghcr-pull` are rewritten from these on every deploy; never edit them by hand.
+
+**What a deploy does.** `.github/workflows/deploy.yml` runs on every push to `main` and on manual dispatch:
+
+1. Runs `check.yml` (check, lint, test, build).
+2. Builds the `Dockerfile` and pushes `ghcr.io/jianyuelab/bgp-tycoon:<commit sha>`.
+3. Applies the `ghcr-pull` and `runtime` Secrets, then `k8s/app.yaml` with the image tag filled in.
+4. Waits up to 600 s for the rollout.
+5. Smoke-checks `/healthz` and `/daily` through Cloudflare. The zone WAF challenges User-Agents without `Mozilla/`, so the check sends one.
+
+One replica with the `Recreate` strategy: SQLite on the 1 Gi Longhorn volume at `/data` is single-writer, and the rate limiter lives in process memory. The container runs as uid 1000 with a read-only root filesystem.
+
+**Monitoring.** Uptime monitor "BGP Tycoon" (category Projects) checks `/healthz` every 60 s on https://status.jianyuelab.net.
+
 ## Licence
 
 MIT. See `LICENSE`.
