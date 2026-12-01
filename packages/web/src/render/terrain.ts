@@ -21,6 +21,13 @@ export function isLand(t: number): boolean {
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
+/** murmur3 fmix32: FNV-1a of keys differing only in the last characters is nearly linear, which shows as stripes. */
+function fmix32(h: number): number {
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 /**
  * Seeded value noise, 3 octaves, with a falloff toward the map edge so the land reads as a continent.
  * Web-only: not part of the sim, so floats are fine here.
@@ -31,7 +38,7 @@ export function generateTerrain(seed: string, cities: readonly City[]): Uint8Arr
     const key = `${x},${y}`;
     let v = lattice.get(key);
     if (v === undefined) {
-      v = hashString(`${seed}:terrain:${key}`) / 0xffffffff;
+      v = fmix32(hashString(`${seed}:terrain:${key}`)) / 0xffffffff;
       lattice.set(key, v);
     }
     return v;
@@ -56,7 +63,7 @@ export function generateTerrain(seed: string, cities: readonly City[]): Uint8Arr
       const ex = Math.abs((x + 0.5) / MAP_W - 0.5) * 2;
       const ey = Math.abs((y + 0.5) / MAP_H - 0.5) * 2;
       const edge = Math.max(ex, ey);
-      n += 0.08 - 0.35 * edge * edge;
+      n += 0.1 - 0.35 * edge * edge;
       let t: Tile = TILE.water;
       if (n >= THRESHOLD.mountain) t = TILE.mountain;
       else if (n >= THRESHOLD.hill) t = TILE.hill;
@@ -98,7 +105,7 @@ export function drawTerrain(ctx: CanvasRenderingContext2D, tiles: Uint8Array): v
       let mod: number;
       switch (t) {
         case TILE.water:
-          [base, detail, mod] = [PALETTE.deepWater, PALETTE.water, 11];
+          [base, detail, mod] = [PALETTE.deepWater, PALETTE.water, 17];
           break;
         case TILE.shallow:
           [base, detail, mod] = [PALETTE.water, PALETTE.shallow, 5];
@@ -110,7 +117,7 @@ export function drawTerrain(ctx: CanvasRenderingContext2D, tiles: Uint8Array): v
           [base, detail, mod] = [PALETTE.hill, PALETTE.grass, 4];
           break;
         default:
-          [base, detail, mod] = [PALETTE.rock, PALETTE.snow, 3];
+          [base, detail, mod] = [PALETTE.rock, PALETTE.snow, 6];
       }
       const px = tx * TILE_PX;
       const py = ty * TILE_PX;
