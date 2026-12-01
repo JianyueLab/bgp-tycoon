@@ -9,6 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@bgp-tycoon/bird": "workspace:*",
+    "@bgp-tycoon/core": "workspace:*",
+    "@bgp-tycoon/engine": "workspace:*",
     "@bgp-tycoon/sim": "workspace:*",
     "@preact/signals": "2.11.4",
     "preact": "11.2.0"

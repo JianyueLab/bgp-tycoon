@@ -1,0 +1,111 @@
+import { effect, signal } from "@preact/signals";
+import type { World } from "@bgp-tycoon/core";
+import type { Action, Difficulty } from "@bgp-tycoon/engine";
+import type { ActionResult, FromWorker, Query, QueryResults, Speed, ToWorker, View } from "./protocol.ts";
+import { autosave, type SaveStore } from "./save/idb.ts";
+
+export const world = signal<World | null>(null);
+export const view = signal<View | null>(null);
+/** Mirrors the worker's speed from the latest view. */
+export const speed = signal<Speed>(0);
+/** The worker's latest `serialize(state)`; the autosaver writes it. */
+export const snapshot = signal<string | null>(null);
+/** The latest worker failure. `id` makes a repeated message a new value. */
+export const workerError = signal<{ id: number; text: string } | null>(null);
+
+/** The subset of `Worker` the client needs, so tests can pass a fake. */
+export interface WorkerLike {
+  postMessage(m: ToWorker): void;
+  onmessage: ((ev: MessageEvent<FromWorker>) => void) | null;
+  onerror?: ((ev: ErrorEvent) => void) | null;
+}
+
+interface Pending { resolve(v: unknown): void; reject(e: Error): void }
+
+let worker: WorkerLike | null = null;
+let nextReqId = 1;
+const pending = new Map<number, Pending>();
+
+/** The worker failed: nothing pending will be answered, and the game is paused. */
+function fail(message: string): void {
+  const text = `Simulation error: ${message}`;
+  const all = [...pending.values()];
+  pending.clear();
+  for (const p of all) p.reject(new Error(text));
+  speed.value = 0;
+  workerError.value = { id: (workerError.peek()?.id ?? 0) + 1, text };
+}
+
+function settle(reqId: number, value: unknown): void {
+  const p = pending.get(reqId);
+  pending.delete(reqId);
+  p?.resolve(value);
+}
+
+export function onWorkerMessage(m: FromWorker): void {
+  switch (m.type) {
+    case "world":
+      world.value = m.world;
+      return;
+    case "view":
+      view.value = m.view;
+      speed.value = m.view.speed;
+      return;
+    case "actionResult": {
+      const { type: _t, reqId, ...result } = m;
+      settle(reqId, result);
+      return;
+    }
+    case "queryResult":
+      settle(m.reqId, m.result);
+      return;
+    case "snapshot":
+      snapshot.value = m.save;
+      return;
+    case "error":
+      fail(m.message);
+      return;
+  }
+}
+
+/** Connects the store to a worker; replaces any previous one and fails its pending requests. */
+export function connect(w: WorkerLike): void {
+  if (worker) fail("worker replaced");
+  worker = w;
+  w.onmessage = (ev) => onWorkerMessage(ev.data);
+  w.onerror = (ev) => fail(ev.message);
+}
+
+export function send(m: ToWorker): void {
+  if (!worker) throw new Error("no worker connected");
+  worker.postMessage(m);
+}
+
+function request<T>(build: (reqId: number) => ToWorker): Promise<T> {
+  const reqId = nextReqId++;
+  const { promise, resolve, reject } = Promise.withResolvers<T>();
+  pending.set(reqId, { resolve: resolve as (v: unknown) => void, reject });
+  send(build(reqId));
+  return promise;
+}
+
+export const newGame = (seed: string, difficulty: Difficulty) => send({ type: "new", seed, difficulty });
+export const loadGame = (save: string) => send({ type: "load", save });
+export const setSpeed = (s: Speed) => send({ type: "speed", speed: s });
+export const act = (action: Action) => request<ActionResult>((reqId) => ({ type: "action", action, reqId }));
+
+/** Resolves null when no game is running or the router is not the player's. */
+export function query<Q extends Query>(q: Q): Promise<QueryResults[Q["kind"]] | null> {
+  return request((reqId) => ({ type: "query", query: q, reqId }));
+}
+
+/** Writes every snapshot to the autosave slot; returns the unsubscribe. Write failures go to `workerError`. */
+export function startAutosave(store: SaveStore): () => void {
+  return effect(() => {
+    const save = snapshot.value;
+    if (save === null) return;
+    autosave(store, save).catch((err: unknown) => {
+      workerError.value = { id: (workerError.peek()?.id ?? 0) + 1, text: `Autosave failed: ${err instanceof Error ? err.message : String(err)}` };
+    });
+  });
+}
