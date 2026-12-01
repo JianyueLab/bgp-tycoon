@@ -19,8 +19,8 @@ import { gameRng, type GameState } from "./state.ts";
  */
 
 /** Total volume (Mbps) an AS sends (content, hosting) or receives (eyeball) in month 0. Hosting is a quarter. */
-export const SOURCE_MBPS = { min: 1_000, max: 8_000 } as const;
-export const EYEBALL_MBPS = { min: 1_000, max: 8_000 } as const;
+export const SOURCE_MBPS = { min: 2_000, max: 12_000 } as const;
+export const EYEBALL_MBPS = { min: 2_000, max: 12_000 } as const;
 /** Monthly demand growth (permille, compounding). */
 export const DEMAND_GROWTH_PERMILLE = 1020;
 /** Share of each AS-to-AS flow sent over IPv6 (percent); the rest goes over IPv4. */

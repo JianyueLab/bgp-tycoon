@@ -10,9 +10,15 @@ import { asTrafficMbps } from "./traffic.ts";
 /**
  * Customer offers (plan 5 decision 8). On each bill day expired offers are dropped and new ones generated: count =
  * round(score / 250) + 0–3 extra, from eyeball and hosting ASes with a router in a city where the player has one.
- * Each offer asks for 1–5% of the AS's current traffic volume (`asTrafficMbps`), rounded up to 100 Mbps.
+ * Each offer asks for `OFFER_SHARE_PERCENT` of the AS's current traffic volume (`asTrafficMbps`), rounded up to
+ * 100 Mbps.
  */
 export const OFFER_KINDS: readonly AsKind[] = ["eyeball", "hosting"];
+/**
+ * Share of its traffic an offering AS buys from the player (percent). Decision 8 said 1–5%; against the per-AS
+ * volumes of `traffic.ts` (1–8 Gbps) that gave 100–400 Mbps customers worth less than a rack, so it is tuned up.
+ */
+export const OFFER_SHARE_PERCENT = { min: 10, max: 40 } as const;
 
 /** 0–3 extra offers: P(≥1) 60%, P(≥2) 25%, P(3) 8%. */
 function extraOffers(r: RngState): number {
@@ -52,7 +58,7 @@ export function generateOffers(s: GameState, score: number): Offer[] {
     if (made.length >= want) break;
     if (used.has(c.asn)) continue;
     used.add(c.asn);
-    const share = randRange(r, 1, 5);
+    const share = randRange(r, OFFER_SHARE_PERCENT.min, OFFER_SHARE_PERCENT.max);
     const mbps = Math.max(100, Math.ceil((asTrafficMbps(s, c.asn) * share) / 100 / 100) * 100);
     const o: Offer = {
       id: nextId(s), asn: c.asn, city: c.city, mbps, sessionType: pick(r, ["default", "full"] as const),
