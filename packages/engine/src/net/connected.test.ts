@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatIp, formatPrefix, type CompiledConfig, type World } from "@bgp-tycoon/core";
+import { formatIp, formatPrefix, type CompiledConfig, type Prefix, type World } from "@bgp-tycoon/core";
 import { connectedOf, localRoutes, matchPattern } from "./connected.ts";
 import { MAX_STEPS, type RouterCtx } from "./filter.ts";
 import { Topology } from "./l2.ts";
@@ -18,7 +18,7 @@ const world = (up = true) =>
   });
 
 const rc = (w: World, configs: (CompiledConfig | null)[], id: number): RouterCtx => ({ id, routerId: w.routers[id]!.loopback4.v as number, config: configs[id] ?? null, logs: [], roas: [], maxSteps: MAX_STEPS });
-const show = (rs: { net: Parameters<typeof formatPrefix>[0]; iface: string | null }[]) => rs.map((r) => `${formatPrefix(r.net)} ${r.iface}`);
+const show = (rs: { net: Prefix; iface: string | null }[]) => rs.map((r) => `${formatPrefix(r.net)} ${r.iface}`);
 
 describe("connected", () => {
   test("only up interfaces, v4 and v6 global prefixes", () => {
