@@ -1,0 +1,4 @@
+diagnostics:
+bird.conf:3:17 Duplicate protocol name dev [error semantic]
+bird.conf:5:10 Duplicate function name f [error semantic]
+config: null

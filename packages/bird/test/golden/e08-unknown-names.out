@@ -1,0 +1,5 @@
+diagnostics:
+bird.conf:3:6 Unknown function is_customer [error semantic]
+bird.conf:4:3 Unknown symbol x [error semantic]
+bird.conf:5:3 Attribute net is read-only [error semantic]
+config: null

@@ -1,0 +1,56 @@
+diagnostics:
+bird.conf:1:1 router id is not set, the game uses the loopback IPv4 address [warning semantic]
+bird.conf:6:3 RFC 8212: no filter on eBGP channel, defaulting to none [warning semantic]
+bird.conf:7:3 RFC 8212: no filter on eBGP channel, defaulting to none [warning semantic]
+config:
+{
+  "routerId": 0,
+  "protocols": [
+    {
+      "kind": "device",
+      "name": "device1"
+    },
+    {
+      "kind": "bgp",
+      "name": "upstream",
+      "localAs": 65000,
+      "neighbor": {
+        "addr": "198.51.100.1",
+        "asn": 64500
+      },
+      "sourceAddress": null,
+      "multihop": null,
+      "rrClient": false,
+      "rrClusterId": null,
+      "defaultLocalPref": 100,
+      "password": null,
+      "channels": [
+        {
+          "af": 4,
+          "table": null,
+          "import": {
+            "kind": "none"
+          },
+          "export": {
+            "kind": "none"
+          },
+          "nextHopSelf": false,
+          "importLimit": null
+        },
+        {
+          "af": 6,
+          "table": null,
+          "import": {
+            "kind": "all"
+          },
+          "export": {
+            "kind": "none"
+          },
+          "nextHopSelf": false,
+          "importLimit": null
+        }
+      ]
+    }
+  ],
+  "roaTables": []
+}
