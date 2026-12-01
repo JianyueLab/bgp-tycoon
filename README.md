@@ -13,7 +13,7 @@ Spec: `specs/2026-12-01-bgp-tycoon-design.md` in the JianyueLab workspace repo.
     bun install
     bun run check   # tsc
     bun run lint    # sim purity lint
-    bun test
+    bun run test    # bun test with a 60 s per-test timeout (bunfig.toml cannot set one)
 
 ## Sim API
 
