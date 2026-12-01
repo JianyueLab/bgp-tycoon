@@ -31,6 +31,8 @@ export interface BgpInput {
   policies: Policies;
   /** Number of prefix ids; valid ids are 0..prefixCount-1. */
   prefixCount: number;
+  /** Round cap; defaults to 4 * asCount + 4. */
+  maxRounds?: number;
 }
 
 /** Derived data: recompute from World and Policies; never store it in game state that is cloned, hashed or saved. */
@@ -97,7 +99,7 @@ export function computeRoutes(input: BgpInput): BgpResult {
 
   let best: (Route | null)[][] = asns.map(() => new Array<Route | null>(input.prefixCount).fill(null));
   let candidates: Route[][][] = asns.map(() => []);
-  const cap = 4 * asns.length + 4;
+  const cap = input.maxRounds ?? 4 * asns.length + 4;
   let rounds = 0;
   let converged = false;
 
