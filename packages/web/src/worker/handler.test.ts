@@ -176,4 +176,30 @@ describe("worker handler", () => {
     expect(hops.length).toBeGreaterThan(0);
     expect(hops[0]!.asn).toBe(provider);
   });
+
+  test("the view carries the player's session policies, ROV, transit price factor and link billing", () => {
+    const { h, out } = setup();
+    const { city, provider } = tier1Target();
+    h.onMessage({ type: "action", reqId: 1, action: { type: "buildPop", city } });
+    h.onMessage({ type: "action", reqId: 2, action: { type: "buyTransit", provider, city, mbps: 1000 } });
+    const link = h.engine!.state.world.links.length - 1;
+    expect(lastView(out).sessions).toEqual({});
+    h.onMessage({ type: "action", reqId: 3, action: { type: "setSessionPolicy", link, localPref: 150, med: 7 } });
+    const view = lastView(out);
+    expect(view.sessions).toEqual({ [link]: { localPref: 150, med: 7 } });
+    expect(view.rov).toBe(false);
+    expect(view.transitPriceFactor).toBe(1000);
+    const lv = view.links[link]!;
+    expect(lv.capacity).toBe(1000);
+    expect(lv.commit).toBe(1000);
+    expect(lv.price).toBe(h.engine!.state.links[link]!.pricePerMbps);
+    expect(lv.price).toBeGreaterThan(0);
+
+    // The view is a copy: editing it does not touch the engine.
+    view.sessions[link]!.localPref = 999;
+    expect(h.engine!.state.policies.sessions[`${h.engine!.state.world.playerAsn}:${link}`]!.localPref).toBe(150);
+
+    h.onMessage({ type: "action", reqId: 4, action: { type: "upgradeLink", link, mbps: 2000 } });
+    expect(lastView(out).links[link]!.capacity).toBe(2000);
+  });
 });

@@ -1,4 +1,4 @@
-import type { Action, ActionLogEntry, ActiveEvent, Customer, GameState, LogEntry, MonthReport, World } from "@bgp-tycoon/sim";
+import type { Action, ActionLogEntry, ActiveEvent, Customer, GameState, LogEntry, MonthReport, SessionPolicy, World } from "@bgp-tycoon/sim";
 
 export type Speed = 0 | 1 | 2 | 3;
 
@@ -14,12 +14,18 @@ export type Query =
   | { kind: "traceroute"; fromAsn: number; prefix: number }
   | { kind: "save" };
 
-/** util is permille of capacity. */
+/**
+ * util is permille of capacity. capacity is current (world.links is only re-sent when links are added, so its
+ * capacityMbps can be stale after an upgrade). commit and price (cents per Mbps per month) are 0 for peering.
+ */
 export interface LinkView {
   id: number;
   status: "up" | "down" | "removed";
   load: number;
   util: number;
+  capacity: number;
+  commit: number;
+  price: number;
 }
 
 export interface View {
@@ -42,6 +48,12 @@ export interface View {
   endReason: GameState["endReason"];
   speed: Speed;
   worldLinkCount: number;
+  /** The player's session policies, keyed by link id. */
+  sessions: Record<number, SessionPolicy>;
+  /** Route origin validation on the player AS. */
+  rov: boolean;
+  /** ‰ applied to AI transit list prices (price wars lower it). */
+  transitPriceFactor: number;
 }
 
 export type FromWorker =

@@ -14,6 +14,7 @@ import {
   type ActionLogEntry,
   type Engine,
   type LogEntry,
+  type SessionPolicy,
 } from "@bgp-tycoon/sim";
 import type { FromWorker, LinkView, Query, Speed, ToWorker, View } from "../protocol.ts";
 
@@ -60,11 +61,25 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
     const r = readEngine(e);
     const loads = trafficOf(r).loads;
     const links: LinkView[] = s.world.links.map((l) => {
-      const status = s.links[l.id]?.status ?? "removed";
+      const st = s.links[l.id];
+      const status = st?.status ?? "removed";
       const load = status === "up" ? (loads[l.id] ?? 0) : 0;
-      return { id: l.id, status, load, util: l.capacityMbps > 0 ? Math.trunc((load * 1000) / l.capacityMbps) : 0 };
+      return {
+        id: l.id,
+        status,
+        load,
+        util: l.capacityMbps > 0 ? Math.trunc((load * 1000) / l.capacityMbps) : 0,
+        capacity: l.capacityMbps,
+        commit: st?.commitMbps ?? 0,
+        price: st?.pricePerMbps ?? 0,
+      };
     });
-    const me = s.world.ases.find((a) => a.asn === s.world.playerAsn);
+    const P = s.world.playerAsn;
+    const me = s.world.ases.find((a) => a.asn === P);
+    const own = `${P}:`;
+    const sessions: Record<number, SessionPolicy> = {};
+    for (const [key, policy] of Object.entries(s.policies.sessions))
+      if (key.startsWith(own)) sessions[Number(key.slice(own.length))] = structuredClone(policy);
     return {
       tick: s.tick,
       cash: s.cash,
@@ -85,6 +100,9 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
       endReason: s.endReason,
       speed,
       worldLinkCount: s.world.links.length,
+      sessions,
+      rov: s.policies.ases[P]?.rov === true,
+      transitPriceFactor: s.transitPriceFactor,
     };
   }
 
