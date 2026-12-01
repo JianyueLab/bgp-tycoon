@@ -106,6 +106,8 @@ export interface GameState {
   rng: Record<string, RngState>;
   /** Next id for offers, customers and events. */
   nextId: number;
+  /** Task 7 (score.ts): yesterday's Established player sessions ("<hostname> <proto>"), null before the first day. */
+  sessionsUp: string[] | null;
 }
 
 /** A new game before configs: the generated world, one rack and the generated router at home, start cash. `createGame` adds configs. */
@@ -142,6 +144,7 @@ export function initialState(seed: string, difficulty: Difficulty): GameState {
     ended: false,
     rng: {},
     nextId: 1,
+    sessionsUp: null,
   };
 }
 
