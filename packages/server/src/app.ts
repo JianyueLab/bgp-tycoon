@@ -25,6 +25,10 @@ export interface AppOptions {
   /** Take the client IP from `CF-Connecting-IP`, else the last `X-Forwarded-For` entry. */
   trustProxy: boolean;
   replayTimeoutMs?: number;
+  /** Concurrent replay workers; default `navigator.hardwareConcurrency`, at least 2. */
+  maxReplays?: number;
+  /** Replay implementation; tests inject a fake. */
+  replay?: typeof replayInWorker;
 }
 
 /** The part of Bun's `Server` the app uses. */
@@ -84,6 +88,9 @@ async function readCapped(req: Request, limit: number): Promise<Uint8Array | nul
 export function createApp(opts: AppOptions): App {
   const { db, secret, now, staticDir, trustProxy } = opts;
   const replayTimeoutMs = opts.replayTimeoutMs ?? REPLAY_TIMEOUT_MS;
+  const runReplay = opts.replay ?? replayInWorker;
+  const maxReplays = opts.maxReplays ?? Math.max(2, navigator.hardwareConcurrency || 0);
+  let activeReplays = 0;
   const limiter = createLimiter({ max: RATE_MAX, windowMs: RATE_WINDOW_MS, now });
   const staticRoot = staticDir === null ? null : resolve(staticDir);
 
@@ -147,13 +154,17 @@ export function createApp(opts: AppOptions): App {
     const date = [utcDate(t), utcDate(t - DAY_MS)].find((d) => dailySeed(secret, d) === seed);
     if (date === undefined) return error(400, "unknown_seed", "Seed is not today's or yesterday's daily seed");
 
+    if (activeReplays >= maxReplays) return error(503, "busy", "Server is busy; try again shortly", { "Retry-After": "5" });
     const input: ReplayInput = { seed, simVersion, actions };
     let r: ReplayResult;
+    activeReplays++;
     try {
-      r = await replayInWorker(input, replayTimeoutMs);
+      r = await runReplay(input, replayTimeoutMs);
     } catch (err) {
       console.error("replay worker failed", err);
       return error(500, "internal", "Replay failed");
+    } finally {
+      activeReplays--;
     }
     if (!r.ok) {
       if (r.code === "timeout") return error(503, "replay_timeout", r.message);

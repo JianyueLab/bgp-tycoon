@@ -5,6 +5,7 @@ import { RUN_TICKS, replay, SIM_VERSION } from "@bgp-tycoon/sim";
 import { createApp, type AppOptions } from "./app.ts";
 import { openDb } from "./db.ts";
 import { dailySeed } from "./seed.ts";
+import type { ReplayResult } from "./replay.ts";
 
 const SECRET = "test-secret";
 const NOW = Date.parse("2026-12-01T12:00:00Z");
@@ -226,6 +227,30 @@ describe("POST /runs", () => {
     const res = await post(runBody(), "10.0.0.1", app);
     expect(res.status).toBe(503);
     expect(await errorCode(res)).toBe("replay_timeout");
+  });
+
+  test("when every replay slot is taken, posts get 503 busy with Retry-After 5", async () => {
+    const started = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<ReplayResult>();
+    let calls = 0;
+    const fakeReplay = (): Promise<ReplayResult> => {
+      calls++;
+      if (calls > 1) return Promise.resolve({ ok: false, code: "invalid_action", message: "later" });
+      started.resolve();
+      return held.promise;
+    };
+    const { app } = makeApp({ maxReplays: 1, replay: fakeReplay });
+    const first = post(runBody(), "10.0.0.1", app);
+    await started.promise; // the first request holds the only slot
+    const busy = await post(runBody(), "10.0.0.2", app);
+    expect(busy.status).toBe(503);
+    expect(busy.headers.get("retry-after")).toBe("5");
+    expect(await errorCode(busy)).toBe("busy");
+    held.resolve({ ok: false, code: "invalid_action", message: "first" });
+    expect((await first).status).toBe(400);
+    // The slot is released after the replay.
+    expect((await post(runBody(), "10.0.0.2", app)).status).toBe(400);
+    expect(calls).toBe(2);
   });
 });
 
