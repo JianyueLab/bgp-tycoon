@@ -1,4 +1,10 @@
+import { BANKRUPT_DAYS, BILLING_PERIOD, DEMAND_GROWTH, RUN_TICKS, UNLOCK_BLACKHOLE_TICK, UNLOCK_ROV_TICK } from "../balance.ts";
 import { computeRoutes, type BgpResult } from "../bgp/compute.ts";
+import { idiv } from "../fixed.ts";
+import { ActionError, applyAction, type Action } from "./actions.ts";
+import { acquire, churn, updateSatisfaction } from "./ai.ts";
+import { bill } from "./economy.ts";
+import { drawMonthlyEvents, expireEvents } from "./events.ts";
 import { bgpInputFor } from "./routing.ts";
 import { addLog, createGame, type GameState } from "./state.ts";
 import { computeTraffic, type TrafficResult } from "./traffic.ts";
@@ -47,4 +53,74 @@ export function trafficOf(e: Engine): TrafficResult {
     e.trafficKey = key;
   }
   return e.traffic;
+}
+
+/** Advance one tick. Applies `actions` in order first (each may throw ActionError). Throws if the run has ended. */
+export function step(e: Engine, actions: readonly Action[]): void {
+  const s = e.state;
+  if (s.ended) throw new ActionError("Run has ended");
+  for (const a of actions) applyAction(e, a);
+  const t = s.tick;
+
+  expireEvents(e);
+  for (const ls of s.links) {
+    if (ls.status === "down" && ls.downUntil <= t) {
+      ls.status = "up";
+      ls.downUntil = -1;
+      s.routingVersion++;
+    }
+  }
+  if (t >= UNLOCK_ROV_TICK && (!s.unlocked.rov || !s.unlocked.roa)) {
+    s.unlocked.rov = true;
+    s.unlocked.roa = true;
+    addLog(s, {
+      tick: t,
+      kind: "info",
+      text: "ROV and ROAs unlocked.",
+      explain:
+        "Route origin validation lets you drop routes whose origin AS does not match a published ROA, and ROAs let you publish which AS may originate your prefixes. Together they protect you and your customers from hijacks.",
+    });
+  }
+  if (t >= UNLOCK_BLACKHOLE_TICK && !s.unlocked.blackhole) {
+    s.unlocked.blackhole = true;
+    addLog(s, {
+      tick: t,
+      kind: "info",
+      text: "Blackhole communities unlocked.",
+      explain:
+        "A blackhole community asks upstream networks to drop all traffic towards a customer under attack. The customer goes offline for the duration, but the flood no longer saturates your links.",
+    });
+  }
+
+  if (t > 0 && t % BILLING_PERIOD === 0) {
+    drawMonthlyEvents(e);
+    updateSatisfaction(e);
+    churn(e);
+    acquire(e);
+    bill(e);
+    s.demandMul = idiv(s.demandMul * DEMAND_GROWTH, 1000);
+    s.demandVersion++;
+  }
+
+  const { loads } = trafficOf(e);
+  const P = s.world.playerAsn;
+  for (const link of s.world.links) {
+    const ls = s.links[link.id];
+    if (!ls) continue;
+    if (ls.status === "up") ls.loadSum += loads[link.id] ?? 0;
+    else if (ls.status === "down" && (link.a === P || link.b === P)) ls.downDays++;
+  }
+
+  s.negativeDays = s.cash < 0 ? s.negativeDays + 1 : 0;
+  if (s.negativeDays >= BANKRUPT_DAYS) {
+    s.ended = true;
+    s.endReason = "bankrupt";
+    addLog(s, { tick: t, kind: "warning", text: "Bankrupt: cash stayed below zero for too long." });
+  }
+  s.tick = t + 1;
+  if (!s.ended && s.tick >= RUN_TICKS) {
+    s.ended = true;
+    s.endReason = "time";
+    addLog(s, { tick: t, kind: "info", text: "The run is over." });
+  }
 }

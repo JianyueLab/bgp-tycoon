@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { stateHash } from "../canon.ts";
-import { acquire, churn, playerReach } from "./ai.ts";
+import { acquire, churn, playerReach, updateSatisfaction } from "./ai.ts";
 import { createEngine, type Engine } from "./engine.ts";
 
 function me(e: Engine) {
@@ -138,5 +138,49 @@ describe("churn", () => {
     for (let i = 0; i < 24; i++) churn(e);
     expect(e.state.customers.length).toBe(1);
     expect(e.state.links[id]?.status).toBe("up");
+  });
+});
+
+describe("updateSatisfaction", () => {
+  /** Engine with transit and one eyeball customer on a p2c link of the given capacity. */
+  function withCustomer(capacityMbps: number): { e: Engine; link: number } {
+    const e = createEngine("sat-seed");
+    withTransit(e);
+    const s = e.state;
+    const P = s.world.playerAsn;
+    const c = s.world.ases.find((a) => a.kind === "eyeball");
+    if (!c) throw new Error("no eyeball");
+    const id = s.world.links.length;
+    s.world.links.push({ id, a: P, b: c.asn, rel: "p2c", city: c.home, ix: null, capacityMbps });
+    s.links.push({ id, status: "up", downUntil: -1, pricePerMbps: 400, commitMbps: capacityMbps, loadSum: 0, downDays: 0 });
+    s.customers.push({ asn: c.asn, link: id, satisfaction: 700, since: 0 });
+    s.routingVersion++;
+    return { e, link: id };
+  }
+  const q = (target: number) => 700 + Math.trunc((Math.min(1000, Math.max(0, target)) - 700) / 4);
+
+  test("healthy customer moves a quarter toward reach", () => {
+    const { e } = withCustomer(100_000);
+    const reach = playerReach(e);
+    expect(reach).toBeGreaterThan(500);
+    updateSatisfaction(e);
+    expect(e.state.customers[0]?.satisfaction).toBe(q(reach));
+  });
+
+  test("congested link applies the congestion penalty", () => {
+    const { e } = withCustomer(100);
+    const reach = playerReach(e);
+    updateSatisfaction(e);
+    expect(e.state.customers[0]?.satisfaction).toBeLessThan(q(reach));
+  });
+
+  test("a link down this month applies the outage penalty", () => {
+    const { e, link } = withCustomer(100_000);
+    const reach = playerReach(e);
+    const ls = e.state.links[link];
+    if (!ls) throw new Error("no link");
+    ls.downDays = 3;
+    updateSatisfaction(e);
+    expect(e.state.customers[0]?.satisfaction).toBe(q(reach - 400));
   });
 });
