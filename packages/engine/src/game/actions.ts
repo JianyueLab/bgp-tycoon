@@ -1,6 +1,6 @@
 import type { RouterModelId } from "@bgp-tycoon/core";
 import { acceptOffer, cancelPeering, cancelTransit, declineOffer, orderTransit, requestPeering } from "./commercial.ts";
-import { syncConfigs } from "./configs.ts";
+import { applyConfig, rollbackConfig, syncConfigs } from "./configs.ts";
 import type { Engine } from "./engine.ts";
 import { ActionError } from "./errors.ts";
 import { buyRouter, cancelCircuit, joinIx, leaveIx, orderCircuit, releaseRack, rentRack, sellRouter } from "./infra.ts";
@@ -22,7 +22,9 @@ export type Action =
   | { type: "requestPeering"; asn: number; via: { ix: number } | { pni: number } }
   | { type: "cancelPeering"; asn: number }
   | { type: "acceptOffer"; offer: number; router: number }
-  | { type: "declineOffer"; offer: number };
+  | { type: "declineOffer"; offer: number }
+  | { type: "applyConfig"; router: number; text: string }
+  | { type: "rollbackConfig"; router: number; index: number };
 
 type Handler<T extends Action["type"]> = (s: GameState, a: Extract<Action, { type: T }>) => Change[] | null;
 
@@ -42,6 +44,8 @@ const HANDLERS: { [T in Action["type"]]: Handler<T> } = {
   cancelPeering,
   acceptOffer,
   declineOffer,
+  applyConfig: (s, a) => (applyConfig(s, a.router, a.text), null),
+  rollbackConfig: (s, a) => (rollbackConfig(s, a.router, a.index), null),
 };
 
 /**
