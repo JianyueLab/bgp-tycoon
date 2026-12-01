@@ -1,3 +1,4 @@
+# v1 image; replaced in v2 Plan 7
 # syntax=docker/dockerfile:1.10
 # Build: full install, then build the web client into packages/web/dist.
 FROM oven/bun:1.4.5 AS build
