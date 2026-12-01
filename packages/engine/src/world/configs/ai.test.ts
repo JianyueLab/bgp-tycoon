@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { formatIp, formatPrefix, type Router, type World } from "@bgp-tycoon/core";
+import { containsPrefix, formatIp, formatPrefix, parsePrefix, type Router, type World } from "@bgp-tycoon/core";
+import { infra4, infra6 } from "../ases.ts";
 import { throughAddressing } from "../../../test/pipeline.ts";
-import { ospfCost, withConfigs } from "./ai.ts";
+import { BOGONS4, BOGONS6, ospfCost, withConfigs } from "./ai.ts";
 
 const SEEDS = ["cfg-0", "cfg-1", "cfg-2"];
 const worlds = SEEDS.map((s) => {
@@ -134,4 +135,33 @@ test("filters tag, prefer and strip relation communities per decision 9", () => 
   expect(text).toContain(`define BOGONS4 = [ 0.0.0.0/8+, 127.0.0.0/8+, 169.254.0.0/16+, 224.0.0.0/3+ ];`);
   expect(text).toContain(`define BOGONS6 = [ ::/8+, fe80::/10+, ff00::/8+ ];`);
   expect(text).toContain(`if (${r.asn}, 1) ~ bgp_community then {\n    bgp_community.delete([(${r.asn}, *)]);\n    accept;\n  }`);
+});
+
+test("peer and provider imports reject prefixes longer than /24 and /48", () => {
+  for (const w of worlds) {
+    for (const r of ai(w)) {
+      const text = conf(r);
+      for (const name of ["import_from_peer", "import_from_provider"]) {
+        for (const af of [4, 6]) {
+          const start = text.indexOf(`\nfilter ${name}_${af} {\n`);
+          if (start < 0) continue;
+          expect(text.slice(start).split("\n}\n")[0]).toContain(`if net ~ TOO_LONG${af} then reject;`);
+          expect(text).toContain(af === 4 ? `define TOO_LONG4 = [ 0.0.0.0/0{25,32} ];` : `define TOO_LONG6 = [ ::/0{49,128} ];`);
+        }
+      }
+    }
+  }
+});
+
+test("no AS block, infrastructure range or IX LAN is a bogon", () => {
+  const bogons = [...BOGONS4, ...BOGONS6].map((b) => parsePrefix(b.replace(/\+$/, "")));
+  for (const w of worlds) {
+    const nets = [...w.ases.flatMap((a) => [...a.blocks4, ...a.blocks6, infra4(a), infra6(a)]), ...w.ixes.flatMap((x) => [x.lan4, x.lan6])];
+    for (const p of nets) {
+      for (const b of bogons) {
+        if (p.af !== b.af) continue;
+        expect(containsPrefix(b, p) || containsPrefix(p, b)).toBe(false);
+      }
+    }
+  }
 });

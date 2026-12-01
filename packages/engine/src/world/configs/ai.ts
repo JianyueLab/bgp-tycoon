@@ -2,6 +2,9 @@ import { formatIp, formatPrefix, type Af, type As, type IpAddr, type Prefix, typ
 
 export const BOGONS4 = ["0.0.0.0/8+", "127.0.0.0/8+", "169.254.0.0/16+", "224.0.0.0/3+"];
 export const BOGONS6 = ["::/8+", "fe80::/10+", "ff00::/8+"];
+/** More specific than the longest prefix accepted from peers and providers. */
+export const TOO_LONG4 = "0.0.0.0/0{25,32}";
+export const TOO_LONG6 = "::/0{49,128}";
 /** Longest prefix a customer may announce out of its cone. */
 const CUSTOMER_MAX_LEN: Record<Af, number> = { 4: 24, 6: 48 };
 const LOCAL_PREF = { customer: 200, peer: 100, provider: 50 } as const;
@@ -134,7 +137,10 @@ export function aiConfig(ctx: ConfigContext, r: Router): string {
   emit(`define OWN6 = [ ${as.blocks6.map(formatPrefix).join(", ")} ];`);
   emit(`define OWN_SPACE4 = [ ${as.blocks4.map((p) => `${formatPrefix(p)}+`).join(", ")} ];`);
   emit(`define OWN_SPACE6 = [ ${as.blocks6.map((p) => `${formatPrefix(p)}+`).join(", ")} ];`);
-  if (ebgp.length > 0) emit(`define BOGONS4 = [ ${BOGONS4.join(", ")} ];`, `define BOGONS6 = [ ${BOGONS6.join(", ")} ];`);
+  if (ebgp.length > 0) {
+    emit(`define BOGONS4 = [ ${BOGONS4.join(", ")} ];`, `define BOGONS6 = [ ${BOGONS6.join(", ")} ];`);
+    emit(`define TOO_LONG4 = [ ${TOO_LONG4} ];`, `define TOO_LONG6 = [ ${TOO_LONG6} ];`);
+  }
   const customers = [...new Set(ebgp.filter((n) => n.role === "customer").map((n) => n.asn))].sort((a, b) => a - b);
   for (const c of customers) {
     const cone = ctx.cone(c);
@@ -160,8 +166,8 @@ export function aiConfig(ctx: ConfigContext, r: Router): string {
       "accept;",
     ];
     for (const c of customers) filter(`import_from_customer_${c}_${af}`, imports("customer", [`if net !~ CUSTOMER_${c}_${af} then reject;`]));
-    if (ebgp.some((n) => n.role === "peer")) filter(`import_from_peer_${af}`, imports("peer", []));
-    if (ebgp.some((n) => n.role === "provider")) filter(`import_from_provider_${af}`, imports("provider", []));
+    if (ebgp.some((n) => n.role === "peer")) filter(`import_from_peer_${af}`, imports("peer", [`if net ~ TOO_LONG${af} then reject;`]));
+    if (ebgp.some((n) => n.role === "provider")) filter(`import_from_provider_${af}`, imports("provider", [`if net ~ TOO_LONG${af} then reject;`]));
     if (customers.length > 0) filter(`export_to_customer_${af}`, [`if net ~ OWN${af} then accept;`, `if net ~ OWN_SPACE${af} then reject;`, strip, "accept;"]);
     if (ebgp.some((n) => n.role !== "customer")) {
       filter(`export_to_peer_${af}`, [`if net ~ OWN${af} then accept;`, `if net ~ OWN_SPACE${af} then reject;`, `if (${as.asn}, ${COMMUNITY.customer}) ~ bgp_community then {`, `  ${strip}`, "  accept;", "}", "reject;"]);
