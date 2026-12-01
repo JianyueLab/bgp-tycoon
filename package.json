@@ -3,9 +3,9 @@
   "private": true,
   "workspaces": ["packages/*"],
   "scripts": {
-    "build": "bun --cwd packages/web run build",
+    "build": "bun run --cwd packages/web build",
     "check": "tsc -p packages/sim --noEmit && tsc -p packages/web --noEmit",
-    "dev": "bun --cwd packages/web run dev",
+    "dev": "bun run --cwd packages/web dev",
     "lint": "bun scripts/check-sim-purity.ts",
     "test": "bun test"
   },

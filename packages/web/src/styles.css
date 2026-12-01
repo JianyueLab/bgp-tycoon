@@ -1,0 +1,157 @@
+/* Colours come from palette.ts via --c-* custom properties set in main.tsx. Whole-pixel sizes only. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--c-black);
+  color: var(--c-text);
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+#app {
+  height: 100%;
+}
+
+.game {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--c-night);
+  border-bottom: 2px solid var(--c-greyDark);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.topbar .id {
+  color: var(--c-green);
+}
+
+.topbar .cash {
+  color: var(--c-amber);
+}
+
+.topbar .cash.negative {
+  color: var(--c-red);
+}
+
+.topbar .speed {
+  min-width: 36px;
+  color: var(--c-green);
+}
+
+.topbar .speed.paused {
+  color: var(--c-amber);
+}
+
+.topbar .latest {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--c-grey);
+}
+
+.topbar .latest.event,
+.topbar .latest.warning {
+  color: var(--c-amber);
+}
+
+.map {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.map canvas {
+  display: block;
+  image-rendering: pixelated;
+  cursor: grab;
+}
+
+.map canvas.dragging {
+  cursor: grabbing;
+}
+
+.start,
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 16px;
+}
+
+.start h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 40px;
+  letter-spacing: 4px;
+  color: var(--c-green);
+}
+
+.start h2 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--c-amber);
+}
+
+.start form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 24px;
+  background: var(--c-night);
+  border: 2px solid var(--c-greyDark);
+}
+
+.start label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.start input,
+.start button {
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-black);
+  border: 2px solid var(--c-grey);
+  border-radius: 0;
+  padding: 4px 8px;
+}
+
+.start input:focus,
+.start button:focus-visible {
+  outline: 2px solid var(--c-green);
+  outline-offset: 0;
+}
+
+.start button {
+  color: var(--c-black);
+  background: var(--c-green);
+  border-color: var(--c-greenDark);
+  cursor: pointer;
+}
+
+.start button:disabled {
+  background: var(--c-grey);
+  cursor: default;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice .dim {
+  color: var(--c-grey);
+}

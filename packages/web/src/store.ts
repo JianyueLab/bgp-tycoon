@@ -1,0 +1,97 @@
+import { signal } from "@preact/signals";
+import type { Action, LogEntry, World } from "@bgp-tycoon/sim";
+import type { FromWorker, Query, Speed, ToWorker, View } from "./protocol.ts";
+
+export type Selection = { kind: "city"; id: number };
+
+export const world = signal<World | null>(null);
+export const view = signal<View | null>(null);
+/** Mirrors the worker's speed from the latest view. */
+export const speed = signal<Speed>(0);
+export const selection = signal<Selection | null>(null);
+/** The latest auto-pause reason; Plan 4 shows its explanation. */
+export const pauseReason = signal<LogEntry | null>(null);
+
+/** The subset of `Worker` the client needs, so tests can pass a fake. */
+export interface WorkerLike {
+  postMessage(m: ToWorker): void;
+  onmessage: ((ev: MessageEvent<FromWorker>) => void) | null;
+}
+
+interface Pending {
+  resolve(v: unknown): void;
+  reject(e: Error): void;
+}
+
+let worker: WorkerLike | null = null;
+let nextReqId = 1;
+const pending = new Map<number, Pending>();
+
+function settle(reqId: number, fn: (p: Pending) => void): void {
+  const p = pending.get(reqId);
+  if (!p) return;
+  pending.delete(reqId);
+  fn(p);
+}
+
+function onMessage(m: FromWorker): void {
+  switch (m.type) {
+    case "world":
+      world.value = m.world;
+      return;
+    case "view":
+      view.value = m.view;
+      speed.value = m.view.speed;
+      return;
+    case "pause":
+      pauseReason.value = m.reason;
+      return;
+    case "actionResult":
+      settle(m.reqId, (p) => (m.ok ? p.resolve(undefined) : p.reject(new Error(m.error))));
+      return;
+    case "queryResult":
+      settle(m.reqId, (p) => p.resolve(m.result));
+      return;
+  }
+}
+
+/** Attach the client to a worker; drops requests pending on the previous one. */
+export function connect(w: WorkerLike): void {
+  worker = w;
+  pending.clear();
+  w.onmessage = (ev) => onMessage(ev.data);
+}
+
+export function send(m: ToWorker): void {
+  if (!worker) throw new Error("store: no worker connected");
+  worker.postMessage(m);
+}
+
+function call(make: (reqId: number) => ToWorker): Promise<unknown> {
+  const reqId = nextReqId++;
+  return new Promise((resolve, reject) => {
+    pending.set(reqId, { resolve, reject });
+    send(make(reqId));
+  });
+}
+
+/** Run a query in the worker; resolves with its result. */
+export function request(query: Query): Promise<unknown> {
+  return call((reqId) => ({ type: "query", reqId, query }));
+}
+
+/** Apply a player action; rejects with the ActionError message when the sim refuses it. */
+export async function act(action: Action): Promise<void> {
+  await call((reqId) => ({ type: "action", reqId, action }));
+}
+
+export function setSpeed(s: Speed): void {
+  send({ type: "speed", speed: s });
+}
+
+export function newGame(seed: string): void {
+  selection.value = null;
+  pauseReason.value = null;
+  send({ type: "new", seed });
+  setSpeed(1);
+}
