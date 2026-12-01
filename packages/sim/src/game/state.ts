@@ -1,4 +1,4 @@
-import { CONTENT_SIZE, EYEBALL_SIZE, MARKET_PRICE_START, PLAYER_PRICE_START, SIM_VERSION, START_CASH } from "../balance.ts";
+import { CONTENT_SIZE, EYEBALL_SIZE, LOG_LIMIT, MARKET_PRICE_START, PLAYER_PRICE_START, SIM_VERSION, START_CASH } from "../balance.ts";
 import { emptyPolicies } from "../bgp/policy.ts";
 import { idiv } from "../fixed.ts";
 import { createStreams, randRange } from "../rng.ts";
@@ -144,4 +144,10 @@ export function createGame(seed: string): GameState {
     ended: false,
     endReason: null,
   };
+}
+
+/** Append a log entry, keeping the last LOG_LIMIT. */
+export function addLog(state: GameState, entry: LogEntry): void {
+  state.log.push(entry);
+  if (state.log.length > LOG_LIMIT) state.log.splice(0, state.log.length - LOG_LIMIT);
 }
