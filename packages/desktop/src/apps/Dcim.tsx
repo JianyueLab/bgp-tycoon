@@ -36,6 +36,8 @@ export function Dcim({ client, view, onHelp }: { client: Pick<Client, "dcView" |
   const dc: DcState = data.dc;
   const here = site ?? dc.datacenters[0]?.id ?? "";
   const dcInfo = dc.datacenters.find((d) => d.id === here);
+  /** The open remote hands ticket delivering cross-connect `id` to a panel port, if any. */
+  const ordered = (id: string) => data.tickets.find((t) => !t.done && t.action.kind === "crossConnect" && t.action.xc === id);
   const racks = dc.racks.filter((r) => r.dc === here);
   const rack = racks.find((r) => r.id === at.rack) ?? null;
   const device = dc.devices.find((d) => d.id === at.dev && d.rack !== null) ?? null;
@@ -192,6 +194,8 @@ export function Dcim({ client, view, onHelp }: { client: Pick<Client, "dcView" |
     }
     const end: End = { kind: "panel", panel: s.panel, port: s.port };
     const xc = dc.crossConnects.find((x) => x.panelPort?.panel === s.panel && x.panelPort.port === s.port);
+    // Circuits waiting in the meet-me room (a customer's after its LOA).
+    const waiting = dc.crossConnects.filter((x) => x.dc === here && x.panelPort === null);
     const free = panels.flatMap((p) => Array.from({ length: p.ports }, (_, i) => ({ panel: p.id, port: i + 1 }))).filter((pp) => !dc.crossConnects.some((x) => x.panelPort?.panel === pp.panel && x.panelPort.port === pp.port));
     return (
       <>
@@ -231,6 +235,21 @@ export function Dcim({ client, view, onHelp }: { client: Pick<Client, "dcView" |
           ))}
           {cablesAt(dc, end).length === 0 && !xc && <span className="muted">Not cabled.</span>}
         </div>
+        {!xc &&
+          waiting.map((x) => (
+            <div key={x.id} className="actions">
+              <span>
+                Cross-connect {x.id} to {x.to} is in the meet-me room.
+              </span>
+              {ordered(x.id) ? (
+                <span className="muted">Ordered ({ordered(x.id)!.id}).</span>
+              ) : (
+                <button type="button" onClick={() => void act({ kind: "crossConnect", xc: x.id, panelPort: { panel: s.panel, port: s.port } })}>
+                  Deliver {x.id} here (remote hands)
+                </button>
+              )}
+            </div>
+          ))}
       </>
     );
   };
@@ -446,7 +465,7 @@ export function Dcim({ client, view, onHelp }: { client: Pick<Client, "dcView" |
                       <tr key={x.id}>
                         <td>{x.id}</td>
                         <td>{x.to}</td>
-                        <td>{x.panelPort ? `${x.panelPort.panel} port ${x.panelPort.port}` : "direct"}</td>
+                        <td>{x.panelPort ? `${x.panelPort.panel} port ${x.panelPort.port}` : ordered(x.id) ? `not yet (${ordered(x.id)!.id} open)` : "not yet: pick a free panel port"}</td>
                       </tr>
                     ))}
                 </tbody>

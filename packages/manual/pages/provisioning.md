@@ -12,7 +12,7 @@ A Letter of Authorisation (LOA) tells the datacenter that you accept the custome
 
 ## 2. Order the cross-connect
 
-In [DCIM](app-dcim.md), order the cross-connect onto a free port of one of your patch panels. It is a [remote hands](remote-hands.md) job: $150, done in 1 to 2 working days. The ticket waits for the datacenter meanwhile. Technicians sometimes land a cross-connect one port over, so check where it really landed when the job is done.
+In [DCIM](app-dcim.md), open the rack with your patch panel, click a free panel port and click **Deliver xc-cust-… here**. It is a [remote hands](remote-hands.md) job: $150, done in 1 to 2 working days. The ticket waits for the datacenter meanwhile. Technicians sometimes land a cross-connect one port over, so check where it really landed when the job is done: the cross-connects list under the connections table shows it.
 
 ## 3. Cable it
 

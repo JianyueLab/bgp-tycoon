@@ -17,7 +17,7 @@ Make the change in [DCIM](app-dcim.md) as you would locally. In a remote datacen
 |cable|patch r2 eth3 to panel 1 port 4|
 |uncable|remove the cable from r2 eth3|
 |power|move r2 PSU 2 to feed B|
-|cross-connect|move the upstream cross-connect to another panel port|
+|cross-connect|deliver a customer's cross-connect onto a panel port, or move one to another port|
 
 Each job costs $150 and is done in 1 to 2 working days. Working days are Monday to Friday; day 1 of the game is a Monday. A mail tells you when the job is done.
 
