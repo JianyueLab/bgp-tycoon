@@ -1,0 +1,125 @@
+$ pwd
+/root
+$ ls
+notes.txt
+$ ls /
+etc  root  run  var
+$ ls -l /etc/systemd/network
+total 8
+-rw-r--r-- 1 root root    50 Jan  1 00:00 05-lo.network
+-rw-r--r-- 1 root root    82 Jan  1 00:00 10-eth1.network
+$ ls -a /root /etc
+/root:
+.  ..  notes.txt
+
+/etc:
+.  ..  bird  hostname  systemd
+$ cd /etc/bird
+$ pwd
+/etc/bird
+$ cat bird.conf
+router id 203.0.113.1;
+
+protocol device {}
+
+protocol direct { ipv4; ipv6; interface "eth*", "lo"; }
+
+protocol static {
+  ipv4;
+  route 203.0.113.0/24 blackhole;
+}
+
+protocol bgp upstream_a {
+  local as 64512;
+  neighbor 198.51.100.0 as 64600;
+  ipv4 {
+    import all;
+    export where source = RTS_STATIC;
+  };
+}
+
+protocol bgp upstream_b {
+  local as 64512;
+  neighbor 198.51.100.4 as 64700;
+  ipv4 { import all; export none; };
+}
+$ cat ../hostname /nope
+r1.city1
+cat: /nope: No such file or directory
+$ cd ..
+$ cd systemd/network
+$ ls
+05-lo.network  10-eth1.network
+$ cat 10-eth1.network | grep Address
+Address=198.51.100.1/31
+Address=2001:db8:ffff::1/127
+$ cat 10-eth1.network | grep -v Address | head -n 2
+[Match]
+Name=eth1
+$ grep -c Address 10-eth1.network 05-lo.network
+10-eth1.network:2
+05-lo.network:1
+$ head -n 1 10-eth1.network 05-lo.network
+==> 10-eth1.network <==
+[Match]
+
+==> 05-lo.network <==
+[Match]
+$ tail -1 /var/log/bird.log
+<INFO> Reconfigured
+$ cd /etc/hostname
+bash: cd: /etc/hostname: Not a directory
+$ cd /nowhere
+bash: cd: /nowhere: No such file or directory
+$ cd
+$ echo hello   "quoted  words" 'single'
+hello quoted  words single
+$ hostname
+r1.city1
+$ vi /etc/bird/bird.conf
+@ {"kind":"openEditor","path":"/etc/bird/bird.conf","readOnly":false}
+$ vim notes.txt
+@ {"kind":"openEditor","path":"/root/notes.txt","readOnly":false}
+$ vi /etc
+vi: /etc: is a directory
+$ vi /nope/file
+vi: /nope/file: No such file or directory
+$ cat /etc
+cat: /etc: Is a directory
+$ ls /missing
+ls: cannot access '/missing': No such file or directory
+$ history
+    1  pwd
+    2  ls
+    3  ls /
+    4  ls -l /etc/systemd/network
+    5  ls -a /root /etc
+    6  cd /etc/bird
+    7  pwd
+    8  cat bird.conf
+    9  cat ../hostname /nope
+   10  cd ..
+   11  cd systemd/network
+   12  ls
+   13  cat 10-eth1.network | grep Address
+   14  cat 10-eth1.network | grep -v Address | head -n 2
+   15  grep -c Address 10-eth1.network 05-lo.network
+   16  head -n 1 10-eth1.network 05-lo.network
+   17  tail -1 /var/log/bird.log
+   18  cd /etc/hostname
+   19  cd /nowhere
+   20  cd
+   21  echo hello   "quoted  words" 'single'
+   22  hostname
+   23  vi /etc/bird/bird.conf
+   24  vim notes.txt
+   25  vi /etc
+   26  vi /nope/file
+   27  cat /etc
+   28  ls /missing
+   29  history
+$ clear
+@ {"kind":"clear"}
+$ exit
+logout
+@ {"kind":"exit"}

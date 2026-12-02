@@ -1,0 +1,88 @@
+$ birdc show status
+BIRD 2.15 ready.
+BIRD 2.15
+Router ID is 203.0.113.1
+Hostname is r1.city1
+Daemon is up and running
+$ birdc show protocols
+BIRD 2.15 ready.
+Name       Proto      Table      State  Since         Info
+device1    Device     ---        up     00:00:00
+direct1    Direct     ---        up     00:00:00
+static1    Static     ---        up     00:00:00
+upstream_a BGP        ---        up     00:00:00      Established
+upstream_b BGP        ---        start  00:00:00      Active        Socket: Connection refused
+$ birdc s p all upstream_b
+BIRD 2.15 ready.
+Name       Proto      Table      State  Since         Info
+upstream_b BGP        ---        start  00:00:00      Active        Socket: Connection refused
+  BGP state:          Active
+    Last error:       Socket: Connection refused
+
+$ birdc show route
+BIRD 2.15 ready.
+Table master4:
+0.0.0.0/1            unicast [upstream_a 00:00:00] * (100) [AS64999i]
+	via 198.51.100.0 on eth1
+198.51.100.0/31      unicast [direct1 00:00:00] * (240)
+	dev eth1
+203.0.113.0/24       blackhole [static1 00:00:00] * (200)
+203.0.113.1/32       unicast [direct1 00:00:00] * (240)
+	dev lo
+
+Table master6:
+2001:db8:ffff::/127  unicast [direct1 00:00:00] * (240)
+	dev eth1
+$ birdc show route all
+BIRD 2.15 ready.
+Table master4:
+0.0.0.0/1            unicast [upstream_a 00:00:00] * (100) [AS64999i]
+	via 198.51.100.0 on eth1
+	Type: BGP univ
+	BGP.origin: IGP
+	BGP.as_path: 64600 64999
+	BGP.next_hop: 198.51.100.0
+	BGP.local_pref: 100
+	BGP.community: (64600,1)
+198.51.100.0/31      unicast [direct1 00:00:00] * (240)
+	dev eth1
+	Type: device univ
+203.0.113.0/24       blackhole [static1 00:00:00] * (200)
+	Type: static univ
+203.0.113.1/32       unicast [direct1 00:00:00] * (240)
+	dev lo
+	Type: device univ
+
+Table master6:
+2001:db8:ffff::/127  unicast [direct1 00:00:00] * (240)
+	dev eth1
+	Type: device univ
+$ birdc show route for 192.0.2.1
+BIRD 2.15 ready.
+Network not found
+$ birdc sh ro for 203.0.113.0/25 all
+BIRD 2.15 ready.
+Table master4:
+203.0.113.0/24       blackhole [static1 00:00:00] * (200)
+	Type: static univ
+$ birdc show route for 2001:db8::1
+BIRD 2.15 ready.
+Network not found
+$ birdc show route protocol upstream_a
+BIRD 2.15 ready.
+Table master4:
+0.0.0.0/1            unicast [upstream_a 00:00:00] * (100) [AS64999i]
+	via 198.51.100.0 on eth1
+$ birdc show ospf neighbors
+BIRD 2.15 ready.
+ospf2:
+Router ID   	Pri	     State     	DTime	Interface  Router IP
+10.0.0.2    	  1	Full/PtP      	30.000	eth2       10.0.0.2
+$ birdc show ospf
+BIRD 2.15 ready.
+syntax error, unexpected END
+$ birdc show route | grep unicast
+0.0.0.0/1            unicast [upstream_a 00:00:00] * (100) [AS64999i]
+198.51.100.0/31      unicast [direct1 00:00:00] * (240)
+203.0.113.1/32       unicast [direct1 00:00:00] * (240)
+2001:db8:ffff::/127  unicast [direct1 00:00:00] * (240)

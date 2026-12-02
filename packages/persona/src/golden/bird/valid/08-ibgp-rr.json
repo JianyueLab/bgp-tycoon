@@ -1,0 +1,77 @@
+{
+  "routerId": "10.255.0.1",
+  "protocols": [
+    "ospf1 OSPF v2",
+    "rr_client_1 BGP",
+    "core_2 BGP",
+    "ebgp_multihop BGP"
+  ],
+  "statics": [],
+  "ospf": [
+    {
+      "version": 2,
+      "areas": [
+        {
+          "id": "0.0.0.0",
+          "ifaces": [
+            "eth3 cost 10",
+            "lo cost 10 passive"
+          ]
+        }
+      ]
+    }
+  ],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "rr_client_1",
+        "peer": "10.255.0.2 AS64512",
+        "source": "10.255.0.1",
+        "flags": [
+          "multihop",
+          "rr-client",
+          "next-hop-self"
+        ],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": "all"
+          }
+        ]
+      },
+      {
+        "name": "core_2",
+        "peer": "10.255.0.3 AS64512",
+        "source": "10.255.0.1",
+        "flags": [
+          "next-hop-self"
+        ],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": "all"
+          }
+        ]
+      },
+      {
+        "name": "ebgp_multihop",
+        "peer": "192.0.2.10 AS64999",
+        "source": "203.0.113.1",
+        "flags": [
+          "multihop"
+        ],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": "none"
+          }
+        ]
+      }
+    ]
+  },
+  "originate": []
+}
