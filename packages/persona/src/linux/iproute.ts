@@ -1,6 +1,6 @@
 import { afOf, comparePrefix, formatIp, formatPrefix, prefixContains, type Af, type Route } from "@bgp-tycoon/net";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
-import type { IfaceView } from "./netview.ts";
+import { linkLocal, macOf, type IfaceView } from "./netview.ts";
 
 /** `ip` object names accept any prefix (`a`, `addr`, `r`, `ro`, …). */
 const OBJECTS = ["address", "link", "route"] as const;
@@ -16,9 +16,9 @@ interface Link {
 function links(ctx: CommandCtx): Link[] {
   const views = new Map(ctx.net.ifaces().map((v) => [v.name, v]));
   const lo = views.get("lo");
-  const out: Link[] = [{ index: 1, name: "lo", loopback: true, view: { name: "lo", admin: true, oper: true, mtu: 65536, addrs: lo?.addrs ?? [] } }];
+  const out: Link[] = [{ index: 1, name: "lo", loopback: true, view: { name: "lo", admin: true, oper: true, mtu: 65536, addrs: lo?.addrs ?? [], mac: "00:00:00:00:00:00" } }];
   ctx.host.ifaces.forEach((name, i) => {
-    out.push({ index: i + 2, name, loopback: false, view: views.get(name) ?? { name, admin: false, oper: false, mtu: 1500, addrs: [] } });
+    out.push({ index: i + 2, name, loopback: false, view: views.get(name) ?? { name, admin: false, oper: false, mtu: 1500, addrs: [], mac: macOf(0, i + 1) } });
   });
   return out;
 }
@@ -29,20 +29,20 @@ function linkLines(l: Link): string[] {
     return [`${l.index}: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000`, "    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00"];
   }
   const flags = v.admin ? (v.oper ? "BROADCAST,MULTICAST,UP,LOWER_UP" : "NO-CARRIER,BROADCAST,MULTICAST,UP") : "BROADCAST,MULTICAST";
-  const mac = `52:54:00:00:00:${l.index.toString(16).padStart(2, "0")}`;
   return [
     `${l.index}: ${l.name}: <${flags}> mtu ${v.mtu} qdisc fq_codel state ${v.oper ? "UP" : "DOWN"} group default qlen 1000`,
-    `    link/ether ${mac} brd ff:ff:ff:ff:ff:ff`,
+    `    link/ether ${v.mac} brd ff:ff:ff:ff:ff:ff`,
   ];
 }
 
 function addrLines(l: Link, af: Af | null): string[] {
   const out: string[] = [];
-  const addrs = [...(l.loopback ? [{ addr: 0x7f000001, len: 8 }] : []), ...l.view.addrs, ...(l.loopback ? [{ addr: 1n, len: 128 }] : [])];
+  const ll = !l.loopback && l.view.oper ? [{ addr: linkLocal(l.view.mac), len: 64 }] : [];
+  const addrs = [...(l.loopback ? [{ addr: 0x7f000001, len: 8 }] : []), ...l.view.addrs, ...(l.loopback ? [{ addr: 1n, len: 128 }] : []), ...ll];
   for (const a of addrs.filter((a) => af === null || afOf(a.addr) === af).sort((x, y) => afOf(x.addr) - afOf(y.addr))) {
     const host = (a.addr === 0x7f000001 || a.addr === 1n) && l.loopback;
     const family = afOf(a.addr) === 4 ? "inet" : "inet6";
-    const scope = host ? "host" : "global";
+    const scope = host ? "host" : ll.some((x) => x.addr === a.addr) ? "link" : "global";
     out.push(`    ${family} ${formatIp(a.addr)}/${a.len} scope ${scope}${family === "inet" ? ` ${l.name}` : ""}`, "       valid_lft forever preferred_lft forever");
   }
   return out;
@@ -93,7 +93,12 @@ export function ip(args: string[], ctx: CommandCtx): CommandOut {
       .filter((r) => r.best && afOf(r.prefix.addr) === (af ?? 4))
       .filter((r) => dev === null || (r.nexthop.kind === "iface" && r.nexthop.iface === dev))
       .sort((a, b) => comparePrefix(a.prefix, b.prefix));
-    return ok(routes.map((r) => routeLine(r, ctx)));
+    const lines = routes.map((r) => routeLine(r, ctx));
+    // The kernel's link-local route on every interface with carrier.
+    if (af === 6) {
+      for (const v of ctx.net.ifaces()) if (v.oper && v.name !== "lo" && (dev === null || v.name === dev)) lines.push(`fe80::/64 dev ${v.name} proto kernel metric 256 pref medium`);
+    }
+    return ok(lines);
   }
   const all = links(ctx);
   const shown = dev === null ? all : all.filter((l) => l.name === dev);

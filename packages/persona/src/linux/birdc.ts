@@ -1,4 +1,4 @@
-import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, prefixCovers, prefixEq, prefixOf, prefixKey, type Prefix, type Route } from "@bgp-tycoon/net";
+import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, prefixCovers, prefixEq, prefixOf, prefixKey, type Policy, type Prefix, type Route } from "@bgp-tycoon/net";
 import { appliedBird, BIRD_READY as READY, BIRD_VERSION, birdConfigure } from "./apply.ts";
 import type { ProtocolInfo } from "./bird/compile.ts";
 import { fail, hostnameOf, ok, type CommandCtx, type CommandOut } from "./host.ts";
@@ -36,18 +36,42 @@ function protocolRows(ctx: CommandCtx): ProtoRow[] {
 
 function showProtocols(ctx: CommandCtx, all: boolean, name: string | undefined): CommandOut {
   const rows = protocolRows(ctx).filter((r) => name === undefined || r.name === name);
-  const line = (r: ProtoRow): string => `${r.name.padEnd(10)} ${r.proto.padEnd(10)} ${"---".padEnd(10)} ${r.state.padEnd(6)} ${SINCE.padEnd(12)}  ${r.info}`.trimEnd();
-  const out = [READY, "Name       Proto      Table      State  Since         Info"];
+  // The name column widens to the longest name, as in BIRD 2.
+  const w = Math.max(10, ...rows.map((r) => r.name.length));
+  const line = (r: ProtoRow): string => `${r.name.padEnd(w)} ${r.proto.padEnd(10)} ${"---".padEnd(10)} ${r.state.padEnd(6)} ${SINCE.padEnd(12)}  ${r.info}`.trimEnd();
+  const out = [READY, `${"Name".padEnd(w)} Proto      Table      State  Since         Info`];
   for (const r of rows) {
     out.push(line(r));
-    if (all && r.proto === "BGP") {
-      const s = ctx.net.sessions().find((x) => x.name === r.name) ?? { state: "Idle", info: "" };
-      out.push(`  BGP state:          ${s.state}`);
-      if (s.info !== "") out.push(`    Last error:       ${s.info}`);
-      out.push("");
-    }
+    if (all && r.proto === "BGP") out.push(...bgpDetails(ctx, r.name));
   }
   return ok(out);
+}
+
+const filterName = (p: Policy): string => (p.kind === "all" ? "ACCEPT" : p.kind === "none" ? "REJECT" : "(unnamed)");
+
+/** `show protocols all` block of a BGP protocol: neighbour, then one block per channel. */
+function bgpDetails(ctx: CommandCtx, name: string): string[] {
+  const bgp = appliedBird(ctx.host)?.bgp;
+  const s = bgp?.sessions.find((x) => x.name === name);
+  if (!bgp || !s) return [];
+  const v = ctx.net.sessions().find((x) => x.name === name) ?? { state: "Idle", info: "", neighborId: null, routes: [] };
+  const out = [`  BGP state:          ${v.state}`, `    Neighbor address: ${formatIp(s.peer)}`, `    Neighbor AS:      ${s.peerAs}`, `    Local AS:         ${bgp.localAs}`];
+  if (v.neighborId !== null) out.push(`    Neighbor ID:      ${formatIp(v.neighborId)}`);
+  if (v.info !== "") out.push(`    Last error:       ${v.info}`);
+  for (const f of s.families) {
+    const r = v.routes.find((x) => x.af === f.af);
+    out.push(
+      `  Channel ipv${f.af}`,
+      `    State:          ${r ? "UP" : "DOWN"}`,
+      `    Table:          master${f.af}`,
+      "    Preference:     100",
+      `    Input filter:   ${filterName(f.import)}`,
+      `    Output filter:  ${filterName(f.export)}`,
+    );
+    if (r) out.push(`    Routes:         ${r.imported} imported, ${r.exported} exported, ${r.preferred} preferred`);
+  }
+  out.push("");
+  return out;
 }
 
 function routeLines(r: Route, proto: string, first: boolean, all: boolean): string[] {
@@ -126,13 +150,16 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
   return ok(out);
 }
 
-function showOspfNeighbors(ctx: CommandCtx): CommandOut {
+/** `show ospf neighbors [NAME]`: neighbours grouped by OSPF protocol (v2 protocols get IPv4 neighbours, v3 IPv6). */
+function showOspfNeighbors(ctx: CommandCtx, name: string | undefined): CommandOut {
+  const protos = (appliedBird(ctx.host)?.protocols ?? []).filter((p) => p.proto === "OSPF" && (name === undefined || p.name === name));
+  if (name !== undefined && protos.length === 0) return fail([READY, `${name}: no such OSPF protocol`]);
   const out = [READY];
-  for (const version of [2, 3] as const) {
-    const list = ctx.net.ospfNeighbors().filter((n) => n.version === version);
-    if (list.length === 0) continue;
-    out.push(`ospf${version}:`, "Router ID   \tPri\t     State     \tDTime\tInterface  Router IP");
-    for (const n of list) out.push(`${formatIp(n.routerId).padEnd(12)}\t  1\t${`${n.state}/PtP`.padEnd(14)}\t30.000\t${n.iface.padEnd(10)} ${formatIp(n.addr)}`);
+  for (const p of protos) {
+    out.push(`${p.name}:`, "Router ID   \tPri\t     State     \tDTime\tInterface  Router IP");
+    for (const n of ctx.net.ospfNeighbors().filter((x) => x.version === p.version)) {
+      out.push(`${formatIp(n.routerId).padEnd(12)}\t  1\t${`${n.state}/PtP`.padEnd(14)}\t30.000\t${n.iface.padEnd(10)} ${formatIp(n.addr)}`);
+    }
   }
   return ok(out);
 }
@@ -163,7 +190,7 @@ export function birdc(args: string[], ctx: CommandCtx): CommandOut {
   if (what === "route") return showRoute(ctx, args.slice(2));
   if (what === "ospf") {
     if (keyword(args[2], ["neighbors"]) !== "neighbors") return syntaxError(args[2]);
-    return showOspfNeighbors(ctx);
+    return showOspfNeighbors(ctx, args[3]);
   }
   return syntaxError(args[1]);
 }

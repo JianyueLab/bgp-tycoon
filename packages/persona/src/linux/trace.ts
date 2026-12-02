@@ -34,6 +34,18 @@ function target(
 
 const ms = (v: number): string => v.toFixed(3);
 
+/** Deterministic per-probe variation (0–6%), so repeated probes do not print identical times. */
+function sample(rttMs: number, probe: number): number {
+  const h = Math.imul((Math.round(rttMs * 1000) ^ Math.imul(probe + 1, 0x9e3779b1)) >>> 0, 0x85ebca6b) >>> 0;
+  return rttMs * (1 + (h % 61) / 1000);
+}
+
+/** Minimum, mean, maximum and population standard deviation. */
+function stats(v: number[]): { min: number; avg: number; max: number; dev: number } {
+  const avg = v.reduce((a, b) => a + b, 0) / v.length;
+  return { min: Math.min(...v), avg, max: Math.max(...v), dev: Math.sqrt(v.reduce((a, b) => a + (b - avg) ** 2, 0) / v.length) };
+}
+
 /** `ping [-4|-6] [-c COUNT] ADDRESS`; without `-c` sends 4 (the game has no Ctrl-C). */
 export function ping(args: string[], ctx: CommandCtx): CommandOut {
   const t = target("ping", args, ["-c"], ["-n"]);
@@ -45,21 +57,27 @@ export function ping(args: string[], ctx: CommandCtx): CommandOut {
   const d = formatIp(dst);
   const out = [afOf(dst) === 4 ? `PING ${d} (${d}) 56(84) bytes of data.` : `PING ${d} (${d}) 56 data bytes`];
   const last = tr.hops[tr.hops.length - 1];
-  let received = 0;
+  const times: number[] = [];
   let errors = 0;
   for (let seq = 1; seq <= count; seq++) {
     if (tr.outcome === "reached" && last) {
-      received++;
-      out.push(`64 bytes from ${d}: icmp_seq=${seq} ttl=${64 - tr.hops.length + 1} time=${last.rttMs.toFixed(last.rttMs < 10 ? 2 : 1)} ms`);
-    } else if (tr.outcome === "unreachable" && last) {
+      const v = sample(last.rttMs, seq);
+      times.push(v);
+      // iputils prints three significant digits: 0.512, 4.25, 12.5, 102
+      out.push(`64 bytes from ${d}: icmp_seq=${seq} ttl=${64 - tr.hops.length + 1} time=${v.toFixed(v < 1 ? 3 : v < 10 ? 2 : v < 100 ? 1 : 0)} ms`);
+    } else if (tr.outcome === "unreachable" && last?.addr) {
       errors++;
       out.push(`From ${formatIp(last.addr)} icmp_seq=${seq} Destination ${afOf(dst) === 4 ? "Net Unreachable" : "unreachable: No route"}`);
     }
   }
+  const received = times.length;
   const loss = Math.round(((count - received) / count) * 100);
   out.push("", `--- ${d} ping statistics ---`);
   out.push(`${count} packets transmitted, ${received} received,${errors > 0 ? ` +${errors} errors,` : ""} ${loss}% packet loss, time ${(count - 1) * 1000}ms`);
-  if (received > 0 && last) out.push(`rtt min/avg/max/mdev = ${ms(last.rttMs)}/${ms(last.rttMs)}/${ms(last.rttMs)}/0.000 ms`);
+  if (received > 0) {
+    const s = stats(times);
+    out.push(`rtt min/avg/max/mdev = ${ms(s.min)}/${ms(s.avg)}/${ms(s.max)}/${ms(s.dev)} ms`);
+  }
   return { out, code: received > 0 ? 0 : 1 };
 }
 
@@ -81,10 +99,14 @@ export function traceroute(args: string[], ctx: CommandCtx): CommandOut {
       out.push(`${num}  * * *`);
       continue;
     }
+    if (hop.addr === null) {
+      out.push(`${num}  * * *`);
+      continue;
+    }
     const mark = tr.outcome === "unreachable" && n === tr.hops.length ? " !N" : "";
     const a = formatIp(hop.addr);
     const who = opts.has("-n") ? a : `${a} (${a})`;
-    out.push(`${num}  ${who}  ${[1, 2, 3].map(() => `${ms(hop.rttMs)} ms${mark}`).join("  ")}`);
+    out.push(`${num}  ${who}  ${[0, 1, 2].map((k) => `${ms(sample(hop.rttMs, n * 3 + k))} ms${mark}`).join("  ")}`);
   }
   ctx.effects.push({ kind: "trace", dst, reached: tr.outcome === "reached" });
   return ok(out);
@@ -98,14 +120,20 @@ export function mtr(args: string[], ctx: CommandCtx): CommandOut {
   const count = Math.min(Math.max(opts.get("-c") ?? 10, 1), 100);
   const tr = ctx.net.trace(dst);
   if (tr.outcome === "noRoute") return fail(["mtr: Failed to resolve route: Network is unreachable"]);
-  const rows = tr.hops.map((h) => ({ host: formatIp(h.addr), loss: 0, rtt: h.rttMs }));
-  if (tr.outcome === "timeout") rows.push({ host: "???", loss: 100, rtt: 0 });
+  const rows = tr.hops.map((h) => ({ host: h.addr === null ? "???" : formatIp(h.addr), rtt: h.addr === null ? null : h.rttMs }));
+  if (tr.outcome === "timeout") rows.push({ host: "???", rtt: null });
   const width = Math.max(26, ...rows.map((r) => r.host.length + 8));
   const out = [`HOST: ${hostnameOf(ctx.host.fs).padEnd(width - 6)}Loss%   Snt   Last   Avg  Best  Wrst StDev`];
   rows.forEach((r, i) => {
-    const v = r.rtt.toFixed(1).padStart(6);
     const label = `${String(i + 1).padStart(3)}.|-- ${r.host}`.padEnd(width);
-    out.push(`${label}${`${r.loss.toFixed(1)}%`.padStart(5)}${String(count).padStart(6)}${v}${v}${v}${v}${"0.0".padStart(6)}`);
+    const rtt = r.rtt;
+    let cols = [0, 0, 0, 0, 0];
+    if (rtt !== null) {
+      const samples = Array.from({ length: count }, (_, k) => sample(rtt, (i + 1) * 100 + k));
+      const s = stats(samples);
+      cols = [samples[count - 1]!, s.avg, s.min, s.max, s.dev];
+    }
+    out.push(`${label}${`${(rtt === null ? 100 : 0).toFixed(1)}%`.padStart(5)}${String(count).padStart(6)}${cols.map((v) => v.toFixed(1).padStart(6)).join("")}`);
   });
   ctx.effects.push({ kind: "trace", dst, reached: tr.outcome === "reached" });
   return ok(out);
