@@ -70,4 +70,4 @@ The moment a session with the customer is Established and both of its prefixes a
 
 The game checks the filter by offering your import policy a prefix that is not the customer's. A session that accepts it has no real filter, and sooner or later the customer will leak a route through it. See [Route leaks](leaks.md).
 
-Every working day after the due day costs the contract's late penalty and some reputation. See [Quotes and contracts](sales.md#signing).
+Every working day after the due day costs the contract's late penalty and some reputation. After 20 working days late the customer cancels: the contract ends, the ticket closes and your reputation drops once more. See [Quotes and contracts](sales.md#signing).
