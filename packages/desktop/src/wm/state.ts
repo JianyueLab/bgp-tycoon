@@ -1,4 +1,4 @@
-/** Window manager state: `windows` is in stacking order, last = top. */
+/** Window manager state: `windows` is in stacking order, last = top; the desktop shows them in `openOrder`. */
 export interface Rect {
   x: number;
   y: number;
@@ -49,6 +49,12 @@ export const initialWm: WmState = { windows: [], focused: null, nextId: 1 };
 const topVisible = (ws: Win[]) => [...ws].reverse().find((w) => !w.minimized)?.id ?? null;
 const patch = (s: WmState, id: number, f: (w: Win) => Win): Win[] => s.windows.map((w) => (w.id === id ? f(w) : w));
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
+/**
+ * Windows in the order they were opened, for the DOM and the taskbar. Raising a window changes only its z-index:
+ * moving its node would make the browser drop the scroll offsets inside it (a Manual page jumps back to the top).
+ */
+export const openOrder = (ws: readonly Win[]): Win[] => [...ws].sort((a, b) => a.id - b.id);
 
 function raise(s: WmState, id: number): WmState {
   const w = s.windows.find((x) => x.id === id);
