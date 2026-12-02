@@ -18,7 +18,7 @@ topics: guided, hints, tour
 
 已揭示的层级会一直保留在邮件中。打开第 3 层会在 [OKR](app-okr.md) 页面上记录，每一步只记一次，不会有任何惩罚。关闭引导模式后，按钮和已揭示的提示都会隐藏。
 
-参考配置中，完整文件以 `# r1: /etc/systemd/network/30-eth3.network` 开头，后面跟整个文件；需要追加的内容写作 `# r1: add to /etc/bird/bird.conf`。在应用中完成的步骤（目录、DCIM、RIR 门户）以简短的操作说明给出。
+参考配置中，完整文件以 `# r1: /etc/systemd/network/30-eth3.network` 开头，后面跟整个文件；需要追加的内容写作 `# r1: add to /etc/bird/bird.conf`。在应用中完成的步骤（产品目录、DCIM、RIR 门户）以简短的操作说明给出。
 
 ## 桌面导览 {#the-desktop-tour}
 
