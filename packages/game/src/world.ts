@@ -249,9 +249,9 @@ export function newWorld(): World {
   };
 }
 
-/** Whether upstream `u` is cabled to the player's router. */
-export function isCabled(world: World, u: UpstreamSpec): boolean {
-  return world.topology.links.some((l) => l.a.dev === PLAYER.id && l.b.dev === u.id);
+/** Whether upstream `u` is cabled to a player router (to `dev` when given). */
+export function isCabled(world: World, u: UpstreamSpec, dev?: string): boolean {
+  return world.topology.links.some((l) => (dev === undefined ? world.devices.some((d) => d.id === l.a.dev) : l.a.dev === dev) && l.b.dev === u.id);
 }
 
 /** Small seeded PRNG (mulberry32): same seed, same world. */

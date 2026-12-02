@@ -156,7 +156,7 @@ export function dcAct(s: GameState, action: DcAction): DcActResult {
   return { kind: "done" };
 }
 
-function book(s: GameState, label: string, amount: number): void {
+export function book(s: GameState, label: string, amount: number): void {
   s.cash += amount;
   s.ledger.push({ day: s.day, label, amount });
 }

@@ -49,11 +49,17 @@ export interface LedgerEntry {
 }
 
 /**
- * The M1 story (plan decision 11). `step` is the objective in progress:
- * 2 session with upstream A, 3 traceroute, 4 second upstream preferred by local-pref, 5 done.
+ * The story (M1 plan decision 11, M2 plan decision 7). `step` is the objective in progress:
+ * 2 session with upstream A, 3 traceroute, 4 second upstream preferred by local-pref,
+ * 5 M1 done (M2 starts next morning), 6 rack r2, 7 OSPF and iBGP, 8 upstream B moved to r2,
+ * 9 waiting for the A-feed maintenance, 10 done.
  */
 export interface Scenario {
-  step: 2 | 3 | 4 | 5;
+  step: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+  /** Day of the planned A-feed maintenance, once announced. */
+  maintenanceDay: number | null;
+  /** Player devices that lost power on the maintenance day. */
+  hit: string[];
 }
 
 /** Plain serialisable game state (plan decision 10); saves are its encoding (`codec.ts`). */
