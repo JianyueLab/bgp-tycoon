@@ -93,6 +93,19 @@ describe("shell, files and completion", () => {
     expect(sh(g, "pwd").output).toBe("/root");
   });
 
+  test("man passes the pager effect through", () => {
+    const g = createGame();
+    g.newGame(1);
+    const r = sh(g, "man ospf");
+    expect(r.output).toBe("");
+    expect(r.effects).toHaveLength(1);
+    const e = r.effects[0]!;
+    expect(e.kind).toBe("pager");
+    if (e.kind !== "pager") return;
+    expect(e.title).toBe("OSPF");
+    expect(e.text.split("\n")[0]).toBe("OSPF");
+  });
+
   test("readFile and writeFile; read-only paths are refused", () => {
     const g = createGame();
     g.newGame(1);

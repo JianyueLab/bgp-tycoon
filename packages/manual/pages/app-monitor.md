@@ -6,11 +6,12 @@ topics: monitor, alerts
 ---
 Monitor shows how your network behaved over the last 90 days and raises alerts when something needs attention. It takes one sample per day, when the day ends.
 
-## Graphs
+## Tabs
 
-- **Traffic:** for each link, traffic in each direction in Mbps, with a line at the 95th percentile. See [Transit](transit.md#the-95th-percentile).
-- **Sessions:** the state of every BGP and OSPF session.
-- **Power:** the load on each rack's A and B feeds in watts.
+- **Alerts:** current alerts first, then resolved ones. Critical alerts are shown in red. The tab shows the number of firing alerts.
+- **Traffic:** for each link, traffic in each direction in Mbps over the last 90 days, with a dashed line at the 95th percentile (the higher of the two directions). See [Transit](transit.md#the-95th-percentile).
+- **Sessions:** the state of every BGP and OSPF session, and the day it entered that state.
+- **Power:** the load on each rack's A and B feeds in watts, with a mark at 80% of the limit.
 - **Optics:** received optical power for each port in dBm. `LOS` (loss of signal) means nothing is received.
 
 ## Alerts

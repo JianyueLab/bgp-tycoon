@@ -34,7 +34,9 @@ export type WmAction =
   | { type: "minimize"; id: number }
   | { type: "taskbar"; id: number }
   | { type: "close"; id: number }
-  | { type: "replace"; state: WmState };
+  | { type: "replace"; state: WmState }
+  /** Replaces a window's props and raises it (e.g. the Manual opened on another page). */
+  | { type: "show"; id: number; props: Record<string, string> };
 
 export const MIN_W = 160;
 export const MIN_H = 100;
@@ -122,6 +124,10 @@ export function wmReducer(s: WmState, a: WmAction): WmState {
     case "close": {
       const windows = s.windows.filter((w) => w.id !== a.id);
       return { ...s, windows, focused: s.focused === a.id ? topVisible(windows) : s.focused };
+    }
+    case "show": {
+      const r = raise(s, a.id);
+      return { ...r, windows: patch(r, a.id, (w) => ({ ...w, props: a.props })) };
     }
     case "replace":
       return a.state;

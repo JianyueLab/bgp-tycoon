@@ -11,32 +11,76 @@ import { directClient, testGame } from "./test/util.ts";
 afterEach(cleanup);
 const ui = () => within(document.body);
 
-test("menu bar shows the unread count; reading mail lowers it", async () => {
+/** Opens the Apps menu and picks `label`. */
+async function launch(label: string) {
+  await act(async () => fireEvent.click(await waitFor(() => ui().getByRole("menuitem", { name: /^Apps/ }))));
+  await act(async () => fireEvent.click(within(ui().getByRole("menu", { name: "Apps" })).getByRole("menuitem", { name: new RegExp(`^${label}`) })));
+}
+
+test("the Apps menu shows the unread count; reading mail lowers it", async () => {
   const game = testGame();
   const client = directClient(game);
   render(<App client={client} store={new MemorySaveStore()} />);
-  const mailItem = await waitFor(() => {
-    const item = ui().getByRole("menuitem", { name: /^Mail/ });
+  const apps = await waitFor(() => {
+    const item = ui().getByRole("menuitem", { name: /^Apps/ });
     expect(item.querySelector(".menubar-badge")?.textContent).toBe("2");
     return item;
   });
-  await act(async () => fireEvent.click(mailItem));
+  await act(async () => fireEvent.click(apps));
+  const menu = ui().getByRole("menu", { name: "Apps" });
+  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "DCIM", "Monitor", "Catalogue", "Manual", "Settings"]);
+  await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
+  expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });
   const upstream = within(win).getByText("Your transit port is ready (AS64600)");
   await act(async () => fireEvent.click(upstream));
-  await waitFor(() => expect(mailItem.querySelector(".menubar-badge")?.textContent).toBe("1"));
+  await waitFor(() => expect(apps.querySelector(".menubar-badge")?.textContent).toBe("1"));
   expect(client.calls.filter((c) => c.method === "readMail").map((c) => c.args[0])).toEqual(["m2"]);
   await act(async () => fireEvent.click(within(win).getByText(/^Welcome to /)));
-  await waitFor(() => expect(mailItem.querySelector(".menubar-badge")).toBeNull());
-  // The Mail menu focuses the open window instead of opening another.
-  await act(async () => fireEvent.click(mailItem));
+  await waitFor(() => expect(apps.querySelector(".menubar-badge")).toBeNull());
+  // Mail focuses the open window instead of opening another.
+  await launch("Mail");
   expect(ui().getAllByRole("dialog", { name: "Mail" }).length).toBe(1);
+});
+
+test("the Apps menu closes on Escape and on a press outside it", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} />);
+  const apps = await waitFor(() => ui().getByRole("menuitem", { name: /^Apps/ }));
+  await act(async () => fireEvent.click(apps));
+  expect(apps.getAttribute("aria-expanded")).toBe("true");
+  await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
+  expect(ui().queryByRole("menu")).toBeNull();
+  await act(async () => fireEvent.click(apps));
+  await act(async () => fireEvent.pointerDown(document.querySelector(".workspace")!));
+  expect(ui().queryByRole("menu")).toBeNull();
+});
+
+test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual on the app's page", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} />);
+  await launch("DCIM");
+  const dcim = ui().getByRole("dialog", { name: "DCIM" });
+  await waitFor(() => within(dcim).getByRole("group", { name: "Floor plan" }));
+  await act(async () => fireEvent.click(within(dcim).getByRole("button", { name: "Help" })));
+  const manual = ui().getByRole("dialog", { name: "Manual" });
+  expect(manual.querySelector(".manual-page h1")!.textContent).toBe("DCIM");
+  await launch("Monitor");
+  const monitor = ui().getByRole("dialog", { name: "Monitor" });
+  await waitFor(() => within(monitor).getByText("No alerts."));
+  await act(async () => fireEvent.click(within(monitor).getByRole("button", { name: "Help" })));
+  // The open Manual navigates instead of a second one opening.
+  expect(ui().getAllByRole("dialog", { name: "Manual" }).length).toBe(1);
+  expect(manual.querySelector(".manual-page h1")!.textContent).toBe("Monitor");
+  await launch("Catalogue");
+  await waitFor(() => within(ui().getByRole("dialog", { name: "Catalogue" })).getByRole("table", { name: "Catalogue" }));
+  // The alert light opens (or focuses) Monitor.
+  await act(async () => fireEvent.click(ui().getByRole("button", { name: "ok" })));
+  expect(ui().getAllByRole("dialog").at(-1)!.getAttribute("aria-label")).toBe("Monitor");
 });
 
 test("vi in a terminal opens the editor on that file; a second vi does not open another", async () => {
   const game = testGame();
   render(<App client={directClient(game)} store={new MemorySaveStore()} />);
-  await act(async () => fireEvent.click(await waitFor(() => ui().getByRole("menuitem", { name: "Terminal" }))));
+  await launch("Terminal");
   const term = ui().getByRole("dialog", { name: "Terminal" });
   const ta = term.querySelector("textarea")!;
   const run = (line: string) =>

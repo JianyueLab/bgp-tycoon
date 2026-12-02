@@ -1,37 +1,85 @@
+import { useEffect, useRef, useState } from "react";
 import type { View } from "../rpc.ts";
 
-export interface MenuItem {
+export type MenuItem = {
   label: string;
-  onSelect: () => void;
   /** Count shown next to the label (e.g. unread mail); hidden when 0. */
   badge?: number;
-}
+} & ({ onSelect: () => void; items?: never } | { items: MenuItem[]; onSelect?: never });
 
 export function formatCash(cash: number): string {
   return `${cash < 0 ? "-" : ""}$${Math.abs(cash).toLocaleString("en-US")}`;
 }
 
-export function MenuBar({ view, menu, onEndDay, onSkipDays }: { view: View | null; menu: MenuItem[]; onEndDay: () => void; onSkipDays: () => void }) {
+const Badge = ({ n }: { n: number | undefined }) => (n ? <span className="menubar-badge" aria-label={`${n} unread`}>{n}</span> : null);
+
+export function MenuBar({ view, menu, onEndDay, onSkipDays, onAlert }: { view: View | null; menu: MenuItem[]; onEndDay: () => void; onSkipDays: () => void; onAlert?: () => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const bar = useRef<HTMLElement>(null);
+
+  // An open menu closes on a press outside the menu bar or on Escape.
+  useEffect(() => {
+    if (open === null) return;
+    const down = (e: PointerEvent) => {
+      if (!bar.current?.contains(e.target as Node)) setOpen(null);
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
   return (
-    <header className="menubar" role="menubar">
+    <header className="menubar" role="menubar" ref={bar}>
       <span className="menubar-logo" aria-label="NetOS">◆</span>
-      {menu.map((m) => (
-        <button key={m.label} type="button" role="menuitem" className="menubar-item" onClick={m.onSelect}>
-          {m.label}
-          {m.badge ? <span className="menubar-badge" aria-label={`${m.badge} unread`}>{m.badge}</span> : null}
-        </button>
-      ))}
+      {menu.map((m) =>
+        m.items ? (
+          <div key={m.label} className="menubar-menu">
+            <button type="button" role="menuitem" className={`menubar-item${open === m.label ? " open" : ""}`} aria-haspopup="menu" aria-expanded={open === m.label} onClick={() => setOpen(open === m.label ? null : m.label)}>
+              {m.label}
+              <Badge n={m.badge} />
+            </button>
+            {open === m.label && (
+              <div className="menubar-dropdown bevel" role="menu" aria-label={m.label}>
+                {m.items.map((it) => (
+                  <button
+                    key={it.label}
+                    type="button"
+                    role="menuitem"
+                    className="menubar-item"
+                    onClick={() => {
+                      setOpen(null);
+                      it.onSelect?.();
+                    }}
+                  >
+                    {it.label}
+                    <Badge n={it.badge} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <button key={m.label} type="button" role="menuitem" className="menubar-item" onClick={m.onSelect}>
+            {m.label}
+            <Badge n={m.badge} />
+          </button>
+        ),
+      )}
       <span className="menubar-spacer" />
       {view && (
         <>
           <span className="menubar-company">{view.company}</span>
           <span className="menubar-date">Day {view.day}</span>
           <span className="menubar-cash">{formatCash(view.cash)}</span>
-          <span className={`menubar-alert ${view.alert ? "on" : "off"}`} title={view.alert ? "Alerts" : "All clear"} aria-label={view.alert ? "alert" : "ok"} />
+          <button type="button" className={`menubar-alert ${view.alert ? "on" : "off"}`} title={view.alert ? "Alerts: open Monitor" : "All clear"} aria-label={view.alert ? "alert" : "ok"} onClick={onAlert} />
           <button type="button" className="menubar-item" onClick={onEndDay}>
             End day
           </button>
-          <button type="button" className="menubar-item" onClick={onSkipDays} title="End days until new mail arrives">
+          <button type="button" className="menubar-item" onClick={onSkipDays} title="End days until new mail or a critical alert">
             Skip days
           </button>
         </>

@@ -36,4 +36,15 @@ After `ssh` you are root on the router, in a bash-like shell. The prompt shows t
 
 ## Pager
 
-`man <topic>` shows a manual page in a pager. Space shows the next page, `/` searches for a word and `q` quits.
+`man <topic>` shows a manual page in a pager, in place of the shell until you quit it. The bottom line shows the page title and which lines you are looking at.
+
+|Key|What it does|
+|---|---|
+|Space or `f`|Next page|
+|`b`|Previous page|
+|Enter, Down or `j`|One line down|
+|Up or `k`|One line up|
+|`g` / `G`|Top / end of the page|
+|`/` word Enter|Search forward for the word; matches are highlighted. An empty search repeats the last one.|
+|`n` / `N`|Next / previous match|
+|`q` or Ctrl+C|Quit and return to the shell|

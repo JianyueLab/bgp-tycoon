@@ -22,7 +22,12 @@ export interface GameView {
   mail: Mail[];
 }
 
-export type GameEffect = { kind: "openEditor"; devId: string; path: string; readOnly: boolean } | { kind: "clear" } | { kind: "exit" };
+export type GameEffect =
+  | { kind: "openEditor"; devId: string; path: string; readOnly: boolean }
+  | { kind: "clear" }
+  | { kind: "exit" }
+  /** Show `text` in the terminal pager (`man`). */
+  | { kind: "pager"; title: string; text: string };
 
 export interface GameShellResult {
   output: string;
@@ -186,6 +191,7 @@ export function createGame(): GameEngine {
       for (const e of res.effects) {
         if (e.kind === "openEditor") effects.push({ kind: "openEditor", devId, path: e.path, readOnly: e.readOnly });
         else if (e.kind === "clear" || e.kind === "exit") effects.push({ kind: e.kind });
+        else if (e.kind === "pager") effects.push({ kind: "pager", title: e.title, text: e.text });
         else if (e.kind === "applied") {
           net = null;
           check = true;

@@ -38,7 +38,9 @@ export type Effect =
   | { kind: "openEditor"; devId: string; path: string; readOnly: boolean }
   | { kind: "clear" }
   /** The device session ended (`exit`, `logout`). */
-  | { kind: "exit" };
+  | { kind: "exit" }
+  /** Show `text` in the terminal pager (`man`). */
+  | { kind: "pager"; title: string; text: string };
 
 export interface ShellResult {
   /** Output lines joined by `\n`; a trailing newline is optional. */

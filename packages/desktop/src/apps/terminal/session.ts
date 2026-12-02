@@ -1,10 +1,12 @@
 import type { Client, DeviceView, Effect } from "../../rpc.ts";
 import { applyCompletion, completionWord, editLine, EMPTY_LINE, formatCandidates, parseKeys, type Key, type Line } from "./line.ts";
+import { Pager } from "./pager.ts";
 
-/** Where a session draws; `cols` is the terminal width in cells. */
+/** Where a session draws; `cols` and `rows` are the terminal size in cells. */
 export interface TermIO {
   write(data: string): void;
   cols(): number;
+  rows(): number;
 }
 
 export interface TermHooks {
@@ -12,7 +14,7 @@ export interface TermHooks {
   onTitle(title: string): void;
   /** `exit` in the local shell: close the tab. */
   onExit(): void;
-  /** Effects from device sessions other than `clear` and `exit` (e.g. `openEditor`). */
+  /** Effects from device sessions other than `clear`, `exit` and `pager` (e.g. `openEditor`). */
   onEffect(effect: Effect): void;
 }
 
@@ -42,6 +44,8 @@ export class TermSession {
   #draft = "";
   #sessions = 0;
   #queue: Promise<void> = Promise.resolve();
+  /** The `man` pager while it is open; it takes every key. */
+  #pager: Pager | null = null;
 
   constructor(
     private readonly client: Pick<Client, "shell" | "complete">,
@@ -65,6 +69,15 @@ export class TermSession {
   }
 
   async #key(key: Key): Promise<void> {
+    if (this.#pager) {
+      const { out, done } = this.#pager.key(key);
+      this.io.write(out);
+      if (done) {
+        this.#pager = null;
+        this.#showPrompt();
+      }
+      return;
+    }
     const edited = editLine(this.#line, key);
     if (edited) return this.#redraw(edited);
     switch (key.kind) {
@@ -152,12 +165,14 @@ export class TermSession {
       for (const e of res.effects) {
         if (e.kind === "clear") this.io.write(CLEAR);
         else if (e.kind === "exit") this.#disconnect(`Connection to ${remote.dev.hostname} closed.`);
+        else if (e.kind === "pager") this.#pager = new Pager(e.title, e.text, this.io.cols(), this.io.rows());
         else this.hooks.onEffect(e);
       }
     } catch (e) {
       this.#print(`error: ${e instanceof Error ? e.message : String(e)}`);
     }
-    this.#showPrompt();
+    if (this.#pager) this.io.write(this.#pager.open());
+    else this.#showPrompt();
   }
 
   async #runLocal(line: string): Promise<void> {

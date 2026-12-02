@@ -9,7 +9,7 @@ topics: man
 ```help man
 Usage: man TOPIC
 Show the manual page for TOPIC, e.g. man birdc, man bird-bgp, man ospf.
-In the pager: space for the next page, / to search, q to quit.
+In the pager: space next page, b previous page, / search, n next match, q quit.
 ```
 
 Every page lists its topics; all command names are topics. `COMMAND --help` prints the short summary of a command without opening the pager. The [Manual app](app-manual.md) shows the same pages with search and links.

@@ -18,7 +18,7 @@ Optic and fibre must match. Short links inside a datacenter usually use SR optic
 
 ## 2. Rack, power and cable it
 
-Open [DCIM](app-dcim.md), go to the rack and drag the router from the inventory to a free U position. Then:
+Open [DCIM](app-dcim.md), go to the rack and drag the router from the inventory to a free U position. Enter its host name, `r2`, and click **Install**. Then:
 
 1. Click each PSU and connect PSU 1 to feed A and PSU 2 to feed B. A device with both PSUs on one feed is single-fed and goes dark when that feed fails. See [Racks and power](dc-racks-power.md).
 2. Click a port and insert an optic.

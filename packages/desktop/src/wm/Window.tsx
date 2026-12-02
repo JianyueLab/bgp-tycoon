@@ -19,7 +19,24 @@ function track(e: ReactPointerEvent, onMove: (dx: number, dy: number) => void) {
 export const isCloseShortcut = (e: Pick<KeyboardEvent, "altKey" | "ctrlKey" | "metaKey" | "code">) =>
   e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyW";
 
-export function Window({ win, z, focused, dispatch, scale, children }: { win: Win; z: number; focused: boolean; dispatch: Dispatch<WmAction>; scale: number; children: ReactNode }) {
+export function Window({
+  win,
+  z,
+  focused,
+  dispatch,
+  scale,
+  onHelp,
+  children,
+}: {
+  win: Win;
+  z: number;
+  focused: boolean;
+  dispatch: Dispatch<WmAction>;
+  scale: number;
+  /** Shows a Help button that opens the app's manual page. */
+  onHelp?: (() => void) | undefined;
+  children: ReactNode;
+}) {
   const { id } = win;
   const style = win.maximized ? { zIndex: z } : { zIndex: z, left: win.x, top: win.y, width: win.w, height: win.h };
   const start = { x: win.x, y: win.y, w: win.w, h: win.h };
@@ -57,6 +74,11 @@ export function Window({ win, z, focused, dispatch, scale, children }: { win: Wi
       >
         <button type="button" className="tb-btn close" aria-label="Close" onPointerDown={(e) => e.stopPropagation()} onClick={() => dispatch({ type: "close", id })} />
         <span className="title">{win.title}</span>
+        {onHelp && (
+          <button type="button" className="tb-btn help" aria-label="Help" title="Help: open this app's manual page" onPointerDown={(e) => e.stopPropagation()} onClick={onHelp}>
+            ?
+          </button>
+        )}
         <button type="button" className="tb-btn min" aria-label="Minimise" onPointerDown={(e) => e.stopPropagation()} onClick={() => dispatch({ type: "minimize", id })} />
         <button type="button" className="tb-btn max" aria-label="Maximise" onPointerDown={(e) => e.stopPropagation()} onClick={() => dispatch({ type: "maximize", id })} />
       </div>

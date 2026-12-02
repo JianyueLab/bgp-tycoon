@@ -114,7 +114,7 @@ function TermPane({ visible, client, devices, fontSize, onTitle, onExit, onEffec
       client,
       () => hooks.current.devices(),
       prefix,
-      { write: (d) => xterm.write(d), cols: () => xterm.cols },
+      { write: (d) => xterm.write(d), cols: () => xterm.cols, rows: () => xterm.rows },
       {
         onTitle: (t) => hooks.current.onTitle(t),
         onExit: () => hooks.current.onExit(),
