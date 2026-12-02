@@ -7,8 +7,9 @@ import { checkScenario, morning, onPower, onTrace } from "./scenario.ts";
 import { catalogue, dcAct, dcView, initialDc, morningPhysical, placeOrder, settlePhysical, type CatalogueEntry, type DcActResult, type DcView } from "./physical.ts";
 import type { DcAction } from "./dc/index.ts";
 import { ackAlert, emptyMonitor, monitorDay, type Alert, type Sample } from "./monitor/monitor.ts";
-import { STATE_VERSION, type OrderLine, type Order, type GameState, type Mail, type PlayerDevice } from "./state.ts";
-import { companyName, newWorld, PLAYER, synthetic } from "./world.ts";
+import { emptyFinance, financeMorning, forecast, profitAndLoss, signTransit, type Bill, type Contract, type ForecastMonth, type GameOver, type PnlMonth } from "./finance/index.ts";
+import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerEntry, type Mail, type PlayerDevice } from "./state.ts";
+import { companyName, newWorld, PLAYER, synthetic, UPSTREAM_A } from "./world.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
 
 /** What the desktop renders (the desktop's `View`). */
@@ -21,6 +22,8 @@ export interface GameView {
   devices: { id: string; hostname: string }[];
   /** Every message, in arrival order. */
   mail: Mail[];
+  /** Bankrupt: the day loop has stopped. */
+  gameOver: boolean;
 }
 
 export type GameEffect =
@@ -64,6 +67,19 @@ export interface GameEngine {
   monitorView(): MonitorView;
   /** Acknowledges a firing alert. */
   ackAlert(id: string): void;
+  financeView(): FinanceView;
+}
+
+/** What the Finance app shows. */
+export interface FinanceView {
+  contracts: Contract[];
+  bills: Bill[];
+  ledger: LedgerEntry[];
+  pnl: PnlMonth[];
+  forecast: ForecastMonth[];
+  /** Consecutive mornings below zero so far, out of `BANKRUPTCY_DAYS`. */
+  belowZeroDays: number;
+  gameOver: GameOver | null;
 }
 
 /** What the Monitor app shows: up to 90 daily samples (oldest first) and current and recent alerts. */
@@ -82,7 +98,7 @@ export function newState(seed: number): GameState {
     world: newWorld(),
     mail: [],
     scenario: { step: 2, maintenanceDay: null, hit: [] },
-    ledger: [{ day: 1, label: "Opening capital", amount: STARTING_CASH }],
+    ledger: [{ day: 1, label: "Opening capital", amount: STARTING_CASH, capital: true }],
     dc: initialDc(),
     rng: { remoteHands: { state: (seed ^ 0x9e3779b9) >>> 0 } },
     tickets: [],
@@ -90,11 +106,13 @@ export function newState(seed: number): GameState {
     maintenance: [],
     monitor: emptyMonitor(),
     registry: newRegistry({ asn: PLAYER.asn, prefixes: [PLAYER.prefix4, PLAYER.prefix6], seed }),
+    finance: emptyFinance(),
   };
   regenerateFilters(state.world, state.registry);
   settlePhysical(state);
   send(state, welcome(state));
   send(state, upstreamA());
+  signTransit(state, UPSTREAM_A);
   return state;
 }
 
@@ -104,6 +122,7 @@ function viewOf(s: GameState): GameView {
     day: s.day,
     cash: s.cash,
     alert: s.monitor.alerts.some((a) => a.state === "firing"),
+    gameOver: s.finance.gameOver !== null,
     unreadMail: s.mail.filter((m) => !m.read).length,
     devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
     mail: s.mail.map((m) => ({ ...m })),
@@ -159,9 +178,10 @@ export function createGame(): GameEngine {
     return viewOf(current());
   }
 
-  /** Ends the day; returns whether a critical alert fired the next morning. */
+  /** Ends the day; returns whether a critical alert fired the next morning. Does nothing once the game is over. */
   function closeAndMonitor(): boolean {
     const s = current();
+    if (s.finance.gameOver) return false;
     closeDay(s);
     morningPhysical(s);
     morning(s);
@@ -171,6 +191,7 @@ export function createGame(): GameEngine {
     net = null;
     checkScenario(s, network());
     const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)) });
+    financeMorning(s);
     return fired.some((a) => a.severity === "critical");
   }
 
@@ -228,7 +249,7 @@ export function createGame(): GameEngine {
     endDay,
     skipDays(max) {
       const s = current();
-      for (let i = 0; i < max; i++) {
+      for (let i = 0; i < max && !s.finance.gameOver; i++) {
         const before = s.mail.length;
         const critical = closeAndMonitor();
         if (critical || s.mail.length > before) break;
@@ -254,6 +275,11 @@ export function createGame(): GameEngine {
     catalogue,
     monitorView: () => structuredClone({ samples: current().monitor.samples, alerts: current().monitor.alerts }),
     ackAlert: (id) => ackAlert(current().monitor, id),
+    financeView() {
+      const s = current();
+      const { contracts, bills, belowZeroDays, gameOver } = s.finance;
+      return structuredClone({ contracts, bills, ledger: s.ledger, pnl: profitAndLoss(s), forecast: forecast(s), belowZeroDays, gameOver });
+    },
     order: (dc, lines) => structuredClone(placeOrder(current(), dc, lines)),
   };
 }

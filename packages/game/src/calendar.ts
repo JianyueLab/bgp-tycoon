@@ -8,6 +8,12 @@ export function addWorkingDays(day: number, n: number): number {
   return d;
 }
 
+/** Billing months are four weeks, so each starts on a Monday, its first working day: month m covers days 28(m−1)+1 … 28m. */
+export const MONTH_DAYS = 28;
+export const monthOf = (day: number): number => Math.floor((day - 1) / MONTH_DAYS) + 1;
+export const monthStart = (month: number): number => (month - 1) * MONTH_DAYS + 1;
+export const monthEnd = (month: number): number => month * MONTH_DAYS;
+
 /** Mulberry32 step over a persisted 32-bit state: same seed, same sequence across saves. */
 export function streamRand(stream: { state: number }): () => number {
   return () => {

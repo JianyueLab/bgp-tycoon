@@ -27,7 +27,7 @@ export function decodeState(data: string): GameState {
   if (typeof s.day !== "number" || typeof s.cash !== "number" || !s.world || !Array.isArray(s.mail) || !s.scenario || !Array.isArray(s.ledger)) {
     throw new Error("save is incomplete");
   }
-  if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor)) throw new Error("save is incomplete");
+  if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance)) throw new Error("save is incomplete");
   const problem =
     worldProblem(s.world) ??
     (s.mail.every(isMail) ? null : "a mail message is malformed") ??
@@ -37,7 +37,8 @@ export function decodeState(data: string): GameState {
     (s.tickets.every(isTicket) ? null : "a remote hands ticket is malformed") ??
     (s.orders.every(isOrder) ? null : "an order is malformed") ??
     (s.maintenance.every(isMaintenance) ? null : "a maintenance window is malformed") ??
-    monitorProblem(s.monitor);
+    monitorProblem(s.monitor) ??
+    financeProblem(s.finance);
   if (problem) throw new Error(`save is damaged: ${problem}`);
   return s as GameState;
 }
@@ -100,4 +101,35 @@ function rngProblem(rng: unknown): string | null {
 
 function monitorProblem(m: unknown): string | null {
   return isObject(m) && Array.isArray(m.samples) && Array.isArray(m.alerts) && isStrings(m.seen) && typeof m.nextAlert === "number" ? null : "the monitor state is malformed";
+}
+
+const CONTRACT_NUMBERS = ["portMbps", "commitMbps", "commitRate", "burstRate", "termMonths", "start", "end", "deliveryDue", "penaltyPerDay", "lateDays"] as const;
+
+const isContract = (c: unknown): boolean =>
+  isObject(c) &&
+  typeof c.id === "string" &&
+  (c.party === "customer" || c.party === "supplier") &&
+  typeof c.counterparty === "string" &&
+  (c.device === null || typeof c.device === "string") &&
+  CONTRACT_NUMBERS.every((k) => typeof c[k] === "number") &&
+  (c.live === null || typeof c.live === "number") &&
+  Array.isArray(c.credits) &&
+  c.credits.every((x) => isObject(x) && typeof x.day === "number" && typeof x.amount === "number" && typeof x.reason === "string") &&
+  Array.isArray(c.outageDays) &&
+  c.outageDays.every((d) => typeof d === "number");
+
+const isBill = (b: unknown): boolean =>
+  isObject(b) &&
+  ["id", "contract", "counterparty"].every((k) => typeof b[k] === "string") &&
+  (b.party === "customer" || b.party === "supplier") &&
+  ["month", "from", "to", "day", "p95", "total"].every((k) => typeof b[k] === "number") &&
+  Array.isArray(b.lines) &&
+  b.lines.every((l) => isObject(l) && typeof l.label === "string" && typeof l.amount === "number");
+
+function financeProblem(f: Record<string, unknown>): string | null {
+  if (!Array.isArray(f.contracts) || !f.contracts.every(isContract)) return "a finance contract is malformed";
+  if (!Array.isArray(f.bills) || !f.bills.every(isBill)) return "a finance bill is malformed";
+  const over = f.gameOver;
+  if (typeof f.belowZeroDays !== "number" || !(over === null || (isObject(over) && typeof over.day === "number" && typeof over.reason === "string"))) return "the finance state is malformed";
+  return null;
 }
