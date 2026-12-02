@@ -88,7 +88,7 @@ export function computeOspf(topo: Topology, rcs: readonly RouterCtx[], local: re
         const nh = v === 2 ? pi.v4?.addr : pi.ll6;
         if (pm.c.stub || !nh || !(v === 2 ? i.v4 : i.ll6)) continue;
         const reason = mismatch(m, pm, v === 2 ? [prefixOf(i.v4!.addr, i.v4!.len), prefixOf(pi.v4!.addr, pi.v4!.len)] : null);
-        neighbors[inst.router]!.push({ router: inst.router, proto: inst.proto.name, iface: i.name, neighborRouter: n.router, neighborId: peer.routerId, state: reason ? "Down" : "Full", reason });
+        neighbors[inst.router]!.push({ router: inst.router, proto: inst.proto.name, version: v, area: m.area, cost: m.c.cost, iface: i.name, neighborRouter: n.router, neighborId: peer.routerId, state: reason ? "Down" : "Full", reason });
         if (reason) continue;
         let list = a.edges.get(inst.idx);
         if (!list) a.edges.set(inst.idx, (list = []));

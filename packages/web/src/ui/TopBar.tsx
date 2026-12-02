@@ -1,26 +1,48 @@
-import { dateLabel } from "../calendar.ts";
-import { money } from "../format.ts";
+import { money } from "../../format.ts";
 import type { Speed } from "../protocol.ts";
-import { view, world } from "../store.ts";
+import { setSpeed, view, world } from "../store.ts";
+import { BuildMenu } from "./BuildMenu.tsx";
+import { mapMode, toggleMapMode } from "./uiState.ts";
 
-const SPEED_LABEL: Record<Speed, string> = { 0: "II", 1: "▶", 2: "▶▶", 3: "▶▶▶" };
+const SPEEDS: readonly { speed: Speed; label: string; title: string }[] = [
+  { speed: 0, label: "II", title: "Pause (Space)" },
+  { speed: 1, label: "▶", title: "1 day/s (1)" },
+  { speed: 2, label: "▶▶", title: "2 days/s (2)" },
+  { speed: 3, label: "▶▶▶", title: "4 days/s (3)" },
+];
 
 export function TopBar() {
   const w = world.value;
   const v = view.value;
   if (!w || !v) return null;
   const name = w.ases.find((a) => a.asn === w.playerAsn)?.name ?? "";
-  const latest = v.log.at(-1);
+  const alert = v.alerts.at(-1);
   return (
     <header class="topbar">
       <span class="id">
-        AS{w.playerAsn} · {name} · {dateLabel(v.tick)}
+        AS{w.playerAsn} · {name}
       </span>
-      <span class={v.cash < 0 ? "cash negative" : "cash"}>{money(v.cash)}</span>
-      <span class={v.speed === 0 ? "speed paused" : "speed"} title="Space pauses, 1/2/3 set speed">
-        {SPEED_LABEL[v.speed]}
+      <span class="day">Day {v.day}</span>
+      <span class={v.cash < 0 ? "cash negative" : "cash"} title={`Monthly profit ${money(v.monthlyProfit)}`}>
+        {money(v.cash)}
       </span>
-      <span class={`latest ${latest?.kind ?? ""}`}>{latest?.text ?? ""}</span>
+      <span class="score" title="Operations score: mean of the last 30 days">
+        Score {Math.round(v.score)}
+      </span>
+      <span class="speeds" role="group" aria-label="Speed">
+        {SPEEDS.map((s) => (
+          <button type="button" class={v.speed === s.speed ? "active" : ""} aria-pressed={v.speed === s.speed} title={s.title} onClick={() => setSpeed(s.speed)}>
+            {s.label}
+          </button>
+        ))}
+      </span>
+      <button type="button" class="map-toggle" title="Toggle the map view (Tab)" onClick={toggleMapMode}>
+        {mapMode.value === "world" ? "World" : "My network"}
+      </button>
+      <BuildMenu />
+      <span class="latest alert" title={alert?.explain}>
+        {alert ? `Day ${alert.day}: ${alert.text}` : ""}
+      </span>
     </header>
   );
 }

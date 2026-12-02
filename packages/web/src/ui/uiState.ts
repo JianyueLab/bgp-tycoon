@@ -1,79 +1,38 @@
-import { effect, signal } from "@preact/signals";
-import { clearSave } from "../save.ts";
-import { newGame, view, world } from "../store.ts";
-import { emptyTutorial, tutorialProgress, type TutorialUi } from "./model/tutorial.ts";
+import { signal } from "@preact/signals";
+import type { MapMode } from "../render/map.ts";
 
-/** Start a fresh game: the old save and the client-side UI state are dropped. `daily` marks a daily challenge run. */
-export function startNewGame(seed: string, daily: string | null = null): void {
-  clearSave();
-  restoreUi(undefined);
-  newGame(seed, daily);
+export const mapMode = signal<MapMode>("world");
+
+export type BottomTab = "config" | "terminal" | "log" | "bills" | "score";
+export const bottomTab = signal<BottomTab>("config");
+
+export type ModalId = "rack" | "router" | "circuit" | "ix" | "transit" | "peering" | "offers";
+/** The open build modal, null when none. */
+export const modal = signal<ModalId | null>(null);
+
+export function toggleMapMode(): void {
+  mapMode.value = mapMode.value === "world" ? "network" : "world";
 }
 
-/** One month's profit, recorded client-side from `view.lastReport` changes. */
-export interface ProfitPoint {
-  tick: number;
-  profit: number;
+function isTyping(t: EventTarget | null): boolean {
+  if (!t || !("tagName" in t)) return false;
+  const el = t as HTMLElement;
+  return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable === true;
 }
 
-/** Every monthly profit seen this game, oldest first. Saved with the game. */
-export const profitHistory = signal<ProfitPoint[]>([]);
-export const tutorialUi = signal<TutorialUi>(emptyTutorial());
-
-/** Saved as `ui` (decision 10). */
-export interface UiSnapshot {
-  tutorial: TutorialUi;
-  profitHistory: ProfitPoint[];
-}
-
-export function uiSnapshot(): UiSnapshot {
-  const t = tutorialUi.value;
-  return { tutorial: { ...t, done: [...t.done] }, profitHistory: profitHistory.value.map((p) => ({ ...p })) };
-}
-
-/** Restore a saved snapshot; `undefined` resets to a fresh game. */
-export function restoreUi(snapshot: UiSnapshot | undefined): void {
-  tutorialUi.value = snapshot ? { ...emptyTutorial(), ...snapshot.tutorial, done: [...snapshot.tutorial.done] } : emptyTutorial();
-  profitHistory.value = snapshot ? snapshot.profitHistory.map((p) => ({ ...p })) : [];
-}
-
-export function setTutorialFlag(flag: "lookingGlassOwn" | "traceroute" | "hidden", value: boolean): void {
-  if (tutorialUi.value[flag] !== value) tutorialUi.value = { ...tutorialUi.value, [flag]: value };
-}
-
-/** Pure: append `report` unless already recorded. */
-export function recordProfit(history: readonly ProfitPoint[], report: ProfitPoint | null): ProfitPoint[] | null {
-  if (!report || history.some((p) => p.tick === report.tick)) return null;
-  return [...history, { tick: report.tick, profit: report.profit }];
-}
-
-/**
- * Records profit history from `view.lastReport` and keeps `tutorialUi.done` current. Call once at startup
- * (app.tsx); returns a dispose function.
- */
-export function startUiTracking(): () => void {
-  const a = effect(() => {
-    const v = view.value;
-    const w = world.value;
-    if (!v) return;
-    const next = recordProfit(profitHistory.peek(), v.lastReport);
-    if (next) profitHistory.value = next;
-    if (!w) return;
-    const ui = tutorialUi.peek();
-    const { done } = tutorialProgress(w, v, ui);
-    if (done.length !== ui.done.length) tutorialUi.value = { ...ui, done };
-  });
-  // Re-evaluate when the panels set a flag between views.
-  const b = effect(() => {
-    const ui = tutorialUi.value;
-    const v = view.peek();
-    const w = world.peek();
-    if (!v || !w) return;
-    const { done } = tutorialProgress(w, v, ui);
-    if (done.length !== ui.done.length) tutorialUi.value = { ...ui, done };
-  });
-  return () => {
-    a();
-    b();
+/** Tab toggles the map view and Escape closes the open modal; Tab is left alone while typing or in a modal. */
+export function bindViewKeys(target: EventTarget): () => void {
+  const onKey = (ev: Event) => {
+    const e = ev as KeyboardEvent;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape" && modal.peek() !== null) {
+      modal.value = null;
+      return;
+    }
+    if (e.key !== "Tab" || isTyping(e.target) || modal.peek() !== null) return;
+    e.preventDefault();
+    toggleMapMode();
   };
+  target.addEventListener("keydown", onKey);
+  return () => target.removeEventListener("keydown", onKey);
 }

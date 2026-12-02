@@ -438,12 +438,15 @@ keywords may be abbreviated (`sh ro`), anything else returns `syntax error, unex
 |Command|Output|
 |---|---|
 |`show protocols [all] [name]`|`Name Proto Table State Since Info` in config order (the applied `bird.conf`); `all` adds neighbour, channel, filters and route counts|
-|`show route [all] [count] [for <ip\|prefix>] [<prefix>] [protocol <name>]`|`<prefix> unicast [<proto> <since>] * (<pref>) [AS<n>i] via <ip> on <iface>` per table entry, alternatives below the best; `all` adds `BGP.*` attributes; `for` picks the longest matching network in the table|
+|`show route [all] [count] [for <ip\|prefix>] [<prefix>] [table master4\|master6] [protocol <name>]`|`<prefix> unicast [<proto> <since>] * (<pref>) [AS<n>i] via <ip> on <iface>` per table entry, alternatives below the best; `all` adds `BGP.*` attributes; `for` picks the longest matching network in the table; `table` limits the output to one table|
 |`show ospf neighbors [name]`|Router ID, state, interface and neighbour address per OSPF protocol; down neighbours carry the mismatch reason|
+|`show ospf state [name]`|Per OSPF protocol and area: every router reachable over Full adjacencies, nearest first, with `distance` and `router <id> metric <cost>` per adjacency|
 |`show interfaces`|State, flags and addresses per interface|
+|`help`|The command list (`HELP`)|
 
 There is no clock inside a day, so `Since` is always `00:00:00`. OSPF routes omit BIRD's `I`/`E2` type and
-advertising router, which `RouteAttrs` does not carry.
+advertising router, which `RouteAttrs` does not carry; `show ospf state` lists no stub networks, which the network
+state does not keep per router.
 
 `diffLines(a, b)` returns Myers' shortest edit script as `DiffLine[]` (`{ op: " " | "+" | "-"; text }`, every line
 of both texts); `formatUnified(lines)` renders it as a unified diff (`--- a`/`+++ b`, 3 lines of context), empty

@@ -2,7 +2,8 @@ import { containsIp, containsPrefix, formatIp, formatPrefix, prefixEquals, type 
 import type { NetState, TableEntry } from "../net/types.ts";
 import { SINCE } from "./show-protocols.ts";
 
-export interface RouteQuery { all: boolean; count: boolean; for: IpAddr | Prefix | null; net: Prefix | null; protocol: string | null }
+/** `table` limits the output to master4 or master6. */
+export interface RouteQuery { all: boolean; count: boolean; for: IpAddr | Prefix | null; net: Prefix | null; protocol: string | null; table: Af | null }
 
 const ORIGIN = ["IGP", "EGP", "Incomplete"] as const;
 const ORIGIN_CHAR = ["i", "e", "?"] as const;
@@ -45,7 +46,8 @@ function attrLines(e: TableEntry): string[] {
 /** `show route [all] [count] [for <ip|prefix>] [<prefix>] [protocol <name>]`; `for` picks the longest matching network (BIRD does it on the table, not the FIB). */
 export function showRoute(net: NetState, router: number, q: RouteQuery): string {
   const target = q.for ?? q.net;
-  const afs: Af[] = target ? [target.af] : [4, 6];
+  if (target && q.table !== null && target.af !== q.table) return "Network not found";
+  const afs: Af[] = q.table !== null ? [q.table] : target ? [target.af] : [4, 6];
   const blocks: string[] = [];
   for (const af of afs) {
     const table = net.routers[router]!.tables[af];

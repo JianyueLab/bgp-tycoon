@@ -7,7 +7,8 @@ export interface SessionState {
   router: number; proto: string; peerRouter: number | null; peerProto: string | null; state: SessionStateName; info: string; ibgp: boolean;
   families: Af[]; routesImported: Record<Af, number>; routesExported: Record<Af, number>;
 }
-export interface OspfNeighbor { router: number; proto: string; iface: string; neighborRouter: number; neighborId: number; state: "Full" | "Down"; reason: string }
+/** `version`, `area` and `cost` come from this router's OSPF protocol and its interface clause. */
+export interface OspfNeighbor { router: number; proto: string; version: 2 | 3; area: number; cost: number; iface: string; neighborRouter: number; neighborId: number; state: "Full" | "Down"; reason: string }
 /** `from`: BGP neighbour address text. */
 export interface TableEntry { route: RouteAttrs; preference: number; best: boolean; from: string | null }
 /** `tables` are keyed by `formatPrefix(net)`, in `comparePrefix` order; the best entry of a prefix comes first. */

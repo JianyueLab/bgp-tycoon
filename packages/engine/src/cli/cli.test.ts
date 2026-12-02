@@ -111,6 +111,13 @@ describe("show route", () => {
     expect(out.split("\n").filter((l) => /^\d/.test(l)).map((l) => l.split(" ")[0])).toEqual(["192.0.2.0/24", "198.51.100.0/24"]);
     expect(run(r2, "show route count")).toMatch(/^\d+ of \d+ routes for \d+ networks in table master4$/m);
   });
+
+  test("table master4|master6", () => {
+    expect(run(r1, "show route table master4")).toMatch(/^Table master4:$/m);
+    expect(run(r1, "show route table master4")).not.toContain("master6");
+    expect(run(r1, "show route table master6 for 192.0.2.1")).toBe("Network not found");
+    expect(run(r1, "show route table master")).toBe("syntax error, unexpected master");
+  });
 });
 
 describe("show ospf neighbors, show interfaces", () => {
@@ -119,6 +126,12 @@ describe("show ospf neighbors, show interfaces", () => {
     expect(out).toContain("o4:");
     expect(out).toMatch(/^Router ID\s+Pri\s+State\s+DTime\s+Interface\s+Router IP$/m);
     expect(out).toMatch(/^10\.0\.0\.3\s+1\s+Full\/PtP\s+\S+\s+eth1\s+10\.1\.0\.3$/m);
+  });
+
+  test("ospf state: routers of the area by distance with adjacency costs", () => {
+    const out = run(r2, "show ospf state o4");
+    expect(out).toBe(["o4:", "", "area 0.0.0.0", "", "\trouter 10.0.0.2", "\t\tdistance 0", "\t\trouter 10.0.0.3 metric 5", "", "\trouter 10.0.0.3", "\t\tdistance 5", "\t\trouter 10.0.0.2 metric 5"].join("\n"));
+    expect(run(r2, "sh o s nope")).toBe("syntax error, unexpected nope");
   });
 
   test("interfaces with addresses and state", () => {
@@ -136,6 +149,12 @@ describe("errors", () => {
     expect(run(r1, "show bananas")).toBe("syntax error, unexpected bananas");
     expect(run(r1, "show route for")).toBe("syntax error, unexpected end of line");
     expect(run(r1, "show route for 1.2.3.999")).toBe("syntax error, unexpected 1.2.3.999");
+  });
+
+  test("help lists every command", () => {
+    const out = run(r1, "help");
+    for (const c of ["show protocols", "show route", "table master4|master6", "show ospf neighbors", "show ospf state", "show interfaces"]) expect(out).toContain(c);
+    expect(run(r1, "help me")).toBe("syntax error, unexpected me");
   });
 
   test("empty line", () => {

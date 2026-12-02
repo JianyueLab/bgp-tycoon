@@ -1,7 +1,0 @@
-{
-  "name": "@bgp-tycoon/sim",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "exports": { ".": "./src/index.ts" }
-}

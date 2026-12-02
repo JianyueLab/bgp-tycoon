@@ -1,78 +1,127 @@
-import type { Action, ActionLogEntry, ActiveEvent, Customer, GameState, LogEntry, MonthReport, SessionPolicy, World } from "@bgp-tycoon/sim";
+import type { Diagnostic, RouterModelId, World } from "@bgp-tycoon/core";
+import type {
+  Action,
+  Circuit,
+  ConfigHistoryEntry,
+  Customer,
+  DiffLine,
+  Difficulty,
+  GameEvent,
+  IxPort,
+  LedgerEntry,
+  LogEntry,
+  Offer,
+  Peering,
+  Rack,
+  ScoreDay,
+  SessionStateName,
+  TransitContract,
+} from "@bgp-tycoon/engine";
 
+/** 0 = paused. */
 export type Speed = 0 | 1 | 2 | 3;
 
-export type ToWorker =
-  | { type: "new"; seed: string }
-  | { type: "load"; state: GameState; log: ActionLogEntry[] }
-  | { type: "action"; action: Action; reqId: number }
-  | { type: "speed"; speed: Speed } // 0 = paused
-  | { type: "query"; reqId: number; query: Query }
-  // Dev only (`__bgp.fastForward()`): run the game to its end at once, ignoring auto-pauses.
-  | { type: "fastForward" };
+/** Days simulated per second at each speed. */
+export const DAYS_PER_SECOND: Record<Speed, number> = { 0: 0, 1: 1, 2: 2, 3: 4 };
+
+/** Days between periodic snapshots (autosaves). */
+export const SNAPSHOT_EVERY = 30;
+
+/** Log entries in a view. */
+export const VIEW_LOG = 50;
+
+/** A config text to diff: the applied one, a history version (index into the history), or editor text. */
+export type ConfigRef = { kind: "applied" } | { kind: "version"; index: number } | { kind: "text"; text: string };
 
 export type Query =
-  | { kind: "lookingGlass"; asn: number; prefix: number }
-  | { kind: "traceroute"; fromAsn: number; prefix: number };
+  | { kind: "terminal"; router: number; command: string }
+  | { kind: "config"; router: number }
+  | { kind: "diff"; router: number; a: ConfigRef; b: ConfigRef }
+  /** Compiles `text` for `router` without applying it (the editor's Check). */
+  | { kind: "check"; router: number; text: string };
 
-/**
- * util is permille of capacity. capacity is current (world.links is only re-sent when links are added, so its
- * capacityMbps can be stale after an upgrade). commit and price (cents per Mbps per month) are 0 for peering.
- */
-export interface LinkView {
-  id: number;
-  status: "up" | "down" | "removed";
-  load: number;
-  util: number;
-  capacity: number;
-  commit: number;
-  price: number;
+export interface ConfigInfo { applied: string; draft: string; history: ConfigHistoryEntry[] }
+
+export interface QueryResults {
+  terminal: string;
+  config: ConfigInfo;
+  diff: DiffLine[];
+  check: Diagnostic[];
 }
 
-export interface View {
-  tick: number;
-  cash: number;
-  netWorth: number;
-  playerPrice: number;
-  marketPrice: number;
-  pops: number[];
-  ixMemberships: number[];
+export type ToWorker =
+  | { type: "new"; seed: string; difficulty: Difficulty }
+  /** `save` is `serialize(state)`. */
+  | { type: "load"; save: string }
+  | { type: "action"; action: Action; reqId: number }
+  | { type: "speed"; speed: Speed }
+  /** Asks for a `snapshot` now (autosave on page hide). */
+  | { type: "snapshot" }
+  | { type: "query"; query: Query; reqId: number };
+
+export type ActionResult = { ok: true } | { ok: false; error: string; diagnostics: Diagnostic[] };
+
+/** A player router: where it is and how many ports it uses. */
+export interface RouterView { id: number; hostname: string; model: RouterModelId; datacenter: number; portsUsed: number; portsTotal: number }
+
+/** A link with a player end; `util` is load / capacity (0–1+). */
+export interface LinkView { id: number; up: boolean; mbps: number; capacityMbps: number; util: number }
+
+/** A player IX port with its load. */
+export interface PortView { ix: number; router: number; iface: string; mbps: number; capacityMbps: number; util: number }
+
+/** A BGP session on a player router. `peerAsn` is null when nobody owns the neighbour address. */
+export interface SessionView { router: number; proto: string; peerRouter: number | null; peerAsn: number | null; state: SessionStateName; info: string; ibgp: boolean }
+
+export interface Assets {
+  racks: Rack[];
+  routers: RouterView[];
+  circuits: Circuit[];
+  contracts: TransitContract[];
+  ixPorts: IxPort[];
+  peerings: Peering[];
   customers: Customer[];
-  links: LinkView[];
-  events: ActiveEvent[];
-  log: LogEntry[];
-  lastReport: MonthReport | null;
-  unlocked: GameState["unlocked"];
-  blackholed: number[];
-  reach: number;
-  ended: boolean;
-  endReason: GameState["endReason"];
+}
+
+/** Everything the UI shows that changes day by day. */
+export interface View {
+  day: number;
+  cash: number;
+  difficulty: Difficulty;
   speed: Speed;
-  worldLinkCount: number;
-  /** The player's session policies, keyed by link id. */
-  sessions: Record<number, SessionPolicy>;
-  /** Route origin validation on the player AS. */
-  rov: boolean;
-  /** ‰ applied to AI transit list prices (price wars lower it). */
-  transitPriceFactor: number;
-  /** Bumps whenever routing inputs change; panels showing routes re-query on it. */
-  routingVersion: number;
+  ended: boolean;
+  rpki: boolean;
+  /** Displayed score: mean total of the last 30 days. */
+  score: number;
+  /** Today's components, null before the first day. */
+  components: ScoreDay | null;
+  /** Totals of the last 30 days, oldest first (trend). */
+  scoreTrend: number[];
+  monthlyProfit: number;
+  /** Active events. */
+  events: GameEvent[];
+  /** Alert log entries of the last 30 days, newest last. */
+  alerts: LogEntry[];
+  log: LogEntry[];
+  assets: Assets;
+  links: LinkView[];
+  ports: PortView[];
+  sessions: SessionView[];
+  /** Open offers (not yet expired). */
+  offers: Offer[];
+  /** Ledger entries of the last 30 days. */
+  ledger: LedgerEntry[];
+  /** Bumped whenever the network changes; panels showing routes re-query on it. */
+  netVersion: number;
 }
 
 export type FromWorker =
-  | { type: "world"; world: World } // after new/load and whenever world.links or world.roas grows
+  /** After new/load and on structural change (routers, links, IX memberships). */
+  | { type: "world"; world: World }
   | { type: "view"; view: View }
-  | { type: "actionResult"; reqId: number; ok: true }
-  | { type: "actionResult"; reqId: number; ok: false; error: string }
-  | { type: "queryResult"; reqId: number; result: unknown }
-  | { type: "pause"; reason: LogEntry } // auto-pause on log entries with `explain`
-  // A copy of the game to save: after new/load, after every applied action and every SNAPSHOT_EVERY ticks.
-  | { type: "snapshot"; state: GameState; log: ActionLogEntry[] }
-  // An unexpected failure in the worker; it has paused itself.
+  | ({ type: "actionResult"; reqId: number } & ActionResult)
+  | { type: "queryResult"; reqId: number; result: QueryResults[Query["kind"]] | null }
+  /** `save` is `serialize(state)`: after new/load, every applied action, every SNAPSHOT_EVERY days, at the end and on request. */
+  | { type: "snapshot"; save: string }
+  /** An unexpected failure in the worker; it has paused itself. */
   | { type: "error"; message: string };
-
-/** Ticks between periodic snapshots (autosaves). */
-export const SNAPSHOT_EVERY = 30;
-
-/** Ticks per second for each speed. */
-export const TICKS_PER_SECOND: Record<Speed, number> = { 0: 0, 1: 1, 2: 2, 3: 4 };

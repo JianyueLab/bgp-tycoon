@@ -1,220 +1,223 @@
+import { bird2 } from "@bgp-tycoon/bird";
+import type { World } from "@bgp-tycoon/core";
 import {
   ActionError,
   applyAction,
-  asIndex,
-  computeRoutes,
+  compileOptions,
   createEngine,
+  deserialize,
+  diffLines,
   engineFromState,
-  bgpInputFor,
-  netWorth,
-  playerReach,
-  routesOf,
-  routingKey,
+  MONTH_DAYS,
+  monthlyProfit,
+  netOf,
+  operationsScore,
+  ROUTER_MODELS,
+  runCommand,
+  serialize,
   step,
-  traceroute,
   trafficOf,
-  type ActionLogEntry,
   type Engine,
-  type LogEntry,
-  type SessionPolicy,
-} from "@bgp-tycoon/sim";
-import type { FromWorker, LinkView, Query, Speed, ToWorker, View } from "../protocol.ts";
-import { SNAPSHOT_EVERY } from "../protocol.ts";
-
-const VIEW_LOG = 50;
+} from "@bgp-tycoon/engine";
+import type { ConfigRef, FromWorker, LinkView, PortView, Query, QueryResults, SessionView, Speed, ToWorker, View } from "../protocol.ts";
+import { SNAPSHOT_EVERY, VIEW_LOG } from "../protocol.ts";
 
 export interface Handler {
   onMessage(m: ToWorker): void;
+  /** Simulates one day when unpaused. */
   tick(): void;
   readonly speed: Speed;
   /** Test hook: the live engine, null before `new`/`load`. */
   readonly engine: Engine | null;
-  readonly log: readonly ActionLogEntry[];
 }
 
-/**
- * `e` with routes for the current routingVersion, for reading between ticks.
- * Converged routes go into the engine's own route cache, and `routesOf` installs them: they are exactly what
- * `step` would compute, and `routesOf` logs nothing for them. Unsettled routes stay in a throwaway copy, because
- * `routesOf` would log "Routing did not settle" now, ahead of entries that `step` logs before it routes (bills,
- * unlocks, events), and a replay would put it after them.
- */
-function readable(e: Engine): Engine {
-  const v = e.state.routingVersion;
-  if (e.routes !== null && e.routesVersion === v) return e;
-  const input = bgpInputFor(e.state);
-  const key = routingKey(input);
-  const routes = e.routeCache.get(key) ?? computeRoutes(input);
-  if (!routes.converged) return { ...e, routes, routesVersion: v, traffic: null, trafficKey: "" };
-  e.routeCache.set(key, routes);
-  routesOf(e);
-  return e;
+/** What `world` messages track: routers, links and IX memberships, not configs or link state. */
+function structureKey(w: World): string {
+  return `${w.routers.map((r) => `${r.hostname}/${r.interfaces.length}`).join(",")}|${w.links.length}|${w.ixMembers.length}|${w.relations.length}`;
+}
+
+export function buildView(e: Engine, speed: Speed): View {
+  const s = e.state;
+  const w = s.world;
+  const mine = (router: number) => w.routers[router]?.asn === w.playerAsn;
+  const net = netOf(e);
+  const { result } = trafficOf(e);
+  const links: LinkView[] = w.links
+    .filter((l) => mine(l.a.router) || mine(l.b.router))
+    .map((l) => {
+      const mbps = result.linkLoads[l.id] ?? 0;
+      return { id: l.id, up: l.up, mbps, capacityMbps: l.capacityMbps, util: l.capacityMbps > 0 ? mbps / l.capacityMbps : 0 };
+    });
+  const ports: PortView[] = result.portLoads
+    .filter((p) => mine(p.router))
+    .map((p) => ({ ix: p.ix, router: p.router, iface: p.iface, mbps: p.mbps, capacityMbps: p.capacityMbps, util: p.capacityMbps > 0 ? p.mbps / p.capacityMbps : 0 }));
+  const sessions: SessionView[] = net.sessions
+    .filter((x) => mine(x.router))
+    .map((x) => ({
+      router: x.router,
+      proto: x.proto,
+      peerRouter: x.peerRouter,
+      peerAsn: x.peerRouter === null ? null : (w.routers[x.peerRouter]?.asn ?? null),
+      state: x.state,
+      info: x.info,
+      ibgp: x.ibgp,
+    }));
+  const routers = s.routers.map((o) => {
+    const r = w.routers[o.router]!;
+    const m = ROUTER_MODELS[r.model];
+    return {
+      id: r.id,
+      hostname: r.hostname,
+      model: r.model,
+      datacenter: r.datacenter,
+      portsUsed: r.interfaces.filter((i) => i.name !== "lo").length,
+      portsTotal: m.ports10g + m.ports100g,
+    };
+  });
+  const since = s.day - MONTH_DAYS;
+  return structuredClone({
+    day: s.day,
+    cash: s.cash,
+    difficulty: s.difficulty,
+    speed,
+    ended: s.ended,
+    rpki: s.unlocked.rpki,
+    score: operationsScore(s),
+    components: s.scoreHistory.at(-1) ?? null,
+    scoreTrend: s.scoreHistory.slice(-MONTH_DAYS).map((d) => d.total),
+    monthlyProfit: monthlyProfit(s),
+    events: s.events,
+    alerts: s.log.filter((l) => l.kind === "alert" && l.day >= since),
+    log: s.log.slice(-VIEW_LOG),
+    assets: { racks: s.racks, routers, circuits: s.circuits, contracts: s.contracts, ixPorts: s.ixPorts, peerings: s.peerings, customers: s.customers },
+    links,
+    ports,
+    sessions,
+    // Expired offers stay in the state until the next monthly draw; they can no longer be accepted.
+    offers: s.offers.filter((o) => o.expires >= s.day),
+    ledger: s.ledger.filter((l) => l.day >= since),
+    netVersion: s.netVersion,
+  });
+}
+
+function configText(e: Engine, router: number, ref: ConfigRef): string {
+  const s = e.state;
+  switch (ref.kind) {
+    case "applied":
+      return s.world.routers[router]?.configs["bird.conf"] ?? "";
+    case "version":
+      return s.history[router]?.[ref.index]?.text ?? "";
+    case "text":
+      return ref.text;
+  }
+}
+
+function routerOf(e: Engine, id: number) {
+  const r = e.state.world.routers[id];
+  if (!r || r.asn !== e.state.world.playerAsn) throw new ActionError(`Router ${id} is not yours`);
+  return r;
+}
+
+export function runQuery(e: Engine, q: Query): QueryResults[Query["kind"]] {
+  const s = e.state;
+  const r = routerOf(e, q.router);
+  switch (q.kind) {
+    case "terminal":
+      return runCommand(netOf(e), s.world, r.id, q.command);
+    case "config": {
+      const applied = r.configs["bird.conf"] ?? "";
+      return structuredClone({ applied, draft: s.drafts[r.id] ?? applied, history: s.history[r.id] ?? [] });
+    }
+    case "diff":
+      return diffLines(configText(e, r.id, q.a), configText(e, r.id, q.b));
+    case "check":
+      return bird2.compile({ "bird.conf": q.text }, compileOptions(s, r)).diagnostics;
+  }
 }
 
 export function createHandler(post: (m: FromWorker) => void): Handler {
   let engine: Engine | null = null;
-  let log: ActionLogEntry[] = [];
   let speed: Speed = 0;
-  let sentLinks = -1;
-  let sentRoas = -1;
+  let sentWorld = "";
 
   function postWorld(force: boolean): void {
     if (!engine) return;
-    const w = engine.state.world;
-    if (!force && w.links.length === sentLinks && w.roas.length === sentRoas) return;
-    sentLinks = w.links.length;
-    sentRoas = w.roas.length;
-    post({ type: "world", world: w });
+    const key = structureKey(engine.state.world);
+    if (!force && key === sentWorld) return;
+    sentWorld = key;
+    post({ type: "world", world: structuredClone(engine.state.world) });
   }
 
-  function buildView(e: Engine): View {
-    const s = e.state;
-    const r = readable(e);
-    const loads = trafficOf(r).loads;
-    const links: LinkView[] = s.world.links.map((l) => {
-      const st = s.links[l.id];
-      const status = st?.status ?? "removed";
-      const load = status === "up" ? (loads[l.id] ?? 0) : 0;
-      return {
-        id: l.id,
-        status,
-        load,
-        util: l.capacityMbps > 0 ? Math.trunc((load * 1000) / l.capacityMbps) : 0,
-        capacity: l.capacityMbps,
-        commit: st?.commitMbps ?? 0,
-        price: st?.pricePerMbps ?? 0,
-      };
-    });
-    const P = s.world.playerAsn;
-    const me = s.world.ases.find((a) => a.asn === P);
-    const own = `${P}:`;
-    const sessions: Record<number, SessionPolicy> = {};
-    for (const [key, policy] of Object.entries(s.policies.sessions))
-      if (key.startsWith(own)) sessions[Number(key.slice(own.length))] = structuredClone(policy);
-    return {
-      tick: s.tick,
-      cash: s.cash,
-      netWorth: netWorth(s),
-      playerPrice: s.playerPrice,
-      marketPrice: s.marketPrice,
-      pops: me ? me.cities.slice() : [],
-      ixMemberships: s.ixMemberships.slice(),
-      customers: s.customers.map((c) => ({ ...c })),
-      links,
-      events: s.events.map((ev) => ({ ...ev, links: ev.links.slice() })),
-      log: s.log.slice(-VIEW_LOG),
-      lastReport: s.lastReport ? { ...s.lastReport } : null,
-      unlocked: { ...s.unlocked },
-      blackholed: s.blackholed.slice(),
-      reach: playerReach(r),
-      ended: s.ended,
-      endReason: s.endReason,
-      speed,
-      worldLinkCount: s.world.links.length,
-      sessions,
-      rov: s.policies.ases[P]?.rov === true,
-      transitPriceFactor: s.transitPriceFactor,
-      routingVersion: s.routingVersion,
-    };
-  }
+  const postView = () => engine && post({ type: "view", view: buildView(engine, speed) });
+  const postSnapshot = () => engine && post({ type: "snapshot", save: serialize(engine.state) });
 
-  function postView(): void {
-    if (engine) post({ type: "view", view: buildView(engine) });
-  }
-
-  /** Copied here so the client can keep it while the engine moves on (a real worker clones it again). */
-  function postSnapshot(): void {
-    if (engine) post({ type: "snapshot", state: structuredClone(engine.state), log: structuredClone(log) });
-  }
-
-  function start(e: Engine, entries: ActionLogEntry[]): void {
+  function start(e: Engine): void {
     engine = e;
-    log = entries;
     speed = 0;
     postWorld(true);
     postView();
     postSnapshot();
   }
 
-  function runQuery(e: Engine, q: Query): unknown {
-    switch (q.kind) {
-      case "lookingGlass": {
-        const routes = routesOf(readable(e));
-        const i = asIndex(routes).get(q.asn);
-        return i === undefined ? [] : (routes.candidates[i]?.[q.prefix] ?? []);
-      }
-      case "traceroute": {
-        const r = readable(e);
-        return traceroute(e.state, routesOf(r), trafficOf(r).loads, q.fromAsn, q.prefix);
-      }
-    }
-  }
-
   function handle(m: ToWorker): void {
     switch (m.type) {
       case "new":
-        start(createEngine(m.seed), []);
+        start(createEngine(m.seed, m.difficulty));
         return;
       case "load":
-        start(engineFromState(m.state), m.log.slice());
+        start(engineFromState(deserialize(m.save)));
         return;
       case "speed":
         speed = m.speed;
         postView();
         return;
+      case "snapshot":
+        postSnapshot();
+        return;
       case "action": {
         if (!engine) {
-          post({ type: "actionResult", reqId: m.reqId, ok: false, error: "No game running" });
+          post({ type: "actionResult", reqId: m.reqId, ok: false, error: "No game running", diagnostics: [] });
           return;
         }
         try {
-          if (engine.state.ended) throw new ActionError("Run has ended");
           applyAction(engine, m.action);
         } catch (err) {
           if (!(err instanceof ActionError)) throw err;
-          post({ type: "actionResult", reqId: m.reqId, ok: false, error: err.message });
+          post({ type: "actionResult", reqId: m.reqId, ok: false, error: err.message, diagnostics: err.diagnostics });
           return;
         }
-        log.push({ tick: engine.state.tick, action: m.action });
         post({ type: "actionResult", reqId: m.reqId, ok: true });
         postWorld(false);
         postView();
         postSnapshot();
         return;
       }
-      case "query":
-        post({ type: "queryResult", reqId: m.reqId, result: engine ? runQuery(engine, m.query) : null });
+      case "query": {
+        let result: QueryResults[Query["kind"]] | null = null;
+        if (engine) {
+          try {
+            result = runQuery(engine, m.query);
+          } catch (err) {
+            if (!(err instanceof ActionError)) throw err;
+          }
+        }
+        post({ type: "queryResult", reqId: m.reqId, result });
         return;
-      case "fastForward":
-        if (!engine) return;
-        while (!engine.state.ended) step(engine, []);
-        speed = 0;
-        postWorld(false);
-        postView();
-        postSnapshot();
-        return;
+      }
     }
   }
 
   function advance(): void {
     if (!engine || speed === 0 || engine.state.ended) return;
+    step(engine);
     const s = engine.state;
-    const t = s.tick;
-    // Every entry `step` logs carries tick t; entries already stamped t came from actions or a loaded save.
-    const seen = new Set(s.log.filter((l) => l.tick === t));
-    step(engine, []);
-    const explained: LogEntry[] = s.log.filter((l) => l.tick === t && l.explain !== undefined && !seen.has(l));
-    if (explained.length > 0 || s.ended) speed = 0;
+    if (s.ended) speed = 0;
     postWorld(false);
     postView();
-    for (const reason of explained) post({ type: "pause", reason });
-    if (s.tick % SNAPSHOT_EVERY === 0 || s.ended) postSnapshot();
+    if (s.day % SNAPSHOT_EVERY === 0 || s.ended) postSnapshot();
   }
 
-  /**
-   * A bug (anything but an ActionError) pauses the game and is reported instead of killing the worker silently;
-   * the client fails its pending requests. No view is posted here: building it may be what threw.
-   */
+  /** A bug (anything but an ActionError) pauses the game and is reported instead of killing the worker silently. */
   function guard(fn: () => void): void {
     try {
       fn();
@@ -230,9 +233,6 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
     },
     get engine() {
       return engine;
-    },
-    get log() {
-      return log;
     },
     onMessage: (m) => guard(() => handle(m)),
     tick: () => guard(advance),
