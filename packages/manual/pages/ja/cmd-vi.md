@@ -4,7 +4,7 @@ section: Command reference
 order: 3
 topics: vi, vim
 ---
-`vi FILE` は、ルーター上のファイルを [エディター](app-editor.md) で開きます。まだ存在しないファイルは、ディレクトリが存在すれば保存時に作成されます。`vim` も同じコマンドです。
+`vi FILE` は、ルーター上のファイルを [エディタ](app-editor.md) で開きます。まだ存在しないファイルは、ディレクトリが存在すれば保存時に作成されます。`vim` も同じコマンドです。
 
 ```help vi
 Usage: vi FILE

@@ -1,10 +1,10 @@
 ---
-title: エディター
+title: エディタ
 section: Apps
 order: 2
 topics: editor
 ---
-エディターは、ルーターのシェルで `vi <file>` や `vim <file>` を実行したとき、または [vendor-x](vx-cli.md) ルーターで `file edit <file>` を実行したときに開きます。そのルーター上のファイルを編集します。
+エディタは、ルーターのシェルで `vi <file>` や `vim <file>` を実行したとき、または [vendor-x](vx-cli.md) ルーターで `file edit <file>` を実行したときに開きます。そのルーター上のファイルを編集します。
 
 ## 保存 {#saving}
 
