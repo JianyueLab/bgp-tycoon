@@ -3,7 +3,7 @@ import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, prompt,
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
 import { send, upstreamA, welcome } from "./mail.ts";
-import { checkScenario, morning, onTrace } from "./scenario.ts";
+import { checkScenario, morning, onPower, onTrace } from "./scenario.ts";
 import { catalogue, dcAct, dcView, initialDc, morningPhysical, placeOrder, settlePhysical, type CatalogueEntry, type DcActResult, type DcView } from "./physical.ts";
 import type { DcAction } from "./dc/index.ts";
 import { ackAlert, emptyMonitor, monitorDay, type Alert, type Sample } from "./monitor/monitor.ts";
@@ -75,7 +75,7 @@ export function newState(seed: number): GameState {
     cash: STARTING_CASH,
     world: newWorld(),
     mail: [],
-    scenario: { step: 2 },
+    scenario: { step: 2, maintenanceDay: null, hit: [] },
     ledger: [{ day: 1, label: "Opening capital", amount: STARTING_CASH }],
     dc: initialDc(),
     rng: { remoteHands: { state: (seed ^ 0x9e3779b9) >>> 0 } },
@@ -158,6 +158,7 @@ export function createGame(): GameEngine {
     morningPhysical(s);
     morning(s);
     const power = settlePhysical(s);
+    onPower(s, power);
     net = null;
     checkScenario(s, network());
     const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)) });
