@@ -1,19 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { parseCidr, type Interface } from "@bgp-tycoon/net";
-import { COMMAND_NAMES, compileBird, compileNetworkd } from "@bgp-tycoon/persona";
 import { GEN_FILE, generate } from "./gen.ts";
 import { links, manPage, page, pages, parsePage, plainText, resolveLink, SECTIONS, search, shortHelp, topics } from "./index.ts";
-
-const cidr = (s: string) => parseCidr(s)!;
-const IFACES = Array.from({ length: 8 }, (_, i) => `eth${i + 1}`);
-/** The addresses the manual's examples assume (see bird-overview.md). */
-const INTERFACES: Interface[] = [
-  { name: "lo", up: true, mtu: 65536, addrs: [cidr("10.255.0.1/32"), cidr("2001:db8:100::1/128")] },
-  { name: "eth1", up: true, mtu: 1500, addrs: [cidr("198.51.100.1/31"), cidr("2001:db8:ffff::1/127")] },
-  { name: "eth2", up: true, mtu: 1500, addrs: [cidr("198.51.100.3/31"), cidr("2001:db8:ffff::3/127")] },
-  { name: "eth3", up: true, mtu: 1500, addrs: [cidr("10.0.12.0/31"), cidr("fd00:12::/127")] },
-];
 
 test("pages/*.md and src/pages.gen.ts agree (run `bun run gen`)", () => {
   expect(readFileSync(GEN_FILE, "utf8")).toBe(generate());
@@ -49,42 +37,10 @@ describe("structure", () => {
     for (const p of pages) expect(p.body.trim().length).toBeGreaterThan(200);
   });
 
-  test("every shell command and workstation command has a man page and short help", () => {
-    for (const cmd of [...COMMAND_NAMES, "ssh", "man"]) {
-      expect(manPage(cmd)?.slug ?? `no man page for ${cmd}`).toBeTruthy();
-      expect(shortHelp(cmd) ?? `no help block for ${cmd}`).not.toStartWith("no help");
-    }
-  });
-
   test("help blocks are unique per command", () => {
     const names = pages.flatMap((p) => p.code.filter((c) => c.lang === "help").map((c) => c.args[0]));
     expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
   });
-});
-
-describe("config examples compile through persona", () => {
-  for (const p of pages) {
-    for (const block of p.code.filter((c) => c.lang === "bird")) {
-      test(`${p.slug}.md:${block.line} bird${block.args.length ? ` ${block.args.join(" ")}` : ""}`, () => {
-        const res = compileBird(block.text, { ifaces: IFACES, interfaces: INTERFACES });
-        if (block.args.includes("unsupported")) {
-          expect(res.ok ? "compiled" : res.error.kind).toBe("unsupported");
-        } else if (block.args.includes("error")) {
-          expect(res.ok).toBe(false);
-        } else if (!res.ok) throw new Error(`${res.error.line}:${res.error.col} ${res.error.message}`);
-      });
-    }
-    for (const block of p.code.filter((c) => c.lang === "networkd")) {
-      test(`${p.slug}.md:${block.line} networkd ${block.args.join(" ")}`, () => {
-        const name = block.args.find((a) => a.endsWith(".network"));
-        expect(name).toBeDefined();
-        const res = compileNetworkd([{ path: `/etc/systemd/network/${name}`, text: block.text }], IFACES);
-        if (block.args.includes("unsupported")) expect(res.ok ? "compiled" : res.errors[0]!.kind).toBe("unsupported");
-        else if (block.args.includes("error")) expect(res.ok).toBe(false);
-        else if (!res.ok) throw new Error(res.errors.map((e) => `${e.line}: ${e.message}`).join("\n"));
-      });
-    }
-  }
 });
 
 describe("index", () => {

@@ -1,0 +1,52 @@
+import { describe, expect, test } from "bun:test";
+import { manPage, pages, shortHelp } from "@bgp-tycoon/manual";
+import { parseCidr, type Interface } from "@bgp-tycoon/net";
+import { compileBird } from "./linux/bird/compile.ts";
+import { compileNetworkd } from "./linux/networkd.ts";
+import { COMMAND_NAMES } from "./linux/shell.ts";
+
+const cidr = (s: string) => parseCidr(s)!;
+const IFACES = Array.from({ length: 8 }, (_, i) => `eth${i + 1}`);
+/** The addresses the manual's examples assume (see the manual's bird-overview.md). */
+const INTERFACES: Interface[] = [
+  { name: "lo", up: true, mtu: 65536, addrs: [cidr("10.255.0.1/32"), cidr("2001:db8:100::1/128")] },
+  { name: "eth1", up: true, mtu: 1500, addrs: [cidr("198.51.100.1/31"), cidr("2001:db8:ffff::1/127")] },
+  { name: "eth2", up: true, mtu: 1500, addrs: [cidr("198.51.100.3/31"), cidr("2001:db8:ffff::3/127")] },
+  { name: "eth3", up: true, mtu: 1500, addrs: [cidr("10.0.12.0/31"), cidr("fd00:12::/127")] },
+];
+
+describe("manual covers the shell", () => {
+  test("every shell command and workstation command has a man page and short help", () => {
+    for (const cmd of [...COMMAND_NAMES, "ssh", "man"]) {
+      expect(manPage(cmd)?.slug ?? `no man page for ${cmd}`).toBeTruthy();
+      expect(shortHelp(cmd) ?? `no help block for ${cmd}`).not.toStartWith("no help");
+    }
+  });
+
+});
+
+describe("manual config examples compile", () => {
+  for (const p of pages) {
+    for (const block of p.code.filter((c) => c.lang === "bird")) {
+      test(`${p.slug}.md:${block.line} bird${block.args.length ? ` ${block.args.join(" ")}` : ""}`, () => {
+        const res = compileBird(block.text, { ifaces: IFACES, interfaces: INTERFACES });
+        if (block.args.includes("unsupported")) {
+          expect(res.ok ? "compiled" : res.error.kind).toBe("unsupported");
+        } else if (block.args.includes("error")) {
+          expect(res.ok).toBe(false);
+        } else if (!res.ok) throw new Error(`${res.error.line}:${res.error.col} ${res.error.message}`);
+      });
+    }
+    for (const block of p.code.filter((c) => c.lang === "networkd")) {
+      test(`${p.slug}.md:${block.line} networkd ${block.args.join(" ")}`, () => {
+        const name = block.args.find((a) => a.endsWith(".network"));
+        expect(name).toBeDefined();
+        const res = compileNetworkd([{ path: `/etc/systemd/network/${name}`, text: block.text }], IFACES);
+        if (block.args.includes("unsupported")) expect(res.ok ? "compiled" : res.errors[0]!.kind).toBe("unsupported");
+        else if (block.args.includes("error")) expect(res.ok).toBe(false);
+        else if (!res.ok) throw new Error(res.errors.map((e) => `${e.line}: ${e.message}`).join("\n"));
+      });
+    }
+  }
+});
+

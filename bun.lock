@@ -47,10 +47,6 @@
     "packages/manual": {
       "name": "@bgp-tycoon/manual",
       "version": "0.0.0",
-      "devDependencies": {
-        "@bgp-tycoon/net": "workspace:*",
-        "@bgp-tycoon/persona": "workspace:*",
-      },
     },
     "packages/net": {
       "name": "@bgp-tycoon/net",
@@ -60,6 +56,7 @@
       "name": "@bgp-tycoon/persona",
       "version": "0.0.0",
       "dependencies": {
+        "@bgp-tycoon/manual": "workspace:*",
         "@bgp-tycoon/net": "workspace:*",
       },
     },

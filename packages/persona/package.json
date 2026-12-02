@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },
-  "dependencies": { "@bgp-tycoon/net": "workspace:*" }
+  "dependencies": { "@bgp-tycoon/manual": "workspace:*", "@bgp-tycoon/net": "workspace:*" }
 }
