@@ -1,7 +1,9 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
+import { t } from "@bgp-tycoon/i18n";
 import { page, SECTIONS } from "@bgp-tycoon/manual";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { LocaleContext } from "../i18n.tsx";
 import { Manual } from "./Manual.tsx";
 
 afterEach(cleanup);
@@ -58,4 +60,19 @@ test("a new nav value navigates to the requested page again", async () => {
   expect(title()).not.toBe("Monitor");
   await act(async () => r.rerender(<Manual slug="app-monitor" nav="2" />));
   expect(title()).toBe("Monitor");
+});
+
+test("pages follow the locale; an untranslated page shows the fallback notice", () => {
+  const notice = () => document.querySelector(".manual-fallback");
+  const r = render(<Manual />);
+  expect(notice()).toBeNull();
+  r.rerender(
+    <LocaleContext value="ja">
+      <Manual />
+    </LocaleContext>,
+  );
+  const ja = page("getting-started", "ja")!;
+  expect(title()).toBe(ja.title);
+  expect(notice() !== null).toBe(ja.fallback);
+  if (ja.fallback) expect(notice()!.textContent).toBe(t("ja", "manual.fallback"));
 });

@@ -161,7 +161,8 @@ export function App({
   useEffect(() => {
     document.documentElement.lang = locale;
     onLocaleChange?.(locale);
-  }, [locale, onLocaleChange]);
+    void client.setLocale(locale);
+  }, [locale, onLocaleChange, client]);
 
   useEffect(() => {
     const off = client.onView(setView);

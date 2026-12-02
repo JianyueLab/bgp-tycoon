@@ -172,7 +172,7 @@ function showOspfNeighbors(ctx: CommandCtx, name: string | undefined): CommandOu
 export function birdc(args: string[], ctx: CommandCtx): CommandOut {
   if (args.length === 0) return fail(["birdc: interactive mode is not supported by the game; run birdc <command>, e.g. birdc show protocols"]);
   const top = keyword(args[0], ["show", "configure", "help"]);
-  if (top === "help") return ok([READY, ...(shortHelp("birdc") ?? "").split("\n")]);
+  if (top === "help") return ok([READY, ...(shortHelp("birdc", ctx.session.locale) ?? "").split("\n")]);
   if (top === "configure") {
     const opt = args[1] === undefined ? null : keyword(args[1], ["check", "soft"]);
     if (args[1] !== undefined && opt === null) {

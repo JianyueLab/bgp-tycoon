@@ -1,3 +1,4 @@
+import type { Locale } from "@bgp-tycoon/manual";
 import type { IpAddr, RunningConfig } from "@bgp-tycoon/net";
 import { HOME, HOSTNAME_FILE, type Files } from "./fs.ts";
 import type { NetView } from "./netview.ts";
@@ -14,6 +15,8 @@ export interface LinuxHost {
 export interface ShellSession {
   cwd: string;
   history: string[];
+  /** Language of `man` and `--help`; the game keeps it in step with its locale. */
+  locale: Locale;
 }
 
 export type Effect =
@@ -59,8 +62,8 @@ export const ok = (out: string[] = []): CommandOut => ({ out, err: [], code: 0 }
 /** Exit status 1 with `err` on standard error. */
 export const fail = (err: string[]): CommandOut => ({ out: [], err, code: 1 });
 
-export function newSession(): ShellSession {
-  return { cwd: HOME, history: [] };
+export function newSession(locale: Locale = "en"): ShellSession {
+  return { cwd: HOME, history: [], locale };
 }
 
 /** First line of `/etc/hostname`, or `localhost`. */

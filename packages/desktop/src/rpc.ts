@@ -1,5 +1,5 @@
 /** Typed request/response RPC between the desktop (main thread) and the simulation worker. */
-import type { Text } from "@bgp-tycoon/i18n";
+import type { Locale, Text } from "@bgp-tycoon/i18n";
 import type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
   IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
@@ -146,6 +146,8 @@ export interface GameApi {
   revealHint(mailId: string): HintLevel;
   /** Turns guided mode on or off. */
   setGuided(on: boolean): void;
+  /** Language of `man` and `--help` in the terminals; the desktop calls it when the locale changes. */
+  setLocale(locale: Locale): void;
 }
 
 export type Method = keyof GameApi;
@@ -186,6 +188,7 @@ const METHODS: readonly Method[] = [
   "okrView",
   "mapView",
   "revealHint", "setGuided",
+  "setLocale",
 ];
 
 export function createClient(port: Port): Client {

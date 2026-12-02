@@ -1,5 +1,6 @@
-import { page, pages, resolveLink, search, SECTIONS } from "@bgp-tycoon/manual";
+import { page, pagesIn, resolveLink, search, SECTIONS } from "@bgp-tycoon/manual";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../i18n.tsx";
 import { Inline, Markdown } from "./manual/markdown.tsx";
 
 export const MANUAL_HOME = "getting-started";
@@ -18,7 +19,8 @@ export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?:
   const [back, setBack] = useState<At[]>([]);
   const [query, setQuery] = useState("");
   const article = useRef<HTMLElement>(null);
-  const current = page(at.slug);
+  const t = useT();
+  const current = page(at.slug, t.locale);
 
   const go = (to: At) => {
     if (to.slug === at.slug && to.anchor === at.anchor) return;
@@ -47,7 +49,7 @@ export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?:
     setAt(prev);
   };
   const pick = (s: string) => go({ slug: s, anchor: null });
-  const hits = query.trim() ? search(query) : null;
+  const hits = query.trim() ? search(query, t.locale) : null;
 
   return (
     <div className="manual">
@@ -81,7 +83,7 @@ export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?:
               <section key={section}>
                 <h3>{section}</h3>
                 <ul>
-                  {pages
+                  {pagesIn(t.locale)
                     .filter((p) => p.section === section)
                     .map((p) => (
                       <li key={p.slug}>
@@ -100,6 +102,11 @@ export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?:
             <>
               <h1>{current.title}</h1>
               {current.topics.length > 0 && <p className="muted">man {current.topics.join(", ")}</p>}
+              {current.fallback && (
+                <p className="manual-fallback" role="note">
+                  {t("manual.fallback")}
+                </p>
+              )}
               <Markdown source={current.body} onLink={onLink} />
             </>
           ) : (

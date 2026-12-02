@@ -1,5 +1,5 @@
 /** The small Markdown subset the manual uses: headings, paragraphs, nested lists, tables, code blocks, inline code, emphasis and links. */
-import { headingId } from "@bgp-tycoon/manual";
+import { parseHeading } from "@bgp-tycoon/manual";
 import type { MouseEvent, ReactNode } from "react";
 
 export interface ListItem {
@@ -40,9 +40,9 @@ export function parseMarkdown(src: string): Block[] {
       out.push({ kind: "code", lang, text: body.join("\n") });
       continue;
     }
-    const h = /^(#{1,6})\s+(.*)$/.exec(line);
+    const h = parseHeading(line);
     if (h) {
-      out.push({ kind: "heading", depth: h[1]!.length, text: h[2]!.trim(), id: headingId(h[2]!) });
+      out.push({ kind: "heading", ...h });
       i++;
       continue;
     }
