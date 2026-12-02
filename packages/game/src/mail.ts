@@ -4,7 +4,7 @@ import { PLAYER, playerAddrs, PROBE4, UPSTREAM_A, UPSTREAM_B, type UpstreamSpec 
 export type MailDraft = Omit<Mail, "id" | "day" | "read" | "to">;
 
 const NOC = "noc@city1.example";
-const cto = (s: GameState) => `Dana Okafor, CTO <cto@${s.company.toLowerCase().replace(/[^a-z]+/g, "")}.example>`;
+export const cto = (s: GameState) => `Dana Okafor, CTO <cto@${s.company.toLowerCase().replace(/[^a-z]+/g, "")}.example>`;
 const upstreamFrom = (u: UpstreamSpec) => `Upstream ${u.label} Provisioning <provisioning@upstream-${u.label.toLowerCase()}.example>`;
 
 /** Delivers a message today. */
