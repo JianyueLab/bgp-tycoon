@@ -6,8 +6,11 @@ export const AUTOSAVE_ID = "autosave";
 /** What the slot list shows, without loading the save. */
 export interface SlotMeta { id: string; name: string; seed: string; difficulty: Difficulty; day: number; cash: number; savedAt: number }
 
-/** A stored save: `save` is `serialize(state)`. */
-export interface SaveRecord { meta: SlotMeta; save: string }
+/** Client-only state saved with a game: editor drafts per router id (the engine has no draft action). */
+export interface SaveUi { drafts?: Record<number, string> }
+
+/** A stored save: `save` is `serialize(state)`; `ui` is client state, absent in older records. */
+export interface SaveRecord { meta: SlotMeta; save: string; ui?: SaveUi }
 
 export interface SaveStore {
   /** Every slot, newest first. */
@@ -24,11 +27,13 @@ export function metaOf(id: string, name: string, save: string, savedAt = Date.no
   return { id, name, seed: s.seed, difficulty: s.difficulty, day: s.day, cash: s.cash, savedAt };
 }
 
-export function autosave(store: SaveStore, save: string): Promise<void> {
-  return store.put({ meta: metaOf(AUTOSAVE_ID, "Autosave", save), save });
+export function autosave(store: SaveStore, save: string, ui?: SaveUi): Promise<void> {
+  return store.put({ meta: metaOf(AUTOSAVE_ID, "Autosave", save), save, ...(ui ? { ui: structuredClone(ui) } : {}) });
 }
 
 const newest = (a: SlotMeta, b: SlotMeta) => b.savedAt - a.savedAt || a.id.localeCompare(b.id);
+
+const copyRecord = (r: SaveRecord): SaveRecord => ({ meta: { ...r.meta }, save: r.save, ...(r.ui ? { ui: structuredClone(r.ui) } : {}) });
 
 /** A store in memory, for tests and when IndexedDB is unavailable. */
 export function memoryStore(): SaveStore {
@@ -37,9 +42,9 @@ export function memoryStore(): SaveStore {
     list: async () => [...slots.values()].map((r) => ({ ...r.meta })).sort(newest),
     get: async (id) => {
       const r = slots.get(id);
-      return r ? { meta: { ...r.meta }, save: r.save } : null;
+      return r ? copyRecord(r) : null;
     },
-    put: async (r) => void slots.set(r.meta.id, { meta: { ...r.meta }, save: r.save }),
+    put: async (r) => void slots.set(r.meta.id, copyRecord(r)),
     delete: async (id) => void slots.delete(id),
   };
 }
@@ -68,10 +73,10 @@ export async function idbStore(factory: IDBFactory = indexedDB, name = "bgp-tyco
 }
 
 /** Export file format: the state as readable JSON (addresses as text, see `serialize`). */
-export interface SaveFile { format: "bgp-tycoon-save"; version: typeof GAME_VERSION; name: string; state: unknown }
+export interface SaveFile { format: "bgp-tycoon-save"; version: typeof GAME_VERSION; name: string; state: unknown; ui?: SaveUi }
 
 export function exportSave(record: SaveRecord): string {
-  const file: SaveFile = { format: "bgp-tycoon-save", version: GAME_VERSION, name: record.meta.name, state: JSON.parse(record.save) };
+  const file: SaveFile = { format: "bgp-tycoon-save", version: GAME_VERSION, name: record.meta.name, state: JSON.parse(record.save), ...(record.ui ? { ui: record.ui } : {}) };
   return JSON.stringify(file, null, 2);
 }
 
@@ -80,5 +85,6 @@ export function importSave(text: string, id: string): SaveRecord {
   const file = JSON.parse(text) as Partial<SaveFile>;
   if (file.format !== "bgp-tycoon-save") throw new Error("not a bgp-tycoon save file");
   const save = serialize(deserialize(JSON.stringify(file.state)));
-  return { meta: metaOf(id, typeof file.name === "string" ? file.name : "Imported", save), save };
+  const ui = file.ui && typeof file.ui === "object" ? { ui: file.ui } : {};
+  return { meta: metaOf(id, typeof file.name === "string" ? file.name : "Imported", save), save, ...ui };
 }

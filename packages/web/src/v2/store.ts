@@ -2,7 +2,7 @@ import { effect, signal } from "@preact/signals";
 import type { World } from "@bgp-tycoon/core";
 import type { Action, Difficulty } from "@bgp-tycoon/engine";
 import type { ActionResult, FromWorker, Query, QueryResults, Speed, ToWorker, View } from "./protocol.ts";
-import { autosave, type SaveStore } from "./save/idb.ts";
+import { autosave, type SaveStore, type SaveUi } from "./save/idb.ts";
 
 export const world = signal<World | null>(null);
 export const view = signal<View | null>(null);
@@ -12,6 +12,23 @@ export const speed = signal<Speed>(0);
 export const snapshot = signal<string | null>(null);
 /** The latest worker failure. `id` makes a repeated message a new value. */
 export const workerError = signal<{ id: number; text: string } | null>(null);
+
+/** The router the panel, editor and terminal show. */
+export const selectedRouter = signal<number | null>(null);
+/** Editor drafts per router id, kept on the client (the engine has no draft action) and saved as `SaveRecord.ui`. */
+export const drafts = signal<Record<number, string>>({});
+
+export function setDraft(router: number, text: string): void {
+  drafts.value = { ...drafts.peek(), [router]: text };
+}
+
+/** The client state to save with a snapshot. */
+export const uiState = (): SaveUi => ({ drafts: { ...drafts.peek() } });
+
+/** Restores client state from a loaded save; missing fields reset. */
+export function restoreUi(ui: SaveUi | undefined): void {
+  drafts.value = { ...ui?.drafts };
+}
 
 /** The subset of `Worker` the client needs, so tests can pass a fake. */
 export interface WorkerLike {
@@ -89,8 +106,15 @@ function request<T>(build: (reqId: number) => ToWorker): Promise<T> {
   return promise;
 }
 
-export const newGame = (seed: string, difficulty: Difficulty) => send({ type: "new", seed, difficulty });
-export const loadGame = (save: string) => send({ type: "load", save });
+export function newGame(seed: string, difficulty: Difficulty): void {
+  restoreUi(undefined);
+  send({ type: "new", seed, difficulty });
+}
+/** Loads `save` and the client state saved with it. */
+export function loadGame(save: string, ui?: SaveUi): void {
+  restoreUi(ui);
+  send({ type: "load", save });
+}
 export const setSpeed = (s: Speed) => send({ type: "speed", speed: s });
 export const act = (action: Action) => request<ActionResult>((reqId) => ({ type: "action", action, reqId }));
 
@@ -104,7 +128,7 @@ export function startAutosave(store: SaveStore): () => void {
   return effect(() => {
     const save = snapshot.value;
     if (save === null) return;
-    autosave(store, save).catch((err: unknown) => {
+    autosave(store, save, uiState()).catch((err: unknown) => {
       workerError.value = { id: (workerError.peek()?.id ?? 0) + 1, text: `Autosave failed: ${err instanceof Error ? err.message : String(err)}` };
     });
   });
