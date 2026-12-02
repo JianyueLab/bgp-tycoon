@@ -1,53 +1,175 @@
-import { useState } from "preact/hooks";
-import { loadSave, readSave, type SaveData } from "../save.ts";
-import { startNewGame } from "./uiState.ts";
+import { useEffect, useState } from "preact/hooks";
+import type { Difficulty } from "@bgp-tycoon/engine";
+import { money } from "../format.ts";
+import { AUTOSAVE_ID, exportSave, importSave, SLOTS, type SlotMeta } from "../save/idb.ts";
+import { loadGame, newGame, saves } from "../store.ts";
 
-/** 8 random base36 characters. */
-export function randomSeed(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  return Array.from(bytes, (b) => (b % 36).toString(36)).join("");
+export const DIFFICULTIES: readonly { id: Difficulty; label: string; text: string }[] = [
+  { id: "easy", label: "Easy", text: "Every config change is written and applied for you; you watch and learn." },
+  { id: "normal", label: "Normal", text: "New assets append commented config snippets to the draft; you review and apply them." },
+  { id: "hard", label: "Hard", text: "Nothing is written for you: every protocol, session and filter is yours." },
+];
+
+const randomSeed = () => Math.random().toString(36).slice(2, 10);
+
+/** Day, cash, score and difficulty of a save, then seed and when it was written. */
+export function SlotInfo({ meta }: { meta: SlotMeta }) {
+  const difficulty = DIFFICULTIES.find((d) => d.id === meta.difficulty)?.label ?? meta.difficulty;
+  return (
+    <span class="slot-info">
+      Day {meta.day} · {money(meta.cash)} · Score {meta.score} · {difficulty}
+      <span class="dim">
+        {" "}
+        · seed {meta.seed} · {new Date(meta.savedAt).toLocaleString()}
+      </span>
+    </span>
+  );
 }
 
-export interface StartProps {
-  /** Resumes a save; integration passes `saver.continueGame` so UI state is restored too. */
-  onContinue?: (save: SaveData) => void;
+function download(name: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
-export function Start({ onContinue = (s) => loadSave(s) }: StartProps = {}) {
-  const [found] = useState(() => readSave());
+/** New game (seed, difficulty) and the save list: autosave and three slots with Continue, Export, Import, Delete. */
+export function Start() {
   const [seed, setSeed] = useState(randomSeed);
-  const start = (e: Event) => {
-    e.preventDefault();
-    const s = seed.trim();
-    if (s !== "") startNewGame(s);
+  const [difficulty, setDifficulty] = useState<Difficulty>("normal");
+  const [metas, setMetas] = useState<SlotMeta[]>([]);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const store = saves.value;
+  const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+  const refresh = () => store?.list().then(setMetas, fail);
+  useEffect(() => void refresh(), [store]);
+
+  const continueSlot = async (id: string) => {
+    try {
+      const rec = await store?.get(id);
+      if (rec) loadGame(rec.save, rec.ui);
+      else setError(`Save ${id} is gone`);
+    } catch (e) {
+      fail(e);
+    }
   };
-  const save = found.save;
+  const exportSlot = async (meta: SlotMeta) => {
+    try {
+      const rec = await store?.get(meta.id);
+      if (rec) download(`bgp-tycoon-${meta.seed}-day${meta.day}.json`, exportSave(rec));
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const importSlot = async (id: string, name: string, file: File | undefined) => {
+    if (!store || !file) return;
+    try {
+      const rec = importSave(await file.text(), id);
+      await store.put({ ...rec, meta: { ...rec.meta, name } });
+      setError(null);
+      await refresh();
+    } catch (e) {
+      fail(new Error(`Import failed: ${e instanceof Error ? e.message : String(e)}`));
+    }
+  };
+  const deleteSlot = async (id: string) => {
+    setConfirmDelete(null);
+    await store?.delete(id).catch(fail);
+    await refresh();
+  };
+
+  const rows = [{ id: AUTOSAVE_ID, name: "Autosave" }, ...SLOTS].filter((s) => s.id !== AUTOSAVE_ID || metas.some((m) => m.id === AUTOSAVE_ID));
   return (
     <main class="start">
-      <h1>BGP TYCOON</h1>
-      {found.discarded && <p class="dim notice-line">An old save from a previous version was discarded.</p>}
-      {save && (
-        <section>
-          <h2>Continue</h2>
-          <p class="dim">
-            Seed {save.seed} · tick {save.state.tick}
-            {save.daily && ` · daily ${save.daily}`}
-          </p>
-          <button type="button" onClick={() => onContinue(save)}>
-            Continue
-          </button>
-        </section>
-      )}
-      <form onSubmit={start}>
-        <h2>New free play</h2>
+      <h1>BGP Tycoon</h1>
+      <section class="new-game">
+        <h2>New game</h2>
         <label>
-          Seed
-          <input value={seed} onInput={(e) => setSeed(e.currentTarget.value)} maxLength={32} spellcheck={false} />
+          Seed <input name="seed" value={seed} onInput={(e) => setSeed(e.currentTarget.value)} />
+          <button type="button" class="secondary" onClick={() => setSeed(randomSeed())}>
+            Random
+          </button>
         </label>
-        <button type="submit" disabled={seed.trim() === ""}>
+        <fieldset>
+          <legend>Difficulty</legend>
+          {DIFFICULTIES.map((d) => (
+            <label class="difficulty">
+              <input type="radio" name="difficulty" value={d.id} checked={difficulty === d.id} onChange={() => setDifficulty(d.id)} /> {d.label}
+              <span class="dim"> {d.text}</span>
+            </label>
+          ))}
+        </fieldset>
+        <button type="button" disabled={seed.trim() === ""} onClick={() => newGame(seed.trim(), difficulty)}>
           Start
         </button>
-      </form>
+      </section>
+      <section class="saves">
+        <h2>Saves</h2>
+        {store ? null : <p class="dim">Opening saves…</p>}
+        <table class="slots">
+          <tbody>
+            {rows.map((slot) => {
+              const meta = metas.find((m) => m.id === slot.id);
+              return (
+                <tr data-slot={slot.id}>
+                  <td>{slot.name}</td>
+                  <td>{meta ? <SlotInfo meta={meta} /> : <span class="dim">Empty</span>}</td>
+                  <td>
+                    <div class="slot-buttons">
+                    {meta ? (
+                      <>
+                        <button type="button" onClick={() => continueSlot(slot.id)}>
+                          Continue
+                        </button>
+                        <button type="button" class="secondary" onClick={() => exportSlot(meta)}>
+                          Export
+                        </button>
+                      </>
+                    ) : null}
+                    {slot.id !== AUTOSAVE_ID ? (
+                      <label class="import">
+                        Import
+                        <input
+                          type="file"
+                          accept=".json,application/json"
+                          disabled={!store}
+                          onChange={(e) => {
+                            const input = e.currentTarget;
+                            void importSlot(slot.id, slot.name, input.files?.[0]).then(() => (input.value = ""));
+                          }}
+                        />
+                      </label>
+                    ) : null}
+                    {meta && confirmDelete === slot.id ? (
+                      <>
+                        <button type="button" class="danger" onClick={() => deleteSlot(slot.id)}>
+                          Really delete
+                        </button>
+                        <button type="button" class="secondary" onClick={() => setConfirmDelete(null)}>
+                          Keep
+                        </button>
+                      </>
+                    ) : meta ? (
+                      <button type="button" class="secondary" onClick={() => setConfirmDelete(slot.id)}>
+                        Delete
+                      </button>
+                    ) : null}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+      {error ? (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      ) : null}
     </main>
   );
 }

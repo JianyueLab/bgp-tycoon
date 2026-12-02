@@ -1,31 +1,36 @@
-import type { LogEntry } from "@bgp-tycoon/sim";
-import { dateLabel } from "../../calendar.ts";
-import { pauseReason, view } from "../../store.ts";
+import { useState } from "preact/hooks";
+import type { LogEntry } from "@bgp-tycoon/engine";
+import { view } from "../../store.ts";
 
-export const LOG_COLOUR: Record<LogEntry["kind"], string> = {
-  info: "var(--c-text)",
-  event: "var(--c-cyan)",
-  money: "var(--c-green)",
-  customer: "var(--c-amber)",
-  warning: "var(--c-red)",
-};
-
-export function Log() {
-  const v = view.value;
-  if (!v) return null;
-  const entries = [...v.log].reverse();
+function Entry({ entry }: { entry: LogEntry }) {
+  const [open, setOpen] = useState(false);
   return (
-    <ul class="log" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-      {entries.map((e, i) => (
-        <li key={`${e.tick}-${entries.length - i}`} class={`log-${e.kind}`} style={{ color: LOG_COLOUR[e.kind] }}>
-          <span style={{ color: "var(--c-grey)" }}>{dateLabel(e.tick)}</span> {e.text}{" "}
-          {e.explain !== undefined && (
-            <button type="button" onClick={() => (pauseReason.value = e)}>
-              Why?
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
+    <li class={entry.kind}>
+      <span class="dim">Day {entry.day}</span> {entry.text}
+      {entry.explain ? (
+        <>
+          {" "}
+          <button type="button" class="why" aria-expanded={open} onClick={() => setOpen(!open)}>
+            Why?
+          </button>
+          {open ? <p class="explain">{entry.explain}</p> : null}
+        </>
+      ) : null}
+    </li>
   );
+}
+
+/** The game log, newest first; entries with an explanation open it with "Why?". */
+export function Log() {
+  const log = view.value?.log ?? [];
+  if (log.length === 0) return <p class="dim">Nothing has happened yet.</p>;
+  // Keys survive the view's log window sliding forward, so an open explanation stays open.
+  const seen = new Map<string, number>();
+  const rows = log.map((entry) => {
+    const base = `${entry.day}|${entry.text}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return <Entry key={`${base}|${n}`} entry={entry} />;
+  });
+  return <ul class="log">{rows.reverse()}</ul>;
 }

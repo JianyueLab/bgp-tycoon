@@ -379,7 +379,8 @@ bill days. The delivered share is 0 while the customer's session is down.
 **Offers** (`offers.ts`): on each bill day, `round(score / 250)` plus 0–3 extra offers from eyeball and hosting
 ASes with a router in a city where the player has one, at most one per AS. Each asks for 10–40% of the AS's
 current traffic, rounded up to 100 Mbps, with `default` or `full` routes, and expires after 30 days. A customer
-with a delivered share below 95% for 14 consecutive days churns.
+with a delivered share below 95% for 14 consecutive days churns; the first bad day of a streak logs a warning
+with the delivered share.
 
 **Bankruptcy**: cash below zero for 60 consecutive days ends the game. A truly idle game pays $2,322.90 a month
 (rack and power of the starting medium router): cash goes negative on day 3240 and the game ends on day 3300.
@@ -429,6 +430,28 @@ The network-only checks (sessions, oscillation, security) are cached per `netVer
 
 On a dev machine (Apple silicon) a scripted Easy day takes about 0.2 ms when nothing changed and about 210 ms
 (max about 310 ms) when the network is recomputed.
+
+## CLI and config diff
+
+`runCommand(net, world, router, line)` (`src/cli/`) answers one BIRD 2 CLI line in BIRD's output shape;
+keywords may be abbreviated (`sh ro`), anything else returns `syntax error, unexpected <token>`.
+
+|Command|Output|
+|---|---|
+|`show protocols [all] [name]`|`Name Proto Table State Since Info` in config order (the applied `bird.conf`); `all` adds neighbour, channel, filters and route counts|
+|`show route [all] [count] [for <ip\|prefix>] [<prefix>] [table master4\|master6] [protocol <name>]`|`<prefix> unicast [<proto> <since>] * (<pref>) [AS<n>i] via <ip> on <iface>` per table entry, alternatives below the best; `all` adds `BGP.*` attributes; `for` picks the longest matching network in the table; `table` limits the output to one table|
+|`show ospf neighbors [name]`|Router ID, state, interface and neighbour address per OSPF protocol; down neighbours carry the mismatch reason|
+|`show ospf state [name]`|Per OSPF protocol and area: every router reachable over Full adjacencies, nearest first, with `distance` and `router <id> metric <cost>` per adjacency|
+|`show interfaces`|State, flags and addresses per interface|
+|`help`|The command list (`HELP`)|
+
+There is no clock inside a day, so `Since` is always `00:00:00`. OSPF routes omit BIRD's `I`/`E2` type and
+advertising router, which `RouteAttrs` does not carry; `show ospf state` lists no stub networks, which the network
+state does not keep per router.
+
+`diffLines(a, b)` returns Myers' shortest edit script as `DiffLine[]` (`{ op: " " | "+" | "-"; text }`, every line
+of both texts); `formatUnified(lines)` renders it as a unified diff (`--- a`/`+++ b`, 3 lines of context), empty
+when nothing changed.
 
 ## Tests
 

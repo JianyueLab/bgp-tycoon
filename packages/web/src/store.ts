@@ -1,22 +1,72 @@
-import { signal } from "@preact/signals";
-import type { Action, ActionLogEntry, GameState, LogEntry, World } from "@bgp-tycoon/sim";
-import type { FromWorker, Query, Speed, ToWorker, View } from "./protocol.ts";
-
-export type Selection = { kind: "city"; id: number };
+import { effect, signal } from "@preact/signals";
+import type { World } from "@bgp-tycoon/core";
+import type { Action, Difficulty } from "@bgp-tycoon/engine";
+import type { ActionResult, FromWorker, Query, QueryResults, Speed, ToWorker, View } from "./protocol.ts";
+import { autosave, metaOf, type SaveStore, type SaveUi } from "./save/idb.ts";
 
 export const world = signal<World | null>(null);
 export const view = signal<View | null>(null);
 /** Mirrors the worker's speed from the latest view. */
 export const speed = signal<Speed>(0);
-export const selection = signal<Selection | null>(null);
-/** The latest auto-pause reason; Plan 4 shows its explanation. */
-export const pauseReason = signal<LogEntry | null>(null);
-/** The worker's latest copy of the game, written to localStorage by the saver. */
-export const snapshot = signal<{ state: GameState; log: ActionLogEntry[] } | null>(null);
-/** The latest worker failure; the app shows it as a toast. `id` makes a repeated message a new value. */
+/** The worker's latest `serialize(state)`; the autosaver writes it. */
+export const snapshot = signal<string | null>(null);
+/** The latest worker failure. `id` makes a repeated message a new value. */
 export const workerError = signal<{ id: number; text: string } | null>(null);
-/** UTC date of the daily challenge being played, or null for free play. Saved with the game. */
-export const dailyDate = signal<string | null>(null);
+/** The router the panel, editor and terminal show. */
+export const selectedRouter = signal<number | null>(null);
+/** Editor drafts per router id, kept on the client (the engine has no draft action) and saved as `SaveRecord.ui`. */
+export const drafts = signal<Record<number, string>>({});
+/** Normal: per router id, the engine draft a client draft was last synced with (see `followEngineDraft`). */
+export const draftBases = signal<Record<number, string>>({});
+/** The save store: IndexedDB, or memory when the browser refuses it (private mode); null until opened. */
+export const saves = signal<SaveStore | null>(null);
+
+export function setDraft(router: number, text: string): void {
+  drafts.value = { ...drafts.peek(), [router]: text };
+}
+
+/**
+ * Normal: keeps a client draft in step with the engine's draft, where structural actions append commented snippets.
+ * Snippets appended since the last sync are appended to the client draft too; an untouched draft simply becomes
+ * the engine draft. When the engine draft was rewritten under an edited one, the player's text is left alone.
+ */
+export function followEngineDraft(router: number, engineDraft: string): void {
+  const mine = drafts.peek()[router];
+  const base = draftBases.peek()[router];
+  draftBases.value = { ...draftBases.peek(), [router]: engineDraft };
+  if (mine === undefined || mine === base) setDraft(router, engineDraft);
+  else if (base !== undefined && engineDraft.startsWith(base)) setDraft(router, mine + engineDraft.slice(base.length));
+}
+
+/** The client state to save with a snapshot. */
+export const uiState = (): SaveUi => ({ drafts: { ...drafts.peek() }, bases: { ...draftBases.peek() } });
+
+/** Restores client state from a loaded save; missing fields reset. */
+export function restoreUi(ui: SaveUi | undefined): void {
+  drafts.value = { ...ui?.drafts };
+  draftBases.value = { ...ui?.bases };
+  sameGame = false;
+}
+
+/** False between new/load and the first `world` of that game: router ids of the previous world mean nothing then. */
+let sameGame = false;
+
+/** Router ids shift when a router is sold; moves the per-router client state to the new ids by hostname. */
+function remapRouterIds(prev: World, next: World): void {
+  const ids = new Map(next.routers.map((r) => [r.hostname, r.id]));
+  const remap = <T>(rec: Record<number, T>): Record<number, T> => {
+    const out: Record<number, T> = {};
+    for (const [k, v] of Object.entries(rec)) {
+      const id = ids.get(prev.routers[Number(k)]?.hostname ?? "");
+      if (id !== undefined) out[id] = v;
+    }
+    return out;
+  };
+  drafts.value = remap(drafts.peek());
+  draftBases.value = remap(draftBases.peek());
+  const sel = selectedRouter.peek();
+  if (sel !== null) selectedRouter.value = ids.get(prev.routers[sel]?.hostname ?? "") ?? null;
+}
 
 /** The subset of `Worker` the client needs, so tests can pass a fake. */
 export interface WorkerLike {
@@ -25,53 +75,59 @@ export interface WorkerLike {
   onerror?: ((ev: ErrorEvent) => void) | null;
 }
 
-interface Pending {
-  resolve(v: unknown): void;
-  reject(e: Error): void;
-}
+interface Pending { resolve(v: unknown): void; reject(e: Error): void }
 
 let worker: WorkerLike | null = null;
 let nextReqId = 1;
 const pending = new Map<number, Pending>();
+/** Waiting for the next `snapshot` message (`freshSnapshot`). */
+let snapshotWaiters: Pending[] = [];
+/** Client state of a save being loaded; applied with the worker's first `world` of it, dropped if the load fails. */
+let pendingUi: SaveUi | null = null;
 
-function settle(reqId: number, fn: (p: Pending) => void): void {
-  const p = pending.get(reqId);
-  if (!p) return;
-  pending.delete(reqId);
-  fn(p);
-}
-
-/** The worker failed: nothing pending will be answered, and the game is paused. */
-function fail(message: string): void {
-  // Same text for the rejections and the toast, so a failed action's own toast says the same thing.
-  const text = `Simulation error: ${message}`;
-  const all = [...pending.values()];
+/** The worker failed: nothing pending will be answered, and the game is paused. `text` is shown as it is. */
+function fail(text: string): void {
+  const all = [...pending.values(), ...snapshotWaiters];
   pending.clear();
+  snapshotWaiters = [];
+  pendingUi = null;
   for (const p of all) p.reject(new Error(text));
   speed.value = 0;
   workerError.value = { id: (workerError.peek()?.id ?? 0) + 1, text };
 }
 
-function onMessage(m: FromWorker): void {
+function settle(reqId: number, value: unknown): void {
+  const p = pending.get(reqId);
+  pending.delete(reqId);
+  p?.resolve(value);
+}
+
+export function onWorkerMessage(m: FromWorker): void {
   switch (m.type) {
     case "world":
+      if (pendingUi) {
+        restoreUi(pendingUi);
+        pendingUi = null;
+      }
+      if (sameGame && world.peek()) remapRouterIds(world.peek()!, m.world);
+      sameGame = true;
       world.value = m.world;
       return;
     case "view":
       view.value = m.view;
       speed.value = m.view.speed;
       return;
-    case "pause":
-      pauseReason.value = m.reason;
+    case "actionResult": {
+      const { type: _t, reqId, ...result } = m;
+      settle(reqId, result);
+      return;
+    }
+    case "queryResult":
+      settle(m.reqId, m.result);
       return;
     case "snapshot":
-      snapshot.value = { state: m.state, log: m.log };
-      return;
-    case "actionResult":
-      settle(m.reqId, (p) => (m.ok ? p.resolve(undefined) : p.reject(new Error(m.error))));
-      return;
-    case "queryResult":
-      settle(m.reqId, (p) => p.resolve(m.result));
+      snapshot.value = m.save;
+      for (const p of snapshotWaiters.splice(0)) p.resolve(m.save);
       return;
     case "error":
       fail(m.message);
@@ -79,54 +135,67 @@ function onMessage(m: FromWorker): void {
   }
 }
 
-/** Attach the client to a worker; drops requests pending on the previous one. */
+/** Connects the store to a worker; replaces any previous one and fails its pending requests. */
 export function connect(w: WorkerLike): void {
+  if (worker) fail("Simulation error: worker replaced");
   worker = w;
-  pending.clear();
-  w.onmessage = (ev) => onMessage(ev.data);
-  // An error that escaped the handler (or a worker that failed to load): pause in case it is still ticking.
-  w.onerror = (ev) => {
-    fail(ev.message || "The simulation stopped unexpectedly");
-    try {
-      w.postMessage({ type: "speed", speed: 0 });
-    } catch {
-      // A worker that cannot take messages is not ticking either.
-    }
-  };
+  w.onmessage = (ev) => onWorkerMessage(ev.data);
+  w.onerror = (ev) => fail(`Simulation error: ${ev.message}`);
 }
 
 export function send(m: ToWorker): void {
-  if (!worker) throw new Error("store: no worker connected");
+  if (!worker) throw new Error("no worker connected");
   worker.postMessage(m);
 }
 
-function call(make: (reqId: number) => ToWorker): Promise<unknown> {
+function request<T>(build: (reqId: number) => ToWorker): Promise<T> {
   const reqId = nextReqId++;
-  return new Promise((resolve, reject) => {
-    pending.set(reqId, { resolve, reject });
-    send(make(reqId));
+  const { promise, resolve, reject } = Promise.withResolvers<T>();
+  pending.set(reqId, { resolve: resolve as (v: unknown) => void, reject });
+  send(build(reqId));
+  return promise;
+}
+
+export function newGame(seed: string, difficulty: Difficulty): void {
+  pendingUi = null;
+  restoreUi(undefined);
+  send({ type: "new", seed, difficulty });
+}
+/** Loads `save`; the client state saved with it replaces the current one once the worker has accepted the save. */
+export function loadGame(save: string, ui?: SaveUi): void {
+  pendingUi = ui ?? {};
+  send({ type: "load", save });
+}
+export const setSpeed = (s: Speed) => send({ type: "speed", speed: s });
+export const requestSnapshot = () => send({ type: "snapshot" });
+export const act = (action: Action) => request<ActionResult>((reqId) => ({ type: "action", action, reqId }));
+
+/** Resolves null when no game is running or the router is not the player's. */
+export function query<Q extends Query>(q: Q): Promise<QueryResults[Q["kind"]] | null> {
+  return request((reqId) => ({ type: "query", query: q, reqId }));
+}
+
+/** Writes every snapshot to the autosave slot; returns the unsubscribe. Write failures go to `workerError`. */
+export function startAutosave(store: SaveStore): () => void {
+  return effect(() => {
+    const save = snapshot.value;
+    if (save === null) return;
+    autosave(store, save, uiState()).catch((err: unknown) => {
+      workerError.value = { id: (workerError.peek()?.id ?? 0) + 1, text: `Autosave failed: ${err instanceof Error ? err.message : String(err)}` };
+    });
   });
 }
 
-/** Run a query in the worker; resolves with its result. */
-export function request(query: Query): Promise<unknown> {
-  return call((reqId) => ({ type: "query", reqId, query }));
+/** Asks the worker for a snapshot and resolves with it. */
+export function freshSnapshot(): Promise<string> {
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  snapshotWaiters.push({ resolve: resolve as (v: unknown) => void, reject });
+  requestSnapshot();
+  return promise;
 }
 
-/** Apply a player action; rejects with the ActionError message when the sim refuses it. */
-export async function act(action: Action): Promise<void> {
-  await call((reqId) => ({ type: "action", reqId, action }));
-}
-
-export function setSpeed(s: Speed): void {
-  send({ type: "speed", speed: s });
-}
-
-export function newGame(seed: string, daily: string | null = null): void {
-  selection.value = null;
-  pauseReason.value = null;
-  snapshot.value = null;
-  dailyDate.value = daily;
-  send({ type: "new", seed });
-  setSpeed(1);
+/** Writes the current game and client state to slot `id`. */
+export async function saveToSlot(store: SaveStore, id: string, name: string): Promise<void> {
+  const save = await freshSnapshot();
+  await store.put({ meta: metaOf(id, name, save), save, ui: uiState() });
 }

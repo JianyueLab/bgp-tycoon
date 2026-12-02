@@ -81,7 +81,7 @@ describe("OSPF", () => {
     const confs = ringConfs();
     confs.r1 = conf(1, { eth0: opt, eth1: ptp(50) });
     const net = computeNetwork(w, compileAll(w, confs));
-    expect(net.routers[0]!.ospf[0]).toEqual({ router: 0, proto: "o4", iface: "eth0", neighborRouter: 1, neighborId: 0x0a000002, state: "Down", reason });
+    expect(net.routers[0]!.ospf[0]).toEqual({ router: 0, proto: "o4", version: 2, area: 0, cost: 10, iface: "eth0", neighborRouter: 1, neighborId: 0x0a000002, state: "Down", reason });
     expect(net.routers[1]!.ospf.find((n) => n.iface === "eth0" && n.proto === "o4")?.state).toBe("Down");
     // Without the r1–r2 adjacency, r1 reaches r2's loopback the long way round.
     expect(via(best(net, 0, "10.0.0.2/32"))).toBe("10.1.0.6 eth1 80");

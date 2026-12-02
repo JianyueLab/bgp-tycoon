@@ -127,6 +127,20 @@ describe("30-day mean and churn", () => {
     expect(w.links.some((l) => [l.a, l.b].some((x) => w.routers[x.router]!.asn === customer) && [l.a, l.b].some((x) => w.routers[x.router]!.asn === w.playerAsn))).toBe(false);
     expect(e.state.log.at(-1)!.text).toMatch(/cancelled/);
   });
+  test("the first bad day of a streak logs a warning naming the delivered share", () => {
+    const { e } = withCustomer("score-4");
+    const link = e.state.customers[0]!.link;
+    e.state.world.links[link]!.up = false;
+    e.state.netVersion++;
+    churn(e);
+    const warn = e.state.log.at(-1)!;
+    expect(warn.kind).toBe("warning");
+    expect(warn.text).toMatch(/^AS\d+ gets 0% of its traffic delivered; it leaves after 14 such days in a row\.$/);
+    expect(warn.explain).toContain("link capacity");
+    const n = e.state.log.length;
+    churn(e);
+    expect(e.state.log.length).toBe(n);
+  });
   test("step records a score each day", () => {
     const e = createEngine("score-3", "easy");
     step(e);

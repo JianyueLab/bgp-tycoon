@@ -1,53 +1,57 @@
+import type { FunctionComponent } from "preact";
+import { Bills } from "./bottom/Bills.tsx";
+import { ConfigEditor } from "./bottom/ConfigEditor.tsx";
 import { Log } from "./bottom/Log.tsx";
-import { Report } from "./bottom/Report.tsx";
-import { Traceroute } from "./bottom/Traceroute.tsx";
-import { Tutorial, TutorialHint } from "./bottom/Tutorial.tsx";
-import { CityPanel } from "./CityPanel.tsx";
-import { EndScreen } from "./EndScreen.tsx";
-import { Explainer } from "./Explainer.tsx";
+import { Score } from "./bottom/Score.tsx";
+import { Terminal } from "./bottom/Terminal.tsx";
+import { BuildModal } from "./BuildMenu.tsx";
 import { MapView } from "./MapView.tsx";
-import { Customers } from "./panels/Customers.tsx";
-import { LookingGlass } from "./panels/LookingGlass.tsx";
-import { Peers } from "./panels/Peers.tsx";
-import { Policy } from "./panels/Policy.tsx";
-import { Tabs, type Tab } from "./Tabs.tsx";
-import { Toast } from "./Toast.tsx";
+import { SaveGame } from "./modals/SaveGame.tsx";
+import { RouterPanel } from "./RouterPanel.tsx";
 import { TopBar } from "./TopBar.tsx";
+import { bottomTab, modal, type BottomTab } from "./uiState.ts";
 
-const RIGHT_TABS: readonly Tab[] = [
-  { id: "peers", label: "Peers", render: () => <Peers /> },
-  { id: "customers", label: "Customers", render: () => <Customers /> },
-  { id: "policy", label: "Policy", render: () => <Policy /> },
-  { id: "lg", label: "Looking glass", render: () => <LookingGlass /> },
+const TABS: readonly { id: BottomTab; label: string; body: FunctionComponent }[] = [
+  { id: "config", label: "Config", body: ConfigEditor },
+  { id: "terminal", label: "Terminal", body: Terminal },
+  { id: "log", label: "Log", body: Log },
+  { id: "bills", label: "Bills", body: Bills },
+  { id: "score", label: "Score", body: Score },
 ];
 
-const BOTTOM_TABS: readonly Tab[] = [
-  { id: "report", label: "Report", render: () => <Report /> },
-  { id: "log", label: "Log", render: () => <Log /> },
-  { id: "traceroute", label: "Traceroute", render: () => <Traceroute /> },
-  { id: "tutorial", label: "Tutorial", render: () => <Tutorial /> },
-];
+function BottomTabs() {
+  const current = TABS.find((t) => t.id === bottomTab.value) ?? TABS[0]!;
+  const Body = current.body;
+  return (
+    <div class="tabs bottom">
+      <div class="tab-bar" role="tablist">
+        {TABS.map((t) => (
+          <button type="button" role="tab" aria-selected={t.id === current.id} class={t.id === current.id ? "tab active" : "tab"} onClick={() => (bottomTab.value = t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div class="tab-body" role="tabpanel">
+        <Body />
+      </div>
+    </div>
+  );
+}
 
 export function Layout() {
   return (
     <div class="game">
       <TopBar />
-      <TutorialHint />
       <div class="main">
         <div class="centre">
           <MapView />
-          <Tabs class="bottom" tabs={BOTTOM_TABS} />
+          <BottomTabs />
         </div>
         <aside class="side">
-          <CityPanel />
-          <Tabs class="right" tabs={RIGHT_TABS} />
+          <RouterPanel />
         </aside>
       </div>
-      <div class="overlays">
-        <Explainer />
-        <EndScreen />
-      </div>
-      <Toast />
+      {modal.value === "save" ? <SaveGame /> : <BuildModal />}
     </div>
   );
 }

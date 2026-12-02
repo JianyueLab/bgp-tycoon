@@ -24,7 +24,6 @@ ENV NODE_ENV=production PORT=8080 DATA_DIR=/data STATIC_DIR=/app/packages/web/di
     BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 COPY --from=deps /app/package.json /app/bun.lock ./
 COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/packages/sim ./packages/sim
 COPY --from=deps /app/packages/server ./packages/server
 COPY --from=build /app/packages/web/dist ./packages/web/dist
 RUN mkdir -p /data && chown bun:bun /data

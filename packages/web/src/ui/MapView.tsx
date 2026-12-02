@@ -13,9 +13,10 @@ import {
   type Camera,
   type Zoom,
 } from "../camera.ts";
-import { cityAt, drawFrame } from "../render/map.ts";
 import { drawTerrain, generateTerrain } from "../render/terrain.ts";
-import { selection, view, world } from "../store.ts";
+import { drawFrame, routerAt } from "../render/map.ts";
+import { selectedRouter, view, world } from "../store.ts";
+import { mapMode } from "./uiState.ts";
 
 /** Pointer travel (CSS px) below which a press counts as a click, not a drag. */
 const CLICK_SLOP = 4;
@@ -23,13 +24,13 @@ const CLICK_SLOP = 4;
 export function MapView() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const w = world.value;
-  const seed = w?.seed;
+  const seed = world.value?.seed;
 
   useEffect(() => {
     const wrap = wrapRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
+    const w = world.peek();
     if (!wrap || !canvas || !ctx || !w) return;
 
     const terrain = document.createElement("canvas");
@@ -38,8 +39,8 @@ export function MapView() {
     const tctx = terrain.getContext("2d");
     if (tctx) drawTerrain(tctx, generateTerrain(w.seed, w.cities));
 
-    // The camera works in device pixels: the backing store matches the device-pixel box and the
-    // CSS size is backing / dpr, so the integer scale lands on whole device pixels at any DPR.
+    // The camera works in device pixels: the backing store matches the device-pixel box and the CSS size is
+    // backing / dpr, so the integer scale lands on whole device pixels at any DPR.
     let camera: Camera | null = null;
     let backing: BackingSize = backingSize(1, 1, 1, null);
     let last = { cssW: wrap.clientWidth, cssH: wrap.clientHeight, box: null as { w: number; h: number } | null };
@@ -65,8 +66,7 @@ export function MapView() {
     } catch {
       ro.observe(wrap); // browsers without device-pixel-content-box
     }
-    // A DPR change (browser zoom, other monitor) may not resize the element. Refit: backingSize drops
-    // a device box that no longer matches the new DPR, and a later observer callback corrects it.
+    // A DPR change may not resize the element; refit (backingSize drops a device box that no longer matches).
     let dprQuery: MediaQueryList | null = null;
     const onDpr = () => {
       dprQuery?.removeEventListener("change", onDpr);
@@ -80,12 +80,11 @@ export function MapView() {
     const frame = (time: number) => {
       const wv = world.value;
       const vv = view.value;
-      if (camera && wv && vv) drawFrame(ctx, { world: wv, view: vv, camera, time, terrain, selectedCity: selection.value?.id ?? null });
+      if (camera && wv && vv) drawFrame(ctx, { mode: mapMode.value, world: wv, view: vv, camera, time, terrain, selectedRouter: selectedRouter.value });
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
 
-    // Pointer positions are converted to device pixels; drag tracks the last applied device position.
     let drag: { id: number; x: number; y: number; travel: number } | null = null;
     const local = (e: MouseEvent) => {
       const r = canvas.getBoundingClientRect();
@@ -118,8 +117,8 @@ export function MapView() {
       if (!click || !camera || !wv) return;
       const p = local(e);
       const m = screenToMap(camera, p.x, p.y);
-      const id = cityAt(wv, m.x, m.y);
-      selection.value = id === null ? null : { kind: "city", id };
+      const id = routerAt(wv, m.x, m.y);
+      if (id !== null) selectedRouter.value = id;
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -144,7 +143,7 @@ export function MapView() {
       canvas.removeEventListener("pointercancel", onUp);
       canvas.removeEventListener("wheel", onWheel);
     };
-    // The terrain and camera belong to one world seed; links growing must not reset them.
+    // The terrain and camera belong to one world seed; structural changes must not reset them.
   }, [seed]);
 
   return (

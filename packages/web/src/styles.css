@@ -22,14 +22,16 @@ body {
 
 .topbar {
   display: flex;
-  gap: 24px;
+  gap: 16px;
   align-items: center;
   height: 32px;
   padding: 0 12px;
   background: var(--c-night);
   border-bottom: 2px solid var(--c-greyDark);
   white-space: nowrap;
-  overflow: hidden;
+  /* Visible and above the map: the build menu drops down over it. */
+  position: relative;
+  z-index: 5;
 }
 
 .topbar .id {
@@ -42,15 +44,6 @@ body {
 
 .topbar .cash.negative {
   color: var(--c-red);
-}
-
-.topbar .speed {
-  min-width: 36px;
-  color: var(--c-green);
-}
-
-.topbar .speed.paused {
-  color: var(--c-amber);
 }
 
 .topbar .latest {
@@ -81,13 +74,22 @@ body {
   cursor: grabbing;
 }
 
-.start,
 .notice {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   height: 100%;
+  gap: 16px;
+}
+
+.start {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100%;
+  padding: 48px 0;
   gap: 16px;
 }
 
@@ -105,14 +107,12 @@ body {
   color: var(--c-amber);
 }
 
-/* Continue, New free play and Daily challenge share one box style and width. */
-.start form,
 .start section {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 320px;
+  width: 880px;
   padding: 16px 24px;
   background: var(--c-night);
   border: 2px solid var(--c-greyDark);
@@ -128,13 +128,30 @@ body {
   align-items: center;
 }
 
-.start label input {
+.start label input[name="seed"] {
   flex: 1;
   min-width: 0;
 }
 
+.start fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.start legend {
+  padding: 0 0 4px;
+  color: var(--c-grey);
+}
+
+.start .difficulty {
+  display: block;
+  margin: 4px 0;
+}
+
 .start input,
-.start button {
+.start button,
+.start .import {
   font: inherit;
   color: var(--c-text);
   background: var(--c-black);
@@ -143,8 +160,13 @@ body {
   padding: 4px 8px;
 }
 
+.start input[type="radio"] {
+  accent-color: var(--c-green);
+}
+
 .start input:focus,
-.start button:focus-visible {
+.start button:focus-visible,
+.start .import:focus-within {
   outline: 2px solid var(--c-green);
   outline-offset: 0;
 }
@@ -159,6 +181,26 @@ body {
 .start button:disabled {
   background: var(--c-grey);
   cursor: default;
+}
+
+/* The file input stays in the label (clicking the label opens it) but its native button is hidden. */
+.start .import {
+  display: inline-block;
+  cursor: pointer;
+}
+
+.start .import input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.slot-buttons {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  white-space: nowrap;
 }
 
 .notice p {
@@ -200,13 +242,9 @@ body {
   background: var(--c-night);
 }
 
-.tabs.right {
-  flex: 1;
-}
-
 .tabs.bottom {
   box-sizing: border-box;
-  height: 180px;
+  height: 280px;
   flex: none;
   border-top: 2px solid var(--c-greyDark);
 }
@@ -229,12 +267,6 @@ body {
   cursor: pointer;
 }
 
-/* Four labels share the 360 px panel; widths follow the label length. */
-.tabs.right .tab {
-  flex: auto;
-  padding: 4px 0;
-}
-
 .tab.active {
   color: var(--c-green);
   background: var(--c-black);
@@ -245,16 +277,6 @@ body {
   min-height: 0;
   overflow: auto;
   padding: 8px 12px;
-}
-
-/* Six rows must fit the 180 px strip without scrolling. */
-.report table {
-  border-collapse: collapse;
-}
-
-.report td {
-  padding: 0 12px 0 0;
-  line-height: 20px;
 }
 
 .side h2,
@@ -327,67 +349,12 @@ body {
   margin: 4px 0;
 }
 
-.city-panel {
-  flex: none;
-  max-height: 45%;
-  overflow: auto;
-  padding: 8px 12px;
-  border-bottom: 2px solid var(--c-greyDark);
-}
-
-.city-panel header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.city-panel .close {
-  border: 0;
-  background: none;
-}
-
-.actions,
-.row-line,
-.buy-transit,
-.request-peering {
+.actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
   margin: 4px 0;
-}
-
-.as-list {
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.kind {
-  display: inline-block;
-  width: 64px;
-  color: var(--c-grey);
-}
-
-.kind.tier1 {
-  color: var(--c-cyan);
-}
-
-.kind.tier2 {
-  color: var(--c-green);
-}
-
-.kind.bad {
-  color: var(--c-red);
-}
-
-.link-row {
-  padding: 4px 0;
-  border-bottom: 2px solid var(--c-greyDark);
-}
-
-.link-row.down {
-  color: var(--c-red);
 }
 
 .bar {
@@ -424,15 +391,17 @@ body {
   z-index: 20;
 }
 
-.looking-glass tr.best {
-  color: var(--c-green);
-}
-
-/* Daily challenge: start-screen secondary button, end-screen submit form and the leaderboard. */
-.start button.secondary {
+.start button.secondary,
+.start .import {
   color: var(--c-text);
   background: var(--c-black);
   border-color: var(--c-grey);
+}
+
+.start button.danger {
+  color: var(--c-white);
+  background: var(--c-redDark);
+  border-color: var(--c-red);
 }
 
 .error {
@@ -440,60 +409,3 @@ body {
   color: var(--c-red);
 }
 
-.daily-submit,
-.daily-result {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 12px 0;
-}
-
-.daily-submit h3,
-.leaderboard h3 {
-  margin: 0;
-  font-size: 14px;
-  color: var(--c-amber);
-}
-
-.daily-submit label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.daily-submit input,
-.daily-submit button {
-  font: inherit;
-  color: var(--c-text);
-  background: var(--c-black);
-  border: 2px solid var(--c-grey);
-  padding: 4px 8px;
-}
-
-.daily-submit button:not(:disabled) {
-  color: var(--c-black);
-  background: var(--c-green);
-  cursor: pointer;
-}
-
-.daily-result .submitted {
-  margin: 0;
-  color: var(--c-green);
-}
-
-.leaderboard {
-  max-height: 240px;
-  overflow-y: auto;
-}
-
-.leaderboard p {
-  margin: 4px 0;
-}
-
-.leaderboard td {
-  padding: 0 8px 0 0;
-}
-
-.leaderboard tr.me {
-  color: var(--c-green);
-}

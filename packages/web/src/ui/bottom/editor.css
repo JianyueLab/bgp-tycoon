@@ -1,0 +1,282 @@
+/* Config editor and terminal. Colours from palette.ts via --c-* custom properties. Whole-pixel sizes only. */
+
+.cfg,
+.term {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  background: var(--c-black);
+}
+
+.cfg-empty,
+.term-empty {
+  padding: 12px;
+  color: var(--c-grey);
+}
+
+.cfg-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cfg-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--c-night);
+  border-bottom: 2px solid var(--c-greyDark);
+  white-space: nowrap;
+}
+
+/* The buttons keep their size; the file name and the status give way (ellipsis) when the toolbar is narrow. */
+.cfg-toolbar button {
+  flex: none;
+}
+
+.cfg-file,
+.cfg-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cfg-file {
+  color: var(--c-white);
+  margin-right: 8px;
+}
+
+.cfg-status-ok {
+  color: var(--c-green);
+}
+
+.cfg-status-error {
+  color: var(--c-red);
+}
+
+.cfg-status-info {
+  color: var(--c-cyan);
+}
+
+.cfg-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.cfg-gutter-wrap {
+  overflow: hidden;
+  background: var(--c-night);
+  border-right: 2px solid var(--c-greyDark);
+}
+
+.cfg-gutter {
+  padding: 4px 0;
+}
+
+.cfg-ln {
+  height: 20px;
+  min-width: 40px;
+  padding: 0 6px;
+  text-align: right;
+  color: var(--c-grey);
+}
+
+.cfg-ln-error {
+  color: var(--c-white);
+  background: var(--c-redDark);
+}
+
+.cfg-ln-warning {
+  color: var(--c-black);
+  background: var(--c-amber);
+}
+
+.cfg-code {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.cfg-hl,
+.cfg-text {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  font: inherit;
+  line-height: 20px;
+  tab-size: 4;
+  white-space: pre;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.cfg-hl {
+  pointer-events: none;
+  color: var(--c-text);
+  overflow: hidden;
+}
+
+.cfg-text {
+  resize: none;
+  outline: none;
+  color: transparent;
+  background: transparent;
+  caret-color: var(--c-white);
+}
+
+.cfg-text::selection {
+  color: transparent;
+  background: var(--c-shallow);
+}
+
+.hl-keyword {
+  color: var(--c-cyan);
+}
+
+.hl-string {
+  color: var(--c-amber);
+}
+
+.hl-number {
+  color: var(--c-green);
+}
+
+.hl-comment {
+  color: var(--c-grey);
+}
+
+.cfg-diags {
+  max-height: 100px;
+  margin: 0;
+  padding: 4px 8px;
+  overflow: auto;
+  list-style: none;
+  background: var(--c-night);
+  border-top: 2px solid var(--c-greyDark);
+}
+
+.cfg-diag {
+  cursor: pointer;
+}
+
+.cfg-diag-error {
+  color: var(--c-red);
+}
+
+.cfg-diag-warning {
+  color: var(--c-amber);
+}
+
+.cfg-side {
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  min-height: 0;
+  background: var(--c-night);
+  border-left: 2px solid var(--c-greyDark);
+}
+
+.cfg-history,
+.cfg-diff {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.cfg-side-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--c-white);
+  border-bottom: 2px solid var(--c-greyDark);
+}
+
+.cfg-history-none,
+.cfg-diff-none {
+  padding: 8px;
+  color: var(--c-grey);
+}
+
+.cfg-history-list {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.cfg-version {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 8px;
+}
+
+.cfg-version span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfg-diff-text {
+  flex: 1;
+  margin: 0;
+  padding: 4px 8px;
+  overflow: auto;
+}
+
+.diff-add {
+  color: var(--c-green);
+}
+
+.diff-del {
+  color: var(--c-red);
+}
+
+.diff-same {
+  color: var(--c-grey);
+}
+
+.term {
+  cursor: text;
+}
+
+.term-out {
+  flex: 1;
+  padding: 4px 8px;
+  overflow: auto;
+}
+
+.term-prompt {
+  color: var(--c-green);
+}
+
+.term-text {
+  margin: 0;
+  color: var(--c-text);
+}
+
+.term-line {
+  display: flex;
+  gap: 8px;
+}
+
+.term-input {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  font: inherit;
+  color: var(--c-white);
+  background: transparent;
+  caret-color: var(--c-white);
+}

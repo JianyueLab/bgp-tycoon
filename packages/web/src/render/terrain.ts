@@ -1,4 +1,5 @@
-import { hashString, MAP_H, MAP_W, type City } from "@bgp-tycoon/sim";
+import type { City } from "@bgp-tycoon/core";
+import { hashString, MAP_H, MAP_W } from "@bgp-tycoon/engine";
 import { TILE_PX } from "../camera.ts";
 import { PALETTE, type PaletteColour } from "./palette.ts";
 

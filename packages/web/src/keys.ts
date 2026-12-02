@@ -19,6 +19,8 @@ export function bindKeys(target: EventTarget, ctl: SpeedControl): () => void {
   const onKey = (ev: Event) => {
     const e = ev as KeyboardEvent;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+    // Space activates a focused button or link; it must not also toggle the pause.
+    if (e.code === "Space" && e.target instanceof Element && e.target.closest("button, a[href], [role=button]")) return;
     if (e.code === "Space") {
       e.preventDefault();
       const cur = ctl.getSpeed();

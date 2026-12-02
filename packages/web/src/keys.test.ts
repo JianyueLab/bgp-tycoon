@@ -42,6 +42,24 @@ test("Space toggles pause and 1/2/3 set speed", () => {
   press("Space", input);
   expect(speed).toBe(1);
 
+  // Space on a focused button, link or role=button activates it and leaves the pause alone; digits still work.
+  const button = document.createElement("button");
+  const link = document.createElement("a");
+  link.href = "#x";
+  const role = document.createElement("div");
+  role.setAttribute("role", "button");
+  const inner = document.createElement("span");
+  role.appendChild(inner);
+  document.body.append(button, link, role);
+  for (const el of [button, link, inner]) {
+    const ev = press("Space", el);
+    expect(ev.defaultPrevented).toBe(false);
+  }
+  expect(speed).toBe(1);
+  press("Digit2", button);
+  expect(speed).toBe(2);
+  press("Digit1");
+
   unbind();
   press("Digit2");
   expect(speed).toBe(1);
