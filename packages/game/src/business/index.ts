@@ -3,6 +3,8 @@ import type { Flow, NetState } from "@bgp-tycoon/net";
 import type { GameState } from "../state.ts";
 import { UPSTREAM_A, UPSTREAM_B } from "../world.ts";
 import { firstHost } from "./customers.ts";
+import { faultsMorning } from "./faults.ts";
+import { generatorMorning } from "./generator.ts";
 import { leaksCheck, leaksMorning } from "./leaks.ts";
 import { provisionCheck, provisioningMorning } from "./provisioning.ts";
 import { MARKET, salesMorning } from "./sales.ts";
@@ -14,6 +16,8 @@ export { customerOf, customerResources, deviceIdOf, xcIdOf } from "./customers.t
 export { acceptCounter, decide, marketRate, MARKET, quote, quoteScore, counterOf, penaltyFor, ACCEPT_SCORE, COUNTER_SCORE } from "./sales.ts";
 export { customerByContract, customerUp, FOREIGN, importFiltered, sendLoa } from "./provisioning.ts";
 export { misannounce, LEAK_DAYS } from "./leaks.ts";
+export { FAULTS, FAULT_CHANCE, openFault, ticketAction, type FaultTemplate, type TicketActionResult } from "./faults.ts";
+export { generatorOn, renew, RENEWAL_NOTICE } from "./generator.ts";
 
 export function newBusiness(seed: number): BusinessState {
   return {
@@ -28,12 +32,14 @@ export function newBusiness(seed: number): BusinessState {
   };
 }
 
-/** Morning, before the physical state settles: customer answers, provisioning confirmations, leaks, SLA clocks. */
+/** Morning, before the physical state settles: customer answers, provisioning confirmations, leaks, SLA clocks, then the generator. */
 export function businessMorning(s: GameState): void {
   salesMorning(s);
   provisioningMorning(s);
   leaksMorning(s);
+  faultsMorning(s);
   ticketsMorning(s);
+  generatorMorning(s);
 }
 
 /** After the network was recomputed: simulation-checked progress (provisioning, leak tickets). */

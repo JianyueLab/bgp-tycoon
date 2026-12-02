@@ -1,7 +1,7 @@
 /** Typed request/response RPC between the desktop (main thread) and the simulation worker. */
-import type { Alert, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, MailAction, MonitorView, Order, OrderLine, Quote, Sample, ServiceTicket } from "@bgp-tycoon/game";
+import type { Alert, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, MailAction, MonitorView, Order, OrderLine, Quote, Sample, ServiceTicket, TicketActionResult } from "@bgp-tycoon/game";
 
-export type { Alert, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, MailAction, MonitorView, Order, OrderLine, Quote, Sample, ServiceTicket };
+export type { Alert, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, MailAction, MonitorView, Order, OrderLine, Quote, Sample, ServiceTicket, TicketActionResult };
 
 export interface DeviceView {
   id: string;
@@ -94,12 +94,16 @@ export interface GameApi {
   sendLoa(contractId: string): void;
   /** Service tickets, newest first. */
   ticketsView(): ServiceTicket[];
+  /** Takes a handling option on an open fault ticket: the right one resolves it, a wrong one waits for the customer. Throws when not allowed. */
+  ticketAction(ticketId: string, optionId: string): TicketActionResult;
+  /** Renews a customer contract within 30 days of its end, for another full term. */
+  renew(contractId: string): Contract;
 }
 
 export type Method = keyof GameApi;
 
 /** Methods after which the worker pushes a fresh view. */
-export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert", "quote", "acceptCounter", "sendLoa"];
+export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert", "quote", "acceptCounter", "sendLoa", "ticketAction", "renew"];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
 
@@ -122,7 +126,7 @@ export interface Port {
   addEventListener(type: "error" | "messageerror", listener: (event: Event) => void): void;
 }
 
-const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert", "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView"];
+const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert", "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "ticketAction", "renew"];
 
 export function createClient(port: Port): Client {
   let nextId = 1;

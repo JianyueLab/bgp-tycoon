@@ -1,5 +1,6 @@
 import { parsePrefix } from "@bgp-tycoon/net";
 import { STATE_VERSION, type GameState } from "./state.ts";
+import { FAULTS } from "./business/faults.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -212,7 +213,7 @@ const isServiceTicket = (t: unknown): boolean =>
   isNum(t.dueDay) &&
   typeof t.breached === "boolean" &&
   orNull(t.resolvedDay, isNum) &&
-  orNull(t.template, isStr) &&
+  orNull(t.template, (v) => typeof v === "string" && Object.hasOwn(FAULTS, v)) &&
   listOf(t.options, (o) => isObject(o) && [o.id, o.label, o.hint].every(isStr) && typeof o.tried === "boolean") &&
   orNull(t.waitUntil, isNum) &&
   listOf(t.log, (l) => isObject(l) && isNum(l.day) && isStr(l.text));

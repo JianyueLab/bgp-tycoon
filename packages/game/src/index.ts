@@ -11,4 +11,4 @@ export { BANKRUPTCY_DAYS } from "./finance/index.ts";
 export type { Bill, BillLine, Contract, ForecastMonth, GameOver, Party, PnlMonth, Quote, SlaCredit } from "./finance/index.ts";
 export { MONTH_DAYS } from "./calendar.ts";
 export { MARKET } from "./business/sales.ts";
-export type { BusinessView, Customer, CustomerKind, CustomerState, Enquiry, EnquiryState, Priority, ServiceTicket, Stage, TicketOption, TicketState, TicketType } from "./business/index.ts";
+export type { BusinessView, Customer, CustomerKind, CustomerState, Enquiry, EnquiryState, Priority, ServiceTicket, Stage, TicketActionResult, TicketOption, TicketState, TicketType } from "./business/index.ts";

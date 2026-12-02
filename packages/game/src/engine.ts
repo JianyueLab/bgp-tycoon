@@ -11,7 +11,7 @@ import { emptyFinance, financeMorning, forecast, profitAndLoss, signTransit, typ
 import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerEntry, type Mail, type PlayerDevice } from "./state.ts";
 import { companyName, newWorld, PLAYER, synthetic, UPSTREAM_A } from "./world.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
-import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
+import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketAction, ticketsView, type BusinessView, type Enquiry, type ServiceTicket, type TicketActionResult } from "./business/index.ts";
 import type { Quote } from "./finance/index.ts";
 
 /** What the desktop renders (the desktop's `View`). */
@@ -80,6 +80,10 @@ export interface GameEngine {
   sendLoa(contractId: string): void;
   /** Service tickets, newest first. */
   ticketsView(): ServiceTicket[];
+  /** Takes a handling option on an open fault ticket: the right one resolves it, a wrong one waits for the customer. */
+  ticketAction(ticketId: string, optionId: string): TicketActionResult;
+  /** Mail action: renews a customer contract within 30 days of its end, for another full term. */
+  renew(contractId: string): Contract;
 }
 
 /** What the Finance app shows. */
@@ -308,5 +312,7 @@ export function createGame(): GameEngine {
       net = null;
     },
     ticketsView: () => ticketsView(current()),
+    ticketAction: (ticketId, optionId) => ticketAction(current(), ticketId, optionId),
+    renew: (contractId) => structuredClone(renew(current(), contractId)),
   };
 }
