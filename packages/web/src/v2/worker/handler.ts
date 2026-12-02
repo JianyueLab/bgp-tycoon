@@ -6,18 +6,19 @@ import {
   compileOptions,
   createEngine,
   deserialize,
+  diffLines,
   engineFromState,
   MONTH_DAYS,
   monthlyProfit,
   netOf,
   operationsScore,
   ROUTER_MODELS,
+  runCommand,
   serialize,
   step,
   trafficOf,
   type Engine,
 } from "@bgp-tycoon/engine";
-import { diffLines, runCommand } from "../cli-stub.ts";
 import type { ConfigRef, FromWorker, LinkView, PortView, Query, QueryResults, SessionView, Speed, ToWorker, View } from "../protocol.ts";
 import { SNAPSHOT_EVERY, VIEW_LOG } from "../protocol.ts";
 
@@ -92,7 +93,8 @@ export function buildView(e: Engine, speed: Speed): View {
     links,
     ports,
     sessions,
-    offers: s.offers,
+    // Expired offers stay in the state until the next monthly draw; they can no longer be accepted.
+    offers: s.offers.filter((o) => o.expires >= s.day),
     ledger: s.ledger.filter((l) => l.day >= since),
     netVersion: s.netVersion,
   });
@@ -168,6 +170,9 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
       case "speed":
         speed = m.speed;
         postView();
+        return;
+      case "snapshot":
+        postSnapshot();
         return;
       case "action": {
         if (!engine) {

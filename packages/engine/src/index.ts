@@ -14,6 +14,7 @@ export { applyAction, type Action } from "./game/actions.ts";
 export { ActionError } from "./game/errors.ts";
 export { DAY_PHASES, isBillDay, step, type DayPhase } from "./game/day.ts";
 export { applyConfig, compileOptions, rollbackConfig, syncConfigs } from "./game/configs.ts";
+export { placement } from "./game/topology.ts";
 export { removeCustomer } from "./game/commercial.ts";
 export type { Change } from "./game/player-configs.ts";
 export { deserialize, serialize } from "./game/serialize.ts";

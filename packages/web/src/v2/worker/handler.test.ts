@@ -159,4 +159,17 @@ describe("v2 handler", () => {
     expect(out.at(-1)!.type).toBe("error");
     expect(h.speed).toBe(0);
   });
+
+  test("views list only open offers; snapshot requests are answered", () => {
+    const { h, out } = setup();
+    const s = h.engine!.state;
+    const asn = s.world.ases.find((a) => a.kind === "eyeball")!.asn;
+    const offer = { asn, city: 0, mbps: 100, sessionType: "default" as const, centsPerMbps: 200, created: 0 };
+    s.offers.push({ ...offer, id: 1, expires: -1 }, { ...offer, id: 2, expires: 30 });
+    h.onMessage({ type: "speed", speed: 0 });
+    expect(lastView(out).offers.map((o) => o.id)).toEqual([2]);
+    out.length = 0;
+    h.onMessage({ type: "snapshot" });
+    expect(out).toEqual([{ type: "snapshot", save: serialize(s) }]);
+  });
 });

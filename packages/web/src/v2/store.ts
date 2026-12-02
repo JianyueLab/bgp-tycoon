@@ -12,6 +12,7 @@ export const speed = signal<Speed>(0);
 export const snapshot = signal<string | null>(null);
 /** The latest worker failure. `id` makes a repeated message a new value. */
 export const workerError = signal<{ id: number; text: string } | null>(null);
+export const selectedRouter = signal<number | null>(null);
 
 /** The subset of `Worker` the client needs, so tests can pass a fake. */
 export interface WorkerLike {
@@ -92,6 +93,7 @@ function request<T>(build: (reqId: number) => ToWorker): Promise<T> {
 export const newGame = (seed: string, difficulty: Difficulty) => send({ type: "new", seed, difficulty });
 export const loadGame = (save: string) => send({ type: "load", save });
 export const setSpeed = (s: Speed) => send({ type: "speed", speed: s });
+export const requestSnapshot = () => send({ type: "snapshot" });
 export const act = (action: Action) => request<ActionResult>((reqId) => ({ type: "action", action, reqId }));
 
 /** Resolves null when no game is running or the router is not the player's. */

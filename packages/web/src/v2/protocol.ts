@@ -4,6 +4,7 @@ import type {
   Circuit,
   ConfigHistoryEntry,
   Customer,
+  DiffLine,
   Difficulty,
   GameEvent,
   IxPort,
@@ -16,7 +17,6 @@ import type {
   SessionStateName,
   TransitContract,
 } from "@bgp-tycoon/engine";
-import type { DiffLine } from "./cli-stub.ts";
 
 /** 0 = paused. */
 export type Speed = 0 | 1 | 2 | 3;
@@ -55,6 +55,8 @@ export type ToWorker =
   | { type: "load"; save: string }
   | { type: "action"; action: Action; reqId: number }
   | { type: "speed"; speed: Speed }
+  /** Asks for a `snapshot` now (autosave on page hide). */
+  | { type: "snapshot" }
   | { type: "query"; query: Query; reqId: number };
 
 export type ActionResult = { ok: true } | { ok: false; error: string; diagnostics: Diagnostic[] };
@@ -105,6 +107,7 @@ export interface View {
   links: LinkView[];
   ports: PortView[];
   sessions: SessionView[];
+  /** Open offers (not yet expired). */
   offers: Offer[];
   /** Ledger entries of the last 30 days. */
   ledger: LedgerEntry[];
@@ -118,7 +121,7 @@ export type FromWorker =
   | { type: "view"; view: View }
   | ({ type: "actionResult"; reqId: number } & ActionResult)
   | { type: "queryResult"; reqId: number; result: QueryResults[Query["kind"]] | null }
-  /** `save` is `serialize(state)`: after new/load, every applied action, every SNAPSHOT_EVERY days and at the end. */
+  /** `save` is `serialize(state)`: after new/load, every applied action, every SNAPSHOT_EVERY days, at the end and on request. */
   | { type: "snapshot"; save: string }
   /** An unexpected failure in the worker; it has paused itself. */
   | { type: "error"; message: string };
