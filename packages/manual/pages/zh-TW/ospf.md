@@ -20,7 +20,7 @@ OSPF（Open Shortest Path First，開放式最短路徑優先）是一種內部�
 
 ## Stub 介面 {#stub-interfaces}
 
-stub（被動）介面會通告自己的前綴，但不建立鄰居關係。回環介面一律是 stub。朝向其他公司的介面也要設為 stub，或乾脆不納入 OSPF：你絕不會想跟供應商或客戶建立 OSPF 鄰居。
+stub（被動）介面會宣告自己的前綴，但不建立鄰居關係。回環介面一律是 stub。朝向其他公司的介面也要設為 stub，或乾脆不納入 OSPF：你絕不會想跟供應商或客戶建立 OSPF 鄰居。
 
 ## OSPF 版本 {#ospf-versions}
 

@@ -4,11 +4,11 @@ section: Concepts
 order: 4
 topics: rpki, roa
 ---
-BGP 對別人告訴它的事照單全收。任何網路都能通告任何前綴，不論是失誤還是故意，進而把原本屬於別人的流量吸走。這稱為劫持（hijack）。
+BGP 對別人告訴它的事照單全收。任何網路都能宣告任何前綴，不論是失誤還是故意，進而把原本屬於別人的流量吸走。這稱為劫持（hijack）。
 
 RPKI（Resource Public Key Infrastructure，資源公開金鑰基礎建設）讓位址區塊的持有者發布經簽章的聲明，稱為 ROA（Route Origin Authorisation，路由起源授權）。一則 ROA 表示：這個前綴，最長到這個 max length（最大長度），可以由這個 AS 發起。
 
-會驗證路由的網路會把每則通告與已發布的 ROA 比對：
+會驗證路由的網路會把每則宣告與已發布的 ROA 比對：
 
 |狀態|意義|
 |---|---|
@@ -18,8 +18,8 @@ RPKI（Resource Public Key Infrastructure，資源公開金鑰基礎建設）讓
 
 許多網路會丟棄 invalid 路由。這帶來兩個結果：
 
-- 為你通告的每個前綴建立 ROA，讓別人能丟棄劫持你位址空間的路由。
-- 若你通告的前綴比 ROA 的 max length 允許的更細，進行驗證的網路會把它丟掉。請先更新 ROA 再通告。
+- 為你宣告的每個前綴建立 ROA，讓別人能丟棄劫持你位址空間的路由。
+- 若你宣告的前綴比 ROA 的 max length 允許的更細，進行驗證的網路會把它丟掉。請先更新 ROA 再宣告。
 
 ## 遊戲中 {#in-the-game}
 

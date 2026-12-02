@@ -19,7 +19,7 @@ export const ledger: Partial<Messages> = {
   "gameOver.cash": "現金連續 {days} 天低於零",
   "mail.bankrupt.subject": "我們破產了",
   "mail.bankrupt.body": `我們的現金已連續 {days} 天低於零，銀行已收回貸款。
-公司正在進行清算。感謝你為這張網路所做的一切。
+公司正在進行清算。感謝你為這個網路所做的一切。
 
 董事會`,
   "item.cable": "{fibre} 跳線，{m} m",
@@ -54,9 +54,9 @@ City1 Datacenter NOC
   "dc.action.uncable": "拆除線纜 {cable}",
   "dc.action.power": "將 {dev} PSU {psu} 接到供電路 {feed}",
   "dc.action.unpower": "將 {dev} PSU {psu} 斷開",
-  "dc.action.crossConnect": "將 cross-connect {xc} 移到 {panel} port {port}",
+  "dc.action.crossConnect": "將 cross-connect {xc} 移到 {panel} 埠 {port}",
   "dc.action.resetFeed": "重設 {rack} 的供電路 {feed}",
   "dc.end.port": "{dev} {port}",
-  "dc.end.panel": "{panel} port {port}",
+  "dc.end.panel": "{panel} 埠 {port}",
   "dc.end.xc": "cross-connect {xc}",
 };

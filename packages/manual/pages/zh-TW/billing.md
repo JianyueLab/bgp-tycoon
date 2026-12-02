@@ -10,8 +10,8 @@ topics: billing, bill, bankruptcy
 
 一個計費月為 28 天。每月第一天，每份合約都會為上個月產生一張帳單：
 
-1. **Commit：**commit 的 Mbps 乘以 commit 費率。
-2. **Burst：**若 95th 百分位高於 commit，差額乘以 burst 費率。
+1. **Commit：**commit 的 Mbps 乘以 commit 單價。
+2. **Burst：**若 95th 百分位高於 commit，差額乘以 burst 單價。
 3. **抵扣**（僅限客戶發票）：欠客戶的 SLA 抵扣。
 
 若合約當月只生效一部分時間，兩項費用都按比例計算。95th 百分位取自[監控](app-monitor.md)對通往對方鏈路的每日樣本，以較忙的方向為準；請參閱 [Transit](transit.md#the-95th-percentile)。
@@ -24,7 +24,7 @@ Upstream A 的合約是 600 Mbps commit，每 Mbps $1.85，burst 為 $2.50。若
 
 ## 客戶合約 {#customer-contracts}
 
-客戶合約從服務交付當天開始計費，而不是簽約當天。超過交付期限後，每個工作日都要付合約的逾期罰款。客戶上線期間，它通往你網路的鏈路每中斷一天，下一張發票就要抵扣當月 commit 費用的 10%。發票金額永遠不會低於零。
+客戶合約從服務交付當天開始計費，而不是簽約當天。超過交付期限後，每個工作日都要付合約的逾期違約金。客戶上線期間，它通往你網路的鏈路每中斷一天，下一張發票就要抵扣當月 commit 費用的 10%。發票金額永遠不會低於零。
 
 ## 破產 {#bankruptcy}
 

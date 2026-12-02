@@ -12,7 +12,7 @@ topics: tutorial, walkthrough
 - 你這端：`198.51.100.1` 與 `2001:db8:ffff::1`，
 - 他們的 AS 號碼：64600。
 
-你自己的 AS 是 64512，要通告 `203.0.113.0/24` 和 `2001:db8:100::/48`。
+你自己的 AS 是 64512，要宣告 `203.0.113.0/24` 和 `2001:db8:100::/48`。
 
 ## 1. 登入 {#1-log-in}
 
@@ -52,7 +52,7 @@ root@r1:~# ping -c 3 198.51.100.0
 
 ## 3. 設定 BIRD {#3-configure-bird}
 
-路由設定在 `/etc/bird/bird.conf`。下面這份設定會把你的前綴通告給供應商，並接受他們送來的一切：
+路由設定在 `/etc/bird/bird.conf`。下面這份設定會把你的前綴宣告給供應商，並接受他們送來的一切：
 
 ```bird
 router id 10.255.0.1;
@@ -85,7 +85,7 @@ protocol bgp upstream_a6 {
 
 `blackhole` 路由是常見的技巧。它們把整個彙總前綴放進路由表，讓 BGP 能匯出，同時丟棄送往你尚未使用位址的流量。通往實際主機的更細路由仍會勝出。
 
-匯出過濾器很重要。沒有它，BIRD 不會向 eBGP 鄰居匯出任何東西（[RFC 8212](bird-bgp.md#import-and-export-defaults)）。若用 `export all`，你還會把從供應商學到的一切重新通告回網際網路，等於替別人當 transit。只匯出你自己的前綴。
+匯出過濾器很重要。沒有它，BIRD 不會向 eBGP 鄰居匯出任何東西（[RFC 8212](bird-bgp.md#import-and-export-defaults)）。若用 `export all`，你還會把從供應商學到的一切重新宣告回網際網路，等於替別人當 transit。只匯出你自己的前綴。
 
 ## 4. 套用並檢查 {#4-apply-and-check}
 

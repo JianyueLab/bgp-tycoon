@@ -6,7 +6,7 @@ topics: cabling, cable, patch-panel, cross-connect
 ---
 兩個埠之間的鏈路，只有在兩者之間有一條完整的實體路徑，且沿途一切都相符時才會啟用。
 
-## 線材 {#cables}
+## 線纜 {#cables}
 
 跳線是兩端都是 LC 接頭的光纖，分為兩種：
 
@@ -15,7 +15,7 @@ topics: cabling, cable, patch-panel, cross-connect
 |多模（MMF）|SR 與 SR4 optic（光模組），短距離|
 |單模（SMF）|LR 與 LR4 optic，長距離|
 
-長度有 1 m、3 m 和 10 m。請參閱[線材](ds-cables.md)。
+長度有 1 m、3 m 和 10 m。請參閱[線纜](ds-cables.md)。
 
 ## 配線架 {#patch-panels}
 
@@ -27,12 +27,12 @@ cross-connect（交叉連接）是資料中心從你的配線架拉到同一棟�
 
 ## 鏈路狀態 {#link-state}
 
-對每條鏈路，遊戲會從一個設備埠沿著線材，經過配線架和 cross-connect，一路追到遠端。符合下列條件時鏈路才會啟用：
+對每條鏈路，遊戲會從一個設備埠沿著線纜，經過配線架和 cross-connect，一路追到遠端。符合下列條件時鏈路才會啟用：
 
 1. 路徑兩端都終止在設備埠上（或終止在已就緒供應商的 cross-connect 上），
 2. 兩個埠都插有 optic，
 3. 兩個 optic 類型和速度相同，
-4. 線材的光纖與 optic 相符，
+4. 線纜的光纖與 optic 相符，
 5. 兩台設備都有供電，
 6. 兩個介面在管理上都是啟用的，
 7. 接收光功率不低於 optic 的靈敏度。

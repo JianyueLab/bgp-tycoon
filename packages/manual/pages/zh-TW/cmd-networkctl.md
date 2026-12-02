@@ -19,7 +19,7 @@ Usage: networkctl [list [IFACE...] | status [IFACE...] | reload]
 |---|---|
 |`routable`|已啟用、有載波且有位址|
 |`carrier`|已啟用、有載波，沒有位址|
-|`no-carrier`|已啟用但沒有載波：請檢查線材、optic（光模組）和遠端|
+|`no-carrier`|已啟用但沒有載波：請檢查線纜、optic（光模組）和遠端|
 |`off`|管理上關閉，或未受管理|
 
 有 `.network` 檔案與介面相符時，SETUP 為 `configured`；沒有相符的檔案時為 `unmanaged`。

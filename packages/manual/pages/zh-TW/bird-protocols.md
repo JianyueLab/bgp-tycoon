@@ -103,7 +103,7 @@ protocol ospf v3 core6 {
 - `area` 接受數字（`0`）或點分 id（`0.0.0.0`）。
 - `interface` 接受一個或多個樣式，可選擇附上區塊：
   - `cost N;` 鏈路成本，預設 10。OSPF 偏好總成本最低的路徑。
-  - `stub;` 或 `stub yes;` 會通告該介面的前綴，但不在上面建立鄰居。除非寫 `stub no;`，否則 `lo` 一律是 stub。
+  - `stub;` 或 `stub yes;` 會宣告該介面的前綴，但不在上面建立鄰居。除非寫 `stub no;`，否則 `lo` 一律是 stub。
   - `type`、`hello`、`dead`、`retransmit`、`wait`、`priority` 及其他計時器選項會被接受但忽略。
 - 已被前面的樣式或區域比對到的介面，保留第一次的比對結果。
 - 匯入過濾器只能是 `all`，匯出過濾器只能是 `none`：不支援把其他路由重新分配進 OSPF。回環位址和鏈路前綴放在 OSPF，其他一切放在 BGP。

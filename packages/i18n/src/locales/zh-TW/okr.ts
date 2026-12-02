@@ -5,12 +5,12 @@ export const okr: Partial<Messages> = {
   "okr.sign-customers.title": "簽下 {n, plural, other {# 位新客戶}}",
   "okr.live-customers.title": "讓 {n, plural, other {# 位客戶}}上線",
   "okr.both-upstreams.title": "兩個上游都承載流量",
-  "okr.sla-breaches.title": "客戶 SLA 違約最多 {n, plural, other {# 次}}",
+  "okr.sla-breaches.title": "客戶 SLA 違反最多 {n, plural, other {# 次}}",
   "okr.gross-margin.title": "毛利率至少 {pct}%",
-  "okr.routing-hygiene.title": "每個 prefix 都有 ROA 與 route object",
+  "okr.routing-hygiene.title": "每個前綴都有 ROA 與 route object",
   "okr.no-security.title": "零資安事件",
   "okr.dual-fed.title": "新增 {n, plural, other {# 台雙路供電設備}}",
-  "okr.ix-peering.title": "至少一個 IX peering 會話上線",
+  "okr.ix-peering.title": "至少一個 IX peering 會話已建立",
   "okr.reputation.title": "聲譽提升至 {pct}%",
   "okr.resolve-tickets.title": "在 SLA 內解決 {n, plural, other {# 張服務工單}}",
   "okr.cash-growth.title": "現金增加 {usd, money}",
@@ -37,7 +37,7 @@ Dana`,
 {objectives, lines}
 
 董事會在下一季第一天評級：三項全完成為 A（注資 +{a, money}），兩項為 B（+{b, money}），一項為 C，
-全未完成為 D（−{d, money}）。進度請看 OKR app。
+全未完成為 D（−{d, money}）。進度請看 OKR 應用程式。
 
 Dana`,
 };

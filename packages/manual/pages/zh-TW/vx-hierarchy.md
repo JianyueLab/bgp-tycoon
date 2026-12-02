@@ -76,7 +76,7 @@ set protocols ospf3 area 0 interface xe-0/0/2 metric 10
 |---|---|
 |`area ID interface IF`|在該區域的這個介面上執行 OSPF|
 |`… metric N`|介面成本。預設 1（`lo0` 為 0）|
-|`… passive`|通告介面的子網路但不建立鄰接關係|
+|`… passive`|宣告介面的子網路但不建立鄰接關係|
 
 BIRD 的預設成本是 10。vx-edge 與 linux-bird 路由器共用同一個網路時，請在 vx-edge 上設定 `metric 10`（或在 BIRD 中設定 `cost`），讓兩邊對路徑的判斷一致。請參閱 [OSPF](ospf.md)。
 
@@ -121,4 +121,4 @@ set protocols bgp group core neighbor 203.0.113.2
 
 `set … import P` 會把 P 加到鏈的尾端，而不是取代原有內容。要從鏈中移除政策，請用 `delete … import OLD`，並以 `show` 檢查。
 
-沒有任何政策時，**external** 群組什麼都不接受、什麼都不通告。**internal** 群組接受一切，並通告它所使用的 BGP 路由。政策鏈如何評估，請見[路由政策](vx-policy.md)頁面。
+沒有任何政策時，**external** 群組什麼都不接受、什麼都不宣告。**internal** 群組接受一切，並宣告它所使用的 BGP 路由。政策鏈如何評估，請見[路由政策](vx-policy.md)頁面。

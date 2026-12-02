@@ -22,7 +22,7 @@ SFP+ optic 只能插 SFP+ 埠，QSFP28 optic 只能插 QSFP28 埠。
 |`QSFP28-100G-SR4`|100G|多模|100 m|
 |`QSFP28-100G-LR4`|100G|單模|10 km|
 
-SR 代表短距離（short reach），LR 代表長距離（long reach）。鏈路兩端必須使用相同類型。SR optic 較便宜，在建築物內就夠用。LR optic 用於連到其他建築物的鏈路，也是大多數供應商在 cross-connect（交叉連接）上要求的類型。完整數據請見 [optic 規格表](ds-optics.md)。
+SR 代表短距離（short reach），LR 代表長距離（long reach）。鏈路兩端必須使用相同類型。SR optic 較便宜，在建築物內就夠用。LR optic 用於連到其他建築物的鏈路，也是大多數供應商在 cross-connect（交叉連接）上要求的類型。完整規格請見 [optic 規格表](ds-optics.md)。
 
 ## 光功率 {#optical-power}
 

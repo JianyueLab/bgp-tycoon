@@ -5,8 +5,8 @@ export const systemMail: Partial<Messages> = {
   "mail.rir.approved.subject": "[{app}] IPv{af} 分配已核准：{prefix}",
   "mail.rir.approved.body": `您的申請 {app} 已核准。{prefix} 現已登記至 AS{asn}。
 
-宣告之前，請在 RIR（區域網際網路註冊管理機構）入口網站建立 {route} 物件與 ROA（路由來源授權）：
-上游與 route server 會依 IRR 資料建立 prefix 過濾器，並丟棄 RPKI-invalid 的路由。
+宣告之前，請在 RIR（區域網際網路註冊管理機構）入口網站建立 {route} 物件與 ROA（路由起源授權）：
+上游與 route server 會依 IRR 資料建立前綴過濾器，並丟棄 RPKI-invalid 的路由。
 
 RIR Hostmaster`,
   "mail.rir.info.subject": "[{app}] 需要補充資料",

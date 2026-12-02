@@ -79,9 +79,9 @@ set protocols bgp group a neighbor 198.51.100.0
 
 ## 政策鏈與預設值 {#chains-and-defaults}
 
-一個會話的 `import`（或 `export`）可以列出多個政策：`import [ mark take ]`。它們會被當成一整串 term 依序嘗試。若沒有任何 term 接受或拒絕某條路由，就由**預設政策**決定：匯入時接受所有路由；匯出時只通告 BGP 路由。
+一個會話的 `import`（或 `export`）可以列出多個政策：`import [ mark take ]`。它們會被當成一整串 term 依序嘗試。若沒有任何 term 接受或拒絕某條路由，就由**預設政策**決定：匯入時接受所有路由；匯出時只宣告 BGP 路由。
 
-這個預設值在匯出給上游時很重要。下面這個政策會通告你的靜態路由，但因為它從不拒絕其他任何東西，你學到的每條 BGP 路由都會落到預設政策而一併被通告出去，形成路由洩漏：
+這個預設值在匯出給上游時很重要。下面這個政策會宣告你的靜態路由，但因為它從不拒絕其他任何東西，你學到的每條 BGP 路由都會落到預設政策而一併被宣告出去，形成路由洩漏：
 
 ```vendorx
 set routing-options autonomous-system 64512

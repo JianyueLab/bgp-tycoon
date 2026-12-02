@@ -45,7 +45,7 @@ const storyMail: Partial<Messages> = {
 
 Upstream A（AS{upAsn}）已經接到 {host} 的 {iface}；他們的開通郵件裡有鏈路位址，應該已經在你的收件匣了。
 
-第一項工作：和 Upstream A 建立 IPv4 與 IPv6 的 BGP（邊界閘道協定）會話，並把我們的兩個 prefix 宣告給他們。
+第一項工作：和 Upstream A 建立 IPv4 與 IPv6 的 BGP（邊界閘道協定）會話，並把我們的兩個前綴宣告給他們。
 打開終端機，執行 "ssh {host}"。介面設定在 /etc/systemd/network/*.network
 （用 "networkctl reload" 套用）；BGP 設定在 /etc/bird/bird.conf（用 "birdc configure" 套用）。
 "birdc show protocols" 和 "birdc show route" 可以看進度。
@@ -70,7 +70,7 @@ Dana`,
 
 Upstream {label} 開通部`,
   "mail.tracerouteAsk.subject": "Re: 歡迎 — 會話已建立",
-  "mail.tracerouteAsk.body": `做得好：Upstream A 那邊兩個會話都是 Established，也收到了我們的 prefix。
+  "mail.tracerouteAsk.body": `做得好：Upstream A 那邊兩個會話都是 Established，也收到了我們的前綴。
 
 接下來證明我們能透過他們連上網際網路：在 {host} 上執行
 
@@ -89,7 +89,7 @@ Dana`,
   "mail.secondUpstream.body": `Upstream B（AS{asn}）已經接到 {iface}；他們的開通郵件裡有位址。
 
 和 B 建立 IPv4、IPv6 兩個會話，A 保持運作。B 每 Mbps 比較便宜，所以只要 B 正常，我希望出站流量都從 B 走：
-讓來自 B 的路由 local-pref 高於來自 A 的路由（在 import filter 裡設 bgp_local_pref）。例如 {probe} 應該經由 B 出去。
+讓來自 B 的路由 local-pref 高於來自 A 的路由（在匯入過濾器裡設 bgp_local_pref）。例如 {probe} 應該經由 B 出去。
 
 Dana`,
   "mail.finished.subject": "Re: 第二個上游：優先走 B",
@@ -111,7 +111,7 @@ Dana`,
 
 Dana`,
   "mail.r2Racked.subject": "Re: 第二台路由器：r2",
-  "mail.r2Racked.body": `r2 已上架、雙路供電，和 r1 的鏈路也亮了。現在讓兩台路由器成為同一張網路：
+  "mail.r2Racked.body": `r2 已上架、雙路供電，和 r1 的鏈路也亮了。現在讓兩台路由器成為同一個網路：
 
 - 給 r2 一個 loopback（203.0.113.2/32、2001:db8:100::2/128），並為 r1–r2 鏈路配位址（例如 10.0.12.0/31）。
 - 在 r1 與 r2 之間透過 eth3 跑 OSPF，loopback 設為 stub 介面。
@@ -124,8 +124,8 @@ Dana`,
   "mail.moveB.subject": "Re: 第二台路由器：r2 — 搬移 Upstream B",
   "mail.moveB.body": `OSPF 和 iBGP 都起來了。最後一步：Upstream B 應該落在 r2，這樣 r1 掛了也不會兩個上游一起斷。
 
-我已請資料中心把 B 的 cross-connect 移到 Rack 2 配線架 p2 的 port 1（遠端協助，預計第 {due} 天完成）。
-把 p2 port 1 跳到 r2 eth2，把 eth2 的位址和 B 的會話從 r1 搬到 r2，並繼續優先走 B（local-pref），
+我已請資料中心把 B 的 cross-connect 移到 Rack 2 配線架 p2 的埠 1（遠端協助，預計第 {due} 天完成）。
+把 p2 埠 1 跳到 r2 eth2，把 eth2 的位址和 B 的會話從 r1 搬到 r2，並繼續優先走 B（local-pref），
 對 r1 使用 next hop self。當 r1 上的 {probe} 經由 r2 和 B 出去，就完成了。
 
 Dana`,
