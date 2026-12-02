@@ -1,14 +1,17 @@
+import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useT, type Translator } from "../i18n.tsx";
 import type { Client, MapDevice, MapLink, MapView } from "../rpc.ts";
 import { cityPositions, clampLabelX, dots, edgeGeometry, labelWidth, loadOf, logicalLabels, logicalPositions, logicalText, rate, sessionEdges, siteBox, TILE, unplacedSessions, type Point } from "./map/model.ts";
 import { useLoad } from "./useLoad.ts";
 
 const VIEWS = ["City", "Logical"] as const;
+const VIEW_TEXT: Record<(typeof VIEWS)[number], MessageKey> = { City: "mapApp.city", Logical: "mapApp.logical" };
 type Mode = (typeof VIEWS)[number];
 /** Logical view drawing size, px. */
 const LOGICAL = { w: 768, h: 480 };
 
-const ROLE_TEXT: Record<MapDevice["role"], string> = { player: "your router", upstream: "upstream router", customer: "customer router", routeserver: "IX route server" };
+const ROLE_TEXT: Record<MapDevice["role"], MessageKey> = { player: "mapApp.role.player", upstream: "mapApp.role.upstream", customer: "mapApp.role.customer", routeserver: "mapApp.role.routeserver" };
 
 interface Props {
   client: Pick<Client, "mapView">;
@@ -21,11 +24,12 @@ interface Props {
 
 /** Map app: the city with sites, links and traffic, and the logical BGP view; clicking your router offers DCIM, ssh and Monitor. */
 export function MapApp({ client, view, onDcim, onSsh, onMonitor }: Props) {
+  const t = useT();
   const { data, error } = useLoad(() => client.mapView(), view);
   const [mode, setMode] = useState<Mode>("City");
   const [menu, setMenu] = useState<{ dev: string; x: number; y: number } | null>(null);
 
-  if (!data) return <p className={error ? "app-status error" : "muted"}>{error ?? "Loading…"}</p>;
+  if (!data) return <p className={error ? "app-status error" : "muted"}>{error ?? t("common.loading")}</p>;
   const open = (dev: string, e: MouseEvent | KeyboardEvent) => {
     const host = (e.currentTarget as Element).closest(".map-body")!.getBoundingClientRect();
     const at = "clientX" in e ? { x: e.clientX, y: e.clientY } : (e.currentTarget as Element).getBoundingClientRect();
@@ -41,7 +45,7 @@ export function MapApp({ client, view, onDcim, onSsh, onMonitor }: Props) {
       onClick={(e) => open(d.id, e)}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open(d.id, e))}
     >
-      <title>{`${d.label} (${ROLE_TEXT[d.role]}, AS${d.asn})`}</title>
+      <title>{t("mapApp.deviceTitle", { label: d.label, role: t(ROLE_TEXT[d.role]), asn: d.asn })}</title>
       <rect x={p.x - 7} y={p.y - 5} width={14} height={10} />
       <rect className="map-dev-led" x={p.x - 5} y={p.y - 3} width={2} height={2} />
     </g>
@@ -53,25 +57,25 @@ export function MapApp({ client, view, onDcim, onSsh, onMonitor }: Props) {
       <div className="app-tabs" role="tablist">
         {VIEWS.map((v) => (
           <button key={v} type="button" role="tab" aria-selected={v === mode} onClick={() => (setMode(v), setMenu(null))}>
-            {v}
+            {t(VIEW_TEXT[v])}
           </button>
         ))}
         <span className="app-spacer" />
-        <span className="muted">Day {data.day} · AS{data.asn}</span>
+        <span className="muted">{t("mapApp.dayAs", { day: data.day, asn: data.asn })}</span>
       </div>
       {error && (
         <p className="app-status error" role="status">
           {error}
         </p>
       )}
-      <div className="map-body" role="tabpanel" aria-label={mode} onKeyDown={(e) => e.key === "Escape" && setMenu(null)}>
+      <div className="map-body" role="tabpanel" aria-label={t(VIEW_TEXT[mode])} onKeyDown={(e) => e.key === "Escape" && setMenu(null)}>
         {mode === "City" ? <City data={data} device={device} /> : <Logical data={data} device={device} />}
         {picked && (
           <div className="map-menu bevel" role="menu" aria-label={picked.label} style={{ left: menu.x, top: menu.y }}>
             <div className="map-menu-title">
               <b>{picked.label}</b>
               <span className="muted">
-                {ROLE_TEXT[picked.role]} · AS{picked.asn}
+                {t(ROLE_TEXT[picked.role])} · AS{picked.asn}
                 {picked.model && ` · ${picked.model}`}
               </span>
             </div>
@@ -79,12 +83,12 @@ export function MapApp({ client, view, onDcim, onSsh, onMonitor }: Props) {
               <>
                 <MenuItem onSelect={() => (setMenu(null), onDcim(picked.id))}>DCIM</MenuItem>
                 <MenuItem onSelect={() => (setMenu(null), onSsh(picked.label))}>ssh</MenuItem>
-                <MenuItem onSelect={() => (setMenu(null), onMonitor(picked.id))}>Monitor</MenuItem>
+                <MenuItem onSelect={() => (setMenu(null), onMonitor(picked.id))}>{t("app.monitor")}</MenuItem>
               </>
             ) : (
-              <p className="muted">Operated by {data.ases.find((a) => a.asn === picked.asn)?.name ?? `AS${picked.asn}`}: no access.</p>
+              <p className="muted">{t("mapApp.operatedBy", { name: data.ases.find((a) => a.asn === picked.asn)?.name ?? `AS${picked.asn}` })}</p>
             )}
-            <MenuItem onSelect={() => setMenu(null)}>Close</MenuItem>
+            <MenuItem onSelect={() => setMenu(null)}>{t("mapApp.close")}</MenuItem>
           </div>
         )}
       </div>
@@ -102,8 +106,10 @@ function MenuItem({ onSelect, children }: { onSelect: () => void; children: Reac
 
 type DeviceFn = (d: MapDevice, p: Point) => ReactNode;
 
-const linkTitle = (l: MapLink) =>
-  `${l.a.dev} ${l.a.iface} ↔ ${l.b.dev} ${l.b.iface}: ${l.up ? `${rate(l.ab)} → / ← ${rate(l.ba)} of ${rate(l.capacity)} (${Math.round(l.utilisation * 100)}%)` : "down"}`;
+const linkTitle = (t: Translator, l: MapLink) =>
+  l.up
+    ? t("mapApp.linkUp", { a: `${l.a.dev} ${l.a.iface}`, b: `${l.b.dev} ${l.b.iface}`, ab: rate(l.ab), ba: rate(l.ba), capacity: rate(l.capacity), pct: Math.round(l.utilisation * 100) })
+    : t("mapApp.linkDown", { a: `${l.a.dev} ${l.a.iface}`, b: `${l.b.dev} ${l.b.iface}` });
 
 /** Traffic dots running from `p` to `q`. */
 function Dots({ p, q, mbps, capacity }: { p: Point; q: Point; mbps: number; capacity: number }) {
@@ -140,8 +146,9 @@ function Scenery({ w, h }: { w: number; h: number }) {
 function City({ data, device }: { data: MapView; device: DeviceFn }) {
   const pos = cityPositions(data);
   const { w, h } = data.size;
+  const t = useT();
   return (
-    <svg className="map-svg" role="group" aria-label="City map" viewBox={`0 0 ${w * TILE} ${h * TILE}`} shapeRendering="crispEdges">
+    <svg className="map-svg" role="group" aria-label={t("mapApp.cityMap")} viewBox={`0 0 ${w * TILE} ${h * TILE}`} shapeRendering="crispEdges">
       <Scenery w={w} h={h} />
       {data.sites.map((s) => {
         const b = siteBox(data, s);
@@ -157,7 +164,7 @@ function City({ data, device }: { data: MapView; device: DeviceFn }) {
         const q = pos.get(l.b.dev)!;
         return (
           <g key={`${l.a.dev}:${l.a.iface}|${l.b.dev}:${l.b.iface}`} className={`map-link ${loadOf(l)}`} data-load={loadOf(l)}>
-            <title>{linkTitle(l)}</title>
+            <title>{linkTitle(t, l)}</title>
             <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} />
             {l.up && <Dots p={p} q={q} mbps={l.ab} capacity={l.capacity} />}
             {l.up && <Dots p={q} q={p} mbps={l.ba} capacity={l.capacity} />}
@@ -173,12 +180,13 @@ function City({ data, device }: { data: MapView; device: DeviceFn }) {
         );
       })}
       {data.devices.map((d) => device(d, pos.get(d.id)!))}
-      <Legend x={8} y={h * TILE - 86} items={[["idle", "no traffic"], ["low", "< 40%"], ["mid", "40–70%"], ["high", "70–90%"], ["full", "≥ 90%"], ["down", "down"]]} />
+      <Legend x={8} y={h * TILE - 86} items={[["idle", t("mapApp.legend.idle")], ["low", "< 40%"], ["mid", "40–70%"], ["high", "70–90%"], ["full", "≥ 90%"], ["down", t("mapApp.legend.down")]]} />
     </svg>
   );
 }
 
 function Logical({ data, device }: { data: MapView; device: DeviceFn }) {
+  const t = useT();
   const pos = logicalPositions(data, LOGICAL.w, LOGICAL.h);
   const { labels, size } = logicalLabels(data, pos, LOGICAL.w, LOGICAL.h);
   const edges = sessionEdges(data);
@@ -193,13 +201,13 @@ function Logical({ data, device }: { data: MapView; device: DeviceFn }) {
   };
   return (
     <>
-      <svg className="map-svg" role="group" aria-label="Logical map" viewBox={`0 0 ${size.w} ${size.h}`}>
+      <svg className="map-svg" role="group" aria-label={t("mapApp.logicalMap")} viewBox={`0 0 ${size.w} ${size.h}`}>
         <rect className="map-paper" width={size.w} height={size.h} />
         {edges.map((e) => {
           const { d, label: at } = edgeGeometry(data, pos, e.a, e.b);
           return (
             <g key={e.key} className={`map-session ${e.state}`} data-state={e.state}>
-              <title>{e.sessions.map((s) => `${s.dev} ${s.name} → AS${s.peerAs} ${s.peer}: ${s.state}${s.state === "Established" ? `, ${s.received} received, ${s.sent} sent` : ""}`).join("\n")}</title>
+              <title>{e.sessions.map((s) => t(s.state === "Established" ? "mapApp.sessionUp" : "mapApp.session", { session: `${s.dev} ${s.name} → AS${s.peerAs} ${s.peer}`, state: s.state, received: s.received, sent: s.sent })).join("\n")}</title>
               <path d={d} />
               <text x={at.x + 4} y={at.y - 4}>
                 ↓{e.received} ↑{e.sent}
@@ -209,12 +217,12 @@ function Logical({ data, device }: { data: MapView; device: DeviceFn }) {
         })}
         {data.devices.map((d) => label(d))}
         {data.devices.map((d) => device(d, pos.get(d.id)!))}
-        <Legend x={8} y={8} items={[["up", "Established"], ["partial", "some up"], ["down", "not up"]]} />
+        <Legend x={8} y={8} items={[["up", "Established"], ["partial", t("mapApp.legend.partial")], ["down", t("mapApp.legend.notUp")]]} />
       </svg>
-      {data.sessions.length === 0 && <p className="map-note muted">No BGP sessions configured yet.</p>}
+      {data.sessions.length === 0 && <p className="map-note muted">{t("mapApp.noSessions")}</p>}
       {unplaced.length > 0 && (
         <p className="map-note">
-          No router at the neighbour address: {unplaced.map((s) => `${s.dev} ${s.name} (${s.peer}, ${s.state})`).join(", ")}
+          {t("mapApp.unplaced", { sessions: unplaced.map((s) => `${s.dev} ${s.name} (${s.peer}, ${s.state})`) })}
         </p>
       )}
     </>

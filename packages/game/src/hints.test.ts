@@ -46,7 +46,7 @@ describe("story hints", () => {
       expect(english(h.approach).length).toBeGreaterThan(40);
       expect(h.manual.length).toBeGreaterThan(0);
       for (const href of h.manual) expect(href).toMatch(/^[a-z0-9-]+\.md(#[a-z0-9-]+)?$/);
-      expect(h.snippet.length).toBeGreaterThan(20);
+      expect(english(h.snippet).length).toBeGreaterThan(20);
     }
   });
 
@@ -64,7 +64,7 @@ describe("story hints", () => {
     expect(g.revealHint(welcome.id)).toBe(2);
     expect(mailWith(g, "upstream-a").hint!.manual).toContain("first-upstream.md");
     expect(g.revealHint(welcome.id)).toBe(3);
-    expect(mailWith(g, "upstream-a").hint!.snippet).toContain("neighbor 198.51.100.0 as 64600;");
+    expect(english(mailWith(g, "upstream-a").hint!.snippet!)).toContain("neighbor 198.51.100.0 as 64600;");
     expect(g.revealHint(welcome.id)).toBe(3);
     expect(g.okrView().level3Total).toBe(1);
     // The onboarding quarter has no objectives: nothing to record against yet.
@@ -105,19 +105,19 @@ describe("story hints", () => {
     const g = createGame();
     g.newGame(5);
     const s = () => decodeState(g.save());
-    for (const [dev, files] of Object.entries(snippetFiles(g, storyHint(s(), "upstream-a").snippet))) apply(g, dev, files);
+    for (const [dev, files] of Object.entries(snippetFiles(g, english(storyHint(s(), "upstream-a").snippet)))) apply(g, dev, files);
     expect(step(g)).toBe(3);
-    g.shell("r1", "t", storyHint(s(), "traceroute").snippet.split("\n")[1]!);
+    g.shell("r1", "t", english(storyHint(s(), "traceroute").snippet).split("\n")[1]!);
     expect(step(g)).toBe(4);
     g.endDay();
-    for (const [dev, files] of Object.entries(snippetFiles(g, storyHint(s(), "prefer-b").snippet))) apply(g, dev, files);
+    for (const [dev, files] of Object.entries(snippetFiles(g, english(storyHint(s(), "prefer-b").snippet)))) apply(g, dev, files);
     expect(step(g)).toBe(5);
   });
 
   test("the M2 OSPF and iBGP reference brings the core up", () => {
     const g = r2Racked(7);
     expect(step(g)).toBe(7);
-    const files = snippetFiles(g, storyHint(decodeState(g.save()), "r2-core").snippet);
+    const files = snippetFiles(g, english(storyHint(decodeState(g.save()), "r2-core").snippet));
     expect(Object.keys(files)).toEqual(["r1", "r2"]);
     for (const [dev, f] of Object.entries(files)) apply(g, dev, f);
     expect(step(g)).toBe(8);
@@ -126,8 +126,8 @@ describe("story hints", () => {
 
   test("the M3 reference sessions and filter apply on r1", () => {
     const g = m1Done(9);
-    const files = snippetFiles(g, storyHint(decodeState(g.save()), "m3-deliver").snippet);
-    const announce = /filter announce \{[\s\S]*?\n\}/.exec(storyHint(decodeState(g.save()), "m3-deliver").snippet)![0];
+    const files = snippetFiles(g, english(storyHint(decodeState(g.save()), "m3-deliver").snippet));
+    const announce = /filter announce \{[\s\S]*?\n\}/.exec(english(storyHint(decodeState(g.save()), "m3-deliver").snippet))![0];
     const bird = files.r1!["/etc/bird/bird.conf"]!.replace(/filter announce \{[^\n]*\}/, announce);
     expect(() => apply(g, "r1", { ...files.r1, "/etc/bird/bird.conf": bird })).not.toThrow();
     expect(g.shell("r1", "t", "birdc show protocols").output).toContain("cust_c1");

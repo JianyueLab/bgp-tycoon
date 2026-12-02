@@ -4,7 +4,7 @@
  * yearly RIR reminders, and per live customer monthly fault tickets and (without an import filter) route leaks.
  * Streams: `business` for everything but faults and leaks, which draw from `faults`.
  */
-import { tx } from "@bgp-tycoon/i18n";
+import { TextError, tx } from "@bgp-tycoon/i18n";
 import { addWorkingDays, isWorkingDay, MONTH_DAYS, streamRand } from "../calendar.ts";
 import { contractOf, type Contract } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
@@ -42,10 +42,10 @@ export const generatorOn = (s: GameState): boolean => s.business.story >= 3;
 /** Mail action: renews a customer contract coming up for renewal, for another full term. */
 export function renew(s: GameState, contractId: string): Contract {
   const k = contractOf(s, contractId);
-  if (k.party !== "customer") throw new Error(`${contractId} is a supplier contract`);
+  if (k.party !== "customer") throw new TextError(tx("error.renew.supplier", { contract: contractId }));
   const c = customerByContract(s, contractId);
-  if (c.state === "churned" || s.day > k.end) throw new Error(`${contractId} has ended`);
-  if (s.day < renewalDay(k)) throw new Error(`${contractId} is not up for renewal before day ${renewalDay(k)}`);
+  if (c.state === "churned" || s.day > k.end) throw new TextError(tx("error.renew.ended", { contract: contractId }));
+  if (s.day < renewalDay(k)) throw new TextError(tx("error.renew.early", { contract: contractId, day: renewalDay(k) }));
   k.end += k.termMonths * MONTH_DAYS;
   send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: tx("mail.renewed.subject", { contract: k.id, end: k.end }), body: tx("mail.renewed.body", { months: k.termMonths, name: c.name }) });
   return k;
@@ -64,7 +64,7 @@ function supplierRenewals(s: GameState): void {
     k.end += k.termMonths * MONTH_DAYS;
     send(s, {
       thread: `renewal-${k.id}`,
-      from: `${k.counterparty} Billing <billing@${k.counterparty.toLowerCase().replace(/[^a-z]+/g, "-")}.example>`,
+      from: tx("sender.billing", { name: k.counterparty, slug: k.counterparty.toLowerCase().replace(/[^a-z]+/g, "-") }),
       subject: tx("mail.supplierRenewed.subject", { contract: k.id, end: k.end }),
       body: tx("mail.supplierRenewed.body", { contract: k.id, months: k.termMonths, name: k.counterparty }),
     });
@@ -129,7 +129,7 @@ function events(s: GameState): void {
     b.supplierMaintenance.push({ upstream: u.id, day });
     send(s, {
       thread: `maintenance-${u.id}-${day}`,
-      from: `Upstream ${u.label} NOC <noc@upstream-${u.label.toLowerCase()}.example>`,
+      from: tx("sender.upstreamNoc", { label: u.label, slug: u.label.toLowerCase() }),
       subject: tx("mail.supplierMaintenance.subject", { day }),
       body: tx("mail.supplierMaintenance.body", { day, label: u.label }),
     });
@@ -138,7 +138,7 @@ function events(s: GameState): void {
     const name = IX_MEMBERS[Math.floor(ixPick! * IX_MEMBERS.length)]!;
     send(s, {
       thread: `ix-${s.day}`,
-      from: `${name} Peering <peering@${name.toLowerCase().replace(/[^a-z]+/g, "")}.example>`,
+      from: tx("sender.peering", { name, slug: name.toLowerCase().replace(/[^a-z]+/g, "") }),
       subject: tx("mail.peering.subject", { name }),
       body: tx("mail.peering.body", { name, company: s.company }),
     });
@@ -176,7 +176,7 @@ function rirReminder(s: GameState): void {
   book(s, tx("ledger.rirFee"), -RIR_ANNUAL_FEE);
   send(s, {
     thread: `rir-annual-${s.day}`,
-    from: "RIR Hostmaster <hostmaster@rir.example>",
+    from: tx("sender.rir"),
     subject: tx("mail.rirAnnual.subject"),
     body: tx("mail.rirAnnual.body", { fee: RIR_ANNUAL_FEE, without, n: without.length }),
   });

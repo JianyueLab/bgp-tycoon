@@ -24,7 +24,7 @@ export function vendorxMorning(s: GameState): boolean {
     changed = true;
     send(s, {
       thread: `vx-rollback-${d.id}`,
-      from: `${d.hostname} <noc@${d.hostname}>`,
+      from: tx("sender.named", { name: d.hostname, address: `noc@${d.hostname}` }),
       subject: tx("mail.vxRollback.subject", { dev: d.id }),
       body: tx("mail.vxRollback.body", { host: d.hostname }),
     });

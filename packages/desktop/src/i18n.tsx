@@ -1,4 +1,4 @@
-import { formatDay, formatMoney, formatNumber, render, t, type Locale, type MessageKey, type Params, type Text } from "@bgp-tycoon/i18n";
+import { formatDay, formatMoney, formatNumber, isMessageKey, render, t, type Locale, type MessageKey, type Params, type Text } from "@bgp-tycoon/i18n";
 import { createContext, useContext } from "react";
 
 /** The desktop's locale (spec §10); components render outside a provider in English. */
@@ -33,3 +33,9 @@ export function translator(locale: Locale): Translator {
 }
 
 export const useT = (): Translator => translator(useContext(LocaleContext));
+
+/** A window's title in the current locale: launcher apps by name, others (the editor's file — host) as stored. */
+export function windowTitle(t: Translator, w: { app: string; title: string }): string {
+  const key = `app.${w.app}`;
+  return w.app !== "editor" && isMessageKey(key) ? t(key) : w.title;
+}

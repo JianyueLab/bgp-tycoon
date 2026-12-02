@@ -1,5 +1,5 @@
 /** Contracts with customers and suppliers (M3 plan decision 3). */
-import type { Text } from "@bgp-tycoon/i18n";
+import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { addWorkingDays, MONTH_DAYS } from "../calendar.ts";
 import type { GameState } from "../state.ts";
 import type { UpstreamSpec } from "../world.ts";
@@ -62,23 +62,23 @@ export interface ContractInput {
 }
 
 /** What is wrong with a quote, or null. */
-export function quoteProblem(q: Quote): string | null {
+export function quoteProblem(q: Quote): Text | null {
   const int = (n: number) => Number.isInteger(n);
-  if (!int(q.portMbps) || q.portMbps <= 0) return "port speed must be a positive number of Mbps";
-  if (!int(q.commitMbps) || q.commitMbps < 0 || q.commitMbps > q.portMbps) return "commit must be between 0 and the port speed";
-  if (!Number.isFinite(q.commitRate) || q.commitRate < 0 || !Number.isFinite(q.burstRate) || q.burstRate < 0) return "rates must not be negative";
-  if (!int(q.termMonths) || q.termMonths < 1) return "term must be at least one month";
-  if (!int(q.deliveryDays) || q.deliveryDays < 0) return "delivery must be a whole number of working days";
+  if (!int(q.portMbps) || q.portMbps <= 0) return tx("error.quote.port");
+  if (!int(q.commitMbps) || q.commitMbps < 0 || q.commitMbps > q.portMbps) return tx("error.quote.commit");
+  if (!Number.isFinite(q.commitRate) || q.commitRate < 0 || !Number.isFinite(q.burstRate) || q.burstRate < 0) return tx("error.quote.rates");
+  if (!int(q.termMonths) || q.termMonths < 1) return tx("error.quote.term");
+  if (!int(q.deliveryDays) || q.deliveryDays < 0) return tx("error.quote.delivery");
   return null;
 }
 
 /** Signs a contract from a quote today. Billing starts with `startBilling` once the service is delivered. */
 export function signContract(s: GameState, input: ContractInput): Contract {
   const problem = quoteProblem(input.quote);
-  if (problem) throw new Error(`bad quote: ${problem}`);
+  if (problem) throw new TextError(tx("error.quote.bad", { problem }));
   const { deliveryDays, ...q } = input.quote;
   const penalty = input.penaltyPerDay ?? 0;
-  if (!Number.isFinite(penalty) || penalty < 0) throw new Error("penalty must not be negative");
+  if (!Number.isFinite(penalty) || penalty < 0) throw new TextError(tx("error.contract.penalty"));
   const c: Contract = {
     id: `C-${s.finance.contracts.length + 1}`,
     party: input.party,
@@ -100,7 +100,7 @@ export function signContract(s: GameState, input: ContractInput): Contract {
 
 export function contractOf(s: GameState, id: string): Contract {
   const c = s.finance.contracts.find((x) => x.id === id);
-  if (!c) throw new Error(`no contract ${id}`);
+  if (!c) throw new TextError(tx("error.contract.none", { id }));
   return c;
 }
 
@@ -112,7 +112,7 @@ export function startBilling(s: GameState, id: string, day: number = s.day): voi
 
 /** Queues a credit for the customer's next invoice. */
 export function addSlaCredit(s: GameState, id: string, amount: number, reason: Text): void {
-  if (!Number.isFinite(amount) || amount <= 0) throw new Error("a credit must be a positive amount");
+  if (!Number.isFinite(amount) || amount <= 0) throw new TextError(tx("error.contract.credit"));
   contractOf(s, id).credits.push({ day: s.day, amount: Math.round(amount), reason });
 }
 

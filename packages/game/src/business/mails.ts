@@ -1,5 +1,5 @@
 /** Business mail: enquiries, answers to quotes, provisioning (M3 spec §8). */
-import { tx } from "@bgp-tycoon/i18n";
+import { tx, type Text } from "@bgp-tycoon/i18n";
 import type { Contract } from "../finance/contracts.ts";
 import type { MailDraft } from "../mail.ts";
 import type { GameState } from "../state.ts";
@@ -7,9 +7,9 @@ import { PLAYER } from "../world.ts";
 import { customerVxSnippet, linkText, xcIdOf } from "./customers.ts";
 import type { Customer, Enquiry } from "./types.ts";
 
-export const DC_NOC = "City1 Datacenter <noc@dc.city1.example>";
+export const DC_NOC = tx("sender.dcNoc");
 const slug = (c: Customer) => c.name.toLowerCase().replace(/[^a-z]+/g, "");
-export const customerFrom = (c: Customer): string => `${c.name} <noc@${slug(c)}.example>`;
+export const customerFrom = (c: Customer): Text => tx("sender.named", { name: c.name, address: `noc@${slug(c)}.example` });
 const thread = (c: Customer) => `customer-${c.id}`;
 
 export const enquiryMail = (s: GameState, c: Customer, e: Enquiry): MailDraft => ({

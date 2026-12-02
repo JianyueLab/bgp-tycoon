@@ -4,6 +4,9 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { tx } from "@bgp-tycoon/i18n";
 import type { BusinessView, Customer, ServiceTicket } from "../rpc.ts";
 import { slaText, Tickets, workingDaysLeft } from "./Tickets.tsx";
+import { translator } from "../i18n.tsx";
+
+const en = translator("en");
 
 afterEach(cleanup);
 const ui = () => within(document.body);
@@ -44,13 +47,13 @@ test("SLA countdown counts working days only", () => {
   expect(workingDaysLeft(8, 12)).toBe(4);
   // Friday 5 to Monday 8: only Monday counts.
   expect(workingDaysLeft(5, 8)).toBe(1);
-  expect(slaText({ state: "open", dueDay: 12, breached: false, resolvedDay: null }, 8)).toBe("4 working days left (day 12)");
-  expect(slaText({ state: "open", dueDay: 9, breached: false, resolvedDay: null }, 8)).toBe("1 working day left (day 9)");
-  expect(slaText({ state: "waiting", dueDay: 8, breached: false, resolvedDay: null }, 8)).toBe("due today (day 8)");
-  expect(slaText({ state: "open", dueDay: 5, breached: true, resolvedDay: null }, 8)).toBe("SLA breached (due day 5)");
+  expect(slaText(en, { state: "open", dueDay: 12, breached: false, resolvedDay: null }, 8)).toBe("4 working days left (day 12)");
+  expect(slaText(en, { state: "open", dueDay: 9, breached: false, resolvedDay: null }, 8)).toBe("1 working day left (day 9)");
+  expect(slaText(en, { state: "waiting", dueDay: 8, breached: false, resolvedDay: null }, 8)).toBe("due today (day 8)");
+  expect(slaText(en, { state: "open", dueDay: 5, breached: true, resolvedDay: null }, 8)).toBe("SLA breached (due day 5)");
   // Due Friday 5, now Saturday 6: not breached until Monday's morning, but no longer "due today".
-  expect(slaText({ state: "open", dueDay: 5, breached: false, resolvedDay: null }, 6)).toBe("past due (day 5): breached next working day");
-  expect(slaText({ state: "resolved", dueDay: 5, breached: true, resolvedDay: 7 }, 8)).toBe("resolved day 7 (SLA breached)");
+  expect(slaText(en, { state: "open", dueDay: 5, breached: false, resolvedDay: null }, 6)).toBe("past due (day 5): breached next working day");
+  expect(slaText(en, { state: "resolved", dueDay: 5, breached: true, resolvedDay: 7 }, 8)).toBe("resolved day 7 (SLA breached)");
 });
 
 test("list filters by state and type; a provisioning ticket shows the checklist and the link", async () => {

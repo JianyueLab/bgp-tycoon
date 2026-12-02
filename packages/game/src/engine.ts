@@ -1,4 +1,4 @@
-import { tx } from "@bgp-tycoon/i18n";
+import { TextError, tx } from "@bgp-tycoon/i18n";
 import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
 import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
@@ -188,12 +188,12 @@ export function createGame(): GameEngine {
   const hops = synthetic();
 
   const current = (): GameState => {
-    if (!state) throw new Error("no game loaded");
+    if (!state) throw new TextError(tx("error.noGame"));
     return state;
   };
   const deviceOf = (devId: string): PlayerDevice => {
     const d = current().world.devices.find((x) => x.id === devId);
-    if (!d) throw new Error(`no device ${devId}`);
+    if (!d) throw new TextError(tx("error.noDevice", { dev: devId }));
     return d;
   };
   const hostOf = (d: PlayerDevice): LinuxHost => ({

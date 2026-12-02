@@ -1,4 +1,5 @@
 /** Physical DC actions shared by DCIM (local) and remote hands (remote). Pure: return a new state. */
+import { tx, type MessageKey, type Params, type Text } from "@bgp-tycoon/i18n";
 import { DEVICE_MODELS, portSpec, OPTICS, type Fibre, type ModelId, type OpticId } from "./catalogue.ts";
 import { endKey } from "./links.ts";
 import { resetFeed } from "./power.ts";
@@ -14,7 +15,7 @@ export type DcAction =
   | { kind: "crossConnect"; xc: string; panelPort: { panel: string; port: number } }
   | { kind: "resetFeed"; rack: string; feed: Feed };
 
-export type ActionResult = { ok: true; dc: DcState } | { ok: false; error: string };
+export type ActionResult = { ok: true; dc: DcState } | { ok: false; error: Text };
 
 const sameItem = (a: InventoryItem, b: InventoryItem) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -69,21 +70,21 @@ export function actionSite(dc: DcState, a: DcAction): string | null {
 }
 
 export function applyAction(dc: DcState, a: DcAction): ActionResult {
-  const fail = (error: string): ActionResult => ({ ok: false, error });
+  const fail = (key: MessageKey, params?: Params): ActionResult => ({ ok: false, error: tx(key, params) });
   switch (a.kind) {
     case "install": {
       const rack = dc.racks.find((r) => r.id === a.rack);
-      if (!rack) return fail(`no rack ${a.rack}`);
+      if (!rack) return fail("error.dc.noRack", { rack: a.rack });
       const h = DEVICE_MODELS[a.model].heightU;
-      if (a.u < 1 || a.u + h - 1 > rack.units) return fail(`U${a.u} is outside ${rack.name}`);
+      if (a.u < 1 || a.u + h - 1 > rack.units) return fail("error.dc.outside", { u: a.u, rack: rack.name });
       const clash = dc.devices.some((d) => d.rack === rack.id && d.u !== null && d.u < a.u + h && a.u < d.u + DEVICE_MODELS[d.model].heightU);
-      if (clash) return fail(`U${a.u} in ${rack.name} is occupied`);
+      if (clash) return fail("error.dc.occupied", { u: a.u, rack: rack.name });
       const existing = dc.devices.find((d) => d.id === a.dev);
-      if (existing?.rack) return fail(`${a.dev} is already racked`);
+      if (existing?.rack) return fail("error.dc.racked", { dev: a.dev });
       let next = dc;
       if (!existing) {
         const taken = take(dc, rack.dc, { kind: "device", model: a.model });
-        if (!taken) return fail(`no ${a.model} in inventory`);
+        if (!taken) return fail("error.dc.noStock", { item: a.model });
         next = { ...taken, devices: [...taken.devices, { id: a.dev, model: a.model, rack: null, u: null, psus: Array(DEVICE_MODELS[a.model].psus).fill(null), ports: DEVICE_MODELS[a.model].ports.map((p) => ({ name: p.name, optic: null })) }] };
       }
       return { ok: true, dc: { ...next, devices: next.devices.map((d) => (d.id === a.dev ? { ...d, rack: rack.id, u: a.u } : d)) } };
@@ -91,63 +92,63 @@ export function applyAction(dc: DcState, a: DcAction): ActionResult {
     case "insertOptic": {
       const d = dc.devices.find((x) => x.id === a.dev);
       const spec = d && portSpec(d.model, a.port);
-      if (!d || !spec) return fail(`no port ${a.dev} ${a.port}`);
-      if (OPTICS[a.optic].port !== spec.type) return fail(`${a.optic} does not fit a ${spec.type} port`);
-      if (d.ports.find((p) => p.name === a.port)?.optic) return fail(`${a.dev} ${a.port} already has an optic`);
+      if (!d || !spec) return fail("error.dc.noPort", { dev: a.dev, port: a.port });
+      if (OPTICS[a.optic].port !== spec.type) return fail("error.dc.opticFit", { optic: a.optic, type: spec.type });
+      if (d.ports.find((p) => p.name === a.port)?.optic) return fail("error.dc.hasOptic", { dev: a.dev, port: a.port });
       const site = actionSite(dc, a);
       const taken = site && take(dc, site, { kind: "optic", optic: a.optic });
-      if (!taken) return fail(`no ${a.optic} in inventory`);
+      if (!taken) return fail("error.dc.noStock", { item: a.optic });
       return { ok: true, dc: { ...taken, devices: taken.devices.map((x) => (x.id === a.dev ? { ...x, ports: x.ports.map((p) => (p.name === a.port ? { ...p, optic: a.optic } : p)) } : x)) } };
     }
     case "removeOptic": {
       const optic = dc.devices.find((x) => x.id === a.dev)?.ports.find((p) => p.name === a.port)?.optic;
       const site = actionSite(dc, a);
-      if (!optic || !site) return fail(`no optic in ${a.dev} ${a.port}`);
+      if (!optic || !site) return fail("error.dc.noOptic", { dev: a.dev, port: a.port });
       const next = put(dc, site, { kind: "optic", optic });
       return { ok: true, dc: { ...next, devices: next.devices.map((x) => (x.id === a.dev ? { ...x, ports: x.ports.map((p) => (p.name === a.port ? { ...p, optic: null } : p)) } : x)) } };
     }
     case "cable": {
       const sa = endSite(dc, a.a);
       const sb = endSite(dc, a.b);
-      if (!sa || !sb) return fail("cable end does not exist");
-      if (sa !== sb) return fail("cable ends are in different datacenters");
-      if (endKey(a.a) === endKey(a.b)) return fail("cable ends are the same");
+      if (!sa || !sb) return fail("error.dc.noEnd");
+      if (sa !== sb) return fail("error.dc.endsApart");
+      if (endKey(a.a) === endKey(a.b)) return fail("error.dc.endsSame");
       // Device ports and xc demarcs take one cable; panel ports one on each side.
       for (const e of [a.a, a.b]) {
         const used = dc.cables.filter((c) => endKey(c.a) === endKey(e) || endKey(c.b) === endKey(e)).length;
         const xcFed = e.kind === "panel" && dc.crossConnects.some((x) => x.panelPort?.panel === e.panel && x.panelPort.port === e.port);
-        if (used >= (e.kind === "panel" && !xcFed ? 2 : 1)) return fail(`${endKey(e)} is already cabled`);
+        if (used >= (e.kind === "panel" && !xcFed ? 2 : 1)) return fail("error.dc.cabled", { end: endKey(e) });
       }
-      if (dc.cables.some((c) => c.id === a.id)) return fail(`cable ${a.id} exists`);
+      if (dc.cables.some((c) => c.id === a.id)) return fail("error.dc.cableExists", { cable: a.id });
       const taken = take(dc, sa, { kind: "cable", fibre: a.fibre, lengthM: a.lengthM });
-      if (!taken) return fail(`no ${a.lengthM} m ${a.fibre} cable in inventory`);
+      if (!taken) return fail("error.dc.noCableStock", { length: a.lengthM, fibre: a.fibre });
       return { ok: true, dc: { ...taken, cables: [...taken.cables, { id: a.id, a: a.a, b: a.b, fibre: a.fibre, lengthM: a.lengthM }] } };
     }
     case "uncable": {
       const c = dc.cables.find((x) => x.id === a.cable);
       const site = actionSite(dc, a);
-      if (!c || !site) return fail(`no cable ${a.cable}`);
+      if (!c || !site) return fail("error.dc.noCable", { cable: a.cable });
       const next = put(dc, site, { kind: "cable", fibre: c.fibre, lengthM: c.lengthM });
       return { ok: true, dc: { ...next, cables: next.cables.filter((x) => x.id !== a.cable) } };
     }
     case "power": {
       const d = dc.devices.find((x) => x.id === a.dev);
-      if (!d?.rack) return fail(`${a.dev} is not racked`);
-      if (a.psu < 0 || a.psu >= d.psus.length) return fail(`${a.dev} has no PSU ${a.psu + 1}`);
+      if (!d?.rack) return fail("error.dc.notRacked", { dev: a.dev });
+      if (a.psu < 0 || a.psu >= d.psus.length) return fail("error.dc.noPsu", { dev: a.dev, psu: a.psu + 1 });
       return { ok: true, dc: { ...dc, devices: dc.devices.map((x) => (x.id === a.dev ? { ...x, psus: x.psus.map((f, i) => (i === a.psu ? a.feed : f)) } : x)) } };
     }
     case "crossConnect": {
       const x = dc.crossConnects.find((c) => c.id === a.xc);
       const p = dc.panels.find((c) => c.id === a.panelPort.panel);
-      if (!x) return fail(`no cross-connect ${a.xc}`);
-      if (!p || a.panelPort.port < 1 || a.panelPort.port > p.ports) return fail("no such panel port");
-      if (dc.crossConnects.some((c) => c.id !== x.id && c.panelPort?.panel === p.id && c.panelPort.port === a.panelPort.port)) return fail("panel port has a cross-connect");
+      if (!x) return fail("error.dc.noXc", { xc: a.xc });
+      if (!p || a.panelPort.port < 1 || a.panelPort.port > p.ports) return fail("error.dc.noPanelPort");
+      if (dc.crossConnects.some((c) => c.id !== x.id && c.panelPort?.panel === p.id && c.panelPort.port === a.panelPort.port)) return fail("error.dc.panelTaken");
       // The cross-connect takes the rear of the port: only one patch cable may stay on it.
       const end = endKey({ kind: "panel", panel: p.id, port: a.panelPort.port });
-      if (dc.cables.filter((c) => endKey(c.a) === end || endKey(c.b) === end).length > 1) return fail(`${p.id} port ${a.panelPort.port} is patched on both sides`);
+      if (dc.cables.filter((c) => endKey(c.a) === end || endKey(c.b) === end).length > 1) return fail("error.dc.patchedBoth", { panel: p.id, port: a.panelPort.port });
       return { ok: true, dc: { ...dc, crossConnects: dc.crossConnects.map((c) => (c.id === x.id ? { ...c, panelPort: a.panelPort } : c)) } };
     }
     case "resetFeed":
-      return dc.racks.some((r) => r.id === a.rack) ? { ok: true, dc: resetFeed(dc, a.rack, a.feed) } : fail(`no rack ${a.rack}`);
+      return dc.racks.some((r) => r.id === a.rack) ? { ok: true, dc: resetFeed(dc, a.rack, a.feed) } : fail("error.dc.noRack", { rack: a.rack });
   }
 }

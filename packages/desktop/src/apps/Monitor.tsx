@@ -1,20 +1,21 @@
+import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useState } from "react";
 import type { Alert, Client, Sample } from "../rpc.ts";
 import { errorText, useLoad } from "./useLoad.ts";
-import { useT } from "../i18n.tsx";
+import { useT, type Translator } from "../i18n.tsx";
 
 /** Days a traffic chart spans. */
 export const CHART_DAYS = 90;
 const LOS_DBM = -40;
 
-export const RULE_NAMES: Record<Alert["rule"], string> = {
-  "link-utilisation": "Link utilisation",
-  "session-down": "Session down",
-  "optical-los": "Optical LOS",
-  "optical-abnormal": "Optical power abnormal",
-  "rack-power": "Rack power",
-  "single-fed": "Single-fed device",
-  "pdu-trip": "PDU trip",
+const RULE_NAMES: Record<Alert["rule"], MessageKey> = {
+  "link-utilisation": "monitorApp.rule.linkUtilisation",
+  "session-down": "monitorApp.rule.sessionDown",
+  "optical-los": "monitorApp.rule.opticalLos",
+  "optical-abnormal": "monitorApp.rule.opticalAbnormal",
+  "rack-power": "monitorApp.rule.rackPower",
+  "single-fed": "monitorApp.rule.singleFed",
+  "pdu-trip": "monitorApp.rule.pduTrip",
 };
 
 /** The billable 95th percentile: sort, drop the top 5%, take the highest remaining sample. */
@@ -34,7 +35,7 @@ function sessionText(key: string): string {
 }
 
 /** An alert target as people read it, by rule. */
-export function targetText(a: Pick<Alert, "rule" | "target">): string {
+export function targetText(t: Translator, a: Pick<Alert, "rule" | "target">): string {
   switch (a.rule) {
     case "link-utilisation":
       return linkText(a.target);
@@ -45,13 +46,14 @@ export function targetText(a: Pick<Alert, "rule" | "target">): string {
       return portText(a.target);
     case "rack-power":
     case "pdu-trip":
-      return a.target.replace(/:(A|B)$/, " feed $1");
+      return a.target.replace(/:(A|B)$/, (_, f: string) => ` ${t("monitorApp.feed", { feed: f })}`);
     case "single-fed":
       return a.target;
   }
 }
 
 function TrafficChart({ linkKey, samples }: { linkKey: string; samples: Sample[] }) {
+  const t = useT();
   const W = 540;
   const H = 120;
   const last = samples.at(-1)?.day ?? 1;
@@ -69,15 +71,15 @@ function TrafficChart({ linkKey, samples }: { linkKey: string; samples: Sample[]
       <figcaption>
         <strong>{linkText(linkKey)}</strong>
         <span className="legend ab">
-          {a} → {b} {now?.ab ?? 0} Mbps
+          {t("monitorApp.direction", { from: a, to: b, mbps: now?.ab ?? 0 })}
         </span>
         <span className="legend ba">
-          {b} → {a} {now?.ba ?? 0} Mbps
+          {t("monitorApp.direction", { from: b, to: a, mbps: now?.ba ?? 0 })}
         </span>
-        <span className="legend p95">95th {p95} Mbps</span>
-        {now && <span className="muted">of {now.capacity} Mbps</span>}
+        <span className="legend p95">{t("monitorApp.p95", { mbps: p95 })}</span>
+        {now && <span className="muted">{t("monitorApp.of", { mbps: now.capacity })}</span>}
       </figcaption>
-      <svg viewBox={`-2 -2 ${W + 4} ${H + 16}`} role="img" aria-label={`Traffic ${linkText(linkKey)}`}>
+      <svg viewBox={`-2 -2 ${W + 4} ${H + 16}`} role="img" aria-label={t("monitorApp.traffic", { link: linkText(linkKey) })}>
         <rect x={0} y={0} width={W} height={H} className="chart-bg" />
         <polyline points={line((p) => p.ab)} className="series ab" />
         <polyline points={line((p) => p.ba)} className="series ba" />
@@ -85,11 +87,11 @@ function TrafficChart({ linkKey, samples }: { linkKey: string; samples: Sample[]
         {/* Before 90 days have passed, the chart starts at day 1, part-way across; its label is left out when it would meet the end label. */}
         {x(Math.max(1, first)) < W - 90 && (
           <text x={x(Math.max(1, first))} y={H + 13} className="axis">
-            day {Math.max(1, first)}
+            {t("finance.dayN", { day: Math.max(1, first) })}
           </text>
         )}
         <text x={W} y={H + 13} className="axis" textAnchor="end">
-          day {last}
+          {t("finance.dayN", { day: last })}
         </text>
       </svg>
     </figure>
@@ -104,6 +106,7 @@ function since(samples: Sample[], key: string, state: string): number {
 }
 
 function Bar({ label, w, maxW, live }: { label: string; w: number; maxW: number; live: boolean }) {
+  const t = useT();
   const pct = Math.round((100 * w) / maxW);
   return (
     <div className={`bar-row${live ? "" : " down"}`}>
@@ -112,13 +115,14 @@ function Bar({ label, w, maxW, live }: { label: string; w: number; maxW: number;
         <div className={`bar-fill${pct > 80 ? " hot" : ""}`} style={{ width: `${Math.min(100, pct)}%` }} />
         <div className="bar-mark" style={{ left: "80%" }} />
       </div>
-      <span className="bar-value">{live ? `${w} W / ${maxW} W (${pct}%)` : "down"}</span>
+      <span className="bar-value">{live ? t("monitorApp.watts", { w, max: maxW, pct }) : t("monitorApp.down")}</span>
     </div>
   );
 }
 
 const TABS = ["Alerts", "Traffic", "Sessions", "Power", "Optics"] as const;
 type Tab = (typeof TABS)[number];
+const TAB_TEXT: Record<Tab, MessageKey> = { Alerts: "monitorApp.tab.alerts", Traffic: "monitorApp.tab.traffic", Sessions: "monitorApp.tab.sessions", Power: "monitorApp.tab.power", Optics: "monitorApp.tab.optics" };
 
 /**
  * Monitor app: alerts with acknowledge, traffic charts with the 95th percentile, sessions, rack power and optical power.
@@ -147,10 +151,10 @@ export function Monitor({ client, view, device, nav }: { client: Pick<Client, "m
       await client.ackAlert(id);
       setAckError(null);
     } catch (e) {
-      setAckError(errorText(e));
+      setAckError(errorText(tr, e));
     }
   };
-  const noSamples = <p className="muted">No samples yet. Monitor takes one sample at the end of each day.</p>;
+  const noSamples = <p className="muted">{tr("monitorApp.noSamples")}</p>;
   const linkKeys = [...new Set(samples.flatMap((s) => Object.keys(s.links)))].filter((k) => only === null || k.split("|").some((end) => end.split(":")[0] === only)).sort();
   // Sessions configured today, plus lost ones still alerting (a lost OSPF neighbour leaves the sample).
   const downKeys = alerts.filter((a) => a.rule === "session-down" && a.state !== "resolved").map((a) => a.target);
@@ -162,56 +166,56 @@ export function Monitor({ client, view, device, nav }: { client: Pick<Client, "m
       <div className="app-tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t} type="button" role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
-            {t}
+            {tr(TAB_TEXT[t])}
             {t === "Alerts" && firing > 0 && <span className="menubar-badge">{firing}</span>}
           </button>
         ))}
         <span className="app-spacer" />
         {only && (
           <>
-            <span>Device: {only}</span>
+            <span>{tr("monitorApp.device", { dev: only })}</span>
             <button type="button" onClick={() => setOnly(null)}>
-              All devices
+              {tr("monitorApp.allDevices")}
             </button>
           </>
         )}
-        {latest && <span className="muted">Last sample: day {latest.day}</span>}
+        {latest && <span className="muted">{tr("monitorApp.lastSample", { day: latest.day })}</span>}
       </div>
       {(error ?? ackError) && (
         <p className="app-status error" role="status">
           {error ?? ackError}
         </p>
       )}
-      <div className="app-scroll" role="tabpanel" aria-label={tab}>
+      <div className="app-scroll" role="tabpanel" aria-label={tr(TAB_TEXT[tab])}>
         {tab === "Alerts" &&
           (sorted.length === 0 ? (
-            <p className="muted">No alerts.</p>
+            <p className="muted">{tr("monitorApp.noAlerts")}</p>
           ) : (
-            <table className="grid" aria-label="Alerts">
+            <table className="grid" aria-label={tr("monitorApp.tab.alerts")}>
               <thead>
                 <tr>
-                  <th>Severity</th>
-                  <th>Alert</th>
-                  <th>Target</th>
-                  <th>Detail</th>
-                  <th>Since</th>
-                  <th>State</th>
+                  <th>{tr("monitorApp.severity")}</th>
+                  <th>{tr("monitorApp.alert")}</th>
+                  <th>{tr("monitorApp.target")}</th>
+                  <th>{tr("monitorApp.detail")}</th>
+                  <th>{tr("monitorApp.since")}</th>
+                  <th>{tr("monitorApp.state")}</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
                 {sorted.map((a) => (
                   <tr key={a.id} className={`alert ${a.state}${a.severity === "critical" && a.state !== "resolved" ? " critical" : ""}`}>
-                    <td>{a.severity}</td>
-                    <td>{RULE_NAMES[a.rule]}</td>
-                    <td>{targetText(a)}</td>
+                    <td>{tr("monitorApp.severityValue", { severity: a.severity })}</td>
+                    <td>{tr(RULE_NAMES[a.rule])}</td>
+                    <td>{targetText(tr, a)}</td>
                     <td>{tr.text(a.detail)}</td>
-                    <td>day {a.since}</td>
-                    <td>{a.state === "resolved" ? `resolved day ${a.resolvedDay}` : a.state}</td>
+                    <td>{tr("finance.dayN", { day: a.since })}</td>
+                    <td>{a.state === "resolved" ? tr("monitorApp.resolved", { day: a.resolvedDay ?? a.since }) : tr("monitorApp.stateValue", { state: a.state })}</td>
                     <td>
                       {a.state === "firing" && (
                         <button type="button" onClick={() => void ack(a.id)}>
-                          Ack
+                          {tr("monitorApp.ack")}
                         </button>
                       )}
                     </td>
@@ -220,19 +224,19 @@ export function Monitor({ client, view, device, nav }: { client: Pick<Client, "m
               </tbody>
             </table>
           ))}
-        {tab === "Traffic" && (latest ? (linkKeys.length === 0 && only ? <p className="muted">No links on {only}.</p> : linkKeys.map((k) => <TrafficChart key={k} linkKey={k} samples={samples} />)) : noSamples)}
+        {tab === "Traffic" && (latest ? (linkKeys.length === 0 && only ? <p className="muted">{tr("monitorApp.noLinks", { dev: only })}</p> : linkKeys.map((k) => <TrafficChart key={k} linkKey={k} samples={samples} />)) : noSamples)}
         {tab === "Sessions" &&
           (latest && sessionKeys.length === 0 ? (
-            <p className="muted">No BGP or OSPF sessions configured yet.</p>
+            <p className="muted">{tr("monitorApp.noSessions")}</p>
           ) : latest ? (
-            <table className="grid" aria-label="Sessions">
+            <table className="grid" aria-label={tr("monitorApp.tab.sessions")}>
               <thead>
                 <tr>
-                  <th>Type</th>
-                  <th>Device</th>
-                  <th>Session</th>
-                  <th>State</th>
-                  <th>Since</th>
+                  <th>{tr("monitorApp.type")}</th>
+                  <th>{tr("monitorApp.deviceCol")}</th>
+                  <th>{tr("monitorApp.session")}</th>
+                  <th>{tr("monitorApp.state")}</th>
+                  <th>{tr("monitorApp.since")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -248,7 +252,7 @@ export function Monitor({ client, view, device, nav }: { client: Pick<Client, "m
                       <td>
                         <span className={`badge ${up ? "up" : "down"}`}>{state}</span>
                       </td>
-                      <td>day {since(samples, k, state)}</td>
+                      <td>{tr("finance.dayN", { day: since(samples, k, state) })}</td>
                     </tr>
                   );
                 })}
@@ -260,21 +264,21 @@ export function Monitor({ client, view, device, nav }: { client: Pick<Client, "m
         {tab === "Power" &&
           (latest
             ? racks.map((r) => (
-                <section key={r} className="power-rack" aria-label={`Power ${r}`}>
+                <section key={r} className="power-rack" aria-label={tr("monitorApp.powerOf", { rack: r })}>
                   <h4>{r}</h4>
                   {(["A", "B"] as const).map((f) => {
                     const feed = latest.feeds[`${r}:${f}`];
-                    return feed && <Bar key={f} label={`Feed ${f}`} {...feed} />;
+                    return feed && <Bar key={f} label={tr("monitorApp.feedLabel", { feed: f })} {...feed} />;
                   })}
                 </section>
               ))
             : noSamples)}
         {tab === "Optics" &&
           (latest ? (
-            <table className="grid" aria-label="Optics">
+            <table className="grid" aria-label={tr("monitorApp.tab.optics")}>
               <thead>
                 <tr>
-                  <th>Port</th>
+                  <th>{tr("monitorApp.port")}</th>
                   <th className="num">Rx</th>
                 </tr>
               </thead>

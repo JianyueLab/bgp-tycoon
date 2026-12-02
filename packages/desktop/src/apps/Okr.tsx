@@ -1,5 +1,4 @@
 import type { Client, OkrView } from "../rpc.ts";
-import { formatCash } from "../wm/MenuBar.tsx";
 import { useLoad } from "./useLoad.ts";
 import { useT } from "../i18n.tsx";
 
@@ -32,11 +31,9 @@ function Objectives({ results, label }: { results: Result[]; label: string }) {
   );
 }
 
-const hintsText = (n: number) => `${n} reference ${n === 1 ? "hint" : "hints"}`;
-
 /** OKR app (spec §9): this quarter's objectives with live progress, graded quarters, and level-3 hints used. */
 export function Okr({ client, view }: { client: Pick<Client, "okrView">; view: { day: number } | null }) {
-  const tr = useT();
+  const t = useT();
   const { data, error } = useLoad(() => client.okrView(), view);
   return (
     <div className="okr app-col">
@@ -47,45 +44,41 @@ export function Okr({ client, view }: { client: Pick<Client, "okrView">; view: {
       )}
       {data && (
         <div className="app-scroll">
-          <h3>This quarter</h3>
+          <h3>{t("okrApp.thisQuarter")}</h3>
           {data.current ? (
             <>
+              <p className="muted">{t("okrApp.grading", { quarter: data.current.quarter, start: data.current.start, end: data.current.end, day: data.nextQuarterDay })}</p>
+              <Objectives results={data.current.results} label={t("okrApp.objectives", { quarter: data.current.quarter })} />
               <p className="muted">
-                Q{data.current.quarter}, days {data.current.start}–{data.current.end}. Graded on day {data.nextQuarterDay}: three done is an A, two a B, one a C, none a D.
-              </p>
-              <Objectives results={data.current.results} label={`Q${data.current.quarter} objectives`} />
-              <p className="muted">
-                {data.current.results.filter((r) => r.done).length} of {data.current.results.length} done. {hintsText(data.current.level3Hints)} used this quarter (no penalty).
+                {t("okrApp.done", { done: data.current.results.filter((r) => r.done).length, total: data.current.results.length, hints: data.current.level3Hints })}
               </p>
             </>
           ) : (
-            <p>Onboarding: the CTO sets the first objectives on day {data.nextQuarterDay}.</p>
+            <p>{t("okrApp.onboarding", { day: data.nextQuarterDay })}</p>
           )}
-          <p className="muted">{hintsText(data.level3Total)} used in this game so far.</p>
-          <h3>History</h3>
+          <p className="muted">{t("okrApp.gameHints", { hints: data.level3Total })}</p>
+          <h3>{t("okrApp.history")}</h3>
           {data.history.length === 0 ? (
-            <p className="muted">No graded quarters yet.</p>
+            <p className="muted">{t("okrApp.noHistory")}</p>
           ) : (
-            <table className="grid" aria-label="Graded quarters">
+            <table className="grid" aria-label={t("okrApp.graded")}>
               <thead>
                 <tr>
-                  <th>Quarter</th>
-                  <th>Grade</th>
-                  <th>Objectives</th>
-                  <th className="num">Budget</th>
-                  <th className="num">Reputation</th>
-                  <th className="num">Hints</th>
+                  <th>{t("okrApp.quarter")}</th>
+                  <th>{t("okrApp.grade")}</th>
+                  <th>{t("okrApp.objectivesCol")}</th>
+                  <th className="num">{t("okrApp.budget")}</th>
+                  <th className="num">{t("okrApp.reputation")}</th>
+                  <th className="num">{t("okrApp.hints")}</th>
                 </tr>
               </thead>
               <tbody>
                 {[...data.history].reverse().map((q) => (
                   <tr key={q.quarter}>
-                    <td>
-                      Q{q.quarter} (days {q.start}–{q.end})
-                    </td>
+                    <td>{t("okrApp.quarterRow", { quarter: q.quarter, start: q.start, end: q.end })}</td>
                     <td className={`okr-grade grade-${q.grade}`}>{q.grade}</td>
-                    <td className="okr-results">{q.results.map((r) => `${r.done ? "✓" : "✗"} ${tr.text(r.title)}`).join(" · ")}</td>
-                    <td className="num">{q.cash === 0 ? "—" : formatCash(q.cash)}</td>
+                    <td className="okr-results">{q.results.map((r) => `${r.done ? "✓" : "✗"} ${t.text(r.title)}`).join(" · ")}</td>
+                    <td className="num">{q.cash === 0 ? "—" : t.money(q.cash)}</td>
                     <td className="num">{q.reputation === 0 ? "—" : `${q.reputation > 0 ? "+" : "−"}${Math.round(Math.abs(q.reputation) * 100)}`}</td>
                     <td className="num">{q.level3Hints}</td>
                   </tr>

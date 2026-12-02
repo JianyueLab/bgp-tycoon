@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english, tx } from "@bgp-tycoon/i18n";
 import { rng } from "../world.ts";
 import { actionSite, applyAction, type DcAction } from "./actions.ts";
 import { LOS_DBM, OPTICS, PDU_MAX_W } from "./catalogue.ts";
@@ -39,7 +40,7 @@ function world(): DcState {
 function act(dc: DcState, ...actions: DcAction[]): DcState {
   for (const a of actions) {
     const r = applyAction(dc, a);
-    if (!r.ok) throw new Error(r.error);
+    if (!r.ok) throw new Error(english(r.error));
     dc = r.dc;
   }
   return dc;
@@ -76,7 +77,7 @@ describe("link resolution", () => {
 
   test("a cross-connect cannot land on a panel port patched on both sides", () => {
     const dc = r1r2(world());
-    expect(applyAction(dc, { kind: "crossConnect", xc: "xc-a", panelPort: { panel: "p2", port: 2 } })).toEqual({ ok: false, error: "p2 port 2 is patched on both sides" });
+    expect(applyAction(dc, { kind: "crossConnect", xc: "xc-a", panelPort: { panel: "p2", port: 2 } })).toEqual({ ok: false, error: tx("error.dc.patchedBoth", { panel: "p2", port: 2 }) });
     const half = act(world(), cable("c1", port("r2", "eth2"), panel("p2", 4)));
     expect(applyAction(half, { kind: "crossConnect", xc: "xc-a", panelPort: { panel: "p2", port: 4 } }).ok).toBe(true);
   });
@@ -115,7 +116,7 @@ describe("link resolution", () => {
 
 describe("actions", () => {
   test("install consumes inventory, checks U clashes and sizes PSUs and ports", () => {
-    expect(applyAction(world(), { kind: "install", dev: "r3", model: "r-small", rack: "rack1", u: 10 })).toEqual({ ok: false, error: "U10 in Rack 1 is occupied" });
+    expect(applyAction(world(), { kind: "install", dev: "r3", model: "r-small", rack: "rack1", u: 10 })).toEqual({ ok: false, error: tx("error.dc.occupied", { u: 10, rack: "Rack 1" }) });
     const dc = act(world(), { kind: "install", dev: "r3", model: "r-small", rack: "rack1", u: 11 });
     expect(dc.devices.find((d) => d.id === "r3")).toMatchObject({ rack: "rack1", u: 11, psus: [null, null] });
     expect(dc.inventory.some((l) => l.item.kind === "device")).toBe(false);
@@ -123,7 +124,7 @@ describe("actions", () => {
 
   test("optics must fit the port and come from inventory", () => {
     const dc = act(world(), { kind: "removeOptic", dev: "r1", port: "eth4" });
-    expect(applyAction(dc, { kind: "insertOptic", dev: "r1", port: "eth4", optic: "QSFP28-100G-SR4" })).toEqual({ ok: false, error: "QSFP28-100G-SR4 does not fit a SFP+ port" });
+    expect(applyAction(dc, { kind: "insertOptic", dev: "r1", port: "eth4", optic: "QSFP28-100G-SR4" })).toEqual({ ok: false, error: tx("error.dc.opticFit", { optic: "QSFP28-100G-SR4", type: "SFP+" }) });
     const after = act(dc, { kind: "insertOptic", dev: "r1", port: "eth4", optic: "SFP+-10G-SR" });
     expect(after.devices[0]!.ports[3]!.optic).toBe("SFP+-10G-SR");
   });

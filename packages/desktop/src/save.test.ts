@@ -78,7 +78,7 @@ test("boot: an autosave that no longer loads is kept under another slot, reporte
   const res = await boot(client, store, 3, 1234);
   console.error = original;
   expect(res.layout).toBeNull();
-  expect(res.notice).toBe("The autosave could not be restored (not a bgp-tycoon save), so a new game has started. The old autosave is kept in slot autosave-broken-1234.");
+  expect(res.notice).toEqual({ key: "notice.autosaveKept", params: { reason: "not a bgp-tycoon save", slot: "autosave-broken-1234" } });
   expect(await store.get("autosave-broken-1234")).toEqual({ ...broken, slot: "autosave-broken-1234" });
   expect((await client.view()).day).toBe(1);
   close();

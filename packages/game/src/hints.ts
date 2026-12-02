@@ -3,7 +3,7 @@
  * pages, and a reference configuration. Story mail carries the step's hint id; the Mail app reveals one level at a
  * time while guided mode is on. Revealing level 3 is recorded on the OKR page, without penalty.
  */
-import { tx, type Text } from "@bgp-tycoon/i18n";
+import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { customerResources, customerOf } from "./business/customers.ts";
 import { recordLevel3Hint } from "./okr/index.ts";
 import type { GameState, Mail } from "./state.ts";
@@ -16,8 +16,8 @@ export interface StoryHint {
   approach: Text;
   /** Level 2: manual links (`slug.md` or `slug.md#anchor`). */
   manual: string[];
-  /** Level 3: a reference configuration, ready to type in. */
-  snippet: string;
+  /** Level 3: a reference configuration, ready to type in; instructions around the configuration are catalogue text. */
+  snippet: Text;
 }
 
 /** Guided mode, stored in `GameState.guided`. */
@@ -35,7 +35,7 @@ export interface HintView {
   level: 0 | HintLevel;
   approach?: Text;
   manual?: string[];
-  snippet?: string;
+  snippet?: Text;
 }
 
 export const newGuided = (): GuidedState => ({ on: true, revealed: {}, level3: 0 });
@@ -87,69 +87,61 @@ protocol bgp ibgp {
   ipv4 { import all; export all; next hop self; };
 }`;
 
+/** The announce filter that also carries a customer's prefixes. */
+const announceFilter = (c: { prefix4: string; prefix6: string }) => `filter announce {
+  if source = RTS_STATIC then accept;
+  if net ~ [ ${c.prefix4} ] then accept;
+  if net ~ [ ${c.prefix6} ] then accept;
+  reject;
+}`;
+
 /** The story customer's resources, or a placeholder customer 1 before its enquiry exists. */
 function storyCustomer(s: GameState) {
   const id = s.business.storyCustomer;
   const c = id ? customerOf(s, id) : null;
   const n = c ? Number(c.id.slice(1)) : 1;
-  return { name: c?.name ?? "the customer", ...customerResources(n), n };
+  return { name: c?.name ?? tx("hint.theCustomer"), ...customerResources(n), n };
 }
 
 const HINTS: Record<string, (s: GameState) => StoryHint> = {
   "upstream-a": () => ({
     approach: tx("hint.upstream-a", { iface: UPSTREAM_A.playerIface, asn: UPSTREAM_A.asn }),
     manual: ["first-upstream.md", "networkd.md", "bird-bgp.md", "bird-filters.md#where-filters-go"],
-    snippet: `${linkNetwork(UPSTREAM_A)}
+    snippet: tx("common.verbatim", { text: `${linkNetwork(UPSTREAM_A)}
 
 ${BASE_BIRD}
 
-${upstreamSessions(UPSTREAM_A, "upstream_a", "import all")}`,
+${upstreamSessions(UPSTREAM_A, "upstream_a", "import all")}` }),
   }),
   traceroute: () => ({
     approach: tx("hint.traceroute", { target: UPSTREAM_A.target4 }),
     manual: ["cmd-traceroute.md", "cmd-birdc.md"],
-    snippet: `ssh ${PLAYER.hostname}
-traceroute ${UPSTREAM_A.target4}`,
+    snippet: tx("common.verbatim", { text: `ssh ${PLAYER.hostname}
+traceroute ${UPSTREAM_A.target4}` }),
   }),
   "prefer-b": () => ({
     approach: tx("hint.prefer-b", { iface: UPSTREAM_B.playerIface, probe: PROBE4 }),
     manual: ["bird-filters.md#filter-statements", "bgp.md", "transit.md#several-upstreams"],
-    snippet: `${linkNetwork(UPSTREAM_B)}
-
-# add to /etc/bird/bird.conf, keeping upstream_a and upstream_a6
-${upstreamSessions(UPSTREAM_B, "upstream_b", "import filter { bgp_local_pref = 200; accept; }")}`,
+    snippet: tx("hint.snippet.prefer-b", { network: linkNetwork(UPSTREAM_B), sessions: upstreamSessions(UPSTREAM_B, "upstream_b", "import filter { bgp_local_pref = 200; accept; }") }),
   }),
   "r2-order": () => ({
     approach: tx("hint.r2-order"),
     manual: ["second-router.md#1-order-the-hardware", "second-router.md#2-rack-power-and-cable-it", "dc-optics.md#optic-types", "dc-racks-power.md#feeds", "dc-cabling.md#patch-panels"],
-    snippet: `Catalogue, City1 Datacenter:
-  1 × r-small
-  3 × SFP+-10G-LR
-  4 × patch cable SMF 3 m
-
-DCIM:
-  install r2 (r-small) in rack2, any free U
-  r2 PSU 1 → feed A, PSU 2 → feed B
-  optics SFP+-10G-LR in r1 eth3, r2 eth3, r2 eth2
-  cable r1 eth3 → p1 port 12
-  cable p1 port 12 → p2 port 12
-  cable p2 port 12 → r2 eth3`,
+    snippet: tx("hint.snippet.r2-order"),
   }),
   "r2-core": () => ({
     approach: tx("hint.r2-core"),
     manual: ["second-router.md#3-address-the-link", "second-router.md#4-ospf-and-ibgp", "ospf.md#stub-interfaces", "ibgp.md#next-hop-self"],
-    snippet: `# r1: /etc/systemd/network/30-eth3.network
+    snippet: tx("hint.snippet.r2-core", {
+      r1net: `# r1: /etc/systemd/network/30-eth3.network
 [Match]
 Name=eth3
 
 [Network]
 Address=10.0.12.0/31
-Address=fd00:12::0/127
-
-# r1: add to /etc/bird/bird.conf
-${core(1)}
-
-# r2: /etc/systemd/network/05-lo.network
+Address=fd00:12::0/127`,
+      r1core: core(1),
+      r2files: `# r2: /etc/systemd/network/05-lo.network
 [Match]
 Name=lo
 
@@ -163,79 +155,56 @@ Name=eth3
 
 [Network]
 Address=10.0.12.1/31
-Address=fd00:12::1/127
-
-# r2: /etc/bird/bird.conf
-router id 203.0.113.2;
+Address=fd00:12::1/127`,
+      r2bird: `router id 203.0.113.2;
 protocol device {}
 protocol static { ipv4; route ${PLAYER.prefix4} blackhole; }
 protocol static static6 { ipv6; route ${PLAYER.prefix6} blackhole; }
 filter announce { if source = RTS_STATIC then accept; reject; }
 ${core(2)}`,
+    }),
   }),
   "move-b": () => ({
     approach: tx("hint.move-b", { iface: UPSTREAM_B.playerIface }),
     manual: ["second-router.md#5-move-an-upstream", "remote-hands.md#mistakes", "dc-cabling.md#finding-a-wrong-cable", "dc-optics.md#los"],
-    snippet: `DCIM: cable p2 port 1 → r2 eth2
-
-# r1: /etc/systemd/network/20-eth2.network
+    snippet: tx("hint.snippet.move-b", {
+      r1net: `# r1: /etc/systemd/network/20-eth2.network
 [Match]
 Name=eth2
 
 [Link]
-ActivationPolicy=down
-
-# r1: remove upstream_b and upstream_b6 from /etc/bird/bird.conf
-
-# r2: /etc/systemd/network/20-eth2.network
-${linkNetwork(UPSTREAM_B).split("\n").slice(1).join("\n")}
-
-# r2: add to /etc/bird/bird.conf
-${upstreamSessions(UPSTREAM_B, "upstream_b", "import filter { bgp_local_pref = 200; accept; }")}`,
+ActivationPolicy=down`,
+      r2net: linkNetwork(UPSTREAM_B).split("\n").slice(1).join("\n"),
+      sessions: upstreamSessions(UPSTREAM_B, "upstream_b", "import filter { bgp_local_pref = 200; accept; }"),
+    }),
   }),
   maintenance: () => ({
     approach: tx("hint.maintenance"),
     manual: ["dc-racks-power.md#maintenance", "dc-racks-power.md#feeds", "app-dcim.md#actions"],
-    snippet: `DCIM, Rack 1 and Rack 2, for r1 and r2:
-  PSU 1 → feed A
-  PSU 2 → feed B`,
+    snippet: tx("hint.snippet.maintenance"),
   }),
   "m3-quote": (s) => ({
     approach: tx("hint.m3-quote"),
     manual: ["sales.md#a-quote", "sales.md#how-customers-decide", "sales.md#the-market", "transit.md#how-transit-is-priced"],
-    snippet: `Quote form for ${storyCustomer(s).name}:
-  Port        1000 Mbps
-  Commit      200 Mbps
-  Commit rate $6.00 per Mbps
-  Burst rate  $7.50 per Mbps
-  Term        12 months
-  Delivery    15 working days`,
+    snippet: tx("hint.snippet.m3-quote", { name: storyCustomer(s).name }),
   }),
   "m3-deliver": (s) => {
     const c = storyCustomer(s);
     return {
       approach: tx("hint.m3-deliver", { asn: c.asn }),
       manual: ["provisioning.md#1-send-the-loa", "provisioning.md#2-order-the-cross-connect", "provisioning.md#4-check-its-irr-data", "provisioning.md#5-configure-the-sessions", "registry.md#irr-objects", "leaks.md#preventing-it"],
-      snippet: `RIR portal: as-set ${s.registry.asSet.name} members += AS${c.asn}
-
-# r1: /etc/systemd/network/40-eth4.network
+      snippet: tx("hint.snippet.m3-deliver", {
+        asSet: s.registry.asSet.name,
+        asn: c.asn,
+        net: `# r1: /etc/systemd/network/40-eth4.network
 [Match]
 Name=eth4
 
 [Network]
 Address=${c.link4}
-Address=${c.link6}
-
-# r1: in /etc/bird/bird.conf, replace the announce filter
-filter announce {
-  if source = RTS_STATIC then accept;
-  if net ~ [ ${c.prefix4} ] then accept;
-  if net ~ [ ${c.prefix6} ] then accept;
-  reject;
-}
-
-# r1: add to /etc/bird/bird.conf
-protocol bgp cust_c${c.n} {
+Address=${c.link6}`,
+        filter: announceFilter(c),
+        sessions: `protocol bgp cust_c${c.n} {
   local as ${PLAYER.asn};
   neighbor ${c.peer4} as ${c.asn};
   ipv4 { import where net ~ [ ${c.prefix4} ]; export all; };
@@ -246,6 +215,7 @@ protocol bgp cust_c${c.n}_6 {
   neighbor ${c.peer6} as ${c.asn};
   ipv6 { import where net ~ [ ${c.prefix6} ]; export all; };
 }`,
+      }),
     };
   },
   "m3-visible": (s) => {
@@ -253,15 +223,7 @@ protocol bgp cust_c${c.n}_6 {
     return {
       approach: tx("hint.m3-visible", { asn: c.asn, prefix4: c.prefix4, prefix6: c.prefix6 }),
       manual: ["registry.md#irr-objects", "provisioning.md#5-configure-the-sessions", "bird-filters.md#prefix-sets"],
-      snippet: `RIR portal: as-set ${s.registry.asSet.name} members += AS${c.asn}
-
-# r1 (and r2 for Upstream B): /etc/bird/bird.conf
-filter announce {
-  if source = RTS_STATIC then accept;
-  if net ~ [ ${c.prefix4} ] then accept;
-  if net ~ [ ${c.prefix6} ] then accept;
-  reject;
-}`,
+      snippet: tx("hint.snippet.m3-visible", { asSet: s.registry.asSet.name, asn: c.asn, filter: announceFilter(c) }),
     };
   },
 };
@@ -287,8 +249,8 @@ export function hintView(s: GameState, m: Mail): HintView | undefined {
 /** Reveals the next level of a story message's hint; the first level-3 reveal of a step is recorded. Returns the level. */
 export function revealHint(s: GameState, mailId: string): HintLevel {
   const m = s.mail.find((x) => x.id === mailId);
-  if (!m?.hint) throw new Error(`mail ${mailId} has no hint`);
-  if (!s.guided.on) throw new Error("guided mode is off");
+  if (!m?.hint) throw new TextError(tx("error.hint.none", { mail: mailId }));
+  if (!s.guided.on) throw new TextError(tx("error.hint.off"));
   const level = Math.min(3, (s.guided.revealed[m.hint] ?? 0) + 1) as HintLevel;
   if (level === 3 && s.guided.revealed[m.hint] !== 3) {
     s.guided.level3 += 1;

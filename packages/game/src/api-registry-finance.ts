@@ -1,4 +1,5 @@
 /** The engine methods behind the Browser's RIR, supplier and IX portals. */
+import { TextError, tx } from "@bgp-tycoon/i18n";
 import type { Af } from "@bgp-tycoon/net";
 import { TRANSIT, type Quote } from "./finance/index.ts";
 import { MIN_JUSTIFICATION, registryAct, RIR_LENS, RIR_POOLS, rov, type Allocation, type Application, type AsSet, type Holder, type RegistryAction, type Roa, type RouteObject, type RovStatus } from "./registry/index.ts";
@@ -135,13 +136,13 @@ export const supplierSite = (label: "A" | "B"): string => `portal.upstream-${lab
 export function registryFinanceApi(current: () => GameState, changed: () => void): RegistryFinanceApi {
   const act = <T>(a: RegistryAction): T => {
     const r = registryAct(current(), a);
-    if (!r.ok) throw new Error(r.error);
+    if (!r.ok) throw new TextError(r.error);
     if (a.kind !== "apply" && a.kind !== "reply") changed();
     return structuredClone(r.value) as T;
   };
   /** Customers maintain their own objects. */
   const own = (holder: Holder | undefined, what: string) => {
-    if (holder !== undefined && holder !== "self") throw new Error(`${what} is maintained by ${holder}`);
+    if (holder !== undefined && holder !== "self") throw new TextError(tx("error.rir.maintainedBy", { what, holder }));
   };
   return {
     registryView() {

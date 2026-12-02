@@ -1,7 +1,7 @@
-import type { Locale } from "@bgp-tycoon/i18n";
+import type { Locale, Text } from "@bgp-tycoon/i18n";
 import { resolveLink } from "@bgp-tycoon/manual";
 import { useEffect, useReducer, useState, type CSSProperties } from "react";
-import { LocaleContext } from "./i18n.tsx";
+import { LocaleContext, translator, useT } from "./i18n.tsx";
 import { Browser } from "./apps/Browser.tsx";
 import { Catalogue } from "./apps/Catalogue.tsx";
 import { Dcim } from "./apps/Dcim.tsx";
@@ -29,7 +29,7 @@ import { isCloseShortcut, Window } from "./wm/Window.tsx";
 /** Most days one Skip days ends; it stops earlier on new mail or a critical alert. */
 export const SKIP_DAYS = 30;
 
-/** Apps in the Apps menu: window title and size. Terminal opens a new window each time; the others focus an open one. */
+/** Apps in the Apps menu: window title (stored in English; shown as `app.<app>`) and size. Terminal opens a new window each time; the others focus an open one. */
 const LAUNCHER = [
   { app: "terminal", title: "Terminal", rect: { w: 680, h: 420 } },
   { app: "mail", title: "Mail", rect: { w: 620, h: 480 } },
@@ -73,13 +73,14 @@ const NO_MAIL: readonly MailView[] = [];
 
 /** Shown instead of the desktop when the game cannot start (worker failed, saves unreadable). */
 export function Fatal({ error, onReload = () => location.reload() }: { error: unknown; onReload?: () => void }) {
+  const t = useT();
   return (
     <div className="desktop">
       <div className="fatal bevel" role="alert">
-        <p>BGP Tycoon could not start.</p>
+        <p>{t("fatal.title")}</p>
         <pre>{error instanceof Error ? error.message : String(error)}</pre>
         <button type="button" onClick={onReload}>
-          Reload
+          {t("fatal.reload")}
         </button>
       </div>
     </div>
@@ -107,7 +108,7 @@ export function App({
   initialLocale?: Locale;
   onLocaleChange?: (l: Locale) => void;
   /** Shown in a banner until dismissed, e.g. that the autosave could not be restored. */
-  initialNotice?: string | null;
+  initialNotice?: Text | null;
   onSettingsChange?: (s: S) => void;
   /** Quiet time after a change before the autosave slot is written. */
   autosaveDelayMs?: number;
@@ -130,6 +131,7 @@ export function App({
   const [settings, setSettings] = useState(initialSettings);
   const [locale, setLocale] = useState(initialLocale);
   const [notice, setNotice] = useState(initialNotice);
+  const t = translator(locale);
   /** Bumped by every load: windows remount, so no editor keeps a buffer or terminal a session from the old game. */
   const [loads, setLoads] = useState(0);
   /** The player closed the game-over screen to look around the bankrupt game. */
@@ -147,13 +149,13 @@ export function App({
     setLookAround(false);
   };
   const newGame = async () => {
-    if (!confirm("Start a new game? The current game is lost unless it is in a save slot; save slots are kept.")) return;
+    if (!confirm(t("notice.confirmNewGame"))) return;
     try {
       await store.delete(AUTOSAVE);
       await client.newGame(newSeed());
       switchTo(NEW_GAME_LAYOUT);
     } catch (e) {
-      setNotice(`New game failed: ${e instanceof Error ? e.message : String(e)}`);
+      setNotice({ key: "notice.newGameFailed", params: { error: e instanceof Error ? e.message : String(e) } });
     }
   };
 
@@ -205,26 +207,29 @@ export function App({
     dispatch(existing ? { type: "show", id: existing.id, props } : { type: "open", app: "tickets", title: "Tickets", props, rect: { w: 820, h: 560 } });
   };
   const menu: MenuItem[] = [
-    { label: "New game", onSelect: () => void newGame() },
-    { label: "Save", onSelect: openSaves },
-    { label: "Load", onSelect: openSaves },
+    { id: "new", label: t("menu.newGame"), onSelect: () => void newGame() },
+    { id: "save", label: t("menu.save"), onSelect: openSaves },
+    { id: "load", label: t("menu.load"), onSelect: openSaves },
     {
-      label: "Apps",
+      id: "apps",
+      label: t("menu.apps"),
       tour: "Apps",
       badge: view?.unreadMail ?? 0,
       items: LAUNCHER.map(({ app, title, rect }) => ({
-        label: title,
+        id: app,
+        label: t(`app.${app}`),
         tour: `app-${app}`,
         ...(app === "mail" && { badge: view?.unreadMail ?? 0 }),
         onSelect: () => (app === "terminal" ? dispatch({ type: "open", app, title, rect }) : focusOrOpen((w) => w.app === app, { type: "open", app, title, rect })),
       })),
     },
     {
-      label: "Help",
+      id: "help",
+      label: t("menu.help"),
       items: [
-        { label: "Manual", onSelect: () => openManual(MANUAL_HOME) },
-        { label: "Guided mode", checked: view?.guided ?? false, onSelect: () => void (view && client.setGuided(!view.guided)) },
-        { label: "Desktop tour", onSelect: () => setTour(0) },
+        { id: "manual", label: t("menu.manual"), onSelect: () => openManual(MANUAL_HOME) },
+        { id: "guided", label: t("menu.guided"), checked: view?.guided ?? false, onSelect: () => void (view && client.setGuided(!view.guided)) },
+        { id: "tour", label: t("menu.tour"), onSelect: () => setTour(0) },
       ],
     },
   ];
@@ -313,7 +318,7 @@ export function App({
       case "manual":
         return <Manual slug={w.props.slug ?? MANUAL_HOME} anchor={w.props.anchor || null} nav={w.props.nav ?? ""} />;
       default:
-        return <p>{w.app}: not available</p>;
+        return <p>{t("app.notAvailable", { app: w.app })}</p>;
     }
   };
 
@@ -330,9 +335,9 @@ export function App({
       />
       {notice && (
         <div className="notice" role="alert">
-          <span>{notice}</span>
+          <span>{t.text(notice)}</span>
           <button type="button" onClick={() => setNotice(null)}>
-            OK
+            {t("notice.ok")}
           </button>
         </div>
       )}
@@ -362,7 +367,7 @@ export function App({
           }}
           onClose={() => {
             setLookAround(true);
-            setNotice("Game over: the company is bankrupt. Start a new game or load a save.");
+            setNotice({ key: "notice.gameOver" });
           }}
         />
       )}

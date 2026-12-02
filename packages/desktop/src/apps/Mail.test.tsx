@@ -14,7 +14,7 @@ const msg = (id: string, thread: string, day: number, read: boolean, subject = i
   id,
   thread,
   day,
-  from: `Sender ${id} <${id}@example>`,
+  from: tx("sender.named", { name: `Sender ${id}`, address: `${id}@example` }),
   to: "noc@example",
   subject: tx("common.verbatim", { text: subject }),
   body: tx("common.verbatim", { text: `body ${id}` }),
@@ -105,7 +105,7 @@ test("MailHint shows the revealed levels and offers the next one", () => {
   fireEvent.click(ui().getByRole("button", { name: "OSPF › Stub interfaces" }));
   expect(opened).toEqual(["ospf.md#stub-interfaces"]);
   expect(ui().getByRole("button", { name: "Hint: reference configuration" })).toBeTruthy();
-  rerender(<MailHint hint={{ id: "x", level: 3, approach: tx("common.verbatim", { text: "Do it." }), manual: [], snippet: "router id 1.2.3.4;" }} onReveal={() => {}} onManual={() => {}} />);
+  rerender(<MailHint hint={{ id: "x", level: 3, approach: tx("common.verbatim", { text: "Do it." }), manual: [], snippet: tx("common.verbatim", { text: "router id 1.2.3.4;" }) }} onReveal={() => {}} onManual={() => {}} />);
   expect(ui().getByLabelText("Reference configuration").textContent).toBe("router id 1.2.3.4;");
   expect(ui().queryByRole("button", { name: /^Hint:/ })).toBeNull();
 });

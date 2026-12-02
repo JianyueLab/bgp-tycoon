@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { formatNodes, parse, placeholders } from "./format.ts";
-import { CATALOGUES, detectLocale, en, english, formatMoney, isText, LOCALES, t, template, tx, type MessageKey } from "./index.ts";
+import { CATALOGUES, detectLocale, en, english, errorMessage, formatMoney, isText, LOCALES, t, template, TextError, tx, type MessageKey } from "./index.ts";
 
 const plain = {
   locale: "en",
@@ -72,4 +72,12 @@ test("browser languages pick a locale", () => {
   expect(detectLocale(["fr-FR", "ja"])).toBe("ja");
   expect(detectLocale(["fr-FR"])).toBe("en");
   expect(detectLocale([])).toBe("en");
+});
+
+test("a TextError reads English as its message and renders in any locale, also after crossing the worker as plain data", () => {
+  const e = new TextError(tx("error.dc.noRack", { rack: "rack9" }));
+  expect(e.message).toBe("no rack rack9");
+  expect(errorMessage("en", e)).toBe("no rack rack9");
+  expect(errorMessage("en", { text: e.text })).toBe("no rack rack9");
+  expect(errorMessage("en", new Error("plain"))).toBe("plain");
 });

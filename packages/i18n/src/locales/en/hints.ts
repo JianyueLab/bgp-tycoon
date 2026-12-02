@@ -10,4 +10,66 @@ export const hints = {
   "hint.m3-quote": "Open the enquiry's quote form in Mail. Start near the market price for its size and keep the commit price above what transit costs us; a delivery time at or under what the customer asked helps. If they counter, accepting is usually fine.",
   "hint.m3-deliver": "Send the LOA from the contract mail, order the cross-connect onto a free p1 port in DCIM, then insert an LR optic in r1 eth4 and patch it to that port. When the customer mails its details: add AS{asn} to our as-set in the RIR portal, give r1 eth4 our side of the link, and add one BGP session per family that imports only the customer's prefixes. Add those prefixes to the announce filter so the upstreams hear them.",
   "hint.m3-visible": `The upstreams need two things: AS{asn} in our as-set (their filters are built from it), and r1 exporting {prefix4} and {prefix6} to them. "birdc show route export upstream_a" on r1 lists what we send.`,
+
+  /** Level-3 snippets: the instructions around each reference configuration. Configuration comes in as params and stays as it is. */
+  "hint.theCustomer": "the customer",
+  "hint.snippet.prefer-b": `{network}
+
+# add to /etc/bird/bird.conf, keeping upstream_a and upstream_a6
+{sessions}`,
+  "hint.snippet.r2-order": `Catalogue, City1 Datacenter:
+  1 × r-small
+  3 × SFP+-10G-LR
+  4 × patch cable SMF 3 m
+
+DCIM:
+  install r2 (r-small) in rack2, any free U
+  r2 PSU 1 → feed A, PSU 2 → feed B
+  optics SFP+-10G-LR in r1 eth3, r2 eth3, r2 eth2
+  cable r1 eth3 → p1 port 12
+  cable p1 port 12 → p2 port 12
+  cable p2 port 12 → r2 eth3`,
+  "hint.snippet.r2-core": `{r1net}
+
+# r1: add to /etc/bird/bird.conf
+{r1core}
+
+{r2files}
+
+# r2: /etc/bird/bird.conf
+{r2bird}`,
+  "hint.snippet.move-b": `DCIM: cable p2 port 1 → r2 eth2
+
+{r1net}
+
+# r1: remove upstream_b and upstream_b6 from /etc/bird/bird.conf
+
+# r2: /etc/systemd/network/20-eth2.network
+{r2net}
+
+# r2: add to /etc/bird/bird.conf
+{sessions}`,
+  "hint.snippet.maintenance": `DCIM, Rack 1 and Rack 2, for r1 and r2:
+  PSU 1 → feed A
+  PSU 2 → feed B`,
+  "hint.snippet.m3-quote": `Quote form for {name}:
+  Port        1000 Mbps
+  Commit      200 Mbps
+  Commit rate $6.00 per Mbps
+  Burst rate  $7.50 per Mbps
+  Term        12 months
+  Delivery    15 working days`,
+  "hint.snippet.m3-deliver": `RIR portal: as-set {asSet} members += AS{asn}
+
+{net}
+
+# r1: in /etc/bird/bird.conf, replace the announce filter
+{filter}
+
+# r1: add to /etc/bird/bird.conf
+{sessions}`,
+  "hint.snippet.m3-visible": `RIR portal: as-set {asSet} members += AS{asn}
+
+# r1 (and r2 for Upstream B): /etc/bird/bird.conf
+{filter}`,
 } as const;

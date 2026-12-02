@@ -1,45 +1,24 @@
+import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useT } from "../i18n.tsx";
 
 export interface TourStep {
   /** `data-tour` value of the element the bubble points at. */
   anchor: string;
-  /** Menu kept open while the step shows (its entries are the anchors). */
+  /** Id of the menu kept open while the step shows (its entries are the anchors). */
   menu?: string;
-  title: string;
-  text: string;
+  title: MessageKey;
+  text: MessageKey;
 }
 
 /** The first-run desktop tour (spec §9): menu bar, the Apps menu, Mail, Terminal, DCIM, End day. */
 export const TOUR: readonly TourStep[] = [
-  {
-    anchor: "menubar",
-    title: "The menu bar",
-    text: "Your company, today's game day and your cash. The light turns red when Monitor has an alert: click it. New game, Save and Load are on the left; Help has the manual, guided mode and this tour.",
-  },
-  { anchor: "Apps", title: "Apps", text: "Every app opens from here. The number is your unread mail." },
-  {
-    anchor: "app-mail",
-    menu: "Apps",
-    title: "Mail",
-    text: "The CTO, your suppliers, the datacenter and customers write here. Story mail says what to do next; in guided mode it has a Hint button with three levels.",
-  },
-  {
-    anchor: "app-terminal",
-    menu: "Apps",
-    title: "Terminal",
-    text: "Log in to your routers with ssh r1.city1. Tab completes, man shows manual pages, and vi opens a file in the Editor.",
-  },
-  {
-    anchor: "app-dcim",
-    menu: "Apps",
-    title: "DCIM",
-    text: "The datacenter: racks, power feeds, optics and cables. Drag devices into racks and cables between ports.",
-  },
-  {
-    anchor: "end-day",
-    title: "End day",
-    text: "Nothing happens until you end the day: traffic flows, bills and mail arrive the next morning. Skip days ends several, stopping at new mail.",
-  },
+  { anchor: "menubar", title: "tour.menubar.title", text: "tour.menubar.text" },
+  { anchor: "Apps", title: "tour.apps.title", text: "tour.apps.text" },
+  { anchor: "app-mail", menu: "apps", title: "tour.mail.title", text: "tour.mail.text" },
+  { anchor: "app-terminal", menu: "apps", title: "tour.terminal.title", text: "tour.terminal.text" },
+  { anchor: "app-dcim", menu: "apps", title: "tour.dcim.title", text: "tour.dcim.text" },
+  { anchor: "end-day", title: "tour.endDay.title", text: "tour.endDay.text" },
 ];
 
 interface Box {
@@ -54,6 +33,7 @@ const GAP = 8;
 
 /** Bubbles anchored to `data-tour` elements, one step at a time; Escape or Skip ends it. */
 export function Tour({ step, onStep, onDone }: { step: number; onStep: (n: number) => void; onDone: () => void }) {
+  const t = useT();
   const s = TOUR[step]!;
   const [box, setBox] = useState<Box | null>(null);
   const next = useRef<HTMLButtonElement>(null);
@@ -86,27 +66,27 @@ export function Tour({ step, onStep, onDone }: { step: number; onStep: (n: numbe
   return (
     <div className="tour" aria-live="polite">
       {box && <div className="tour-ring" style={{ top: box.top - 3, left: box.left - 3, width: box.width + 6, height: box.height + 6 }} />}
-      <section className="tour-bubble bevel" role="dialog" aria-label="Desktop tour" style={{ ...pos, width: BUBBLE_WIDTH }}>
+      <section className="tour-bubble bevel" role="dialog" aria-label={t("tour.label")} style={{ ...pos, width: BUBBLE_WIDTH }}>
         <header className="tour-title">
-          {s.title}
+          {t(s.title)}
           <span className="muted">
             {" "}
             {step + 1} / {TOUR.length}
           </span>
         </header>
-        <p>{s.text}</p>
+        <p>{t(s.text)}</p>
         <div className="tour-actions">
           <button type="button" onClick={onDone}>
-            Skip tour
+            {t("tour.skip")}
           </button>
           <span className="app-spacer" />
           {step > 0 && (
             <button type="button" onClick={() => onStep(step - 1)}>
-              Back
+              {t("tour.back")}
             </button>
           )}
           <button type="button" ref={next} onClick={() => (last ? onDone() : onStep(step + 1))}>
-            {last ? "Done" : "Next"}
+            {t(last ? "tour.done" : "tour.next")}
           </button>
         </div>
       </section>

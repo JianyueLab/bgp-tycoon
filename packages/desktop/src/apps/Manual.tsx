@@ -1,5 +1,6 @@
 import { page, pages, resolveLink, search, SECTIONS } from "@bgp-tycoon/manual";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../i18n.tsx";
 import { Inline, Markdown } from "./manual/markdown.tsx";
 
 export const MANUAL_HOME = "getting-started";
@@ -14,6 +15,7 @@ interface At {
  * `slug`/`anchor` pick the page (Help buttons); a new `nav` value navigates there again.
  */
 export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?: string; anchor?: string | null; nav?: string }) {
+  const t = useT();
   const [at, setAt] = useState<At>({ slug, anchor });
   const [back, setBack] = useState<At[]>([]);
   const [query, setQuery] = useState("");
@@ -53,14 +55,14 @@ export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?:
     <div className="manual">
       <div className="app-toolbar">
         <button type="button" onClick={goBack} disabled={back.length === 0}>
-          Back
+          {t("manualApp.back")}
         </button>
-        <input type="search" aria-label="Search the manual" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" aria-label={t("manualApp.searchLabel")} placeholder={t("manualApp.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       <div className="manual-main">
         {hits ? (
-          <nav className="manual-nav" aria-label="Search results">
-            {hits.length === 0 && <p className="muted">No pages match.</p>}
+          <nav className="manual-nav" aria-label={t("manualApp.results")}>
+            {hits.length === 0 && <p className="muted">{t("manualApp.noMatch")}</p>}
             <ul>
               {hits.map((h) => (
                 <li key={h.page.slug}>
@@ -76,7 +78,7 @@ export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?:
             </ul>
           </nav>
         ) : (
-          <nav className="manual-nav" aria-label="Contents">
+          <nav className="manual-nav" aria-label={t("manualApp.contents")}>
             {SECTIONS.map((section) => (
               <section key={section}>
                 <h3>{section}</h3>
@@ -95,7 +97,7 @@ export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?:
             ))}
           </nav>
         )}
-        <article className="manual-page" ref={article} aria-label={current?.title ?? "Manual page"}>
+        <article className="manual-page" ref={article} aria-label={current?.title ?? t("manualApp.page")}>
           {current ? (
             <>
               <h1>{current.title}</h1>
@@ -103,7 +105,7 @@ export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?:
               <Markdown source={current.body} onLink={onLink} />
             </>
           ) : (
-            <p>No manual page {at.slug}.</p>
+            <p>{t("manualApp.noPage", { slug: at.slug })}</p>
           )}
         </article>
       </div>

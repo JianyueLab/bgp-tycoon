@@ -1,5 +1,5 @@
 /** Service tickets: provisioning, fault and security tickets with an SLA in working days (spec §8). */
-import { tx, type Text } from "@bgp-tycoon/i18n";
+import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { addWorkingDays, isWorkingDay } from "../calendar.ts";
 import { addSlaCredit, type Contract } from "../finance/contracts.ts";
 import type { GameState } from "../state.ts";
@@ -16,7 +16,7 @@ export function adjustReputation(s: GameState, c: Customer | null, delta: number
 
 export function ticketOf(s: GameState, id: string): ServiceTicket {
   const t = s.business.tickets.find((x) => x.id === id);
-  if (!t) throw new Error(`no ticket ${id}`);
+  if (!t) throw new TextError(tx("error.ticket.none", { ticket: id }));
   return t;
 }
 

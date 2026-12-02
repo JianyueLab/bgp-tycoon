@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import type { FinanceView } from "../rpc.ts";
 import { directClient, testGame } from "../test/util.ts";
 import { BANKRUPTCY_DAYS, Finance, monthText, MONTH_DAYS } from "./Finance.tsx";
+import { translator } from "../i18n.tsx";
 
 afterEach(cleanup);
 const ui = () => within(document.body);
@@ -12,7 +13,7 @@ const rows = (name: string) => within(ui().getByRole("table", { name })).getAllB
 
 test("the desktop's constants match the game's", () => {
   expect([MONTH_DAYS, BANKRUPTCY_DAYS]).toEqual([GAME_MONTH_DAYS, GAME_BANKRUPTCY_DAYS]);
-  expect(monthText(2)).toBe("Month 2 (days 29–56)");
+  expect(monthText(translator("en"), 2)).toBe("Month 2 (days 29–56)");
 });
 
 test("with the real game: P&L, the first month's supplier bills with their lines, contracts and forecast", async () => {

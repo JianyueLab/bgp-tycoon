@@ -1,5 +1,5 @@
 /** Typed request/response RPC between the desktop (main thread) and the simulation worker. */
-import type { Text } from "@bgp-tycoon/i18n";
+import { TextError, type Text } from "@bgp-tycoon/i18n";
 import type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
   IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
@@ -29,7 +29,7 @@ export interface MailView {
   thread: string;
   /** Game day the message arrived. */
   day: number;
-  from: string;
+  from: Text;
   to: string;
   subject: Text;
   body: Text;
@@ -168,7 +168,7 @@ export type Request = { [K in Method]: { kind: "req"; id: number; method: K; arg
 export type Message =
   | Request
   | { kind: "res"; id: number; ok: true; value: unknown }
-  | { kind: "res"; id: number; ok: false; error: string }
+  | { kind: "res"; id: number; ok: false; error: string; text?: Text }
   | { kind: "view"; view: View };
 
 /** The subset of MessagePort / Worker / DedicatedWorkerGlobalScope used here. */
@@ -211,7 +211,7 @@ export function createClient(port: Port): Client {
       if (!p) return;
       pending.delete(msg.id);
       if (msg.ok) p.resolve(msg.value);
-      else p.reject(new Error(msg.error));
+      else p.reject(msg.text ? new TextError(msg.text) : new Error(msg.error));
     }
   });
   const call = (method: Method, args: unknown[]) =>
@@ -241,7 +241,7 @@ export function serve(port: Port, impl: Impl): void {
       const fn = impl[msg.method] as (...a: unknown[]) => unknown;
       value = await fn.apply(impl, msg.args);
     } catch (e) {
-      port.postMessage({ kind: "res", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+      port.postMessage({ kind: "res", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e), ...(e instanceof TextError && { text: e.text }) });
       return;
     }
     port.postMessage({ kind: "res", id: msg.id, ok: true, value });

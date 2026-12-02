@@ -123,7 +123,7 @@ describe("supplier API", () => {
   test("ixView: peering request mails are listed, and their senders join the member list", () => {
     const g = game();
     const s = decodeState(g.save());
-    for (const name of ["Kestrel CDN", "Puffin Social", "Kestrel CDN"]) send(s, { thread: `ix-${s.day}`, from: `${name} Peering <peering@x.example>`, subject: tx("mail.peering.subject", { name }), body: tx("mail.peering.body", { name, company: s.company }) });
+    for (const name of ["Kestrel CDN", "Puffin Social", "Kestrel CDN"]) send(s, { thread: `ix-${s.day}`, from: tx("sender.peering", { name, slug: "x" }), subject: tx("mail.peering.subject", { name }), body: tx("mail.peering.body", { name, company: s.company }) });
     g.load(encodeState(s));
     const ix = g.ixView();
     expect(ix.requests).toEqual([

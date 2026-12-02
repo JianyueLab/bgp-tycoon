@@ -18,7 +18,7 @@ import type { Customer } from "./types.ts";
 /** Working days until the customer notices and fixes its leak by itself. */
 export const LEAK_DAYS = 5;
 
-const NOC_A = `Upstream ${UPSTREAM_A.label} NOC <noc@upstream-${UPSTREAM_A.label.toLowerCase()}.example>`;
+const NOC_A = tx("sender.upstreamNoc", { label: UPSTREAM_A.label, slug: UPSTREAM_A.label.toLowerCase() });
 
 /**
  * The customer's router starts announcing a foreign prefix, in a family the player's import policy would accept

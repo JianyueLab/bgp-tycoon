@@ -4,7 +4,7 @@
  * the terminal and Monitor is optional. Texts are catalogue keys `fault.<id>.{subject,symptom,fixed}` and
  * `fault.<id>.<option>.{label,hint}`, filled with the template's `params`.
  */
-import { tx, type MessageKey, type Params, type Text } from "@bgp-tycoon/i18n";
+import { TextError, tx, type MessageKey, type Params, type Text } from "@bgp-tycoon/i18n";
 import { addWorkingDays, streamRand } from "../calendar.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
@@ -109,14 +109,14 @@ export interface TicketActionResult {
 /** Takes a handling option on an open fault ticket: the right one resolves it, a wrong one costs SLA time. */
 export function ticketAction(s: GameState, ticketId: string, optionId: string): TicketActionResult {
   const t = ticketOf(s, ticketId);
-  if (t.type !== "fault" || !t.template) throw new Error(`${ticketId} has no handling options`);
-  if (t.state === "resolved") throw new Error(`${ticketId} is resolved`);
-  if (t.state === "waiting") throw new Error(`${ticketId} is waiting for the customer`);
+  if (t.type !== "fault" || !t.template) throw new TextError(tx("error.ticket.noOptions", { ticket: ticketId }));
+  if (t.state === "resolved") throw new TextError(tx("error.ticket.resolved", { ticket: ticketId }));
+  if (t.state === "waiting") throw new TextError(tx("error.ticket.waiting", { ticket: ticketId }));
   const o = t.options.find((x) => x.id === optionId);
   const template = FAULTS[t.template]!;
   const f = template.options.find((x) => x.id === optionId);
-  if (!o || !f) throw new Error(`${ticketId} has no option ${optionId}`);
-  if (o.tried) throw new Error(`${optionId} was already tried`);
+  if (!o || !f) throw new TextError(tx("error.ticket.noOption", { ticket: ticketId, option: optionId }));
+  if (o.tried) throw new TextError(tx("error.ticket.tried", { option: optionId }));
   o.tried = true;
   const c = customerOf(s, t.customer!);
   const subject = faultText(template, c, "subject");

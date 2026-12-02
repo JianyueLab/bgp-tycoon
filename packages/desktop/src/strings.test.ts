@@ -10,7 +10,7 @@ import { join, relative } from "node:path";
 const ALLOWED = new Set([
   "AS", "BGP", "IX", "ROA", "IRR", "LOA", "RPKI", "OSPF", "DCIM", "OKR", "P&L", "IPv4", "IPv6", "ASN", "MTU",
   "Mbps", "Gbps", "dBm", "W", "U", "px", "ms", "ssh", "vim", "Esc", "Ctrl", "Alt", "Tab", "OK", "BGP Tycoon",
-  "A", "B", "Q", "x", "PSU", "PDU", "SFP", "LR", "SR", "TX", "RX", "Rx", "Tx", "UTC", "CPU", "LOS", "rx", "tx",
+  "A", "B", "Q", "x", "PSU", "PDU", "SFP", "LR", "SR", "TX", "RX", "Rx", "Tx", "UTC", "CPU", "LOS", "rx", "tx", "SLA",
 ]);
 
 const ROOT = join(import.meta.dir);
@@ -33,7 +33,8 @@ function hardcoded(src: string): string[] {
   const hits: string[] = [];
   // Strip comments, then string-valued props of JS objects are not inspected: only JSX text and attributes.
   const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-  for (const m of code.matchAll(/>([^<>{}`;=()&|]*)</g)) {
+  // `(?<!=)`: the `>` of an arrow (`=> Promise<…`) is not a closing tag.
+  for (const m of code.matchAll(/(?<!=)>([^<>{}`;=()&|]*)</g)) {
     const text = m[1]!.trim();
     if (text && wordy(text)) hits.push(text);
   }
@@ -44,32 +45,19 @@ function hardcoded(src: string): string[] {
   return hits;
 }
 
-/** Components not yet moved to the catalogue. Must only shrink. */
-const PENDING: ReadonlySet<string> = new Set([
-  "App.tsx", "apps/Browser.tsx", "apps/Catalogue.tsx", "apps/Dcim.tsx", "apps/Editor.tsx", "apps/Finance.tsx", "apps/GameOver.tsx",
-  "apps/Mail.tsx", "apps/MailActions.tsx", "apps/Manual.tsx", "apps/Map.tsx", "apps/Monitor.tsx", "apps/Okr.tsx", "apps/Saves.tsx",
-  "apps/Terminal.tsx", "apps/Tickets.tsx", "apps/browser/IxPortal.tsx", "apps/browser/RirPortal.tsx", "apps/browser/Site.tsx",
-  "apps/browser/SupplierPortal.tsx", "apps/dcim/svg.tsx", "apps/manual/markdown.tsx", "wm/MenuBar.tsx", "wm/Taskbar.tsx", "wm/Tour.tsx", "wm/Window.tsx",
-]);
-
 test("the check flags JSX text and literal attributes, and lets catalogue calls and allowed terms through", () => {
   expect(hardcoded(`<p>Hello world</p>`)).toEqual(["Hello world"]);
   expect(hardcoded(`<button title="Close window">x</button>`)).toEqual(["Close window"]);
   expect(hardcoded(`<input placeholder={"Search"} aria-label={\`Close \${t}\`} />`)).toEqual(["Search", "Close  "]);
   expect(hardcoded(`<p>{t("mail.title")}</p><b>BGP</b><td>AS{asn}</td><i>10 Mbps</i>`)).toEqual([]);
+  expect(hardcoded(`const f = (x: string) => Promise<void>; const g = (w: Win) => boolean, open: Extract<A>;`)).toEqual([]);
 });
 
-test("components take player-facing text from the catalogue", () => {
+test("every component takes player-facing text from the catalogue", () => {
   const offenders: string[] = [];
   for (const file of sources(ROOT)) {
     const rel = relative(ROOT, file);
-    if (PENDING.has(rel)) continue;
     for (const hit of hardcoded(readFileSync(file, "utf8"))) offenders.push(`${rel}: ${hit}`);
   }
   expect(offenders).toEqual([]);
-});
-
-test("every pending component still exists", () => {
-  const all = new Set(sources(ROOT).map((f) => relative(ROOT, f)));
-  for (const p of PENDING) expect(all.has(p), p).toBe(true);
 });

@@ -11,6 +11,10 @@ import { monitor } from "./en/monitor.ts";
 import { okr } from "./en/okr.ts";
 import { openPlayMail } from "./en/open-play-mail.ts";
 import { systemMail } from "./en/system-mail.ts";
+import { errors } from "./en/errors.ts";
+import { senders } from "./en/senders.ts";
+import { uiApps } from "./en/ui-apps.ts";
+import { uiShell } from "./en/ui-shell.ts";
 
 const common = {
   "common.day": "Day {day}",
@@ -155,7 +159,7 @@ Two routers in two racks, both dual-fed, each with its own upstream. Nice work.
 Dana`,
 } as const;
 
-export const en = { ...common, ...settings, ...storyMail, ...businessMail, ...m3Mail, ...openPlayMail, ...systemMail, ...faults, ...tickets, ...ledger, ...okr, ...monitor, ...hints } as const;
+export const en = { ...common, ...settings, ...storyMail, ...businessMail, ...m3Mail, ...openPlayMail, ...systemMail, ...faults, ...tickets, ...ledger, ...okr, ...monitor, ...hints, ...uiShell, ...uiApps, ...senders, ...errors } as const;
 
 export type MessageKey = keyof typeof en;
 export type Messages = { readonly [K in MessageKey]: string };

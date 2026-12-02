@@ -1,3 +1,4 @@
+import { tx, type Text } from "@bgp-tycoon/i18n";
 import type { Client } from "./rpc.ts";
 import { normalizeSettings, type Settings } from "./settings.ts";
 import { parseLayout, serializeLayout, type WmState } from "./wm/state.ts";
@@ -48,7 +49,7 @@ export interface Boot {
   /** The autosaved window layout, or null for a new game. */
   layout: WmState | null;
   /** Something the player must be told, e.g. that the autosave could not be restored. */
-  notice: string | null;
+  notice: Text | null;
 }
 
 /**
@@ -63,12 +64,12 @@ export async function boot(client: Client, store: SaveStore, seed: number, now =
   } catch (e) {
     console.error("autosave not restored", e);
     const reason = e instanceof Error ? e.message : String(e);
-    let notice = `The autosave could not be restored (${reason}), so a new game has started.`;
+    let notice: Text = tx("notice.autosaveBroken", { reason });
     if (rec) {
       const slot = `${AUTOSAVE}-broken-${now}`;
       try {
         await store.put({ ...rec, slot });
-        notice += ` The old autosave is kept in slot ${slot}.`;
+        notice = tx("notice.autosaveKept", { reason, slot });
       } catch (copy) {
         console.error("broken autosave not kept", copy);
       }

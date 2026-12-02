@@ -1,4 +1,4 @@
-import { isText } from "@bgp-tycoon/i18n";
+import { isText, TextError, tx } from "@bgp-tycoon/i18n";
 import { parseCidr, parseIp, parsePrefix } from "@bgp-tycoon/net";
 import { appliedVx, vxStateProblem } from "@bgp-tycoon/persona";
 import { STATE_VERSION, type GameState } from "./state.ts";
@@ -27,16 +27,16 @@ export function decodeState(data: string): GameState {
       return v;
     });
   } catch {
-    throw new Error("not a bgp-tycoon save");
+    throw new TextError(tx("error.save.notSave"));
   }
   const s = parsed as Partial<GameState> | null;
-  if (s === null || typeof s !== "object" || typeof s.version !== "number") throw new Error("not a bgp-tycoon save");
-  if (s.version !== STATE_VERSION) throw new Error(`save version ${s.version} is not supported (expected ${STATE_VERSION})`);
+  if (s === null || typeof s !== "object" || typeof s.version !== "number") throw new TextError(tx("error.save.notSave"));
+  if (s.version !== STATE_VERSION) throw new TextError(tx("error.save.version", { version: s.version, expected: STATE_VERSION }));
   if (typeof s.day !== "number" || typeof s.cash !== "number" || !s.world || !Array.isArray(s.mail) || !s.scenario || !Array.isArray(s.ledger)) {
-    throw new Error("save is incomplete");
+    throw new TextError(tx("error.save.incomplete"));
   }
-  if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new Error("save is incomplete");
-  if (!isObject(s.okr) || !isObject(s.guided)) throw new Error("save is incomplete");
+  if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new TextError(tx("error.save.incomplete"));
+  if (!isObject(s.okr) || !isObject(s.guided)) throw new TextError(tx("error.save.incomplete"));
   const problem =
     worldProblem(s.world) ??
     (s.mail.every(isMail) ? null : "a mail message is malformed") ??
@@ -53,7 +53,7 @@ export function decodeState(data: string): GameState {
     businessProblem(s.business, s.finance) ??
     okrProblem(s.okr) ??
     guidedProblem(s.guided);
-  if (problem) throw new Error(`save is damaged: ${problem}`);
+  if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
   for (const d of state.world.devices) if (d.vx && d.applied !== null) d.applied = appliedVx({ hostname: d.hostname, state: d.vx });
@@ -66,7 +66,7 @@ const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x)
 const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract" };
 
 function isMail(m: unknown): boolean {
-  if (!isObject(m) || !["id", "thread", "from", "to"].every((k) => typeof m[k] === "string") || !isText(m.subject) || !isText(m.body) || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
+  if (!isObject(m) || !["id", "thread", "to"].every((k) => typeof m[k] === "string") || !isText(m.from) || !isText(m.subject) || !isText(m.body) || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
   if ("hint" in m && m.hint !== undefined && !(typeof m.hint === "string" && HINT_IDS.includes(m.hint))) return false;
   if (!("action" in m) || m.action === undefined) return true;
   const a = m.action;

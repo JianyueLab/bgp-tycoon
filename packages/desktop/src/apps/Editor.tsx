@@ -4,6 +4,7 @@ import { keymap } from "@codemirror/view";
 import { Vim, vim } from "@replit/codemirror-vim";
 import { basicSetup, EditorView } from "codemirror";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../i18n.tsx";
 import type { Client } from "../rpc.ts";
 import { languageFor } from "./editor/languages.ts";
 
@@ -33,6 +34,7 @@ type Status = { kind: "loading" } | { kind: "ready"; message: string } | { kind:
 
 /** Editor app: CodeMirror on one device file, saved back through `writeFile`. */
 export function Editor({ client, devId, path, readOnly, fontSize, onClose }: Props) {
+  const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const saved = useRef(Text.empty);
@@ -133,24 +135,24 @@ export function Editor({ client, devId, path, readOnly, fontSize, onClose }: Pro
     view.current?.dispatch({ effects: compartments.diff.reconfigure(on ? diffExtension() : []) });
   };
 
-  const flags = [lang?.name ?? "Text", readOnly ? "read-only" : dirty ? "modified" : null, vimOn ? "VIM" : null].filter(Boolean).join(" · ");
+  const flags = [lang?.name ?? t("editor.text"), readOnly ? t("editor.readOnly") : dirty ? t("editor.modified") : null, vimOn ? "VIM" : null].filter(Boolean).join(" · ");
   return (
     <div className="editor">
       <div className="editor-toolbar">
         <button type="button" onClick={() => void save()} disabled={readOnly || status.kind === "loading"}>
-          Save
+          {t("editor.save")}
         </button>
         <label>
-          <input type="checkbox" checked={vimOn} onChange={toggleVim} /> Vim
+          <input type="checkbox" checked={vimOn} onChange={toggleVim} /> {t("editor.vim")}
         </label>
         <label>
-          <input type="checkbox" checked={diffOn} onChange={toggleDiff} /> Diff vs saved
+          <input type="checkbox" checked={diffOn} onChange={toggleDiff} /> {t("editor.diff")}
         </label>
         <span className="editor-flags">{flags}</span>
       </div>
       <div className="editor-host" ref={host} style={{ fontSize }} />
       <div className={`editor-status${status.kind === "error" ? " error" : ""}`} role="status">
-        {status.kind === "loading" ? `Opening ${path}…` : status.message}
+        {status.kind === "loading" ? t("editor.opening", { path }) : status.message}
       </div>
     </div>
   );

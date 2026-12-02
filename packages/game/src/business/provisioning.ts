@@ -4,7 +4,7 @@
  * starts) → live (the customer confirms next morning). The import filter is checked by running the player's
  * import policy against a foreign prefix from the customer.
  */
-import { tx } from "@bgp-tycoon/i18n";
+import { TextError, tx } from "@bgp-tycoon/i18n";
 import { formatIp, parsePrefix, prefixEq, runPolicy, type Af, type NetState, type PolicyRoute } from "@bgp-tycoon/net";
 import { isWorkingDay } from "../calendar.ts";
 import { contractOf, startBilling, type Contract } from "../finance/contracts.ts";
@@ -21,7 +21,7 @@ export const FOREIGN: Record<4 | 6, string> = { 4: "192.0.2.0/25", 6: "2001:db8:
 
 export function customerByContract(s: GameState, contractId: string): Customer {
   const c = s.business.customers.find((x) => x.contract === contractId);
-  if (!c) throw new Error(`no customer contract ${contractId}`);
+  if (!c) throw new TextError(tx("error.contract.noCustomer", { contract: contractId }));
   return c;
 }
 
@@ -32,7 +32,7 @@ const provisioningTicket = (s: GameState, c: Customer): ServiceTicket | undefine
 export function sendLoa(s: GameState, contractId: string): void {
   contractOf(s, contractId);
   const c = customerByContract(s, contractId);
-  if (c.stage !== "signed") throw new Error(`the LOA for ${c.name} was already sent`);
+  if (c.stage !== "signed") throw new TextError(tx("error.loa.sent", { name: c.name }));
   generateCustomerDevice(s, c);
   if (!s.dc.crossConnects.some((x) => x.id === xcIdOf(c))) s.dc.crossConnects.push({ id: xcIdOf(c), dc: HOME_DC, to: providerOf(c), panelPort: null });
   c.stage = "loaSent";

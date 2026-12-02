@@ -82,7 +82,7 @@ export function storyCheck(s: GameState, net: NetState): void {
   }
   if (b.story === 3 && visible(s, net, c)) {
     b.story = 4;
-    send(s, { thread: `customer-${c.id}`, from: `${c.name} <noc@${c.name.toLowerCase().replace(/[^a-z]+/g, "")}.example>`, subject: tx("mail.m3.visible.subject"), body: tx("mail.m3.visible.body", { prefix4: c.prefix4, name: c.name }) });
+    send(s, { thread: `customer-${c.id}`, from: tx("sender.named", { name: c.name, address: `noc@${c.name.toLowerCase().replace(/[^a-z]+/g, "")}.example` }), subject: tx("mail.m3.visible.subject"), body: tx("mail.m3.visible.body", { prefix4: c.prefix4, name: c.name }) });
   }
   const bill = s.finance.bills.find((x) => x.contract === c.contract);
   if (b.story === 4 && bill) {

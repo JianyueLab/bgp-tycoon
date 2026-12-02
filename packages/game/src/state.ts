@@ -43,7 +43,8 @@ export interface Mail {
   thread: string;
   /** Game day the message arrived. */
   day: number;
-  from: string;
+  /** Sender: display name and address. */
+  from: Text;
   to: string;
   subject: Text;
   body: Text;

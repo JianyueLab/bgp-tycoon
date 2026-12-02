@@ -5,6 +5,9 @@ import { tx } from "@bgp-tycoon/i18n";
 import type { Alert, MonitorView, Sample } from "../rpc.ts";
 import { directClient, testGame } from "../test/util.ts";
 import { Monitor, percentile95, targetText } from "./Monitor.tsx";
+import { translator } from "../i18n.tsx";
+
+const en = translator("en");
 
 afterEach(cleanup);
 const ui = () => within(document.body);
@@ -52,12 +55,12 @@ test("percentile95 drops the top 5% of samples", () => {
 });
 
 test("alert targets read as ports, links, sessions and feeds", () => {
-  expect(targetText({ rule: "optical-los", target: "r2:eth2" })).toBe("r2 eth2");
-  expect(targetText({ rule: "optical-abnormal", target: "r1:eth3" })).toBe("r1 eth3");
-  expect(targetText({ rule: "link-utilisation", target: LINK })).toBe("r1 eth1 ↔ upa eth1");
-  expect(targetText({ rule: "session-down", target: "ospf:r1:eth3:v2" })).toBe("r1 OSPFv2 eth3");
-  expect(targetText({ rule: "pdu-trip", target: "rack2:A" })).toBe("rack2 feed A");
-  expect(targetText({ rule: "single-fed", target: "r2" })).toBe("r2");
+  expect(targetText(en, { rule: "optical-los", target: "r2:eth2" })).toBe("r2 eth2");
+  expect(targetText(en, { rule: "optical-abnormal", target: "r1:eth3" })).toBe("r1 eth3");
+  expect(targetText(en, { rule: "link-utilisation", target: LINK })).toBe("r1 eth1 ↔ upa eth1");
+  expect(targetText(en, { rule: "session-down", target: "ospf:r1:eth3:v2" })).toBe("r1 OSPFv2 eth3");
+  expect(targetText(en, { rule: "pdu-trip", target: "rack2:A" })).toBe("rack2 feed A");
+  expect(targetText(en, { rule: "single-fed", target: "r2" })).toBe("r2");
 });
 
 test("alerts: active first, critical highlighted, Ack moves a firing alert to acked", async () => {

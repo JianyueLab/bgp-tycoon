@@ -1,5 +1,5 @@
 /** Game wiring of the DC layer: world placement, topology from link states, ordering, remote hands, DCIM views. */
-import { tx, type Text } from "@bgp-tycoon/i18n";
+import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import type { Link, LinkEnd } from "@bgp-tycoon/net";
 import { addWorkingDays, streamRand } from "./calendar.ts";
 import {
@@ -31,8 +31,8 @@ import type { GameState, Order, OrderLine, PlayerDevice } from "./state.ts";
 import { BIRD_CONF_STUB, PLAYER, UPSTREAMS, type UpstreamSpec } from "./world.ts";
 
 export const HOME_DC = "city1";
-const NOC_DC = "City1 Datacenter <noc@dc.city1.example>";
-const SUPPLIER = "Packet Supply Co. <orders@packetsupply.example>";
+const NOC_DC = tx("sender.dcNoc");
+const SUPPLIER = tx("sender.supplier");
 /** Working days from order to delivery at the datacenter. */
 export const DELIVERY_DAYS = 3;
 
@@ -169,19 +169,19 @@ export type DcActResult = { kind: "done" } | { kind: "ticket"; id: string; dueDa
 export function dcAct(s: GameState, action: DcAction): DcActResult {
   const site = actionSite(s.dc, action);
   const dc = s.dc.datacenters.find((d) => d.id === site);
-  if (!dc) throw new Error("no such datacenter object");
+  if (!dc) throw new TextError(tx("error.dc.noObject"));
   // Cross-connects are the datacenter's own work, so they always go through a ticket.
   if (dc.remote || action.kind === "crossConnect") {
     // A cross-connect move depends on nothing still pending, so refuse an impossible one before charging for it.
     const check = action.kind === "crossConnect" ? applyAction(s.dc, action) : null;
-    if (check && !check.ok) throw new Error(check.error);
+    if (check && !check.ok) throw new TextError(check.error);
     const t = openTicket(s.dc, `rh${s.tickets.length + 1}`, action, s.day, streamRand(s.rng.remoteHands));
     s.tickets.push(t);
     book(s, tx("ledger.remoteHands", { ticket: t.id, dc: dc.name }), -REMOTE_HANDS_FEE_USD);
     return { kind: "ticket", id: t.id, dueDay: t.dueDay };
   }
   const r = applyAction(s.dc, action);
-  if (!r.ok) throw new Error(r.error);
+  if (!r.ok) throw new TextError(r.error);
   s.dc = r.dc;
   adoptDevices(s);
   return { kind: "done" };
@@ -215,8 +215,8 @@ export function catalogue(): CatalogueEntry[] {
 
 /** Charges the order now; it arrives in the datacenter inventory after `DELIVERY_DAYS` working days. */
 export function placeOrder(s: GameState, dcId: string, lines: OrderLine[]): Order {
-  if (!s.dc.datacenters.some((d) => d.id === dcId)) throw new Error(`no datacenter ${dcId}`);
-  if (lines.length === 0 || lines.some((l) => !Number.isInteger(l.qty) || l.qty < 1 || !Number.isFinite(itemPrice(l.item)))) throw new Error("order lines are invalid");
+  if (!s.dc.datacenters.some((d) => d.id === dcId)) throw new TextError(tx("error.order.noDc", { dc: dcId }));
+  if (lines.length === 0 || lines.some((l) => !Number.isInteger(l.qty) || l.qty < 1 || !Number.isFinite(itemPrice(l.item)))) throw new TextError(tx("error.order.lines"));
   const total = lines.reduce((sum, l) => sum + itemPrice(l.item) * l.qty, 0);
   const order: Order = { id: `o${s.orders.length + 1}`, dc: dcId, lines: lines.map((l) => ({ item: { ...l.item }, qty: l.qty })), total, dueDay: addWorkingDays(s.day, DELIVERY_DAYS), delivered: false };
   s.orders.push(order);

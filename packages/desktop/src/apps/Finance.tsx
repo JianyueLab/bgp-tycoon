@@ -1,48 +1,43 @@
+import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useState } from "react";
 import type { Bill, Client, Contract, FinanceView } from "../rpc.ts";
-import { formatCash } from "../wm/MenuBar.tsx";
 import { useLoad } from "./useLoad.ts";
-import { useT } from "../i18n.tsx";
+import { useT, type Translator } from "../i18n.tsx";
 
 /** A billing month is 4 weeks (the game's `MONTH_DAYS`). */
 export const MONTH_DAYS = 28;
 /** Consecutive mornings below zero that end the game (the game's `BANKRUPTCY_DAYS`). */
 export const BANKRUPTCY_DAYS = 30;
 
-export const monthText = (m: number): string => `Month ${m} (days ${(m - 1) * MONTH_DAYS + 1}–${m * MONTH_DAYS})`;
-/** Dollars with cents when there are any: rates are often fractional. */
-export const formatRate = (n: number): string => `$${n.toFixed(2).replace(/\.00$/, "")}`;
+export const monthText = (t: Translator, m: number): string => t("finance.month", { month: m, start: (m - 1) * MONTH_DAYS + 1, end: m * MONTH_DAYS });
 
-export function contractStatus(c: Contract, day: number): string {
-  if (day > c.end) return "ended";
-  if (c.live !== null) return `live since day ${c.live}`;
-  return day > c.deliveryDue ? `late: due day ${c.deliveryDue}` : `pending: due day ${c.deliveryDue}`;
+function contractStatus(t: Translator, c: Contract, day: number): string {
+  if (day > c.end) return t("finance.status.ended");
+  if (c.live !== null) return t("finance.status.live", { day: c.live });
+  return t(day > c.deliveryDue ? "finance.status.late" : "finance.status.pending", { day: c.deliveryDue });
 }
 
 const TABS = ["Overview", "Bills", "Contracts", "Forecast", "Ledger"] as const;
 type Tab = (typeof TABS)[number];
+const TAB_TEXT: Record<Tab, MessageKey> = { Overview: "finance.tab.overview", Bills: "finance.tab.bills", Contracts: "finance.tab.contracts", Forecast: "finance.tab.forecast", Ledger: "finance.tab.ledger" };
 
 function BillDetail({ bill }: { bill: Bill }) {
   const t = useT();
   return (
-    <section className="bill" aria-label={`Bill ${bill.id}`}>
-      <h4>
-        {bill.party === "customer" ? "Invoice to" : "Bill from"} {bill.counterparty} — {bill.id}
-      </h4>
-      <p className="muted">
-        Contract {bill.contract}, days {bill.from}–{bill.to}, issued day {bill.day}, 95th percentile {bill.p95} Mbps
-      </p>
+    <section className="bill" aria-label={t("finance.billLabel", { id: bill.id })}>
+      <h4>{t(bill.party === "customer" ? "finance.invoiceTo" : "finance.billFrom", { counterparty: bill.counterparty, id: bill.id })}</h4>
+      <p className="muted">{t("finance.billMeta", { contract: bill.contract, from: bill.from, to: bill.to, day: bill.day, p95: bill.p95 })}</p>
       <table className="grid">
         <tbody>
           {bill.lines.map((l, i) => (
             <tr key={i}>
               <td>{t.text(l.label)}</td>
-              <td className="num">{formatCash(l.amount)}</td>
+              <td className="num">{t.money(l.amount)}</td>
             </tr>
           ))}
           <tr className="total">
-            <th>Total</th>
-            <th className="num">{formatCash(bill.total)}</th>
+            <th>{t("finance.total")}</th>
+            <th className="num">{t.money(bill.total)}</th>
           </tr>
         </tbody>
       </table>
@@ -50,21 +45,22 @@ function BillDetail({ bill }: { bill: Bill }) {
   );
 }
 
-export function BillsTable({ bills, label = "Bills" }: { bills: Bill[]; label?: string }) {
+export function BillsTable({ bills, label }: { bills: Bill[]; label?: string }) {
+  const t = useT();
   const [open, setOpen] = useState<string | null>(null);
-  if (bills.length === 0) return <p className="muted">No bills yet. Bills are issued on the first day of each month for the month before.</p>;
+  if (bills.length === 0) return <p className="muted">{t("finance.noBills")}</p>;
   const shown = bills.find((b) => b.id === open);
   return (
     <>
-      <table className="grid" aria-label={label}>
+      <table className="grid" aria-label={label ?? t("finance.tab.bills")}>
         <thead>
           <tr>
-            <th>Bill</th>
-            <th>Month</th>
-            <th>Type</th>
-            <th>Counterparty</th>
-            <th className="num">95th</th>
-            <th className="num">Total</th>
+            <th>{t("finance.bill")}</th>
+            <th>{t("finance.monthCol")}</th>
+            <th>{t("finance.type")}</th>
+            <th>{t("finance.counterparty")}</th>
+            <th className="num">{t("finance.p95")}</th>
+            <th className="num">{t("finance.total")}</th>
             <th />
           </tr>
         </thead>
@@ -73,13 +69,13 @@ export function BillsTable({ bills, label = "Bills" }: { bills: Bill[]; label?: 
             <tr key={b.id} className={b.party === "customer" ? "income" : "expense"}>
               <td>{b.id}</td>
               <td>{b.month}</td>
-              <td>{b.party === "customer" ? "invoice" : "supplier bill"}</td>
+              <td>{t(b.party === "customer" ? "finance.invoice" : "finance.supplierBill")}</td>
               <td>{b.counterparty}</td>
-              <td className="num">{b.p95} Mbps</td>
-              <td className="num">{formatCash(b.party === "customer" ? b.total : -b.total)}</td>
+              <td className="num">{t("finance.mbps", { n: b.p95 })}</td>
+              <td className="num">{t.money(b.party === "customer" ? b.total : -b.total)}</td>
               <td>
                 <button type="button" aria-expanded={open === b.id} onClick={() => setOpen(open === b.id ? null : b.id)}>
-                  {open === b.id ? "Hide" : "Details"}
+                  {t(open === b.id ? "finance.hide" : "finance.details")}
                 </button>
               </td>
             </tr>
@@ -91,22 +87,23 @@ export function BillsTable({ bills, label = "Bills" }: { bills: Bill[]; label?: 
   );
 }
 
-export function ContractsTable({ contracts, bills, day, label = "Contracts" }: { contracts: Contract[]; bills: Bill[]; day: number; label?: string }) {
-  if (contracts.length === 0) return <p className="muted">No contracts.</p>;
+export function ContractsTable({ contracts, bills, day, label }: { contracts: Contract[]; bills: Bill[]; day: number; label?: string }) {
+  const t = useT();
+  if (contracts.length === 0) return <p className="muted">{t("finance.noContracts")}</p>;
   return (
-    <table className="grid" aria-label={label}>
+    <table className="grid" aria-label={label ?? t("finance.tab.contracts")}>
       <thead>
         <tr>
-          <th>Contract</th>
-          <th>Party</th>
-          <th>Counterparty</th>
-          <th className="num">Port</th>
-          <th className="num">Commit</th>
-          <th className="num">Rate</th>
-          <th className="num">Burst</th>
-          <th className="num">Last 95th</th>
-          <th>Term</th>
-          <th>Status</th>
+          <th>{t("finance.contract")}</th>
+          <th>{t("finance.party")}</th>
+          <th>{t("finance.counterparty")}</th>
+          <th className="num">{t("finance.port")}</th>
+          <th className="num">{t("finance.commit")}</th>
+          <th className="num">{t("finance.rate")}</th>
+          <th className="num">{t("finance.burst")}</th>
+          <th className="num">{t("finance.last95")}</th>
+          <th>{t("finance.term")}</th>
+          <th>{t("finance.status")}</th>
         </tr>
       </thead>
       <tbody>
@@ -116,21 +113,15 @@ export function ContractsTable({ contracts, bills, day, label = "Contracts" }: {
           return (
             <tr key={c.id}>
               <td>{c.id}</td>
-              <td>{c.party}</td>
+              <td>{t(c.party === "customer" ? "finance.party.customer" : "finance.party.supplier")}</td>
               <td>{c.counterparty}</td>
-              <td className="num">{c.portMbps} Mbps</td>
-              <td className="num">{c.commitMbps} Mbps</td>
-              <td className="num">{formatRate(c.commitRate)}/Mbps</td>
-              <td className="num">{formatRate(c.burstRate)}/Mbps</td>
-              <td className="num">{p === null ? "—" : `${p} Mbps`}</td>
-              <td>
-                {c.termMonths} mo, days {c.start}–{c.end}
-              </td>
-              <td>
-                {contractStatus(c, day)}
-                {c.lateDays > 0 && `, ${c.lateDays} days late`}
-                {c.outageDays.length > 0 && `, ${c.outageDays.length} outage days`}
-              </td>
+              <td className="num">{t("finance.mbps", { n: c.portMbps })}</td>
+              <td className="num">{t("finance.mbps", { n: c.commitMbps })}</td>
+              <td className="num">{t("finance.perMbps", { rate: c.commitRate })}</td>
+              <td className="num">{t("finance.perMbps", { rate: c.burstRate })}</td>
+              <td className="num">{p === null ? "—" : t("finance.mbps", { n: p })}</td>
+              <td>{t("finance.termRow", { months: c.termMonths, start: c.start, end: c.end })}</td>
+              <td>{t("finance.statusRow", { status: contractStatus(t, c, day), late: c.lateDays, outages: c.outageDays.length })}</td>
             </tr>
           );
         })}
@@ -140,38 +131,38 @@ export function ContractsTable({ contracts, bills, day, label = "Contracts" }: {
 }
 
 function Overview({ data, cash }: { data: FinanceView; cash: number | null }) {
+  const t = useT();
   const pnl = [...data.pnl].reverse();
   return (
     <>
       <p className="finance-cash">
-        Cash: <strong className={cash !== null && cash < 0 ? "negative" : undefined}>{cash === null ? "—" : formatCash(cash)}</strong>
+        {t("finance.cash")} <strong className={cash !== null && cash < 0 ? "negative" : undefined}>{cash === null ? "—" : t.money(cash)}</strong>
       </p>
       <p className={data.belowZeroDays > 0 ? "finance-warning" : "muted"} role={data.belowZeroDays > 0 ? "alert" : undefined}>
-        Days below zero: {data.belowZeroDays} / {BANKRUPTCY_DAYS}
-        {data.belowZeroDays > 0 && ` — after ${BANKRUPTCY_DAYS - data.belowZeroDays} more mornings below zero the company is bankrupt.`}
+        {t("finance.belowZero", { days: data.belowZeroDays, max: BANKRUPTCY_DAYS, left: BANKRUPTCY_DAYS - data.belowZeroDays })}
       </p>
-      <h4>Profit and loss</h4>
-      <table className="grid" aria-label="Profit and loss">
+      <h4>{t("finance.pnl")}</h4>
+      <table className="grid" aria-label={t("finance.pnl")}>
         <thead>
           <tr>
-            <th>Month</th>
-            <th className="num">Revenue</th>
-            <th className="num">Costs</th>
-            <th className="num">Net</th>
+            <th>{t("finance.monthCol")}</th>
+            <th className="num">{t("finance.revenue")}</th>
+            <th className="num">{t("finance.costs")}</th>
+            <th className="num">{t("finance.net")}</th>
           </tr>
         </thead>
         <tbody>
           {pnl.map((m) => (
             <tr key={m.month}>
-              <td>{monthText(m.month)}</td>
-              <td className="num">{formatCash(m.revenue)}</td>
-              <td className="num">{formatCash(m.costs)}</td>
-              <td className={`num${m.net < 0 ? " negative" : ""}`}>{formatCash(m.net)}</td>
+              <td>{monthText(t, m.month)}</td>
+              <td className="num">{t.money(m.revenue)}</td>
+              <td className="num">{t.money(m.costs)}</td>
+              <td className={`num${m.net < 0 ? " negative" : ""}`}>{t.money(m.net)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="muted">Bills count in the month of service. Opening capital is not revenue.</p>
+      <p className="muted">{t("finance.pnlNote")}</p>
     </>
   );
 }
@@ -179,14 +170,14 @@ function Overview({ data, cash }: { data: FinanceView; cash: number | null }) {
 /** Finance app: P&L and the bankruptcy count, bills, contracts, the 3-month forecast and the ledger. */
 export function Finance({ client, view }: { client: Pick<Client, "financeView">; view: { day: number; cash: number } | null }) {
   const { data, error } = useLoad(() => client.financeView(), view);
-  const tr = useT();
+  const t = useT();
   const [tab, setTab] = useState<Tab>("Overview");
   return (
     <div className="finance app-col">
       <div className="app-tabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
-            {t}
+        {TABS.map((x) => (
+          <button key={x} type="button" role="tab" aria-selected={x === tab} onClick={() => setTab(x)}>
+            {t(TAB_TEXT[x])}
           </button>
         ))}
       </div>
@@ -195,57 +186,54 @@ export function Finance({ client, view }: { client: Pick<Client, "financeView">;
           {error}
         </p>
       )}
-      <div className="app-scroll" role="tabpanel" aria-label={tab}>
+      <div className="app-scroll" role="tabpanel" aria-label={t(TAB_TEXT[tab])}>
         {data && tab === "Overview" && <Overview data={data} cash={view?.cash ?? null} />}
         {data && tab === "Bills" && <BillsTable bills={data.bills} />}
         {data && tab === "Contracts" && <ContractsTable contracts={data.contracts} bills={data.bills} day={view?.day ?? 1} />}
         {data && tab === "Forecast" && (
           <>
-            <table className="grid" aria-label="Forecast">
+            <table className="grid" aria-label={t("finance.tab.forecast")}>
               <thead>
                 <tr>
-                  <th>Month</th>
-                  <th>Paid</th>
-                  <th className="num">Revenue</th>
-                  <th className="num">Costs</th>
-                  <th className="num">Net</th>
-                  <th className="num">Cash after</th>
+                  <th>{t("finance.monthCol")}</th>
+                  <th>{t("finance.paid")}</th>
+                  <th className="num">{t("finance.revenue")}</th>
+                  <th className="num">{t("finance.costs")}</th>
+                  <th className="num">{t("finance.net")}</th>
+                  <th className="num">{t("finance.cashAfter")}</th>
                 </tr>
               </thead>
               <tbody>
                 {data.forecast.map((f) => (
                   <tr key={f.month}>
-                    <td>{monthText(f.month)}</td>
-                    <td>day {f.payDay}</td>
-                    <td className="num">{formatCash(Math.round(f.revenue))}</td>
-                    <td className="num">{formatCash(Math.round(f.costs))}</td>
-                    <td className={`num${f.net < 0 ? " negative" : ""}`}>{formatCash(Math.round(f.net))}</td>
-                    <td className={`num${f.cash < 0 ? " negative" : ""}`}>{formatCash(Math.round(f.cash))}</td>
+                    <td>{monthText(t, f.month)}</td>
+                    <td>{t("finance.dayN", { day: f.payDay })}</td>
+                    <td className="num">{t.money(Math.round(f.revenue))}</td>
+                    <td className="num">{t.money(Math.round(f.costs))}</td>
+                    <td className={`num${f.net < 0 ? " negative" : ""}`}>{t.money(Math.round(f.net))}</td>
+                    <td className={`num${f.cash < 0 ? " negative" : ""}`}>{t.money(Math.round(f.cash))}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="muted">
-              Contract charges at today's commit and the 95th percentile of the last {MONTH_DAYS} days, plus daily costs. Customers not yet delivered are counted from their delivery
-              due day.
-            </p>
+            <p className="muted">{t("finance.forecastNote", { days: MONTH_DAYS })}</p>
           </>
         )}
         {data && tab === "Ledger" && (
-          <table className="grid" aria-label="Ledger">
+          <table className="grid" aria-label={t("finance.tab.ledger")}>
             <thead>
               <tr>
-                <th>Day</th>
-                <th>Entry</th>
-                <th className="num">Amount</th>
+                <th>{t("finance.day")}</th>
+                <th>{t("finance.entry")}</th>
+                <th className="num">{t("finance.amount")}</th>
               </tr>
             </thead>
             <tbody>
               {[...data.ledger].reverse().map((e, i) => (
                 <tr key={i}>
-                  <td>day {e.day}</td>
-                  <td>{tr.text(e.label)}</td>
-                  <td className={`num${e.amount < 0 ? " negative" : ""}`}>{formatCash(e.amount)}</td>
+                  <td>{t("finance.dayN", { day: e.day })}</td>
+                  <td>{t.text(e.label)}</td>
+                  <td className={`num${e.amount < 0 ? " negative" : ""}`}>{t.money(e.amount)}</td>
                 </tr>
               ))}
             </tbody>

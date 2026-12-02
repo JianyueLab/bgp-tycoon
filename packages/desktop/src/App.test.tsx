@@ -291,8 +291,8 @@ test("New game asks first, then clears the autosave and starts over on the inbox
 });
 
 test("a start-up notice shows until dismissed", async () => {
-  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialNotice="The autosave could not be restored." />);
-  expect(ui().getByRole("alert").textContent).toContain("The autosave could not be restored.");
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialNotice={{ key: "notice.autosaveBroken", params: { reason: "bad" } }} />);
+  expect(ui().getByRole("alert").textContent).toContain("The autosave could not be restored (bad), so a new game has started.");
   await act(async () => fireEvent.click(within(ui().getByRole("alert")).getByRole("button", { name: "OK" })));
   expect(ui().queryByRole("alert")).toBeNull();
 });

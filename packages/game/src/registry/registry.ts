@@ -1,3 +1,4 @@
+import { tx, type MessageKey, type Params, type Text } from "@bgp-tycoon/i18n";
 import { formatPrefix, parsePrefix, prefixCovers, type Af, type Prefix } from "@bgp-tycoon/net";
 import { addWorkingDays, streamRand } from "../calendar.ts";
 
@@ -61,8 +62,8 @@ export interface RegistryState {
   nextApp: number;
 }
 
-export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
-const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
+export type Result<T> = { ok: true; value: T } | { ok: false; error: Text };
+const fail = (key: MessageKey, params?: Params): { ok: false; error: Text } => ({ ok: false, error: tx(key, params) });
 
 /** Fictional RIR space handed out to the player. */
 export const RIR_POOLS: Record<Af, string> = { 4: "172.20.0.0/14", 6: "2001:db8:4000::/34" };
@@ -103,8 +104,8 @@ function schedule(reg: RegistryState, day: number): number {
 
 export function apply(reg: RegistryState, day: number, req: { af: Af; len: number; justification: string }): Result<Application> {
   const l = RIR_LENS[req.af];
-  if (req.af !== 4 && req.af !== 6) return fail("family must be 4 or 6");
-  if (!Number.isInteger(req.len) || req.len < l.min || req.len > l.max) return fail(`prefix length must be /${l.min} to /${l.max}`);
+  if (req.af !== 4 && req.af !== 6) return fail("error.rir.family");
+  if (!Number.isInteger(req.len) || req.len < l.min || req.len > l.max) return fail("error.rir.length", { min: l.min, max: l.max });
   const app: Application = { id: `rir${reg.nextApp++}`, af: req.af, len: req.len, justification: req.justification, submitted: day, dueDay: schedule(reg, day), state: "pending", prefix: null };
   reg.applications.push(app);
   return { ok: true, value: app };
@@ -113,11 +114,11 @@ export function apply(reg: RegistryState, day: number, req: { af: Af; len: numbe
 /** Answers a request for more information; the RIR reviews again in 3–5 working days. */
 export function reply(reg: RegistryState, day: number, id: string, upd: { justification: string; len?: number }): Result<Application> {
   const app = reg.applications.find((a) => a.id === id);
-  if (!app) return fail(`no application ${id}`);
-  if (app.state !== "info") return fail(`${id} is not waiting for information`);
+  if (!app) return fail("error.rir.noApplication", { id });
+  if (app.state !== "info") return fail("error.rir.notWaiting", { id });
   const len = upd.len ?? app.len;
   const l = RIR_LENS[app.af];
-  if (!Number.isInteger(len) || len < l.min || len > l.max) return fail(`prefix length must be /${l.min} to /${l.max}`);
+  if (!Number.isInteger(len) || len < l.min || len > l.max) return fail("error.rir.length", { min: l.min, max: l.max });
   app.len = len;
   app.justification = upd.justification;
   app.state = "pending";
@@ -164,8 +165,8 @@ const sameKey = (a: string, b: string) => formatPrefix(pfx(a)) === formatPrefix(
 
 function ownPrefix(reg: RegistryState, s: string, holder: Holder): Result<Prefix> {
   const p = parsePrefix(s);
-  if (!p) return fail(`${s}: not a prefix`);
-  if (holder === "self" && !held(reg, p)) return fail(`${s} is not inside your allocations`);
+  if (!p) return fail("error.rir.notPrefix", { prefix: s });
+  if (holder === "self" && !held(reg, p)) return fail("error.rir.notHeld", { prefix: s });
   return { ok: true, value: p };
 }
 
@@ -174,10 +175,10 @@ export function addRoa(reg: RegistryState, roa: Omit<Roa, "holder"> & { holder?:
   const p = ownPrefix(reg, roa.prefix, holder);
   if (!p.ok) return p;
   const bits = afOfPrefix(p.value) === 4 ? 32 : 128;
-  if (!Number.isInteger(roa.maxLen) || roa.maxLen < p.value.len || roa.maxLen > bits) return fail(`max length must be /${p.value.len} to /${bits}`);
-  if (!Number.isInteger(roa.asn) || roa.asn < 0 || roa.asn > 0xffffffff) return fail("bad ASN");
+  if (!Number.isInteger(roa.maxLen) || roa.maxLen < p.value.len || roa.maxLen > bits) return fail("error.rir.maxLength", { min: p.value.len, max: bits });
+  if (!Number.isInteger(roa.asn) || roa.asn < 0 || roa.asn > 0xffffffff) return fail("error.rir.badAsn");
   const v: Roa = { prefix: formatPrefix(p.value), maxLen: roa.maxLen, asn: roa.asn, holder };
-  if (reg.roas.some((r) => sameKey(r.prefix, v.prefix) && r.maxLen === v.maxLen && r.asn === v.asn)) return fail("ROA already exists");
+  if (reg.roas.some((r) => sameKey(r.prefix, v.prefix) && r.maxLen === v.maxLen && r.asn === v.asn)) return fail("error.rir.roaExists");
   reg.roas.push(v);
   return { ok: true, value: v };
 }
@@ -192,9 +193,9 @@ export function addRoute(reg: RegistryState, obj: Omit<RouteObject, "holder"> & 
   const holder = obj.holder ?? "self";
   const p = ownPrefix(reg, obj.prefix, holder);
   if (!p.ok) return p;
-  if (!Number.isInteger(obj.origin) || obj.origin < 0 || obj.origin > 0xffffffff) return fail("bad ASN");
+  if (!Number.isInteger(obj.origin) || obj.origin < 0 || obj.origin > 0xffffffff) return fail("error.rir.badAsn");
   const v: RouteObject = { prefix: formatPrefix(p.value), origin: obj.origin, holder };
-  if (reg.routes.some((r) => sameKey(r.prefix, v.prefix) && r.origin === v.origin)) return fail("route object already exists");
+  if (reg.routes.some((r) => sameKey(r.prefix, v.prefix) && r.origin === v.origin)) return fail("error.rir.routeExists");
   reg.routes.push(v);
   return { ok: true, value: v };
 }
@@ -206,7 +207,7 @@ export function removeRoute(reg: RegistryState, obj: { prefix: string; origin: n
 }
 
 export function setAsSetMembers(reg: RegistryState, members: number[]): Result<AsSet> {
-  if (members.some((m) => !Number.isInteger(m) || m < 0 || m > 0xffffffff)) return fail("bad ASN");
+  if (members.some((m) => !Number.isInteger(m) || m < 0 || m > 0xffffffff)) return fail("error.rir.badAsn");
   reg.asSet.members = [...new Set(members)].sort((a, b) => a - b);
   return { ok: true, value: reg.asSet };
 }

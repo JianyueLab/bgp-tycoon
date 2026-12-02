@@ -1,5 +1,5 @@
 /** Daily monitoring: samples in a 90-day ring buffer and fixed alert rules (plan decision 6, spec §7). */
-import { tx, type Text } from "@bgp-tycoon/i18n";
+import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { parseIp, routeFlows, type Flow, type NetState } from "@bgp-tycoon/net";
 import { OPTICS, portLinkState, type DcState, type PowerReport } from "../dc/index.ts";
 import { PLAYER, UPSTREAMS } from "../world.ts";
@@ -194,6 +194,6 @@ export function monitorDay(m: MonitorState, input: SampleInput): Alert[] {
 /** firing → acked; other states are left alone. */
 export function ackAlert(m: MonitorState, id: string): void {
   const a = m.alerts.find((x) => x.id === id);
-  if (!a) throw new Error(`no alert ${id}`);
+  if (!a) throw new TextError(tx("error.alert.none", { id }));
   if (a.state === "firing") a.state = "acked";
 }

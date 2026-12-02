@@ -16,7 +16,7 @@ describe("RIR applications", () => {
     const run = (seed: number) => {
       const reg = fresh(seed);
       const a = apply(reg, 1, { af: 4, len: 24, justification: LONG });
-      if (!a.ok) throw new Error(a.error);
+      if (!a.ok) throw new Error(english(a.error));
       return { reg, app: a.value };
     };
     const { reg, app } = run(5);
@@ -30,7 +30,7 @@ describe("RIR applications", () => {
     expect(reg.allocations.map((a) => a.prefix)).toContain("172.20.0.0/24");
     // The next one does not overlap.
     const b = apply(reg, 10, { af: 4, len: 23, justification: LONG });
-    if (!b.ok) throw new Error(b.error);
+    if (!b.ok) throw new Error(english(b.error));
     rirMorning(reg, 20);
     expect(b.value.prefix).toBe("172.20.2.0/23");
   });
@@ -46,7 +46,7 @@ describe("RIR applications", () => {
     ]);
     expect(reply(reg, 30, "rir99", { justification: LONG }).ok).toBe(false);
     const r = reply(reg, 30, big.value.id, { justification: LONG, len: 23 });
-    if (!r.ok) throw new Error(r.error);
+    if (!r.ok) throw new Error(english(r.error));
     expect(r.value.state).toBe("pending");
     rirMorning(reg, 40);
     expect(big.value.state).toBe("approved");

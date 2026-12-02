@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useT } from "../i18n.tsx";
 import type { Client, View } from "../rpc.ts";
 import { IxPortal } from "./browser/IxPortal.tsx";
 import { RirPortal } from "./browser/RirPortal.tsx";
@@ -22,6 +23,7 @@ export function normalizeAddress(text: string): string {
 
 /** Browser app: an address bar, back and home, and the game's three kinds of site (RIR, transit suppliers, IX). */
 export function Browser({ client, view, url = HOME }: { client: BrowserClient; view: View | null; url?: string | undefined }) {
+  const t = useT();
   const [history, setHistory] = useState<string[]>([normalizeAddress(url)]);
   const [typed, setTyped] = useState<string | null>(null);
   const suppliers = useLoad(() => client.suppliersView(), view).data ?? [];
@@ -33,16 +35,16 @@ export function Browser({ client, view, url = HOME }: { client: BrowserClient; v
     if (a !== current) setHistory([...history, a]);
   };
   const bookmarks = [
-    { site: RIR_SITE, title: "RIR portal: addresses, ROAs, IRR" },
-    ...suppliers.map((s) => ({ site: s.site, title: `${s.name} customer portal (AS${s.asn})` })),
-    ...(ix ? [{ site: ix.site, title: `${ix.name} member portal` }] : []),
+    { site: RIR_SITE, title: t("browser.rirBookmark") },
+    ...suppliers.map((s) => ({ site: s.site, title: t("browser.supplierBookmark", { name: s.name, asn: s.asn }) })),
+    ...(ix ? [{ site: ix.site, title: t("ix.portal", { name: ix.name }) }] : []),
   ];
   const supplier = suppliers.find((s) => s.site === current);
   let page: ReactNode;
   if (current === HOME)
     page = (
-      <article className="site site-home" aria-label="Bookmarks">
-        <h3>Bookmarks</h3>
+      <article className="site site-home" aria-label={t("browser.bookmarks")}>
+        <h3>{t("browser.bookmarks")}</h3>
         <ul className="bookmarks">
           {bookmarks.map((b) => (
             <li key={b.site}>
@@ -60,14 +62,13 @@ export function Browser({ client, view, url = HOME }: { client: BrowserClient; v
   else if (ix && current === ix.site) page = <IxPortal ix={ix} />;
   else
     page = (
-      <article className="site site-error" aria-label="Server not found">
-        <h3>Server not found</h3>
+      <article className="site site-error" aria-label={t("browser.notFound")}>
+        <h3>{t("browser.notFound")}</h3>
         <p>
-          The browser cannot find <code>{current}</code>. Check the address, or open one of the{" "}
+          {t("browser.notFoundText", { address: current })}{" "}
           <button type="button" className="link" onClick={() => go(HOME)}>
-            bookmarks
+            {t("browser.openBookmarks")}
           </button>
-          .
         </p>
       </article>
     );
@@ -82,13 +83,13 @@ export function Browser({ client, view, url = HOME }: { client: BrowserClient; v
         }}
       >
         <button type="button" disabled={history.length < 2} onClick={() => setHistory(history.slice(0, -1))}>
-          Back
+          {t("browser.back")}
         </button>
         <button type="button" onClick={() => go(HOME)}>
-          Home
+          {t("browser.home")}
         </button>
-        <input className="address" aria-label="Address" value={typed ?? current} onChange={(e) => setTyped(e.target.value)} spellCheck={false} />
-        <button type="submit">Go</button>
+        <input className="address" aria-label={t("browser.address")} value={typed ?? current} onChange={(e) => setTyped(e.target.value)} spellCheck={false} />
+        <button type="submit">{t("browser.go")}</button>
       </form>
       <div className="app-scroll browser-page">{page}</div>
     </div>

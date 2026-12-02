@@ -5,8 +5,8 @@ import { PLAYER, playerAddrs, PROBE4, UPSTREAM_A, UPSTREAM_B, type UpstreamSpec 
 export type MailDraft = Omit<Mail, "id" | "day" | "read" | "to">;
 
 const NOC = "noc@city1.example";
-export const cto = (s: GameState) => `Dana Okafor, CTO <cto@${s.company.toLowerCase().replace(/[^a-z]+/g, "")}.example>`;
-const upstreamFrom = (u: UpstreamSpec) => `Upstream ${u.label} Provisioning <provisioning@upstream-${u.label.toLowerCase()}.example>`;
+export const cto = (s: GameState) => tx("sender.cto", { domain: s.company.toLowerCase().replace(/[^a-z]+/g, "") });
+const upstreamFrom = (u: UpstreamSpec) => tx("sender.upstreamProvisioning", { label: u.label, slug: u.label.toLowerCase() });
 
 /** Delivers a message today. */
 export function send(state: GameState, draft: MailDraft): Mail {
@@ -79,7 +79,7 @@ export const finished = (s: GameState): MailDraft => ({
   body: tx("mail.finished.body"),
 });
 
-const DC_NOC = "City1 Datacenter <noc@dc.city1.example>";
+const DC_NOC = tx("sender.dcNoc");
 
 export const secondRouter = (s: GameState): MailDraft => ({
   thread: "r2",

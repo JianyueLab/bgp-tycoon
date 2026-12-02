@@ -2,6 +2,7 @@
  * Customers and their generated AI routers on the network core (M3 plan decision 1): `linux-bird`-equivalent
  * running configs, except the `enterprise-vx` customer, whose router runs a vendor-x configuration (M4 decision 5).
  */
+import { TextError, tx } from "@bgp-tycoon/i18n";
 import { afOf, formatIp, parseCidr, parseIp, parsePrefix, type IpAddr, type Policy, type Prefix, type RunningConfig } from "@bgp-tycoon/net";
 import { compileSet } from "@bgp-tycoon/persona";
 import { addRoa, addRoute, regenerateFilters } from "../registry/index.ts";
@@ -67,7 +68,7 @@ export function newCustomer(s: GameState, kind: CustomerKind, demandMbps: number
 
 export const customerOf = (s: GameState, id: string): Customer => {
   const c = s.business.customers.find((x) => x.id === id);
-  if (!c) throw new Error(`no customer ${id}`);
+  if (!c) throw new TextError(tx("error.customer.none", { id }));
   return c;
 };
 

@@ -18,7 +18,7 @@ const customer = (over: Partial<Customer> = {}): Customer => ({
   id: "c1", name: "Brightlane Hosting", kind: "hosting", asn: 65011, prefix4: "198.19.1.0/24", prefix6: "2001:db8:c001::/48", demandMbps: 200, device: "cust-c1", contract: "C-3",
   state: "signed", stage: "signed", link4: null, link6: null, peer4: null, peer6: null, filtered: null, misannounce: null, reputationEffect: 0, ...over,
 });
-const mailOf = (id: string, action: MailAction): MailView => ({ id, thread: `t-${id}`, day: 3, from: "Brightlane Hosting <noc@brightlane.example>", to: "noc", subject: tx("common.verbatim", { text: `subject ${id}` }), body: tx("common.verbatim", { text: "body" }), read: true, action });
+const mailOf = (id: string, action: MailAction): MailView => ({ id, thread: `t-${id}`, day: 3, from: tx("sender.named", { name: "Brightlane Hosting", address: "noc@brightlane.example" }), to: "noc", subject: tx("common.verbatim", { text: `subject ${id}` }), body: tx("common.verbatim", { text: "body" }), read: true, action });
 
 /** C-3 runs days 1–30, so a renewal request from day 3 belongs to its current term. */
 const contract = { id: "C-3", start: 1, end: 30 } as Contract;

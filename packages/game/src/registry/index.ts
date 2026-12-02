@@ -8,7 +8,7 @@ import { addRoa, addRoute, apply, removeRoa, removeRoute, reply, rirMorning, set
 export * from "./registry.ts";
 export { irrImportPolicy, regenerateFilters } from "./filters.ts";
 
-const RIR = "RIR Hostmaster <hostmaster@rir.example>";
+const RIR = tx("sender.rir");
 
 /** What the RIR portal can do. Every change to IRR or ROA data regenerates the AI filters. */
 export type RegistryAction =
@@ -34,13 +34,13 @@ export function registryAct(state: GameState, a: RegistryAction): Result<unknown
       r = addRoa(reg, a);
       break;
     case "removeRoa":
-      r = removeRoa(reg, a) ? { ok: true, value: null } : { ok: false, error: "no such ROA" };
+      r = removeRoa(reg, a) ? { ok: true, value: null } : { ok: false, error: tx("error.rir.noRoa") };
       break;
     case "addRoute":
       r = addRoute(reg, a);
       break;
     case "removeRoute":
-      r = removeRoute(reg, a) ? { ok: true, value: null } : { ok: false, error: "no such route object" };
+      r = removeRoute(reg, a) ? { ok: true, value: null } : { ok: false, error: tx("error.rir.noRoute") };
       break;
     case "setAsSet":
       r = setAsSetMembers(reg, a.members);

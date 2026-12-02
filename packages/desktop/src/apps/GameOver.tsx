@@ -1,5 +1,4 @@
 import type { Client, View } from "../rpc.ts";
-import { formatCash } from "../wm/MenuBar.tsx";
 import { useLoad } from "./useLoad.ts";
 import { useT } from "../i18n.tsx";
 
@@ -9,21 +8,23 @@ export function GameOver({ client, view, onNewGame, onLoad, onClose }: { client:
   const over = useLoad(() => client.financeView(), view).data?.gameOver;
   return (
     <div className="game-over-backdrop">
-      <div className="game-over bevel" role="alertdialog" aria-label="Game over" aria-describedby="game-over-text">
-        <h2>Game over</h2>
+      <div className="game-over bevel" role="alertdialog" aria-label={t("gameOver.title")} aria-describedby="game-over-text">
+        <h2>{t("gameOver.title")}</h2>
         <p id="game-over-text">
-          {view.company} is bankrupt{over ? ` on day ${over.day}: ${t.text(over.reason)}` : ""}. Cash: {formatCash(view.cash)}.
+          {over
+            ? t("gameOver.textWhy", { company: view.company, day: over.day, reason: over.reason, cash: view.cash })
+            : t("gameOver.text", { company: view.company, cash: view.cash })}
         </p>
-        <p className="muted">The day loop has stopped. You can still look around the desktop, start a new game or load a save.</p>
+        <p className="muted">{t("gameOver.hint")}</p>
         <div className="actions">
           <button type="button" onClick={onNewGame}>
-            New game
+            {t("gameOver.newGame")}
           </button>
           <button type="button" onClick={onLoad}>
-            Load a save
+            {t("gameOver.load")}
           </button>
           <button type="button" onClick={onClose}>
-            Look around
+            {t("gameOver.lookAround")}
           </button>
         </div>
       </div>

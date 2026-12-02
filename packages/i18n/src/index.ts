@@ -122,3 +122,20 @@ export const english = (text: Text): string => render("en", text);
 
 /** Placeholders `key` uses in `en`; a translation must use the same ones. */
 export const enPlaceholders = (key: MessageKey): Set<string> => placeholders(en[key]);
+
+/** An error the player sees (spec §10): its message is the English text, `text` renders in any locale. */
+export class TextError extends Error {
+  readonly text: Text;
+  constructor(text: Text) {
+    super(english(text));
+    this.name = "TextError";
+    this.text = text;
+  }
+}
+
+/** `e`'s message in `locale`: the text of a `TextError` (or of an error carrying one across the worker boundary), else its message. */
+export function errorMessage(locale: Locale, e: unknown): string {
+  const text = isObject(e) || e instanceof Error ? (e as { text?: unknown }).text : undefined;
+  if (isText(text)) return render(locale, text);
+  return e instanceof Error ? e.message : String(e);
+}

@@ -4,7 +4,7 @@ import { App, Fatal, NEW_GAME_LAYOUT, randomSeed } from "./App.tsx";
 import { createClient, type Port } from "./rpc.ts";
 import { boot, openSaveStore } from "./save.ts";
 import { loadLocale, loadSettings, storeLocale, storeSettings, type Settings } from "./settings.ts";
-import type { Locale } from "@bgp-tycoon/i18n";
+import { tx, type Locale } from "@bgp-tycoon/i18n";
 import "@xterm/xterm/css/xterm.css";
 import "./theme.css";
 
@@ -19,7 +19,8 @@ try {
   const persistSettings = (s: Settings) => storeSettings(localStorage, s);
   const { layout, notice } = await boot(client, store, randomSeed());
   const persistLocale = (l: Locale) => storeLocale(localStorage, l);
-  const notices = [notice, persistent ? null : "This browser has no IndexedDB, so saves last only until this tab is closed."].filter((n) => n !== null);
+  const missing = tx("notice.noIndexedDb");
+  const startNotice = persistent ? notice : notice ? tx("notice.joined", { a: notice, b: missing }) : missing;
   root.render(
     <StrictMode>
       <App
@@ -27,7 +28,7 @@ try {
         store={store}
         initialLayout={layout ?? NEW_GAME_LAYOUT}
         initialSettings={loadSettings(localStorage)}
-        initialNotice={notices.length > 0 ? notices.join(" ") : null}
+        initialNotice={startNotice}
         onSettingsChange={persistSettings}
         initialLocale={loadLocale(localStorage, navigator.languages.length > 0 ? navigator.languages : [navigator.language])}
         onLocaleChange={persistLocale}
