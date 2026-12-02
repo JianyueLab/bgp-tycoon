@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createGame, serialize } from "@bgp-tycoon/engine";
-import { AUTOSAVE_ID, autosave, exportSave, importSave, memoryStore, metaOf } from "./idb.ts";
+import { AUTOSAVE_ID, autosave, exportSave, importSave, memoryStore, metaOf, SLOTS } from "./idb.ts";
 
 const save = serialize(createGame("v2-saves", "normal"));
 
@@ -12,7 +12,7 @@ describe("SaveStore (memory)", () => {
     await store.put({ meta: metaOf("b", "Second", save, 200), save });
     const list = await store.list();
     expect(list.map((m) => m.id)).toEqual(["b", "a"]);
-    expect(list[0]).toEqual({ id: "b", name: "Second", seed: "v2-saves", difficulty: "normal", day: 0, cash: 25_000_000, savedAt: 200 });
+    expect(list[0]).toEqual({ id: "b", name: "Second", seed: "v2-saves", difficulty: "normal", day: 0, cash: 25_000_000, score: 1000, savedAt: 200 });
     expect((await store.get("a"))!.save).toBe(save);
     expect(await store.get("missing")).toBeNull();
     await store.delete("a");
@@ -27,6 +27,11 @@ describe("SaveStore (memory)", () => {
     expect(list).toHaveLength(1);
     expect(list[0]!.id).toBe(AUTOSAVE_ID);
     expect(list[0]!.name).toBe("Autosave");
+  });
+
+  test("three manual slots besides the autosave", () => {
+    expect(SLOTS.map((s) => s.id)).toEqual(["slot1", "slot2", "slot3"]);
+    expect(SLOTS.map((s) => s.id)).not.toContain(AUTOSAVE_ID);
   });
 });
 

@@ -17,6 +17,7 @@ import type {
   SessionStateName,
   TransitContract,
 } from "@bgp-tycoon/engine";
+import { MONTH_DAYS } from "@bgp-tycoon/engine";
 
 /** 0 = paused. */
 export type Speed = 0 | 1 | 2 | 3;
@@ -29,6 +30,15 @@ export const SNAPSHOT_EVERY = 30;
 
 /** Log entries in a view. */
 export const VIEW_LOG = 50;
+
+/** Months in the bills chart. */
+export const PROFIT_MONTHS = 12;
+
+/** Booked money of one month: `income` ≥ 0, `expense` ≤ 0 (cents). */
+export interface MonthTotals { month: number; income: number; expense: number }
+
+/** Month of a ledger day: month m ends with the bill on day 30·m; day 0 (setup before the first day) is month 1. */
+export const monthOf = (day: number): number => Math.max(1, Math.ceil(day / MONTH_DAYS));
 
 /** A config text to diff: the applied one, a history version (index into the history), or editor text. */
 export type ConfigRef = { kind: "applied" } | { kind: "version"; index: number } | { kind: "text"; text: string };
@@ -109,8 +119,10 @@ export interface View {
   sessions: SessionView[];
   /** Open offers (not yet expired). */
   offers: Offer[];
-  /** Ledger entries of the last 30 days. */
-  ledger: LedgerEntry[];
+  /** The last billed month itemised (month 1 so far before the first bill day). Months: see `monthOf`. */
+  bills: { month: number; complete: boolean; entries: LedgerEntry[] };
+  /** Income and expenses of the last `PROFIT_MONTHS` months including the current one, oldest first. */
+  months: MonthTotals[];
   /** Bumped whenever the network changes; panels showing routes re-query on it. */
   netVersion: number;
 }

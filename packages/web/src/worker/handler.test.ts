@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createGame, deserialize, serialize } from "@bgp-tycoon/engine";
 import type { FromWorker, View } from "../protocol.ts";
 import { SNAPSHOT_EVERY } from "../protocol.ts";
-import { createHandler, type Handler } from "./handler.ts";
+import { billsOf, createHandler, monthTotals, type Handler } from "./handler.ts";
 
 const SEED = "v2-worker";
 
@@ -62,8 +62,13 @@ describe("v2 handler", () => {
     const snaps = ofType(out, "snapshot");
     expect(snaps).toHaveLength(1);
     expect(deserialize(snaps[0]!.save).day).toBe(SNAPSHOT_EVERY);
+    const before = lastView(out).bills;
+    expect(before).toMatchObject({ month: 1, complete: false });
     h.tick(); // day 30 is a bill day
-    expect(lastView(out).ledger.length).toBeGreaterThan(0);
+    const bills = lastView(out).bills;
+    expect(bills).toMatchObject({ month: 1, complete: true });
+    expect(bills.entries.length).toBeGreaterThan(before.entries.length);
+    expect(bills.entries.every((l) => l.day <= SNAPSHOT_EVERY)).toBe(true);
   });
 
   test("action: result, view and snapshot; world only on structural change", () => {
@@ -171,5 +176,24 @@ describe("v2 handler", () => {
     out.length = 0;
     h.onMessage({ type: "snapshot" });
     expect(out).toEqual([{ type: "snapshot", save: serialize(s) }]);
+  });
+});
+
+describe("bills", () => {
+  const entry = (day: number, cents: number) => ({ day, category: "rack" as const, text: `d${day}`, cents });
+
+  test("the last billed month, itemised", () => {
+    const ledger = [entry(0, -100), entry(30, -50), entry(31, -7), entry(60, 900)];
+    expect(billsOf(ledger, 0)).toEqual({ month: 1, complete: false, entries: [entry(0, -100), entry(30, -50)] });
+    expect(billsOf(ledger, 31).complete).toBe(true);
+    expect(billsOf(ledger, 61)).toEqual({ month: 2, complete: true, entries: [entry(31, -7), entry(60, 900)] });
+  });
+
+  test("income and expenses of the last 12 months, oldest first", () => {
+    const ledger = [entry(0, -100), entry(5, 300), entry(30, -50), entry(400, -1)];
+    expect(monthTotals(ledger, 0)).toEqual([{ month: 1, income: 300, expense: -150 }]);
+    const year = monthTotals(ledger, 401);
+    expect(year.map((m) => m.month)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(year.at(-1)).toEqual({ month: 14, income: 0, expense: -1 });
   });
 });

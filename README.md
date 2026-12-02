@@ -1,138 +1,130 @@
 # bgp-tycoon
 
-Pixel-art BGP management sim in the browser.
+Pixel-art network operator game in the browser. You run a young network, AS64512, at router level: rent racks,
+buy routers, order circuits and transit, peer at IXes, sign customers, and configure every router yourself in
+BIRD 2 syntax.
 
-Spec: `specs/2026-12-01-bgp-tycoon-design.md` in the JianyueLab workspace repo.
+Spec: `specs/2026-12-01-bgp-tycoon-v2-design.md` in the JianyueLab workspace repo.
 
 ## Packages
 
-- `packages/sim`: deterministic simulation core. No DOM, no wall clock, no floating point.
-- `packages/web`: the browser game. Vite, Preact for the DOM, Canvas 2D for the map. The sim runs in a Web Worker.
-
-## v2 (in progress)
-
-v2 rewrites the game at router level: you configure real routers in BIRD syntax. Spec: `specs/2026-12-01-bgp-tycoon-v2-design.md` in the JianyueLab workspace repo.
-
-- `packages/core`: dual-stack IP library (addresses, prefixes, longest-prefix match, address allocator) and the shared world, route and config types. No dependencies, no game logic.
-- `packages/bird`: the BIRD 2 config dialect: `bird.conf` → `CompiledConfig` with BIRD-style diagnostics, plus the filter interpreter. See `packages/bird/README.md`.
-- `packages/engine`: the router-level simulation: world generator, network computation and the day-by-day game (state, actions, economy, events, score, saves). See `packages/engine/README.md`.
-
-The v1 `sim` and `web` packages remain playable until v2 Plan 6.
+- `packages/core`: dual-stack IP library (addresses, prefixes, longest-prefix match, address allocator) and the
+  shared world, route and config types. No dependencies, no game logic.
+- `packages/bird`: the BIRD 2 config dialect: `bird.conf` → `CompiledConfig` with BIRD-style diagnostics, plus the
+  filter interpreter. See `packages/bird/README.md`.
+- `packages/engine`: the router-level simulation: world generator, network computation, the day-by-day game
+  (state, actions, economy, events, score, saves) and the BIRD CLI formatters. See `packages/engine/README.md`.
+- `packages/web`: the browser game. Vite, Preact for the DOM, Canvas 2D for the map. The engine runs in a Web
+  Worker; the main thread only renders.
 
 ## Commands
 
     bun install
     bun run check   # tsc for every package
-    bun run lint    # sim purity lint
     bun run test    # bun test with a 60 s per-test timeout
     bun run build   # static build into packages/web/dist
 
-## Run locally
+## Play locally
 
     bun install
     bun run dev
 
-This starts Vite.
-Open the URL Vite prints, usually `http://localhost:5173/`.
-The game needs a window at least 960 pixels wide.
-In development, `__bgp.fastForward()` in the browser console runs the current game to its end at once.
+Open the URL Vite prints, usually `http://localhost:5173/`. The game needs a desktop browser window at least
+960 pixels wide. In development the store is on `window.__bgp` in the browser console.
 
-## Keyboard
+## Start screen
+
+- **New game**: a seed (random by default, editable; the same seed gives the same world) and a difficulty.
+- **Saves**: the autosave and three slots. Each shows day, cash, score, difficulty, seed and when it was written.
+  Continue loads it; Export downloads it as a `.json` file; Import reads such a file into a slot; Delete asks
+  once more before it removes the save.
+
+## Difficulty
+
+| Difficulty | Configs |
+|---|---|
+| Easy | Every config change is written and applied for you; you watch and learn. |
+| Normal | Each new asset appends a commented config snippet to the router's draft (OSPF interface, iBGP, transit, peer or customer session with starter filters). Nothing applies until you uncomment, edit and apply it. |
+| Hard | Nothing is written for you. Events are 1.5 times as likely. |
+
+## Keyboard and mouse
 
 | Key | Action |
 |---|---|
 | Space | Pause or resume |
-| 1 | 1 tick per second |
-| 2 | 2 ticks per second |
-| 3 | 4 ticks per second |
+| 1 / 2 / 3 | 1, 2 or 4 days per second |
+| Tab | World or My network map |
+| Escape | Close the open dialog |
+| Ctrl+Enter | Check the config in the editor |
+| ↑ / ↓ | Terminal history |
+| Ctrl+L | Clear the terminal |
 
-On the map, drag to pan, use the mouse wheel to zoom (1×, 2×, 3×) and click a city to select it.
-The game pauses by itself when an event needs your attention.
+Keys typed into the editor, the terminal or any input field are not game shortcuts. On the map, drag to pan,
+use the mouse wheel to zoom (1×, 2×, 3×) and click a router to select it.
 
-## Gameplay
+## Screen
 
-You run a young network, AS64512, in a ten-year game. You start with one PoP in your home city and $500,000. Build reach, buy transit, peer, sign customers and keep the network up when events hit. Money is in whole dollars; per-Mbps prices are in cents.
+**Top bar.** AS and name, day, cash (red when negative; hover for the monthly profit), score (mean of the last
+30 days), speed, the map toggle, the Build menu (with the number of open offers), Save, and the latest alert.
 
-**Start screen.** Continue resumes the saved game. Saves from an older sim version are discarded with a notice. New free play starts a game from the seed in the box (random by default, editable); the same seed gives the same world. Starting a new game deletes the old save.
+**Map.** World shows cities, datacenters, IXes, the faint backbones of the other networks and your network
+bright. My network shows only your routers, placed at their datacenters, and your links coloured by
+utilisation (green below 70 %, amber below 90 %, red above; dashed red when down), with BGP sessions as dotted
+lines to their peers (red when down).
 
-**Top bar and hint.** The top bar shows your AS, the date, cash, the speed and the latest log line. While the tutorial is on, the line under it shows the current step.
+**Router panel** (right). Hostname, model, datacenter and ports used. The interfaces table lists addresses
+(IPv4 and IPv6), what each port connects to and its load; the sessions table lists every BGP session with peer,
+state and info. Open config, Open terminal and Sell (asks first).
 
-**Map and city panel.** Click a city to open it above the right tabs. The panel shows population (relative, 1–100), the IX if the city has one, and every AS present, by kind and then ASN. From here you build or close a PoP and join or leave the IX. Buttons are disabled when the action cannot apply, for example when you cannot afford it.
+**Build menu.** Rent rack, Buy router, Order circuit, Join IX, Order transit, Request peering and Offers. Each
+dialog shows the setup and monthly cost before you confirm; a refusal is shown in the dialog. Offers are customers
+who want to buy from you: accept one onto a router of your choice, or decline it.
 
-**Peers.** Transit lists your upstream links: provider, city, capacity, a utilisation bar, the monthly cost (`max(commit, load) × price`), Upgrade and Cancel. Buy transit picks a tier-1 or tier-2 present in one of your PoP cities, the city, and the capacity. Peering lists your settlement-free links, and Request peering offers every network at your IXes you do not yet peer with. The most willing networks come first, each labelled with its policy. Tier-1s never peer, and a refusal shows in the log.
+**Save.** Writes the game, together with your unapplied editor drafts, to one of the three slots. The game also
+autosaves every 30 days, after every action and when the tab is hidden.
 
-**Customers.** Set your price in cents per Mbps per month (50–5000; Enter or leaving the box applies it). The market price and your reach are shown beside it. Each customer shows its city, the date it signed, load against commit, utilisation and a satisfaction bar. It also has two toggles: Prefix filter, which drops routes the customer should not send, and Blackhole, which unlocks in year 4 or after the first DDoS.
+## Bottom tabs
 
-**Policy.** For every live session you can set local-pref (0–1000), AS-path prepend (0–5) and MED (0–1000). Type a value and press Enter. Route origin validation drops RPKI-invalid routes, and Create ROA publishes a ROA for your prefix. Both unlock in year 3 or after the first hijack.
+**Config.** The selected router's `bird.conf` draft with highlighting, line numbers and diagnostic markers in
+the gutter. Check compiles the draft without applying it and lists diagnostics (click one to jump to its line).
+Apply compiles and applies it; on failure nothing changes. Revert reloads the draft. Diff vs applied shows a
+unified diff against the running config. History lists every applied version (day and note) with Diff and
+Rollback.
 
-**Looking glass.** Choose any AS and any prefix to see every candidate route that AS holds, best first and marked `*`. Each route shows its AS path (hover for names), next-hop city, local-pref, MED, the relation it was learnt over, and its RPKI status (valid, invalid or not-found).
+**Terminal.** A read-only `birdc` on the selected router, prompt `bird@<hostname>>`. Keywords may be abbreviated
+(`sh ro for 1.1.1.1`); anything else answers `syntax error, unexpected …`.
 
-**Report.** Last month's revenue, transit, IX fees, rent and profit, plus net worth. The chart shows the last 12 months of profit, green above the line and red below.
+| Command | Shows |
+|---|---|
+| `show protocols [all] [<name>]` | Every protocol with state and info; `all` adds neighbour, channels, filters and route counts |
+| `show route [all] [count] [for <ip>\|<prefix>] [<prefix>] [table master4\|master6] [protocol <name>]` | The routing table; `for` does a longest-prefix match, `all` adds `BGP.*` attributes |
+| `show ospf neighbors [<name>]` | OSPF neighbours; a down neighbour carries the mismatch reason |
+| `show ospf state [<name>]` | Routers of each OSPF area with distance and adjacency costs |
+| `show interfaces` | Interfaces with state and addresses |
+| `help` | The command list |
+| `clear` | Clears the terminal |
 
-**Log.** Every event, newest first, coloured by kind. Entries with a longer explanation have a Why? button that reopens it.
+**Log.** Everything that happened, newest first, coloured by kind. Events have a Why? button that explains what
+broke and the BIRD-level fix.
 
-**Traceroute.** Pick a source AS and a destination prefix, then Trace. You get one line per hop with the AS, the city and the cumulative latency. The last line says whether the traffic was delivered, dropped or hijacked.
+**Bills.** Last month's ledger itemised (rack, router, power, cross-connect, metro, long-haul, IX, transit,
+customer), with income, expenses and profit, and a chart of the last 12 months of profit: green above the line,
+red below, the current month faded.
 
-**Tutorial.** Eight steps: build a PoP in a city with a tier-1, buy transit, join an IX, request peering, wait for your first customer, open the looking glass on your own AS, run a traceroute, and turn on a prefix filter. Each step ticks off when its condition holds. Hide tutorial removes the hint line.
+**Score.** The five components of today's score with their weights: availability (customer traffic delivered),
+latency, stability (oscillating routes, session flaps), security (leaks and foreign origins you announce) and
+financial (profit or runway), and the daily total of the last 30 days.
 
-**Explainer.** Major events pause the game and open an explanation. Closing it keeps the game paused; press Space to resume.
+## Rules in brief
 
-**End screen.** When the ten years are up or you go bankrupt, the end screen shows the reason, your final net worth, the months played and your best month. New game starts again with a random seed.
-
-**Saving.** The game saves to `localStorage` every 30 ticks and when the page closes. The save includes tutorial progress and profit history.
-
-## Sim API
-
-Import everything from `packages/sim/src/index.ts`.
-
-- `createEngine(seed)` returns an `Engine` for a new game.
-- `Engine.state` is the `GameState`. The other fields are caches.
-- `step(engine, actions)` applies `actions` in order, then advances one tick.
-- `step` throws `ActionError` if an action is invalid or the run has ended.
-- `step` is not atomic. If one action throws, the actions before it stay applied and the tick does not advance.
-- For all-or-nothing batches, apply actions one by one with `applyAction`, then call `step(engine, [])`. The web worker does this.
-- `applyAction(engine, action)` applies one action without advancing time.
-- A rejected action throws `ActionError` before any state change.
-- Malformed input (not an object, unknown `type`, a missing or wrongly typed field) is rejected the same way.
-- `routesOf(engine)` and `trafficOf(engine)` return derived routes and traffic.
-- Derived data never enters `GameState`.
-
-### Actions
-
-| Action | Arguments | Unlock |
-|---|---|---|
-| `buildPop` | `city` | none |
-| `closePop` | `city` | none |
-| `buyTransit` | `provider`, `city`, `mbps` | none |
-| `joinIx` | `ix` | none |
-| `leaveIx` | `ix` | none |
-| `requestPeering` | `asn`, `ix` | none |
-| `upgradeLink` | `link`, `mbps` | none |
-| `cancelLink` | `link` | none |
-| `setPrice` | `pricePerMbps` (50..5000 cents) | none |
-| `setSessionPolicy` | `link`, optional `localPref` (0..1000), `prepend` (0..5), `med` (0..1000) | none |
-| `setCustomerFilter` | `link`, `enabled` | none |
-| `setRov` | `enabled` | `rov` |
-| `createRoa` | none | `roa` |
-| `setBlackhole` | `customer`, `enabled` | `blackhole` |
-
-- Capacity `mbps` is 100..100000 in steps of 100.
-- `rov` and `roa` unlock at tick 730, or at the first hijack.
-- `blackhole` unlocks at tick 1095, or at the first DDoS.
-
-### Replay and hashing
-
-- `replay(seed, log, simVersion)` re-runs a whole game and returns `{ state, score, hash }`.
-- `log` is a list of `{ tick, action }` sorted by tick.
-- `replay` throws `ActionError` if `simVersion` differs or the log is invalid.
-- `stateHash(state)` is FNV-1a 32 of the canonical JSON, as 8 hex chars.
-- The hash covers the whole state, log text included.
-- Changing a balance value, a log message or any simulation rule changes hashes of existing runs.
-- Bump `SIM_VERSION` in `balance.ts` with every such change, so stored logs are not replayed against new rules.
+You start with $250,000, one rack and one router in your home city. Racks, routers (power), circuits, IX ports
+and transit bill monthly on day 30, 60, …; customers pay per Mbps delivered. RPKI unlocks on day 365, or at the
+first hijack. After 60 consecutive days with negative cash you are bankrupt and the game ends. Events (fibre cuts,
+IX outages, route leaks, hijacks, DDoS) hit at random and last a few days.
 
 ## Deploy
 
-The v1 server deploy was removed. `Dockerfile` and `k8s/` are the unused v1 image and manifests; v2 Plan 7 replaces them with a static deploy.
+`Dockerfile` and `k8s/` are the unused v1 image and manifests; v2 Plan 7 replaces them with a static deploy.
 
 ## Licence
 

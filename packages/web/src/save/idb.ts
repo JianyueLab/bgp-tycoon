@@ -1,10 +1,17 @@
-import { deserialize, GAME_VERSION, serialize, type Difficulty } from "@bgp-tycoon/engine";
+import { deserialize, GAME_VERSION, operationsScore, serialize, type Difficulty, type ScoreDay } from "@bgp-tycoon/engine";
 
 /** The slot the worker's periodic snapshots are written to. */
 export const AUTOSAVE_ID = "autosave";
 
-/** What the slot list shows, without loading the save. */
-export interface SlotMeta { id: string; name: string; seed: string; difficulty: Difficulty; day: number; cash: number; savedAt: number }
+/** The manual save slots, besides the autosave. */
+export const SLOTS: readonly { id: string; name: string }[] = [
+  { id: "slot1", name: "Slot 1" },
+  { id: "slot2", name: "Slot 2" },
+  { id: "slot3", name: "Slot 3" },
+];
+
+/** What the slot list shows, without loading the save. `score` is the displayed operations score. */
+export interface SlotMeta { id: string; name: string; seed: string; difficulty: Difficulty; day: number; cash: number; score: number; savedAt: number }
 
 /** Client-only state saved with a game: editor drafts per router id (the engine has no draft action). */
 export interface SaveUi { drafts?: Record<number, string> }
@@ -23,8 +30,8 @@ export interface SaveStore {
 
 /** Slot metadata read from a serialized state. */
 export function metaOf(id: string, name: string, save: string, savedAt = Date.now()): SlotMeta {
-  const s = JSON.parse(save) as { seed: string; difficulty: Difficulty; day: number; cash: number };
-  return { id, name, seed: s.seed, difficulty: s.difficulty, day: s.day, cash: s.cash, savedAt };
+  const s = JSON.parse(save) as { seed: string; difficulty: Difficulty; day: number; cash: number; scoreHistory: ScoreDay[] };
+  return { id, name, seed: s.seed, difficulty: s.difficulty, day: s.day, cash: s.cash, score: operationsScore(s), savedAt };
 }
 
 export function autosave(store: SaveStore, save: string, ui?: SaveUi): Promise<void> {

@@ -18,9 +18,10 @@ import {
   step,
   trafficOf,
   type Engine,
+  type LedgerEntry,
 } from "@bgp-tycoon/engine";
-import type { ConfigRef, FromWorker, LinkView, PortView, Query, QueryResults, SessionView, Speed, ToWorker, View } from "../protocol.ts";
-import { SNAPSHOT_EVERY, VIEW_LOG } from "../protocol.ts";
+import type { ConfigRef, FromWorker, LinkView, MonthTotals, PortView, Query, QueryResults, SessionView, Speed, ToWorker, View } from "../protocol.ts";
+import { monthOf, PROFIT_MONTHS, SNAPSHOT_EVERY, VIEW_LOG } from "../protocol.ts";
 
 export interface Handler {
   onMessage(m: ToWorker): void;
@@ -34,6 +35,28 @@ export interface Handler {
 /** What `world` messages track: routers, links and IX memberships, not configs or link state. */
 function structureKey(w: World): string {
   return `${w.routers.map((r) => `${r.hostname}/${r.interfaces.length}`).join(",")}|${w.links.length}|${w.ixMembers.length}|${w.relations.length}`;
+}
+
+/** The last month whose bill day has passed, itemised; month 1 so far before the first bill. `day` is `state.day`. */
+export function billsOf(ledger: readonly LedgerEntry[], day: number): View["bills"] {
+  const billed = Math.floor((day - 1) / MONTH_DAYS);
+  const month = Math.max(1, billed);
+  return { month, complete: billed >= 1, entries: ledger.filter((l) => monthOf(l.day) === month) };
+}
+
+/** Income and expenses per month for the last `PROFIT_MONTHS` months up to the current one. */
+export function monthTotals(ledger: readonly LedgerEntry[], day: number): MonthTotals[] {
+  const current = monthOf(day - 1);
+  const first = Math.max(1, current - PROFIT_MONTHS + 1);
+  const months: MonthTotals[] = [];
+  for (let m = first; m <= current; m++) months.push({ month: m, income: 0, expense: 0 });
+  for (const l of ledger) {
+    const t = months[monthOf(l.day) - first];
+    if (!t) continue;
+    if (l.cents >= 0) t.income += l.cents;
+    else t.expense += l.cents;
+  }
+  return months;
 }
 
 export function buildView(e: Engine, speed: Speed): View {
@@ -95,7 +118,8 @@ export function buildView(e: Engine, speed: Speed): View {
     sessions,
     // Expired offers stay in the state until the next monthly draw; they can no longer be accepted.
     offers: s.offers.filter((o) => o.expires >= s.day),
-    ledger: s.ledger.filter((l) => l.day >= since),
+    bills: billsOf(s.ledger, s.day),
+    months: monthTotals(s.ledger, s.day),
     netVersion: s.netVersion,
   });
 }

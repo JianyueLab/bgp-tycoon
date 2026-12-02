@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import type { Action } from "@bgp-tycoon/engine";
-import { money } from "../../../format.ts";
+import { money } from "../../format.ts";
 import { act } from "../../store.ts";
 import type { Quote } from "../quote.ts";
 import { modal } from "../uiState.ts";

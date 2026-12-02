@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import type { Offer } from "@bgp-tycoon/engine";
-import { mbps, money } from "../../../format.ts";
+import { mbps, money } from "../../format.ts";
 import { view, world } from "../../store.ts";
 import { asByAsn, cityOf, playerRouters } from "../quote.ts";
 import { Modal, submit } from "./Modal.tsx";

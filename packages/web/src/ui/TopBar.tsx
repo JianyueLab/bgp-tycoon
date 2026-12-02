@@ -1,8 +1,8 @@
-import { money } from "../../format.ts";
+import { money } from "../format.ts";
 import type { Speed } from "../protocol.ts";
 import { setSpeed, view, world } from "../store.ts";
 import { BuildMenu } from "./BuildMenu.tsx";
-import { mapMode, toggleMapMode } from "./uiState.ts";
+import { mapMode, modal, toggleMapMode } from "./uiState.ts";
 
 const SPEEDS: readonly { speed: Speed; label: string; title: string }[] = [
   { speed: 0, label: "II", title: "Pause (Space)" },
@@ -40,6 +40,9 @@ export function TopBar() {
         {mapMode.value === "world" ? "World" : "My network"}
       </button>
       <BuildMenu />
+      <button type="button" class="save" onClick={() => (modal.value = "save")}>
+        Save
+      </button>
       <span class="latest alert" title={alert?.explain}>
         {alert ? `Day ${alert.day}: ${alert.text}` : ""}
       </span>

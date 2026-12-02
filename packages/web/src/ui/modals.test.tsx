@@ -10,7 +10,7 @@ afterAll(() => GlobalRegistrator.unregister());
 // Imported after registration so preact sees the DOM.
 const { render } = await import("preact");
 const { circuitPrice, IX_PORT_MONTHLY, PNI_MBPS, RACK_MONTHLY, routerPowerMonthly, routerPriceCents, transitPrice, placement } = await import("@bgp-tycoon/engine");
-const { money } = await import("../../format.ts");
+const { money } = await import("../format.ts");
 const store = await import("../store.ts");
 const { createHandler } = await import("../worker/handler.ts");
 const { BuildMenu, BuildModal } = await import("./BuildMenu.tsx");

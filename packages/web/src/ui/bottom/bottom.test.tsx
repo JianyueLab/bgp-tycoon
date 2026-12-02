@@ -3,7 +3,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { render, type ComponentChild } from "preact";
 import { act } from "preact/test-utils";
 import type { Difficulty } from "@bgp-tycoon/engine";
-import { bindKeys } from "../../../keys.ts";
+import { bindKeys } from "../../keys.ts";
 import type { FromWorker, ToWorker } from "../../protocol.ts";
 import { AUTOSAVE_ID, memoryStore } from "../../save/idb.ts";
 import { connect, drafts, loadGame, newGame, query, selectedRouter, snapshot, startAutosave, view, type WorkerLike } from "../../store.ts";

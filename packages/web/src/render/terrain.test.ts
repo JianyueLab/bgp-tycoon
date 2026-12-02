@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { generateWorld, MAP_H, MAP_W } from "@bgp-tycoon/sim";
+import { generateWorld, MAP_H, MAP_W } from "@bgp-tycoon/engine";
 import { generateTerrain, isLand } from "./terrain.ts";
 
 test("terrain is deterministic, full size and land around every city", () => {

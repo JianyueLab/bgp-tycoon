@@ -12,8 +12,8 @@ import {
   type BackingSize,
   type Camera,
   type Zoom,
-} from "../../camera.ts";
-import { drawTerrain, generateTerrain } from "../../render/terrain.ts";
+} from "../camera.ts";
+import { drawTerrain, generateTerrain } from "../render/terrain.ts";
 import { drawFrame, routerAt } from "../render/map.ts";
 import { selectedRouter, view, world } from "../store.ts";
 import { mapMode } from "./uiState.ts";

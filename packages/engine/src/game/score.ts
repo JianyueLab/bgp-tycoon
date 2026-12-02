@@ -169,7 +169,7 @@ export function scoreToday(e: Engine): ScoreDay {
 }
 
 /** The displayed score: mean total of the last `SCORE_WINDOW_DAYS` days; 1000 before the first day. */
-export function operationsScore(s: GameState): number {
+export function operationsScore(s: Pick<GameState, "scoreHistory">): number {
   const recent = s.scoreHistory.slice(-SCORE_WINDOW_DAYS);
   if (recent.length === 0) return 1000;
   return Math.round(recent.reduce((n, d) => n + d.total, 0) / recent.length);

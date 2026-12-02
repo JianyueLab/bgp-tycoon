@@ -1,46 +1,35 @@
-/* v2 additions on top of styles.css. Colours only through --c-* (palette.ts); whole-pixel sizes. */
+/* In-game components on top of styles.css. Colours only through --c-* (palette.ts); whole-pixel sizes. */
 
-.v2 .tabs.bottom {
-  height: 280px;
-}
-
-.v2 .topbar {
-  gap: 16px;
-  overflow: visible;
-  position: relative;
-  z-index: 5;
-}
-
-.v2 .topbar .day,
-.v2 .topbar .score {
+.topbar .day,
+.topbar .score {
   color: var(--c-text);
 }
 
-.v2 .topbar .speeds {
+.topbar .speeds {
   display: flex;
 }
 
-.v2 .topbar .speeds button {
+.topbar .speeds button {
   min-width: 36px;
   color: var(--c-grey);
   border-color: var(--c-greyDark);
 }
 
-.v2 .topbar .speeds button + button {
+.topbar .speeds button + button {
   border-left: 0;
 }
 
-.v2 .topbar .speeds button.active {
+.topbar .speeds button.active {
   color: var(--c-green);
   border-color: var(--c-green);
 }
 
-.v2 .topbar .map-toggle {
+.topbar .map-toggle {
   min-width: 112px;
   color: var(--c-cyan);
 }
 
-.v2 .topbar .latest.alert {
+.topbar .latest.alert {
   color: var(--c-red);
 }
 
@@ -301,13 +290,142 @@
   color: var(--c-amber);
 }
 
-.v2-start {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 24px;
+.log li {
+  padding: 1px 0;
 }
 
-.v2-start .difficulty {
-  display: block;
+.log .config {
+  color: var(--c-cyan);
+}
+
+:where(.game) button.why {
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--c-amber);
+}
+
+.log .explain {
+  margin: 2px 0 6px 16px;
+  padding-left: 8px;
+  color: var(--c-text);
+  border-left: 2px solid var(--c-amberDark);
+}
+
+.bills,
+.score-tab {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.bills > section,
+.score-tab > section {
+  flex: 1;
+  min-width: 0;
+}
+
+.tab-body h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: normal;
+  color: var(--c-amber);
+}
+
+.tab-body p {
   margin: 4px 0;
+}
+
+.ledger tfoot td {
+  border-bottom: 0;
+}
+
+.ledger td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.profit-chart {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.profit-chart .month {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 32px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.profit-chart .half {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+}
+
+.profit-chart .up {
+  align-items: flex-end;
+  border-bottom: 2px solid var(--c-grey);
+}
+
+.profit-chart .down {
+  align-items: flex-start;
+}
+
+.profit-chart .current .bar-v {
+  opacity: 0.5;
+}
+
+.bar-v {
+  width: 16px;
+  background: var(--c-green);
+}
+
+.bar-v.income {
+  background: var(--c-green);
+}
+
+.bar-v.expense,
+.bar-v.hot {
+  background: var(--c-red);
+}
+
+.bar-v.warm {
+  background: var(--c-amber);
+}
+
+.trend {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  height: 64px;
+  border-bottom: 2px solid var(--c-grey);
+}
+
+.trend .bar-v {
+  width: 8px;
+}
+
+.score-table .bar {
+  width: 160px;
+}
+
+.slots {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.slots td {
+  padding: 4px 8px 4px 0;
+  vertical-align: middle;
+  border-bottom: 2px solid var(--c-greyDark);
+}
+
+.slots td:first-child {
+  white-space: nowrap;
+  color: var(--c-amber);
 }

@@ -1,8 +1,8 @@
 import type { World } from "@bgp-tycoon/core";
-import { mapToScreen, scaleOf, TILE_PX, type Camera } from "../../camera.ts";
-import { drawText, GLYPH_H, textWidth } from "../../render/font.ts";
-import { PALETTE, type PaletteColour } from "../../render/palette.ts";
-import { drawSprite, SPRITES, spriteSize, type Sprite } from "../../render/sprites.ts";
+import { mapToScreen, scaleOf, TILE_PX, type Camera } from "../camera.ts";
+import { drawText, GLYPH_H, textWidth } from "./font.ts";
+import { PALETTE, type PaletteColour } from "./palette.ts";
+import { drawSprite, SPRITES, spriteSize, type Sprite } from "./sprites.ts";
 import type { View } from "../protocol.ts";
 
 /** World: the whole map with the player network bright. Network: only the player's routers, links and sessions. */

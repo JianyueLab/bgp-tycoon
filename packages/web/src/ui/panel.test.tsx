@@ -189,6 +189,6 @@ describe("top bar and layout", () => {
     button("Log").click();
     await flush();
     expect(bottomTab.value).toBe("log");
-    expect(root.querySelector(".log")).not.toBeNull();
+    expect(root.querySelector('[role="tabpanel"]')?.textContent).toContain("Nothing has happened yet.");
   });
 });

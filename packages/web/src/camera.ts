@@ -1,4 +1,4 @@
-import { MAP_H, MAP_W } from "@bgp-tycoon/sim";
+import { MAP_H, MAP_W } from "@bgp-tycoon/engine";
 
 /** Logical map size: 4 logical pixels per tile. */
 export const TILE_PX = 4;

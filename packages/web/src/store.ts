@@ -2,7 +2,7 @@ import { effect, signal } from "@preact/signals";
 import type { World } from "@bgp-tycoon/core";
 import type { Action, Difficulty } from "@bgp-tycoon/engine";
 import type { ActionResult, FromWorker, Query, QueryResults, Speed, ToWorker, View } from "./protocol.ts";
-import { autosave, type SaveStore, type SaveUi } from "./save/idb.ts";
+import { autosave, metaOf, type SaveStore, type SaveUi } from "./save/idb.ts";
 
 export const world = signal<World | null>(null);
 export const view = signal<View | null>(null);
@@ -16,6 +16,8 @@ export const workerError = signal<{ id: number; text: string } | null>(null);
 export const selectedRouter = signal<number | null>(null);
 /** Editor drafts per router id, kept on the client (the engine has no draft action) and saved as `SaveRecord.ui`. */
 export const drafts = signal<Record<number, string>>({});
+/** The save store: IndexedDB, or memory when the browser refuses it (private mode); null until opened. */
+export const saves = signal<SaveStore | null>(null);
 
 export function setDraft(router: number, text: string): void {
   drafts.value = { ...drafts.peek(), [router]: text };
@@ -41,12 +43,15 @@ interface Pending { resolve(v: unknown): void; reject(e: Error): void }
 let worker: WorkerLike | null = null;
 let nextReqId = 1;
 const pending = new Map<number, Pending>();
+/** Waiting for the next `snapshot` message (`freshSnapshot`). */
+let snapshotWaiters: Pending[] = [];
 
 /** The worker failed: nothing pending will be answered, and the game is paused. */
 function fail(message: string): void {
   const text = `Simulation error: ${message}`;
-  const all = [...pending.values()];
+  const all = [...pending.values(), ...snapshotWaiters];
   pending.clear();
+  snapshotWaiters = [];
   for (const p of all) p.reject(new Error(text));
   speed.value = 0;
   workerError.value = { id: (workerError.peek()?.id ?? 0) + 1, text };
@@ -77,6 +82,7 @@ export function onWorkerMessage(m: FromWorker): void {
       return;
     case "snapshot":
       snapshot.value = m.save;
+      for (const p of snapshotWaiters.splice(0)) p.resolve(m.save);
       return;
     case "error":
       fail(m.message);
@@ -132,4 +138,18 @@ export function startAutosave(store: SaveStore): () => void {
       workerError.value = { id: (workerError.peek()?.id ?? 0) + 1, text: `Autosave failed: ${err instanceof Error ? err.message : String(err)}` };
     });
   });
+}
+
+/** Asks the worker for a snapshot and resolves with it. */
+export function freshSnapshot(): Promise<string> {
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  snapshotWaiters.push({ resolve: resolve as (v: unknown) => void, reject });
+  requestSnapshot();
+  return promise;
+}
+
+/** Writes the current game and client state to slot `id`. */
+export async function saveToSlot(store: SaveStore, id: string, name: string): Promise<void> {
+  const save = await freshSnapshot();
+  await store.put({ meta: metaOf(id, name, save), save, ui: uiState() });
 }

@@ -6,8 +6,8 @@ export const mapMode = signal<MapMode>("world");
 export type BottomTab = "config" | "terminal" | "log" | "bills" | "score";
 export const bottomTab = signal<BottomTab>("config");
 
-export type ModalId = "rack" | "router" | "circuit" | "ix" | "transit" | "peering" | "offers";
-/** The open build modal, null when none. */
+export type ModalId = "rack" | "router" | "circuit" | "ix" | "transit" | "peering" | "offers" | "save";
+/** The open modal (a build modal or Save), null when none. */
 export const modal = signal<ModalId | null>(null);
 
 export function toggleMapMode(): void {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { World } from "@bgp-tycoon/core";
-import { createCamera, zoomAt } from "../../camera.ts";
-import { PALETTE, PALETTE_COLOURS } from "../../render/palette.ts";
+import { createCamera, zoomAt } from "../camera.ts";
+import { PALETTE, PALETTE_COLOURS } from "./palette.ts";
 import type { FromWorker, View } from "../protocol.ts";
 import { createHandler } from "../worker/handler.ts";
 import { alertCities, cityPx, datacenterPx, drawFrame, routerAt, routerPx, utilColour } from "./map.ts";
