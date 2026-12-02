@@ -1,6 +1,7 @@
 import type { RunningConfig } from "@bgp-tycoon/net";
 import { compileBird, type BirdConfig } from "./bird/compile.ts";
-import { appendLog, BIRD_CONF, BIRD_LOG, filesIn, NETWORKD_DIR, RUN_BIRD_CONF, RUN_NETWORKD_DIR, type Files } from "./fs.ts";
+import type { IncludeSource } from "./bird/lexer.ts";
+import { appendLog, BIRD_CONF, BIRD_LOG, filesIn, NETWORKD_DIR, RUN_BIRD_CONF, RUN_BIRD_INCLUDE_DIR, RUN_NETWORKD_DIR, type Files } from "./fs.ts";
 import { hostnameOf, type Effect, type LinuxHost } from "./host.ts";
 import { compileNetworkd, formatNetworkdDiag } from "./networkd.ts";
 
@@ -8,6 +9,18 @@ export const BIRD_VERSION = "2.15";
 export const BIRD_READY = `BIRD ${BIRD_VERSION} ready.`;
 
 const networkFiles = (fs: Files, dir: string): { path: string; text: string }[] => filesIn(fs, dir, ".network").map((path) => ({ path, text: fs[path]! }));
+
+/**
+ * The applied BIRD configuration as files at their original paths: `bird.conf` and every file it included, from the
+ * `/run` snapshot, so a later recompile never sees edits made after `birdc configure`.
+ */
+function appliedBirdSource(fs: Files): IncludeSource {
+  const files: Files = { [BIRD_CONF]: fs[RUN_BIRD_CONF]! };
+  for (const [k, text] of Object.entries(fs)) {
+    if (k.startsWith(`${RUN_BIRD_INCLUDE_DIR}/`)) files[k.slice(RUN_BIRD_INCLUDE_DIR.length)] = text;
+  }
+  return { path: BIRD_CONF, files };
+}
 
 /** Interface → the applied `.network` file configuring it (shown by `networkctl status`). */
 export function appliedNetworkFiles(host: LinuxHost): Record<string, string> {
@@ -24,7 +37,7 @@ export function appliedNetworkFiles(host: LinuxHost): Record<string, string> {
 export function appliedBird(host: LinuxHost): BirdConfig | null {
   const text = host.fs[RUN_BIRD_CONF];
   if (text === undefined) return null;
-  const res = compileBird(text, { ifaces: host.ifaces, interfaces: host.applied?.interfaces ?? [], runningRouterId: host.applied?.routerId });
+  const res = compileBird(text, { ifaces: host.ifaces, interfaces: host.applied?.interfaces ?? [], runningRouterId: host.applied?.routerId }, appliedBirdSource(host.fs));
   return res.ok ? res.config : null;
 }
 
@@ -45,7 +58,7 @@ function assemble(host: LinuxHost, interfaces: RunningConfig["interfaces"]): Run
   };
   const text = host.fs[RUN_BIRD_CONF];
   if (text !== undefined) {
-    const res = compileBird(text, { ifaces: host.ifaces, interfaces, runningRouterId: prev?.routerId });
+    const res = compileBird(text, { ifaces: host.ifaces, interfaces, runningRouterId: prev?.routerId }, appliedBirdSource(host.fs));
     if (res.ok) {
       const { routerId, statics, ospf, bgp, originate, originateOspf } = res.config;
       bird = { routerId, statics, ospf, bgp, originate, originateOspf };
@@ -85,15 +98,18 @@ export function birdConfigure(host: LinuxHost, effects: Effect[], check: boolean
     appendLog(host.fs, BIRD_LOG, [`<ERR> ${msg}`]);
     return { ok: false, out: [...out, msg] };
   }
-  const res = compileBird(text, { ifaces: host.ifaces, interfaces: host.applied?.interfaces ?? [] });
+  const res = compileBird(text, { ifaces: host.ifaces, interfaces: host.applied?.interfaces ?? [] }, { path: BIRD_CONF, files: host.fs });
   if (!res.ok) {
     const e = res.error;
-    const line = `${BIRD_CONF}:${e.line}:${e.col} ${e.message}`;
+    const line = `${e.file ?? BIRD_CONF}:${e.line}:${e.col} ${e.message}`;
     appendLog(host.fs, BIRD_LOG, [`<ERR> ${line}`]);
     return { ok: false, out: [...out, line] };
   }
   if (check) return { ok: true, out: [...out, "Configuration OK"] };
+  const included = res.included.map((path) => [`${RUN_BIRD_INCLUDE_DIR}${path}`, host.fs[path]!] as const);
   host.fs[RUN_BIRD_CONF] = text;
+  for (const k of Object.keys(host.fs)) if (k.startsWith(`${RUN_BIRD_INCLUDE_DIR}/`)) delete host.fs[k];
+  for (const [k, t] of included) host.fs[k] = t;
   // The interfaces stay as networkd last applied them; a host set up without a networkd snapshot keeps its own.
   host.applied = assemble(host, host.applied?.interfaces ?? []);
   appendLog(host.fs, BIRD_LOG, ["<INFO> Reconfiguring", "<INFO> Reconfigured"]);

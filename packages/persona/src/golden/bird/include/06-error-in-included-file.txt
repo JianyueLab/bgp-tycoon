@@ -1,0 +1,1 @@
+/etc/bird/peers/upstream-a.conf:3:3 [syntax] syntax error, unexpected 'neighbor', expecting ';'

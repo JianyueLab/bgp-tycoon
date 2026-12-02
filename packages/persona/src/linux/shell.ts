@@ -1,5 +1,6 @@
 import { manPage, plainText, shortHelp } from "@bgp-tycoon/manual";
 import { birdc } from "./birdc.ts";
+import { FILE_COMMANDS } from "./files.ts";
 import { HOME, isDir, isFile, isWritable, listDir, resolvePath } from "./fs.ts";
 import { fail, hostnameOf, ok, type Command, type CommandCtx, type CommandOut, type LinuxHost, type ShellResult, type ShellSession } from "./host.ts";
 import { ip } from "./iproute.ts";
@@ -9,7 +10,7 @@ import { mtr, ping, traceroute } from "./trace.ts";
 
 /** Real commands the game deliberately leaves out. */
 const NOT_SUPPORTED = new Set(
-  "rm mv cp mkdir rmdir touch chmod chown ln sudo su apt apt-get dnf yum nano emacs less more ssh scp curl wget tcpdump ifconfig route netstat ss dig nslookup host whois reboot shutdown top ps kill journalctl vtysh".split(" "),
+  "chmod chown ln sudo su apt apt-get dnf yum nano emacs less more ssh scp curl wget tcpdump ifconfig route netstat ss dig nslookup host whois reboot shutdown top ps kill journalctl vtysh".split(" "),
 );
 
 type Token = { kind: "word"; text: string } | { kind: "pipe" };
@@ -167,6 +168,8 @@ const HELP = [
   "  cat <file>             print a file",
   "  vi <file>              edit a file",
   "  echo <text>            print text",
+  "  cp, mv, rm [-r] <path> copy, move or remove files",
+  "  touch, mkdir, rmdir    create a file or directory, remove an empty directory",
   "  hostname               show the host name (/etc/hostname)",
   "  ip addr|link|route     show interfaces and the kernel routing table",
   "  ping <address>         send ICMP echo requests",
@@ -280,6 +283,7 @@ function history(args: string[], ctx: CommandCtx): CommandOut {
 
 const COMMANDS = new Map<string, Command>(Object.entries({
   help: () => ok(HELP),
+  ...FILE_COMMANDS,
   ls,
   cat,
   cd,

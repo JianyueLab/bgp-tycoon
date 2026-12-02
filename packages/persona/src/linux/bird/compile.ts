@@ -19,7 +19,7 @@ import {
   type Rule,
   type StaticRoute,
 } from "@bgp-tycoon/net";
-import { BirdError, fail, type Diagnostic, type Pos } from "./lexer.ts";
+import { BirdError, fail, type Diagnostic, type IncludeSource, type Pos } from "./lexer.ts";
 import { lookup, parseBird, type ChannelOpt, type Cond, type FStmt, type IpExpr, type NumExpr, type PairSet, type PathTok, type PolicyExpr, type PrefixItem, type ProtoItem, type ProtoType, type Stmt, type Value } from "./parser.ts";
 
 export interface BirdContext {
@@ -52,7 +52,8 @@ export interface BirdConfig {
   protocols: ProtocolInfo[];
 }
 
-export type BirdResult = { ok: true; config: BirdConfig } | { ok: false; error: Diagnostic };
+/** `included`: the files `include` read, in first-read order. */
+export type BirdResult = { ok: true; config: BirdConfig; included: string[] } | { ok: false; error: Diagnostic };
 
 type Source = "bgp" | "static" | "direct" | "ospf";
 type Clause = Match[];
@@ -536,10 +537,14 @@ class Compiler {
   }
 }
 
-/** Compiles BIRD configuration text. The first error stops compilation (BIRD reports one error). */
-export function compileBird(src: string, ctx: BirdContext): BirdResult {
+/**
+ * Compiles BIRD configuration text. The first error stops compilation (BIRD reports one error). `source` gives the
+ * file's path and the files `include` reads; without it every include fails.
+ */
+export function compileBird(src: string, ctx: BirdContext, source?: IncludeSource): BirdResult {
   try {
-    return { ok: true, config: compile(parseBird(src), ctx) };
+    const { stmts, included } = parseBird(src, source);
+    return { ok: true, config: compile(stmts, ctx), included };
   } catch (e) {
     if (e instanceof BirdError) return { ok: false, error: e.diag };
     throw e;

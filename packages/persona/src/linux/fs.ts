@@ -1,6 +1,7 @@
 /**
  * Virtual filesystem over a plain path → contents record (serialisable game state).
- * Directories are implied: the fixed base set plus every ancestor of a file.
+ * Directories are implied: the fixed base set, every ancestor of a file, and every key ending in `/` (a directory
+ * made by `mkdir`, or kept after its last entry was removed; the value is empty).
  */
 export type Files = Record<string, string>;
 
@@ -12,8 +13,12 @@ export const HOSTNAME_FILE = "/etc/hostname";
 /** Snapshots of the last applied configuration (written by `networkctl reload` and `birdc configure`). */
 export const RUN_NETWORKD_DIR = "/run/systemd/network";
 export const RUN_BIRD_CONF = "/run/bird/bird.conf";
+/** Snapshots of the files `bird.conf` included, each under its own absolute path. */
+export const RUN_BIRD_INCLUDE_DIR = "/run/bird/include";
 
 const BASE_DIRS = ["/", "/etc", "/etc/bird", "/etc/systemd", NETWORKD_DIR, "/var", "/var/log", HOME, "/run"];
+/** System directories: they always exist, and the player cannot change anything under them. */
+const READ_ONLY_DIRS = ["/run", "/var/log"];
 
 /** Resolves `path` against `cwd` (absolute, `~`, `.`, `..`, repeated slashes). */
 export function resolvePath(cwd: string, path: string): string {
@@ -30,8 +35,19 @@ export function resolvePath(cwd: string, path: string): string {
 }
 
 export function isFile(fs: Files, path: string): boolean {
-  return Object.hasOwn(fs, path);
+  return Object.hasOwn(fs, path) && !path.endsWith("/");
 }
+
+export const isBaseDir = (path: string): boolean => BASE_DIRS.includes(path);
+
+/** `/run` and `/var/log` and everything under them belong to the system. */
+export const isReadOnly = (path: string): boolean => READ_ONLY_DIRS.some((d) => path === d || path.startsWith(`${d}/`));
+
+/** Removing or moving the tree at `path` would change something read-only: it is read-only or holds a read-only directory. */
+export const touchesReadOnly = (path: string): boolean => isReadOnly(path) || READ_ONLY_DIRS.some((d) => path === "/" || d.startsWith(`${path}/`));
+
+/** Parent directory of an absolute path. */
+export const dirOf = (path: string): string => path.slice(0, path.lastIndexOf("/")) || "/";
 
 export function isDir(fs: Files, path: string): boolean {
   if (BASE_DIRS.includes(path)) return true;
@@ -63,10 +79,29 @@ export function filesIn(fs: Files, dir: string, suffix: string): string[] {
 
 /** The player may edit files outside `/run` and `/var/log` whose parent directory exists. */
 export function isWritable(fs: Files, path: string): boolean {
-  if (path.startsWith("/run/") || path.startsWith("/var/log/")) return false;
+  if (isReadOnly(path)) return false;
   if (isDir(fs, path)) return false;
-  const parent = path.slice(0, path.lastIndexOf("/")) || "/";
-  return isDir(fs, parent);
+  return isDir(fs, dirOf(path));
+}
+
+/** Keys of the file or directory tree at `path`: the file itself, or every file and marker below the directory. */
+export function treeKeys(fs: Files, path: string): string[] {
+  if (isFile(fs, path)) return [path];
+  const prefix = path === "/" ? "/" : `${path}/`;
+  return Object.keys(fs).filter((k) => k.startsWith(prefix));
+}
+
+/** Records `path` as a directory, so it exists without files in it. */
+export function makeDir(fs: Files, path: string): void {
+  if (!isBaseDir(path)) fs[`${path}/`] = "";
+}
+
+/** Removes the file or directory tree at `path`; its parent directory stays. */
+export function removeTree(fs: Files, path: string): void {
+  const parent = dirOf(path);
+  const parentExisted = isDir(fs, parent);
+  for (const k of treeKeys(fs, path)) delete fs[k];
+  if (parentExisted && !isDir(fs, parent)) makeDir(fs, parent);
 }
 
 /** Appends lines to a log file, keeping the last `keep` lines. */

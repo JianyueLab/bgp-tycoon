@@ -1,5 +1,5 @@
 import type { IpAddr } from "@bgp-tycoon/net";
-import { fail, lex, type Pos, type Token } from "./lexer.ts";
+import { fail, lex, type IncludeSource, type Pos, type Token } from "./lexer.ts";
 
 // ---------------------------------------------------------------- AST
 
@@ -110,7 +110,6 @@ const UNSUPPORTED_TOP: Record<string, string> = {
   ipv4: "custom routing tables",
   ipv6: "custom routing tables",
   attribute: "custom attributes",
-  include: "include",
   eval: "eval",
   hostname: "hostname",
   mrtdump: "mrtdump",
@@ -376,6 +375,8 @@ class Parser {
         this.skipOption();
         return null;
       default: {
+        // The lexer takes `include "FILE";` at the start of a line; anything else is a syntax error, as in BIRD.
+        if (t.v === "include") fail(t, `syntax error, unexpected 'include'; write include "FILE"; on a line of its own`, "syntax");
         const what = lookup(UNSUPPORTED_TOP, t.v);
         if (what) this.unsupported(t, what);
         return this.unexpected(t);
@@ -1026,6 +1027,7 @@ class Parser {
 }
 
 /** Parses a BIRD configuration into statements; throws `BirdError` on the first problem. */
-export function parseBird(src: string): Stmt[] {
-  return new Parser(lex(src)).config();
+export function parseBird(src: string, source?: IncludeSource): { stmts: Stmt[]; included: string[] } {
+  const { tokens, included } = lex(src, source);
+  return { stmts: new Parser(tokens).config(), included };
 }

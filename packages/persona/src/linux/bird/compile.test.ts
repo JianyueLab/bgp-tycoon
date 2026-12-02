@@ -43,6 +43,37 @@ describe("BIRD invalid configs → diagnostics", () => {
   }
 });
 
+const MAIN = "/etc/bird/bird.conf";
+
+/** A golden file system: `-- PATH --` starts each file; the first is `bird.conf`. */
+function parseFiles(text: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  let path: string | null = null;
+  for (const line of text.split("\n")) {
+    const head = /^-- (\S+) --$/.exec(line);
+    if (head) files[(path = head[1]!)] = "";
+    else if (path !== null) files[path] += `${line}\n`;
+  }
+  return files;
+}
+
+describe("BIRD include → running config or diagnostic", () => {
+  const DIR_INC = join(DIR, "include");
+  for (const path of goldenFiles(DIR_INC, ".conf")) {
+    test(path.slice(DIR.length + 1), () => {
+      const files = parseFiles(readText(path));
+      const res = compileBird(files[MAIN]!, CTX, { path: MAIN, files });
+      let actual: string;
+      if (res.ok) actual = `included: ${res.included.join(" ")}\n${stableJson(describeBird(res.config))}`;
+      else {
+        const e = res.error;
+        actual = `${e.file ?? MAIN}:${e.line}:${e.col} [${e.kind}] ${e.message}\n`;
+      }
+      expect(actual).toBe(golden(path.replace(/\.conf$/, ".txt"), actual));
+    });
+  }
+});
+
 describe("BIRD compiler", () => {
   test("router id is required when no interface has an IPv4 address", () => {
     const res = compileBird("protocol device {}", { ifaces: [], interfaces: [] });

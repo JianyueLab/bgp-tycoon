@@ -1,0 +1,44 @@
+included: /etc/bird/peers/a-upstream.conf /etc/bird/peers/b-upstream.conf
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "device1 Device",
+    "upstream_a BGP",
+    "upstream_b BGP"
+  ],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": "none"
+          }
+        ]
+      },
+      {
+        "name": "upstream_b",
+        "peer": "198.51.100.2 AS64700",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": "none"
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [],
+  "originateOspf": false
+}
