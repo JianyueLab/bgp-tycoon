@@ -46,7 +46,7 @@ const storyMail: Partial<Messages> = {
 Upstream A（AS{upAsn}）已經接到 {host} 的 {iface}；他們的開通郵件裡有鏈路位址，應該已經在你的收件匣了。
 
 第一項工作：和 Upstream A 建立 IPv4 與 IPv6 的 BGP（邊界閘道協定）會話，並把我們的兩個 prefix 宣告給他們。
-打開 Terminal，執行 "ssh {host}"。介面設定在 /etc/systemd/network/*.network
+打開終端機，執行 "ssh {host}"。介面設定在 /etc/systemd/network/*.network
 （用 "networkctl reload" 套用）；BGP 設定在 /etc/bird/bird.conf（用 "birdc configure" 套用）。
 "birdc show protocols" 和 "birdc show route" 可以看進度。
 
@@ -102,7 +102,7 @@ Dana`,
   "mail.secondRouter.subject": "第二台路由器：r2",
   "mail.secondRouter.body": `現在所有東西還是跑在一台機器上。我們在同一個資料中心的另一個機櫃加一台路由器 r2。
 
-1. 在 Catalogue 下單：一台 r-small、SFP+-10G-LR optic（r1–r2 鏈路兩端各一個，再一個給 r2 的 eth2，
+1. 在產品目錄下單：一台 r-small、SFP+-10G-LR optic（r1–r2 鏈路兩端各一個，再一個給 r2 的 eth2，
    之後 Upstream B 會移過去）以及幾條單模跳線。
 2. 到貨後（3 個工作日），打開 DCIM：以 "r2" 為名上架到 Rack 2，一個 PSU 接 PDU A、另一個接 PDU B，
    插上 optic，並透過配線架把 r1 eth3 接到 r2 eth3（Rack 1 的 p1、Rack 2 的 p2）。
@@ -118,7 +118,7 @@ Dana`,
 - 在兩個 loopback 之間跑 iBGP（AS{asn}）："source address" 設為本機 loopback，並加上
   "next hop self"，讓每台路由器都能到達對方的上游。
 
-在 Terminal 裡可以 "ssh r2.city1"；"birdc show ospf neighbors" 和 "birdc show protocols" 會告訴你狀況。
+在終端機裡可以 "ssh r2.city1"；"birdc show ospf neighbors" 和 "birdc show protocols" 會告訴你狀況。
 
 Dana`,
   "mail.moveB.subject": "Re: 第二台路由器：r2 — 搬移 Upstream B",
