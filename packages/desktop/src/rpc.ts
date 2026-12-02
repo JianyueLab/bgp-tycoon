@@ -1,4 +1,7 @@
 /** Typed request/response RPC between the desktop (main thread) and the simulation worker. */
+import type { CatalogueEntry, DcAction, DcActResult, DcView, Order, OrderLine } from "@bgp-tycoon/game";
+
+export type { CatalogueEntry, DcAction, DcActResult, DcView, Order, OrderLine };
 
 export interface DeviceView {
   id: string;
@@ -65,12 +68,20 @@ export interface GameApi {
   view(): View;
   /** Marks one message read. */
   readMail(id: string): void;
+  /** DCIM: DC state with link states, power, tickets, orders and planned maintenance. */
+  dcView(): DcView;
+  /** DCIM action; local datacenters apply at once (throws when refused), remote ones open a remote hands ticket. */
+  dcAct(action: DcAction): DcActResult;
+  /** Supplier catalogue with prices. */
+  catalogue(): CatalogueEntry[];
+  /** Orders items, paid now, delivered to the datacenter inventory in 3 working days. */
+  order(dc: string, lines: OrderLine[]): Order;
 }
 
 export type Method = keyof GameApi;
 
 /** Methods after which the worker pushes a fresh view. */
-export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail"];
+export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order"];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
 
@@ -93,7 +104,7 @@ export interface Port {
   addEventListener(type: "error" | "messageerror", listener: (event: Event) => void): void;
 }
 
-const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail"];
+const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order"];
 
 export function createClient(port: Port): Client {
   let nextId = 1;

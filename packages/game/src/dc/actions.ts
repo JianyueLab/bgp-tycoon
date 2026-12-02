@@ -1,6 +1,7 @@
 /** Physical DC actions shared by DCIM (local) and remote hands (remote). Pure: return a new state. */
 import { DEVICE_MODELS, portSpec, OPTICS, type Fibre, type ModelId, type OpticId } from "./catalogue.ts";
 import { endKey } from "./links.ts";
+import { resetFeed } from "./power.ts";
 import type { DcState, End, Feed, InventoryItem } from "./types.ts";
 
 export type DcAction =
@@ -10,7 +11,8 @@ export type DcAction =
   | { kind: "cable"; id: string; a: End; b: End; fibre: Fibre; lengthM: number }
   | { kind: "uncable"; cable: string }
   | { kind: "power"; dev: string; psu: number; feed: Feed | null }
-  | { kind: "crossConnect"; xc: string; panelPort: { panel: string; port: number } };
+  | { kind: "crossConnect"; xc: string; panelPort: { panel: string; port: number } }
+  | { kind: "resetFeed"; rack: string; feed: Feed };
 
 export type ActionResult = { ok: true; dc: DcState } | { ok: false; error: string };
 
@@ -49,6 +51,7 @@ export function actionSite(dc: DcState, a: DcAction): string | null {
   const devRack = (dev: string) => dc.devices.find((d) => d.id === dev)?.rack;
   switch (a.kind) {
     case "install":
+    case "resetFeed":
       return rackDc(a.rack);
     case "insertOptic":
     case "removeOptic":
@@ -141,5 +144,7 @@ export function applyAction(dc: DcState, a: DcAction): ActionResult {
       if (dc.crossConnects.some((c) => c.id !== x.id && c.panelPort?.panel === p.id && c.panelPort.port === a.panelPort.port)) return fail("panel port has a cross-connect");
       return { ok: true, dc: { ...dc, crossConnects: dc.crossConnects.map((c) => (c.id === x.id ? { ...c, panelPort: a.panelPort } : c)) } };
     }
+    case "resetFeed":
+      return dc.racks.some((r) => r.id === a.rack) ? { ok: true, dc: resetFeed(dc, a.rack, a.feed) } : fail(`no rack ${a.rack}`);
   }
 }

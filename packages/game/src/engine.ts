@@ -4,7 +4,9 @@ import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
 import { send, upstreamA, welcome } from "./mail.ts";
 import { checkScenario, morning, onTrace } from "./scenario.ts";
-import { STATE_VERSION, type GameState, type Mail, type PlayerDevice } from "./state.ts";
+import { catalogue, dcAct, dcView, initialDc, morningPhysical, placeOrder, settlePhysical, type CatalogueEntry, type DcActResult, type DcView } from "./physical.ts";
+import type { DcAction } from "./dc/index.ts";
+import { STATE_VERSION, type OrderLine, type Order, type GameState, type Mail, type PlayerDevice } from "./state.ts";
 import { companyName, newWorld, synthetic } from "./world.ts";
 
 /** What the desktop renders (the desktop's `View`). */
@@ -45,6 +47,13 @@ export interface GameEngine {
   skipDays(max: number): GameView;
   view(): GameView;
   readMail(id: string): void;
+  /** DCIM: the DC state with link states, power and open work. */
+  dcView(): DcView;
+  /** DCIM action: applied at once in a local datacenter, a remote hands ticket in a remote one. */
+  dcAct(action: DcAction): DcActResult;
+  catalogue(): CatalogueEntry[];
+  /** Orders items for delivery to a datacenter's inventory. */
+  order(dc: string, lines: OrderLine[]): Order;
 }
 
 export function newState(seed: number): GameState {
@@ -58,7 +67,13 @@ export function newState(seed: number): GameState {
     mail: [],
     scenario: { step: 2 },
     ledger: [{ day: 1, label: "Opening capital", amount: STARTING_CASH }],
+    dc: initialDc(),
+    rng: { remoteHands: { state: (seed ^ 0x9e3779b9) >>> 0 } },
+    tickets: [],
+    orders: [],
+    maintenance: [],
   };
+  settlePhysical(state);
   send(state, welcome(state));
   send(state, upstreamA());
   return state;
@@ -128,7 +143,10 @@ export function createGame(): GameEngine {
   function endDay(): GameView {
     const s = current();
     closeDay(s);
-    if (morning(s)) net = null;
+    morningPhysical(s);
+    morning(s);
+    settlePhysical(s);
+    net = null;
     checkScenario(s, network());
     return view();
   }
@@ -193,5 +211,18 @@ export function createGame(): GameEngine {
       const m = current().mail.find((x) => x.id === id);
       if (m) m.read = true;
     },
+    dcView: () => dcView(current()),
+    dcAct(action) {
+      const s = current();
+      const r = dcAct(s, action);
+      if (r.kind === "done") {
+        settlePhysical(s);
+        net = null;
+        checkScenario(s, network());
+      }
+      return r;
+    },
+    catalogue,
+    order: (dc, lines) => structuredClone(placeOrder(current(), dc, lines)),
   };
 }

@@ -1,5 +1,6 @@
 /** Remote hands tickets (plan decision 5). Game wiring (mail, cash, RNG stream) lives in the engine. */
 import { applyAction, type DcAction } from "./actions.ts";
+import { addWorkingDays } from "../calendar.ts";
 import type { DcState, End } from "./types.ts";
 
 export const REMOTE_HANDS_FEE_USD = 150;
@@ -53,6 +54,7 @@ export function mistakeFor(dc: DcState, a: DcAction, pick: number): DcAction | n
     case "install":
       return { ...a, u: a.u + dir };
     case "uncable":
+    case "resetFeed":
       return null;
   }
 }
@@ -63,7 +65,7 @@ export function openTicket(dc: DcState, id: string, action: DcAction, day: numbe
   const wrongRoll = rand();
   const pick = rand();
   const wrong = wrongRoll < REMOTE_HANDS_WRONG_CHANCE ? mistakeFor(dc, action, pick) : null;
-  return { id, action, dueDay: day + lead, done: false, wrong };
+  return { id, action, dueDay: addWorkingDays(day, lead), done: false, wrong };
 }
 
 export interface Completion {

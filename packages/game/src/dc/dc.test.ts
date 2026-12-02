@@ -100,6 +100,9 @@ describe("link resolution", () => {
 
   test("rx below sensitivity reads LOS", () => {
     expect(rxDbm(OPTICS["SFP+-10G-SR"], 5000, 0)).toBe(LOS_DBM);
+    const long = r1r2(world());
+    long.cables[1]!.lengthM = 40_000;
+    expect(state(long)).toEqual({ up: false, reason: "low light", rxDbm: LOS_DBM });
   });
 });
 
@@ -171,12 +174,12 @@ describe("power", () => {
 describe("remote hands", () => {
   const job: DcAction = cable("rh1", port("r1", "eth3"), port("r2", "eth3"));
 
-  test("same seed, same outcome; due in 1–2 days", () => {
+  test("same seed, same outcome; due in 1–2 working days (Friday → Mon/Tue)", () => {
     const a = Array.from({ length: 50 }, () => openTicket(world(), "t", job, 5, rng(42)));
     const r = rng(7);
     const b = Array.from({ length: 200 }, (_, i) => openTicket(world(), `t${i}`, job, 5, r));
     expect(a.every((t) => JSON.stringify(t) === JSON.stringify(a[0]))).toBe(true);
-    expect(new Set(b.map((t) => t.dueDay))).toEqual(new Set([6, 7]));
+    expect(new Set(b.map((t) => t.dueDay))).toEqual(new Set([8, 9]));
     const wrong = b.filter((t) => t.wrong).length;
     expect(wrong).toBeGreaterThan(5);
     expect(wrong).toBeLessThan(45);

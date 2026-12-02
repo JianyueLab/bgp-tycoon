@@ -2,7 +2,7 @@
 import { CONNECTOR_LOSS_DB, LOS_DBM, OPTICS, type OpticSpec } from "./catalogue.ts";
 import type { Cable, DcState, End } from "./types.ts";
 
-export type LinkReason = "no cable" | "no optic" | "optic mismatch" | "wrong fibre" | "unpowered" | "admin down";
+export type LinkReason = "no cable" | "no optic" | "optic mismatch" | "wrong fibre" | "unpowered" | "admin down" | "low light";
 
 export interface LinkState {
   up: boolean;
@@ -80,7 +80,7 @@ export function portLinkState(dc: DcState, dev: string, port: string, opts: Link
   if (ends.some((e) => !opts.powered.has(e.dev))) return down("unpowered");
   if (ends.some((e) => !(opts.adminUp?.(e.dev, e.port) ?? true))) return down("admin down");
   const rx = rxDbm(a, path.cables.reduce((s, c) => s + c.lengthM, 0), path.hops);
-  return rx === LOS_DBM ? { up: false, reason: null, rxDbm: rx } : { up: true, reason: null, rxDbm: rx };
+  return rx === LOS_DBM ? { up: false, reason: "low light", rxDbm: rx } : { up: true, reason: null, rxDbm: rx };
 }
 
 /** Every link that has a complete cable path, keyed by `linkKey`. */
