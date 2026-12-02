@@ -22,7 +22,7 @@ The path at the top (**Floor › Rack 2 › r2**) takes you back. The **Inventor
 - **Remove a cable:** click **Remove** in the connection table, or **Remove cable** in a port's details. The cable goes back to the inventory.
 - **Power:** click a PSU and pick **Feed A**, **Feed B** or **None**.
 - **Reset a tripped feed:** after moving load off it, click **Reset feed** next to the feed in the rack elevation. See [Racks and power](dc-racks-power.md).
-- **Cross-connects:** click a panel port marked as a cross-connect, choose another panel port and click **Order move**. Cross-connect work is always a remote hands ticket, even in your own datacenter.
+- **Cross-connects:** click a panel port marked as a cross-connect, choose another panel port and click **Order move**. A new circuit, such as a customer's after its LOA, waits in the datacenter's meet-me room: click a free panel port and **Deliver** it there. Cross-connect work is always a remote hands ticket, even in your own datacenter.
 
 In your own datacenter actions apply at once. In a remote datacenter each action creates a [remote hands](remote-hands.md) ticket, and the change happens when the ticket is done. The line at the bottom of the window says what happened, or why the action was refused.
 

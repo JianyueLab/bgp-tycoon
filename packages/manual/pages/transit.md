@@ -20,7 +20,7 @@ Usage is not measured as an average or as a peak. The provider samples the traff
 
 This forgives short spikes: up to 5% of the month, about 36 hours, can be as high as you like without costing anything. Traffic that stays high for longer does cost money.
 
-In the game, [Monitor](app-monitor.md) takes one sample per link per direction each day and draws the 95th percentile line on the traffic graph.
+In the game, [Monitor](app-monitor.md) takes one sample per link per direction each day and draws the 95th percentile line on the traffic graph. Contracts are billed monthly from those samples; see [Billing and bankruptcy](billing.md). Your upstreams each have a 600 Mbps commit: Upstream A at $1.85 per Mbps with burst at $2.50, Upstream B at $2.55 with burst at $3.50.
 
 ## Example
 

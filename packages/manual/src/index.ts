@@ -8,6 +8,7 @@ export const SECTIONS = [
   "networkd reference",
   "Command reference",
   "Concepts",
+  "Business",
   "Datacenter",
   "Datasheets",
 ] as const;

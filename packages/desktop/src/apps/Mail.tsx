@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { MailView } from "../rpc.ts";
+import type { Client, MailView } from "../rpc.ts";
+import { MailActions, type ActionClient } from "./MailActions.tsx";
+import { useLoad } from "./useLoad.ts";
 
 export interface Thread {
   id: string;
@@ -60,8 +62,23 @@ export function reflow(body: string): string {
   return out.join("\n");
 }
 
-/** Mail app: thread list above, the selected thread below; opening a thread marks it read. */
-export function Mail({ mail, onRead }: { mail: readonly MailView[]; onRead: (id: string) => void }) {
+/**
+ * Mail app: thread list above, the selected thread below; opening a thread marks it read. With a `client`, messages
+ * with an action show its form or button (quote, accept counter-offer, send LOA, open ticket, renew).
+ */
+export function Mail({
+  mail,
+  onRead,
+  client,
+  onOpenTicket = () => {},
+}: {
+  mail: readonly MailView[];
+  onRead: (id: string) => void;
+  client?: ActionClient & Pick<Client, "businessView" | "financeView">;
+  onOpenTicket?: (id: string) => void;
+}) {
+  const biz = useLoad(() => (client ? client.businessView() : Promise.resolve(null)), mail).data;
+  const contracts = useLoad(() => (client ? client.financeView().then((f) => f.contracts) : Promise.resolve(null)), mail).data;
   const list = threads(mail);
   const [selected, setSelected] = useState<string | null>(null);
   /** Message to show first when a thread opens: its first unread one, else its latest. */
@@ -112,6 +129,7 @@ export function Mail({ mail, onRead }: { mail: readonly MailView[]; onRead: (id:
                 <div>Day {m.day}</div>
               </header>
               <pre>{reflow(m.body)}</pre>
+              {m.action && client && <MailActions action={m.action} day={m.day} biz={biz} contracts={contracts} client={client} onOpenTicket={onOpenTicket} />}
             </article>
           ))
         ) : (

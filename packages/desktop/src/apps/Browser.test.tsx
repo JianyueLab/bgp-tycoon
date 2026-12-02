@@ -1,0 +1,149 @@
+import "../test/dom.ts";
+import { afterEach, expect, test } from "bun:test";
+import { decodeState, encodeState } from "@bgp-tycoon/game";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { directClient, testGame } from "../test/util.ts";
+import { Browser, normalizeAddress } from "./Browser.tsx";
+import { parseAsns } from "./browser/RirPortal.tsx";
+
+afterEach(cleanup);
+const ui = () => within(document.body);
+const rows = (name: string) => within(ui().getByRole("table", { name })).getAllByRole("row").slice(1);
+const LONG = "Hosting platform expansion: 180 customer VMs need public addresses this quarter.";
+
+/** Types `address` into the address bar and presses Go. */
+async function visit(address: string) {
+  fireEvent.change(ui().getByRole("textbox", { name: "Address" }), { target: { value: address } });
+  await act(async () => fireEvent.click(ui().getByRole("button", { name: "Go" })));
+}
+const section = (name: string) => act(async () => fireEvent.click(ui().getByRole("button", { name })));
+
+test("addresses: scheme, path, case and trailing dot are dropped", () => {
+  expect(normalizeAddress(" HTTPS://Portal.RIR.example/ROAs?x=1 ")).toBe("portal.rir.example");
+  expect(normalizeAddress("portal.rir.example.")).toBe("portal.rir.example");
+  expect(normalizeAddress("")).toBe("about:home");
+  expect(parseAsns("AS65001, 65002 as65003")).toEqual([65001, 65002, 65003]);
+  expect(parseAsns("")).toEqual([]);
+  expect(parseAsns("AS-FOO")).toBeNull();
+});
+
+test("bookmarks list the three kinds of site; an unknown address is not found; Back returns", async () => {
+  const game = testGame();
+  render(<Browser client={directClient(game)} view={game.view()} />);
+  const list = await waitFor(() => {
+    const items = within(ui().getByRole("article", { name: "Bookmarks" })).getAllByRole("listitem");
+    expect(items.length).toBe(4);
+    return items;
+  });
+  expect(list.map((li) => li.querySelector("button")!.textContent)).toEqual(["portal.rir.example", "portal.upstream-a.net", "portal.upstream-b.net", "my.city1-ix.net"]);
+  await visit("www.example.com");
+  expect(ui().getByRole("article", { name: "Server not found" }).textContent).toContain("www.example.com");
+  await act(async () => fireEvent.click(ui().getByRole("button", { name: "Back" })));
+  expect(ui().getByRole("article", { name: "Bookmarks" })).toBeTruthy();
+  expect((ui().getByRole("button", { name: "Back" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("RIR portal: apply, then the application is listed in review; refusals show the RIR's message", async () => {
+  const game = testGame();
+  const client = directClient(game);
+  const r = render(<Browser client={client} view={game.view()} url="portal.rir.example" />);
+  const allocations = await waitFor(() => rows("Allocations"));
+  expect(allocations.map((row) => row.textContent)).toEqual(["203.0.113.0/24openingyesyes", "2001:db8:100::/48openingyesyes"]);
+  expect(ui().getByText("No applications.")).toBeTruthy();
+  const form = ui().getByRole("form", { name: "Apply for addresses" });
+  fireEvent.change(within(form).getByRole("textbox"), { target: { value: LONG } });
+  expect(form.textContent).toContain(`${LONG.length} characters (at least 40)`);
+  await act(async () => fireEvent.click(within(form).getByRole("button", { name: "Submit application" })));
+  expect(ui().getByRole("status").textContent).toBe("Application submitted. We will answer by mail.");
+  expect(client.calls.find((c) => c.method === "rirApply")!.args).toEqual([4, 24, LONG]);
+  r.rerender(<Browser client={client} view={game.view()} url="portal.rir.example" />);
+  await waitFor(() => expect(rows("Applications")[0]!.textContent).toMatch(/^rir1IPv4 \/24day 1in review, answer by day \d+$/));
+
+  await section("IRR objects");
+  const create = ui().getByRole("form", { name: "Create route object" });
+  fireEvent.change(within(create).getAllByRole("textbox")[0]!, { target: { value: "10.0.0.0/24" } });
+  await act(async () => fireEvent.click(within(create).getByRole("button", { name: "Create route object" })));
+  expect(ui().getByRole("status").textContent).toBe("10.0.0.0/24 is not inside your allocations");
+  expect(ui().getByRole("status").classList.contains("error")).toBe(true);
+});
+
+test("RIR portal: with only a ROA for another origin the route object is RPKI invalid; the as-set saves", async () => {
+  const game = testGame();
+  const client = directClient(game);
+  render(<Browser client={client} view={game.view()} url="portal.rir.example" />);
+  await waitFor(() => rows("Allocations"));
+  await section("ROAs");
+  const form = ui().getByRole("form", { name: "Create ROA" });
+  const [prefix, , asn] = within(form).getAllByRole("textbox");
+  fireEvent.change(prefix!, { target: { value: "203.0.113.0/24" } });
+  fireEvent.change(asn!, { target: { value: "AS65000" } });
+  await act(async () => fireEvent.click(within(form).getByRole("button", { name: "Create ROA" })));
+  expect(ui().getByRole("status").textContent).toBe("ROA for 203.0.113.0/24 created.");
+  await waitFor(() => expect(rows("ROAs").length).toBe(3));
+  expect(rows("ROAs")[2]!.textContent).toBe("203.0.113.0/24/24AS65000youRemove");
+  // Your own ROA still covers the route, so it stays valid.
+  await section("IRR objects");
+  await waitFor(() => expect(rows("Route objects")[0]!.textContent).toBe("route203.0.113.0/24AS64512RPKI validyouRemove"));
+  // Without it, only the AS65000 ROA covers the prefix: invalid.
+  await section("ROAs");
+  await act(async () => fireEvent.click(within(rows("ROAs")[0]!).getByRole("button", { name: "Remove" })));
+  expect(ui().getByRole("status").textContent).toBe("ROA for 203.0.113.0/24 removed.");
+  await section("IRR objects");
+  await waitFor(() => expect(rows("Route objects")[0]!.textContent).toBe("route203.0.113.0/24AS64512RPKI invalidyouRemove"));
+  expect(rows("Route objects")[1]!.textContent).toContain("route6");
+
+  const asSet = ui().getByRole("form", { name: "as-set members" });
+  fireEvent.change(within(asSet).getByRole("textbox"), { target: { value: "AS65002 AS65001" } });
+  await act(async () => fireEvent.click(within(asSet).getByRole("button", { name: "Save as-set" })));
+  expect(ui().getByRole("status").textContent).toBe("AS64512:AS-CUSTOMERS saved.");
+  expect(game.registryView().asSet.members).toEqual([65001, 65002]);
+  await waitFor(() => expect((within(asSet).getByRole("textbox") as HTMLInputElement).value).toBe("AS65001, AS65002"));
+  fireEvent.change(within(asSet).getByRole("textbox"), { target: { value: "AS-FOO" } });
+  await act(async () => fireEvent.click(within(asSet).getByRole("button", { name: "Save as-set" })));
+  expect(ui().getByRole("status").textContent).toBe("Members must be AS numbers, e.g. AS65001, AS65002");
+});
+
+test("RIR portal: objects a customer maintains have no Remove button", async () => {
+  const game = testGame();
+  const s = decodeState(game.save());
+  s.registry.routes.push({ prefix: "192.0.2.0/24", origin: 65001, holder: "cust1" });
+  game.load(encodeState(s));
+  render(<Browser client={directClient(game)} view={game.view()} url="portal.rir.example" />);
+  await waitFor(() => rows("Allocations"));
+  await section("IRR objects");
+  const row = rows("Route objects")[2]!;
+  expect(row.textContent).toBe("route192.0.2.0/24AS65001no ROAcust1");
+  expect(within(row).queryByRole("button")).toBeNull();
+});
+
+test("supplier portal: port state, price list, and after a month its bill", async () => {
+  const game = testGame();
+  for (let i = 0; i < 28; i++) game.endDay();
+  render(<Browser client={directClient(game)} view={game.view()} url="https://portal.upstream-a.net/" />);
+  const site = await waitFor(() => ui().getByRole("article", { name: "Upstream A (AS64600)" }));
+  await waitFor(() => expect(site.textContent).toContain("1000 Mbps, in service"));
+  expect(site.textContent).toContain("C-1: 600 Mbps commit, term ends day 336");
+  expect(site.textContent).toContain("B-1, $1,110, 95th 0 Mbps");
+  await section("Price list");
+  expect(rows("Upstream A price list").map((r) => r.textContent)).toContain("Commit rate$1.85 per Mbps per month");
+  expect(rows("Upstream A price list").at(-1)!.textContent).toBe("Monthly commit charge$1,110");
+  await section("Bills");
+  expect(rows("Upstream A bills").map((r) => r.firstElementChild!.textContent)).toEqual(["B-1"]);
+  await visit("portal.upstream-b.net");
+  await waitFor(() => expect(ui().getByRole("article", { name: "Upstream B (AS64700)" }).textContent).toContain("not yet cross-connected"));
+  expect(ui().getByText("no active contract")).toBeTruthy();
+});
+
+test("IX portal: members with policies, route servers and port prices", async () => {
+  const game = testGame();
+  render(<Browser client={directClient(game)} view={game.view()} url="my.city1-ix.net" />);
+  await waitFor(() => rows("Members"));
+  expect(rows("Members").map((r) => r.firstElementChild!.textContent)).toEqual(["Upstream A", "Upstream B", "Metro Fibre", "CloudNorth", "City1 University", "StreamBox CDN"]);
+  expect(ui().getByRole("article", { name: "City1-IX member portal" }).textContent).toContain("Guest: you have no port yet");
+  await section("Route servers");
+  expect(rows("Route servers").map((r) => r.textContent)).toEqual(["rs1.city1-ix.netAS65500185.0.10.12001:7f8:a10::fffc:1", "rs2.city1-ix.netAS65500185.0.10.22001:7f8:a10::fffc:2"]);
+  await section("Ports");
+  expect(rows("Port prices").map((r) => r.textContent)).toEqual(["10G$500$400", "100G$1,000$1,800"]);
+  await section("Peering requests");
+  expect(ui().getByText("No peering requests.")).toBeTruthy();
+});

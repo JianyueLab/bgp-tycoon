@@ -1,6 +1,7 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { m2Done } from "../../../game/src/playkit.ts";
 import type { Client, DcView, GameApi } from "../rpc.ts";
 import { directClient, testGame } from "../test/util.ts";
 import { Dcim } from "./Dcim.tsx";
@@ -173,6 +174,27 @@ test("a cross-connect move is a remote hands ticket listed under Remote hands", 
   await click(ui().getByRole("tab", { name: "Remote hands" }));
   const row = within(ui().getByRole("table", { name: "Remote hands tickets" })).getAllByRole("row")[1]!;
   expect(row.textContent).toMatch(/^rh1Move cross-connect xc-upa to p2 port 1day \d+open$/);
+});
+
+test("a customer's circuit waits in the meet-me room until it is delivered onto a free panel port", async () => {
+  const game = m2Done(1);
+  game.endDay();
+  game.quote("E-1", { portMbps: 1000, commitMbps: 200, commitRate: 6, burstRate: 7.8, termMonths: 12, deliveryDays: 15 });
+  game.endDay();
+  game.sendLoa(game.businessView().customers[0]!.contract!);
+  const { refresh } = setup(game);
+  await click(await waitFor(() => ui().getByRole("button", { name: "Rack 1" })));
+  const cross = within(ui().getByRole("table", { name: "Cross-connects" })).getAllByRole("row").at(-1)!;
+  expect(cross.textContent).toBe("xc-cust-c1customer:c1not yet: pick a free panel port");
+  await click(ui().getByRole("button", { name: "p1 port 5" }));
+  const details = ui().getByLabelText("Details");
+  expect(details.textContent).toContain("Cross-connect xc-cust-c1 to customer:c1 is in the meet-me room.");
+  await click(within(details).getByRole("button", { name: "Deliver xc-cust-c1 here (remote hands)" }));
+  expect(status()).toMatch(/^Remote hands ticket (rh\d+) opened: Move cross-connect xc-cust-c1 to p1 port 5\. Due day \d+\.$/);
+  await refresh();
+  const rh = /ticket (rh\d+)/.exec(status()!)![1];
+  expect(within(ui().getByLabelText("Details")).getByText(`Ordered (${rh}).`)).toBeTruthy();
+  expect(within(ui().getByRole("table", { name: "Cross-connects" })).getAllByRole("row").at(-1)!.textContent).toBe(`xc-cust-c1customer:c1not yet (${rh} open)`);
 });
 
 test("a tripped feed shows in the floor plan and can be reset from the rack", async () => {

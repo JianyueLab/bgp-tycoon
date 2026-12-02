@@ -10,7 +10,7 @@ import { initialWm, wmReducer } from "./state.ts";
 import { Taskbar } from "./Taskbar.tsx";
 import { isCloseShortcut } from "./Window.tsx";
 
-const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [] };
+const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false };
 
 test("menu bar shows company, date, cash and alert light", () => {
   const html = renderToString(<MenuBar view={view} menu={[{ label: "Console", onSelect: () => {} }]} onEndDay={() => {}} onSkipDays={() => {}} />);

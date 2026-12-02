@@ -1,5 +1,6 @@
 import "./test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
+import { decodeState, encodeState } from "@bgp-tycoon/game";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { App, Fatal, SKIP_DAYS } from "./App.tsx";
 import { editorView } from "./apps/Editor.tsx";
@@ -28,7 +29,7 @@ test("the Apps menu shows the unread count; reading mail lowers it", async () =>
   });
   await act(async () => fireEvent.click(apps));
   const menu = ui().getByRole("menu", { name: "Apps" });
-  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "DCIM", "Monitor", "Catalogue", "Manual", "Settings"]);
+  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Finance", "Tickets", "Catalogue", "Manual", "Settings"]);
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });
@@ -75,6 +76,40 @@ test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual 
   // The alert light opens (or focuses) Monitor.
   await act(async () => fireEvent.click(ui().getByRole("button", { name: "ok" })));
   expect(ui().getAllByRole("dialog").at(-1)!.getAttribute("aria-label")).toBe("Monitor");
+});
+
+test("Browser and Finance open from the launcher; their Help buttons open their manual pages", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} />);
+  await launch("Browser");
+  const browser = ui().getByRole("dialog", { name: "Browser" });
+  await waitFor(() => within(browser).getByRole("button", { name: "portal.rir.example" }));
+  await act(async () => fireEvent.click(within(browser).getByRole("button", { name: "Help" })));
+  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Browser");
+  await launch("Finance");
+  const finance = ui().getByRole("dialog", { name: "Finance" });
+  await waitFor(() => within(finance).getByRole("table", { name: "Profit and loss" }));
+  await act(async () => fireEvent.click(within(finance).getByRole("button", { name: "Help" })));
+  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Finance");
+});
+
+test("bankruptcy shows the game-over screen; Look around closes it and leaves a banner; Load opens Saves", async () => {
+  const game = testGame();
+  const s = decodeState(game.save());
+  s.cash = -1_000_000;
+  game.load(encodeState(s));
+  for (let i = 0; i < 40 && !game.view().gameOver; i++) game.endDay();
+  render(<App client={directClient(game)} store={new MemorySaveStore()} />);
+  const dialog = await waitFor(() => ui().getByRole("alertdialog", { name: "Game over" }));
+  await waitFor(() => expect(dialog.textContent).toContain("is bankrupt on day 31: cash below zero for 30 consecutive days."));
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Look around" })));
+  expect(ui().queryByRole("alertdialog")).toBeNull();
+  expect(ui().getByRole("alert").textContent).toContain("Game over: the company is bankrupt.");
+  cleanup();
+  render(<App client={directClient(game)} store={new MemorySaveStore()} />);
+  const load = await waitFor(() => ui().getByRole("button", { name: "Load a save" }));
+  await act(async () => fireEvent.click(load));
+  expect(ui().queryByRole("alertdialog")).toBeNull();
+  expect(ui().getByRole("dialog", { name: "Saves" })).toBeTruthy();
 });
 
 test("vi in a terminal opens the editor on that file; a second vi does not open another", async () => {

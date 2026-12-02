@@ -1,7 +1,15 @@
 /** Typed request/response RPC between the desktop (main thread) and the simulation worker. */
-import type { Alert, CatalogueEntry, DcAction, DcActResult, DcView, MonitorView, Order, OrderLine, Sample } from "@bgp-tycoon/game";
+import type {
+  Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
+  IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
+  TicketActionResult,
+} from "@bgp-tycoon/game";
 
-export type { Alert, CatalogueEntry, DcAction, DcActResult, DcView, MonitorView, Order, OrderLine, Sample };
+export type {
+  Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
+  IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
+  TicketActionResult,
+};
 
 export interface DeviceView {
   id: string;
@@ -19,6 +27,8 @@ export interface MailView {
   subject: string;
   body: string;
   read: boolean;
+  /** The message's action button (quote form, accept counter-offer, send LOA, open ticket, renew). */
+  action?: MailAction;
 }
 
 /** What the desktop renders; pushed by the worker after every change. */
@@ -31,6 +41,8 @@ export interface View {
   devices: DeviceView[];
   /** Every message, in arrival order. */
   mail: MailView[];
+  /** Bankrupt: the day loop has stopped. */
+  gameOver: boolean;
 }
 
 export type Effect =
@@ -82,12 +94,49 @@ export interface GameApi {
   monitorView(): MonitorView;
   /** Acknowledges a firing alert. */
   ackAlert(id: string): void;
+  /** Finance: contracts, bills, ledger, monthly P&L, 3-month forecast and the bankruptcy count. */
+  financeView(): FinanceView;
+  /** Supplier portals: each upstream's transit price list and whether its port is cabled. */
+  suppliersView(): SupplierView[];
+  /** IX portal: the exchange, its route servers, members and port prices. */
+  ixView(): IxView;
+  /** RIR portal: allocations, applications, ROAs, IRR route objects (with RPKI state) and the as-set. */
+  registryView(): RegistryView;
+  /** Applies for a prefix (family, length, justification); the RIR answers by mail in 3–5 working days. Throws when refused. */
+  rirApply(af: 4 | 6, len: number, justification: string): Application;
+  /** Answers the RIR's request for more information, optionally asking for another length. */
+  rirReply(id: string, justification: string, len?: number): Application;
+  /** ROA and IRR changes rebuild the upstream and route server filters at once; each throws when refused. */
+  roaAdd(prefix: string, maxLen: number, asn: number): Roa;
+  roaRemove(prefix: string, maxLen: number, asn: number): void;
+  routeAdd(prefix: string, origin: number): RouteObject;
+  routeRemove(prefix: string, origin: number): void;
+  /** Replaces the members of the player's as-set. */
+  asSetSet(members: number[]): AsSet;
+  /** Business: reputation, customers, enquiries and the market price table. */
+  businessView(): BusinessView;
+  /** Quotes an open or countered enquiry; the customer answers by mail the next working day. Throws on a bad quote. */
+  quote(enquiryId: string, q: Quote): Enquiry;
+  /** Accepts a customer's counter-offer: signs the contract at once. */
+  acceptCounter(enquiryId: string): Contract;
+  /** Sends a signed customer's LOA; the datacenter then lists cross-connect `xc-cust-<id>` to order in DCIM. */
+  sendLoa(contractId: string): void;
+  /** Service tickets, newest first. */
+  ticketsView(): ServiceTicket[];
+  /** Takes a handling option on an open fault ticket: the right one resolves it, a wrong one waits for the customer. Throws when not allowed. */
+  ticketAction(ticketId: string, optionId: string): TicketActionResult;
+  /** Renews a customer contract within 30 days of its end, for another full term. */
+  renew(contractId: string): Contract;
 }
 
 export type Method = keyof GameApi;
 
 /** Methods after which the worker pushes a fresh view. */
-export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert"];
+export const MUTATING: readonly Method[] = [
+  "newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert",
+  "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
+  "quote", "acceptCounter", "sendLoa", "ticketAction", "renew",
+];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
 
@@ -110,7 +159,11 @@ export interface Port {
   addEventListener(type: "error" | "messageerror", listener: (event: Event) => void): void;
 }
 
-const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert"];
+const METHODS: readonly Method[] = [
+  "newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
+  "financeView", "suppliersView", "ixView", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
+  "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "ticketAction", "renew",
+];
 
 export function createClient(port: Port): Client {
   let nextId = 1;

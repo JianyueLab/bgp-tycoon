@@ -7,8 +7,13 @@ import { checkScenario, morning, onPower, onTrace } from "./scenario.ts";
 import { catalogue, dcAct, dcView, initialDc, morningPhysical, placeOrder, settlePhysical, type CatalogueEntry, type DcActResult, type DcView } from "./physical.ts";
 import type { DcAction } from "./dc/index.ts";
 import { ackAlert, emptyMonitor, monitorDay, type Alert, type Sample } from "./monitor/monitor.ts";
-import { STATE_VERSION, type OrderLine, type Order, type GameState, type Mail, type PlayerDevice } from "./state.ts";
-import { companyName, newWorld, synthetic } from "./world.ts";
+import { emptyFinance, financeMorning, forecast, profitAndLoss, signTransit, type Bill, type Contract, type ForecastMonth, type GameOver, type PnlMonth } from "./finance/index.ts";
+import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerEntry, type Mail, type PlayerDevice } from "./state.ts";
+import { companyName, newWorld, PLAYER, synthetic, UPSTREAM_A } from "./world.ts";
+import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
+import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
+import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketAction, ticketsView, type BusinessView, type Enquiry, type ServiceTicket, type TicketActionResult } from "./business/index.ts";
+import type { Quote } from "./finance/index.ts";
 
 /** What the desktop renders (the desktop's `View`). */
 export interface GameView {
@@ -20,6 +25,8 @@ export interface GameView {
   devices: { id: string; hostname: string }[];
   /** Every message, in arrival order. */
   mail: Mail[];
+  /** Bankrupt: the day loop has stopped. */
+  gameOver: boolean;
 }
 
 export type GameEffect =
@@ -37,7 +44,7 @@ export interface GameShellResult {
 }
 
 /** The simulation behind the desktop's worker RPC (implements the desktop's `GameApi`). */
-export interface GameEngine {
+export interface GameEngine extends RegistryFinanceApi {
   newGame(seed: number): GameView;
   load(data: string): GameView;
   save(): string;
@@ -63,6 +70,33 @@ export interface GameEngine {
   monitorView(): MonitorView;
   /** Acknowledges a firing alert. */
   ackAlert(id: string): void;
+  financeView(): FinanceView;
+  /** Business: reputation, customers, enquiries and the market price table. */
+  businessView(): BusinessView;
+  /** Quotes an open or countered enquiry; the customer answers by mail the next working day. */
+  quote(enquiryId: string, q: Quote): Enquiry;
+  /** Accepts a customer's counter-offer: the contract is signed at once. */
+  acceptCounter(enquiryId: string): Contract;
+  /** Mail action: sends a signed customer's LOA; the datacenter adds its cross-connect `xc-cust-<id>` to order in DCIM. */
+  sendLoa(contractId: string): void;
+  /** Service tickets, newest first. */
+  ticketsView(): ServiceTicket[];
+  /** Takes a handling option on an open fault ticket: the right one resolves it, a wrong one waits for the customer. */
+  ticketAction(ticketId: string, optionId: string): TicketActionResult;
+  /** Mail action: renews a customer contract within 30 days of its end, for another full term. */
+  renew(contractId: string): Contract;
+}
+
+/** What the Finance app shows. */
+export interface FinanceView {
+  contracts: Contract[];
+  bills: Bill[];
+  ledger: LedgerEntry[];
+  pnl: PnlMonth[];
+  forecast: ForecastMonth[];
+  /** Consecutive mornings below zero so far, out of `BANKRUPTCY_DAYS`. */
+  belowZeroDays: number;
+  gameOver: GameOver | null;
 }
 
 /** What the Monitor app shows: up to 90 daily samples (oldest first) and current and recent alerts. */
@@ -81,17 +115,22 @@ export function newState(seed: number): GameState {
     world: newWorld(),
     mail: [],
     scenario: { step: 2, maintenanceDay: null, hit: [] },
-    ledger: [{ day: 1, label: "Opening capital", amount: STARTING_CASH }],
+    ledger: [{ day: 1, label: "Opening capital", amount: STARTING_CASH, capital: true }],
     dc: initialDc(),
     rng: { remoteHands: { state: (seed ^ 0x9e3779b9) >>> 0 } },
     tickets: [],
     orders: [],
     maintenance: [],
     monitor: emptyMonitor(),
+    registry: newRegistry({ asn: PLAYER.asn, prefixes: [PLAYER.prefix4, PLAYER.prefix6], seed }),
+    finance: emptyFinance(),
+    business: newBusiness(seed),
   };
+  regenerateFilters(state.world, state.registry);
   settlePhysical(state);
   send(state, welcome(state));
   send(state, upstreamA());
+  signTransit(state, UPSTREAM_A);
   return state;
 }
 
@@ -101,6 +140,7 @@ function viewOf(s: GameState): GameView {
     day: s.day,
     cash: s.cash,
     alert: s.monitor.alerts.some((a) => a.state === "firing"),
+    gameOver: s.finance.gameOver !== null,
     unreadMail: s.mail.filter((m) => !m.read).length,
     devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
     mail: s.mail.map((m) => ({ ...m })),
@@ -156,17 +196,24 @@ export function createGame(): GameEngine {
     return viewOf(current());
   }
 
-  /** Ends the day; returns whether a critical alert fired the next morning. */
+  /** Ends the day; returns whether a critical alert fired the next morning. Does nothing once the game is over. */
   function closeAndMonitor(): boolean {
     const s = current();
+    if (s.finance.gameOver) return false;
     closeDay(s);
     morningPhysical(s);
     morning(s);
+    registryMorning(s);
+    businessMorning(s);
     const power = settlePhysical(s);
     onPower(s, power);
     net = null;
     checkScenario(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)) });
+    businessCheck(s, network());
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), flows: customerFlows(s) });
+    financeMorning(s);
+    // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
+    businessCheck(s, network());
     return fired.some((a) => a.severity === "critical");
   }
 
@@ -197,7 +244,10 @@ export function createGame(): GameEngine {
           check = true;
         } else if (e.kind === "trace") onTrace(s, devId, e.dst, e.reached);
       }
-      if (check) checkScenario(s, network());
+      if (check) {
+        checkScenario(s, network());
+        businessCheck(s, network());
+      }
       if (effects.some((e) => e.kind === "exit")) sessions.delete(`${devId}\0${sessionId}`);
       return { output: res.output, effects, prompt: prompt(host, session) };
     },
@@ -224,7 +274,7 @@ export function createGame(): GameEngine {
     endDay,
     skipDays(max) {
       const s = current();
-      for (let i = 0; i < max; i++) {
+      for (let i = 0; i < max && !s.finance.gameOver; i++) {
         const before = s.mail.length;
         const critical = closeAndMonitor();
         if (critical || s.mail.length > before) break;
@@ -245,11 +295,32 @@ export function createGame(): GameEngine {
         net = null;
         checkScenario(s, network());
       }
+      businessCheck(s, network());
       return r;
     },
     catalogue,
     monitorView: () => structuredClone({ samples: current().monitor.samples, alerts: current().monitor.alerts }),
     ackAlert: (id) => ackAlert(current().monitor, id),
+    financeView() {
+      const s = current();
+      const { contracts, bills, belowZeroDays, gameOver } = s.finance;
+      return structuredClone({ contracts, bills, ledger: s.ledger, pnl: profitAndLoss(s), forecast: forecast(s), belowZeroDays, gameOver });
+    },
     order: (dc, lines) => structuredClone(placeOrder(current(), dc, lines)),
+    ...registryFinanceApi(current, () => {
+      net = null;
+      checkScenario(current(), network());
+      businessCheck(current(), network());
+    }),
+    businessView: () => businessView(current()),
+    quote: (enquiryId, q) => structuredClone(quote(current(), enquiryId, q)),
+    acceptCounter: (enquiryId) => structuredClone(acceptCounter(current(), enquiryId)),
+    sendLoa(contractId) {
+      sendLoa(current(), contractId);
+      net = null;
+    },
+    ticketsView: () => ticketsView(current()),
+    ticketAction: (ticketId, optionId) => ticketAction(current(), ticketId, optionId),
+    renew: (contractId) => structuredClone(renew(current(), contractId)),
   };
 }

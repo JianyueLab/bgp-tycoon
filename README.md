@@ -2,7 +2,8 @@
 
 **v3 is in progress.** v3 is a full rewrite: a pixel-art desktop OS in the browser where you
 SSH into a Linux + BIRD router, write systemd-networkd and `bird.conf` files, and run a small
-network business. Milestone M1 is on branch `v3/m1`; M2 (the datacenter) is on branch `v3/m2`.
+network business. Milestone M1 is on branch `v3/m1`, M2 (the datacenter) on `v3/m2`, and M3 (the
+business: customers, portals and money) on `v3/m3`.
 
 ## Running
 
@@ -65,10 +66,10 @@ real router:
   every app, and the alert light (green or red) opens Monitor.
 - Apps: Terminal (tabs, history, Tab completion), Editor (BIRD and networkd highlighting, vim
   mode, diff against the saved file), Mail, Saves and Settings (UI scale 100–200%, font size
-  11–20 px). M2 adds DCIM, Monitor, Catalogue and Manual.
+  11–20 px). M2 adds DCIM, Monitor, Catalogue and Manual; M3 adds Browser, Finance and Tickets.
 
-**Money:** every day costs $50 for the rack and $40 for transit from A, plus $55 for B once it is
-cabled.
+**Money:** every day costs $50 for the rack. Since M3, transit from A and B is billed monthly
+instead of daily (see [What M3 contains](#what-m3-contains)).
 
 **Saves:**
 
@@ -125,6 +126,59 @@ interface, edit its `.network` file (remove the addresses, or `ActivationPolicy=
 
 **Money:** each remote hands ticket costs $150; orders are paid when placed.
 
+## What M3 contains
+
+M3 turns the network into a business: customers enquire, sign, get provisioned onto the real
+network and are billed; suppliers bill you; and cash below zero for 30 days ends the game.
+M3 changed the save format again: M1 and M2 saves are refused.
+
+The day after M2 ends, the CTO's mail starts the M3 story:
+
+1. **Quote.** A hosting company's enquiry arrives with a quote form under it in Mail: port, commit,
+   commit and burst rates, term and delivery days, filled in with a starting offer and compared
+   with the market price. The customer answers the next working day: it accepts, counters once at
+   10% less, or declines, from price, your reputation and delivery time.
+2. **Sign and deliver.** **Send LOA** puts the customer's circuit in the meet-me room as
+   `xc-cust-<id>`. In DCIM, click a free panel port and **Deliver** it there (remote hands), then
+   insert an optic in a free r1 port and patch it to wherever the cross-connect landed.
+3. **Configure.** The customer mails its link addresses, ASN and prefixes. In the RIR portal add its
+   ASN to your as-set (upstreams accept its prefixes only then); on r1 add a networkd file and one
+   BGP session per family with an import filter limited to its prefixes, send it your routes and
+   announce its prefixes upstream. Billing starts the moment the session is up with both prefixes.
+4. **Visible and invoiced.** The customer confirms, looking glasses see its prefix through your
+   upstream, and the first invoice goes out on the first day of the next 28-day month.
+5. **Open play.** Enquiries about weekly (more with a better reputation), fault tickets, renewals
+   30 days before a contract ends, supplier and PDU maintenance, IX peering requests and the yearly
+   RIR fee keep coming. A customer whose session accepts more than its own prefixes eventually
+   leaks someone else's prefix: a complaint, a security ticket and a security mark.
+
+**The new apps:**
+
+- **Tickets:** provisioning, fault and security tickets with filters, an SLA countdown in working
+  days (2, 3 or 5 by priority), a provisioning checklist with the customer's link details, and for
+  faults two to four handling options with hints on where to check (terminal, Monitor, portals).
+  The right option resolves the ticket; a wrong one waits a day or two for the customer to report
+  back. Breached tickets cost reputation and SLA credits.
+- **Browser:** an address bar and bookmarks for three kinds of site. `portal.rir.example`:
+  allocations and applications for more IPv4/IPv6 space (3–5 working days, or a request for more
+  information), ROAs, `route`/`route6` objects with their RPKI state, and your as-set; changes
+  rebuild the upstream and route server filters at once. `portal.upstream-a.net` and `-b.net`: your
+  port, contracts, bills and price list. `my.city1-ix.net`: members, route servers, port prices and
+  peering requests (read-only: you have no IX port yet).
+- **Finance:** monthly P&L, cash and the count of days below zero, every bill with its lines,
+  contracts with commit, rates and 95th percentile, a 3-month cash forecast and the ledger.
+- **Mail** gains action buttons: the quote form, accept counter-offer, send LOA, open ticket, renew.
+
+**Money:** contracts are billed monthly (28-day months starting on a Monday): commit × rate plus
+burst above the commit at the 95th percentile of Monitor's daily samples, pro-rated for part
+months. Upstream A costs $1.85 per Mbps on a 600 Mbps commit with $2.50 burst, B $2.55 with $3.50 burst;
+rack rent is paid daily. Late customer deliveries cost a penalty per working day. After 30
+consecutive mornings below zero the company is bankrupt and a game-over screen offers a new game or
+a save.
+
+The manual has new pages for Browser, Finance and Tickets, a Business section (quotes and contracts,
+provisioning, route leaks), and concept pages on the RIR and IRR and on billing and bankruptcy.
+
 ## Keyboard
 
 **Windows**
@@ -164,7 +218,7 @@ apply it.
 |---|---|
 | `packages/net` | Vendor-neutral network core: addressing, OSPF, BGP, forwarding, traffic |
 | `packages/persona` | Device personalities: `linux-bird` (shell, networkd, BIRD compiler, birdc) |
-| `packages/game` | World, scenario, mail, day loop, saves; `dc/` cables, optics, power, remote hands; `monitor/` samples and alerts |
+| `packages/game` | World, scenario, mail, day loop, saves; `dc/` cables, optics, power, remote hands; `monitor/` samples and alerts; `registry/` RIR, IRR and ROAs; `finance/` contracts, billing, forecast; `business/` customers, sales, provisioning, tickets, the event generator and the M3 story |
 | `packages/manual` | The manual: Markdown pages and their index, search, `man` and `--help` lookups |
 | `packages/desktop` | React desktop app (Vite) and the worker hosting the game |
 

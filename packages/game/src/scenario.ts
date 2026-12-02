@@ -3,6 +3,7 @@ import { addWorkingDays } from "./calendar.ts";
 import { mistakeFor, resolvePath, type DcAction, type PowerReport } from "./dc/index.ts";
 import { finished, m2Finished, maintenanceDone, maintenanceNotice, moveB, r2Racked, secondRouter, secondUpstream, send, tracerouteAsk, tracerouteDone, upstreamB } from "./mail.ts";
 import type { GameState } from "./state.ts";
+import { signTransit } from "./finance/index.ts";
 import { connectUpstream, book } from "./physical.ts";
 import { REMOTE_HANDS_FEE_USD } from "./dc/index.ts";
 import { isCabled, PLAYER, PROBE4, UPSTREAM_A, UPSTREAM_B, type UpstreamSpec } from "./world.ts";
@@ -141,6 +142,7 @@ export function morning(state: GameState): boolean {
   }
   if (state.scenario.step < 4 || state.dc.crossConnects.some((x) => x.id === `xc-${UPSTREAM_B.id}`)) return false;
   state.dc = connectUpstream(state.dc, UPSTREAM_B);
+  signTransit(state, UPSTREAM_B);
   send(state, upstreamB());
   send(state, secondUpstream(state));
   return true;

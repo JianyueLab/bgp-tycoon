@@ -17,3 +17,7 @@ An Internet exchange (IX) is a shared switch in a datacenter. Each member connec
 Most IXs run route servers. A route server collects routes from every member and passes them on, so a single BGP session (or two, for redundancy) gives you routes from every member that uses it. Route servers do not insert their own AS into the path.
 
 Filter what you receive at an IX carefully: only accept the prefixes a member is entitled to announce, and never accept a default route or your own prefixes.
+
+## In the game
+
+The City1-IX member portal, `my.city1-ix.net` in the [Browser](app-browser.md), lists the members with their peering policies, the route servers and the port prices. Its route servers build their filters from IRR data as upstreams do; see [RIR and IRR](registry.md#irr-objects).

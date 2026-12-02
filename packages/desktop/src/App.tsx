@@ -1,14 +1,18 @@
 import { useEffect, useReducer, useState, type CSSProperties } from "react";
+import { Browser } from "./apps/Browser.tsx";
 import { Catalogue } from "./apps/Catalogue.tsx";
 import { Dcim } from "./apps/Dcim.tsx";
 import { Editor } from "./apps/Editor.tsx";
+import { Finance } from "./apps/Finance.tsx";
+import { GameOver } from "./apps/GameOver.tsx";
 import { Mail } from "./apps/Mail.tsx";
 import { Manual, MANUAL_HOME } from "./apps/Manual.tsx";
 import { Monitor } from "./apps/Monitor.tsx";
 import { Saves } from "./apps/Saves.tsx";
 import { Settings } from "./apps/Settings.tsx";
 import { Terminal } from "./apps/Terminal.tsx";
-import type { Client, Effect, View } from "./rpc.ts";
+import { Tickets } from "./apps/Tickets.tsx";
+import type { Client, Effect, MailView, View } from "./rpc.ts";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
 import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S } from "./settings.ts";
 import { MenuBar, type MenuItem } from "./wm/MenuBar.tsx";
@@ -23,8 +27,11 @@ export const SKIP_DAYS = 30;
 const LAUNCHER = [
   { app: "terminal", title: "Terminal", rect: { w: 680, h: 420 } },
   { app: "mail", title: "Mail", rect: { w: 620, h: 480 } },
+  { app: "browser", title: "Browser", rect: { w: 860, h: 580 } },
   { app: "dcim", title: "DCIM", rect: { w: 920, h: 620 } },
   { app: "monitor", title: "Monitor", rect: { w: 720, h: 520 } },
+  { app: "finance", title: "Finance", rect: { w: 820, h: 520 } },
+  { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
   { app: "settings", title: "Settings", rect: { w: 320, h: 200 } },
@@ -39,6 +46,9 @@ export const HELP_PAGES: Record<string, string> = {
   settings: "app-settings",
   dcim: "app-dcim",
   monitor: "app-monitor",
+  browser: "app-browser",
+  finance: "app-finance",
+  tickets: "app-tickets",
   catalogue: "app-catalogue",
   manual: "app-manual",
 };
@@ -47,6 +57,9 @@ export const HELP_PAGES: Record<string, string> = {
 export const NEW_GAME_LAYOUT: WmState = wmReducer(initialWm, { type: "open", app: "mail", title: "Mail", rect: { w: 620, h: 480 } });
 
 export const randomSeed = (): number => Math.floor(Math.random() * 2 ** 31);
+
+/** The Mail app's list while no game is loaded: one array, so the app does not reload on every render. */
+const NO_MAIL: readonly MailView[] = [];
 
 /** Shown instead of the desktop when the game cannot start (worker failed, saves unreadable). */
 export function Fatal({ error, onReload = () => location.reload() }: { error: unknown; onReload?: () => void }) {
@@ -92,10 +105,13 @@ export function App({
   const [notice, setNotice] = useState(initialNotice);
   /** Bumped by every load: windows remount, so no editor keeps a buffer or terminal a session from the old game. */
   const [loads, setLoads] = useState(0);
+  /** The player closed the game-over screen to look around the bankrupt game. */
+  const [lookAround, setLookAround] = useState(false);
   /** Replaces the windows after the worker switched games. */
   const switchTo = (layout: WmState) => {
     dispatch({ type: "replace", state: layout });
     setLoads((n) => n + 1);
+    setLookAround(false);
   };
   const newGame = async () => {
     if (!confirm("Start a new game? The current game is lost unless it is in a save slot; save slots are kept.")) return;
@@ -146,6 +162,11 @@ export function App({
     const existing = wm.windows.find((w) => w.app === "manual");
     dispatch(existing ? { type: "show", id: existing.id, props } : { type: "open", app: "manual", title: "Manual", props, rect: { w: 800, h: 560 } });
   };
+  const openTicket = (ticket: string) => {
+    const props = { ticket, nav: String(Date.now()) };
+    const existing = wm.windows.find((w) => w.app === "tickets");
+    dispatch(existing ? { type: "show", id: existing.id, props } : { type: "open", app: "tickets", title: "Tickets", props, rect: { w: 820, h: 560 } });
+  };
   const menu: MenuItem[] = [
     { label: "New game", onSelect: () => void newGame() },
     { label: "Save", onSelect: openSaves },
@@ -173,7 +194,7 @@ export function App({
       case "editor":
         return <Editor client={client} devId={w.props.devId ?? ""} path={w.props.path ?? ""} readOnly={w.props.readOnly === "1"} fontSize={settings.fontSize} onClose={close} />;
       case "mail":
-        return <Mail mail={view?.mail ?? []} onRead={(id) => void client.readMail(id)} />;
+        return <Mail mail={view?.mail ?? NO_MAIL} onRead={(id) => void client.readMail(id)} client={client} onOpenTicket={openTicket} />;
       case "settings":
         return <Settings settings={settings} onChange={(s) => setSettings(normalizeSettings(s))} />;
       case "saves":
@@ -192,6 +213,12 @@ export function App({
         return <Dcim client={client} view={view} onHelp={openManual} />;
       case "monitor":
         return <Monitor client={client} view={view} />;
+      case "browser":
+        return <Browser client={client} view={view} url={w.props.url} />;
+      case "finance":
+        return <Finance client={client} view={view} />;
+      case "tickets":
+        return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} />;
       case "catalogue":
         return <Catalogue client={client} view={view} />;
       case "manual":
@@ -227,6 +254,21 @@ export function App({
           </Window>
         ))}
       </main>
+      {view?.gameOver && !lookAround && (
+        <GameOver
+          client={client}
+          view={view}
+          onNewGame={() => void newGame()}
+          onLoad={() => {
+            setLookAround(true);
+            openSaves();
+          }}
+          onClose={() => {
+            setLookAround(true);
+            setNotice("Game over: the company is bankrupt. Start a new game or load a save.");
+          }}
+        />
+      )}
       <Taskbar windows={wm.windows} focused={wm.focused} onClick={(id) => dispatch({ type: "taskbar", id })} />
     </div>
   );

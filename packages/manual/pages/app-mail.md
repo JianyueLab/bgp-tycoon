@@ -14,6 +14,22 @@ Mail you will see:
 
 - from the CTO: what the company wants next, and feedback when you finish it,
 - from upstream providers: port provisioning details and maintenance notices,
-- from the datacenter: deliveries, completed [remote hands](remote-hands.md) jobs and planned power maintenance.
+- from the datacenter: deliveries, completed [remote hands](remote-hands.md) jobs and planned power maintenance,
+- from customers: enquiries, answers to your quotes, BGP details and fault reports,
+- from the RIR, other networks at the IX, and the board.
 
 A remote hands completion mail always says the job is done. Check the result yourself.
+
+## Action buttons
+
+Some messages carry an action below their text:
+
+|Message|Action|
+|---|---|
+|A customer's enquiry|A **quote form**: port, commit, commit and burst rates, term and delivery days, filled in with a starting offer. It shows what the customer would pay a month at its expected peak and the market price for the same. **Send quote**; the customer answers the next working day. See [Quotes and contracts](sales.md).|
+|A counter-offer|**Accept counter-offer** signs at the customer's price. You can also send a new quote from the enquiry instead.|
+|A signed contract|**Send LOA to the datacenter** starts provisioning. See [Provisioning a customer](provisioning.md).|
+|A fault report, route leak or still-broken reply|**Open ticket** shows the ticket in [Tickets](app-tickets.md).|
+|A renewal request|**Renew** extends the contract for another term.|
+
+When an action no longer applies, the message shows where things stand instead, for example that the quote was sent.

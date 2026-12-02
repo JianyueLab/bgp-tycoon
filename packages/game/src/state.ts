@@ -1,9 +1,12 @@
 import type { RunningConfig, Topology } from "@bgp-tycoon/net";
 import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
+import type { RegistryState } from "./registry/registry.ts";
 import type { MonitorState } from "./monitor/monitor.ts";
+import type { FinanceState } from "./finance/index.ts";
+import type { BusinessState } from "./business/types.ts";
 
 /** Bumped when the saved shape changes; `load` refuses other versions. */
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
@@ -15,10 +18,10 @@ export interface PlayerDevice {
   applied: RunningConfig | null;
 }
 
-/** A device the game configures and the player never sees: an upstream or its remote Internet. */
+/** A device the game configures and the player never sees: an upstream, its remote Internet, or an IX route server. */
 export interface AiDevice {
   id: string;
-  role: "upstream" | "remote";
+  role: "upstream" | "remote" | "routeserver" | "customer";
   config: RunningConfig;
 }
 
@@ -39,13 +42,27 @@ export interface Mail {
   subject: string;
   body: string;
   read: boolean;
+  /** A button the Mail app shows on this message (M3). */
+  action?: MailAction;
 }
+
+/** What a mail's action button does; each maps to one engine method. */
+export type MailAction =
+  | { kind: "quote"; enquiry: string }
+  | { kind: "acceptCounter"; enquiry: string }
+  | { kind: "sendLoa"; contract: string }
+  | { kind: "ticket"; ticket: string }
+  | { kind: "renew"; contract: string };
 
 /** One cash movement; costs are negative. */
 export interface LedgerEntry {
   day: number;
   label: string;
   amount: number;
+  /** Set on bill and invoice entries: the bill id, so the P&L counts it in its service month (M3 Task 2). */
+  bill?: string;
+  /** Capital (opening capital, injections): not revenue in the P&L (M3 Task 2). */
+  capital?: boolean;
 }
 
 /**
@@ -82,6 +99,12 @@ export interface GameState {
   /** Planned PDU maintenance: the feed is down for that day. */
   maintenance: Maintenance[];
   monitor: MonitorState;
+  /** M3 Task 1: RIR allocations and applications, ROAs, IRR objects. */
+  registry: RegistryState;
+  /** M3 Task 2 (finance): contracts, bills, bankruptcy count and game-over flag. */
+  finance: FinanceState;
+  /** M3 business: customers, enquiries, service tickets, reputation, the M3 story. */
+  business: BusinessState;
 }
 
 export interface OrderLine {
