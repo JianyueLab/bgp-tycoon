@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english } from "@bgp-tycoon/i18n";
 import { compileSet } from "@bgp-tycoon/persona";
 import { customerConfig, customerVxSnippet, generateCustomerDevice, newCustomer } from "./business/customers.ts";
 import { enquiryKind } from "./business/generator.ts";
@@ -120,7 +121,7 @@ describe("vendor-x in the game", () => {
     cli(g, "r3", ["configure", "set interfaces xe-0/0/0 disable", "commit confirmed 1", "exit"]);
     expect(g.shell("r3", "t", "show interfaces terse xe-0/0/0").output).toContain("xe-0/0/0                down  down");
     g.endDay();
-    expect(g.view().mail.at(-1)?.subject).toBe("r3: commit confirmed was not confirmed, rolled back");
+    expect(english(g.view().mail.at(-1)!.subject)).toBe("r3: commit confirmed was not confirmed, rolled back");
     // Admin up again; the link stays down only because r1's eth4 is not configured in this test.
     expect(g.shell("r3", "t", "show interfaces terse xe-0/0/0").output).toContain("xe-0/0/0                up    down");
     expect(g.shell("r3", "t", "show configuration interfaces xe-0/0/0").output).not.toContain("disable");
@@ -234,10 +235,11 @@ describe("the enterprise-vx customer", () => {
     g.dcAct({ kind: "cable", id: "cc1", a: p("r1", "eth4"), b: { kind: "panel", ...landed }, fibre: "SMF", lengthM: 3 });
     expect(g.dcView().links.find((l) => l.key.includes("customer:c1"))).toMatchObject({ up: true });
 
-    const details = g.view().mail.find((m) => m.subject === `Our BGP details (AS${c.asn})`)!;
-    expect(details.body).toContain("Our router is a vx-edge (vendor-x)");
-    expect(details.body).toContain("  set protocols bgp group transit peer-as 64512");
-    expect(details.body).toContain("  set protocols bgp group transit neighbor 10.255.1.0");
+    const details = g.view().mail.find((m) => english(m.subject) === `Our BGP details (AS${c.asn})`)!;
+    const body = english(details.body);
+    expect(body).toContain("Our router is a vx-edge (vendor-x)");
+    expect(body).toContain("  set protocols bgp group transit peer-as 64512");
+    expect(body).toContain("  set protocols bgp group transit neighbor 10.255.1.0");
 
     applyConfig(g, "r1", { "/etc/systemd/network/40-eth4.network": customerNetwork(1, "eth4"), "/etc/bird/bird.conf": birdA() + customerBird(1) });
     const net = netOf(g);

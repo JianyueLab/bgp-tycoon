@@ -1,4 +1,5 @@
 /** Typed request/response RPC between the desktop (main thread) and the simulation worker. */
+import type { Text } from "@bgp-tycoon/i18n";
 import type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
   IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
@@ -30,8 +31,8 @@ export interface MailView {
   day: number;
   from: string;
   to: string;
-  subject: string;
-  body: string;
+  subject: Text;
+  body: Text;
   read: boolean;
   /** The message's action button (quote form, accept counter-offer, send LOA, open ticket, renew). */
   action?: MailAction;

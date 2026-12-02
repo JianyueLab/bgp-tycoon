@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { CatalogueEntry, Client, OrderLine } from "../rpc.ts";
 import { formatCash } from "../wm/MenuBar.tsx";
 import { errorText, useLoad } from "./useLoad.ts";
+import { useT } from "../i18n.tsx";
 
 const GROUPS: { kind: CatalogueEntry["item"]["kind"]; title: string }[] = [
   { kind: "device", title: "Devices" },
@@ -13,6 +14,7 @@ const itemKey = (e: CatalogueEntry) => JSON.stringify(e.item);
 
 /** Catalogue app: the supplier price list, an order form per datacenter, and orders with their delivery day. */
 export function Catalogue({ client, view }: { client: Pick<Client, "catalogue" | "dcView" | "order">; view: unknown }) {
+  const t = useT();
   const entries = useLoad(() => client.catalogue()).data ?? [];
   const dc = useLoad(() => client.dcView(), view);
   const datacenters = dc.data?.dc.datacenters ?? [];
@@ -76,13 +78,13 @@ export function Catalogue({ client, view }: { client: Pick<Client, "catalogue" |
                 .filter((e) => e.item.kind === g.kind)
                 .map((e) => (
                   <tr key={itemKey(e)}>
-                    <td>{e.name}</td>
+                    <td>{t.text(e.name)}</td>
                     <td className="num">{formatCash(e.priceUsd)}</td>
                     <td className="num">
                       <input
                         type="number"
                         min={0}
-                        aria-label={`Quantity of ${e.name}`}
+                        aria-label={`Quantity of ${t.text(e.name)}`}
                         // Empty with a 0 placeholder: typing a number replaces it instead of turning 0 into 02.
                         placeholder="0"
                         value={qty[itemKey(e)] || ""}
@@ -113,7 +115,14 @@ export function Catalogue({ client, view }: { client: Pick<Client, "catalogue" |
                 <tr key={o.id}>
                   <td>{o.id}</td>
                   <td>{dcName(o.dc)}</td>
-                  <td>{o.lines.map((l) => `${l.qty} × ${entries.find((e) => itemKey(e) === JSON.stringify(l.item))?.name ?? l.item.kind}`).join(", ")}</td>
+                  <td>
+                    {o.lines
+                      .map((l) => {
+                        const e = entries.find((x) => itemKey(x) === JSON.stringify(l.item));
+                        return `${l.qty} × ${e ? t.text(e.name) : l.item.kind}`;
+                      })
+                      .join(", ")}
+                  </td>
                   <td className="num">{formatCash(o.total)}</td>
                   <td>{o.delivered ? `Delivered day ${o.dueDay}` : `Due day ${o.dueDay}`}</td>
                 </tr>

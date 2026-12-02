@@ -112,11 +112,11 @@ export const IX = {
 const NEW_MEMBER_ASN = 65100;
 
 function ixView(s: GameState): IxView {
-  // The generator's peering request mails: thread `ix-<day>`, subject `Peering request from <name>`.
+  // The generator's peering request mails: thread `ix-<day>`, subject `mail.peering.subject` with the member's name.
   const names: string[] = [];
   const requests = s.mail.flatMap((m) => {
-    const name = m.thread.startsWith("ix-") ? /^Peering request from (.+)$/.exec(m.subject)?.[1] : undefined;
-    if (!name) return [];
+    const name = m.thread.startsWith("ix-") && m.subject.key === "mail.peering.subject" ? m.subject.params?.name : undefined;
+    if (typeof name !== "string" || !name) return [];
     if (!names.includes(name)) names.push(name);
     return [{ day: m.day, name, asn: NEW_MEMBER_ASN + names.indexOf(name) }];
   });

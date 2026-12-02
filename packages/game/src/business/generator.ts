@@ -4,6 +4,7 @@
  * yearly RIR reminders, and per live customer monthly fault tickets and (without an import filter) route leaks.
  * Streams: `business` for everything but faults and leaks, which draw from `faults`.
  */
+import { tx } from "@bgp-tycoon/i18n";
 import { addWorkingDays, isWorkingDay, MONTH_DAYS, streamRand } from "../calendar.ts";
 import { contractOf, type Contract } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
@@ -46,7 +47,7 @@ export function renew(s: GameState, contractId: string): Contract {
   if (c.state === "churned" || s.day > k.end) throw new Error(`${contractId} has ended`);
   if (s.day < renewalDay(k)) throw new Error(`${contractId} is not up for renewal before day ${renewalDay(k)}`);
   k.end += k.termMonths * MONTH_DAYS;
-  send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: `Renewed: ${k.id} until day ${k.end}`, body: `Thank you, we are glad to stay for another ${k.termMonths} months.\n\n${c.name}` });
+  send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: tx("mail.renewed.subject", { contract: k.id, end: k.end }), body: tx("mail.renewed.body", { months: k.termMonths, name: c.name }) });
   return k;
 }
 
@@ -61,7 +62,12 @@ function supplierRenewals(s: GameState): void {
   for (const k of s.finance.contracts) {
     if (k.party !== "supplier" || k.live === null || s.day !== renewalDay(k)) continue;
     k.end += k.termMonths * MONTH_DAYS;
-    send(s, { thread: `renewal-${k.id}`, from: `${k.counterparty} Billing <billing@${k.counterparty.toLowerCase().replace(/[^a-z]+/g, "-")}.example>`, subject: `Contract ${k.id} renewed until day ${k.end}`, body: `Your transit contract ${k.id} renews automatically for another ${k.termMonths} months at the same terms.\n\n${k.counterparty}` });
+    send(s, {
+      thread: `renewal-${k.id}`,
+      from: `${k.counterparty} Billing <billing@${k.counterparty.toLowerCase().replace(/[^a-z]+/g, "-")}.example>`,
+      subject: tx("mail.supplierRenewed.subject", { contract: k.id, end: k.end }),
+      body: tx("mail.supplierRenewed.body", { contract: k.id, months: k.termMonths, name: k.counterparty }),
+    });
   }
 }
 
@@ -74,16 +80,16 @@ function customerRenewals(s: GameState): void {
       send(s, {
         thread: `customer-${c.id}`,
         from: customerFrom(c),
-        subject: `Renewal of ${k.id}`,
-        body: `Our contract ${k.id} ends on day ${k.end}. We would like to renew it for another ${k.termMonths} months at the same terms.\n\n${c.name}`,
+        subject: tx("mail.renewal.subject", { contract: k.id }),
+        body: tx("mail.renewal.body", { contract: k.id, end: k.end, months: k.termMonths, name: c.name }),
         action: { kind: "renew", contract: k.id },
       });
     } else if (s.day > k.end) {
       c.state = "churned";
       refreshCustomer(s, c);
       adjustReputation(s, c, REPUTATION.churn);
-      for (const t of s.business.tickets) if (t.customer === c.id && t.state !== "resolved") resolveTicket(s, t, "Closed: the customer has left");
-      send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: `Goodbye: ${k.id} has ended`, body: `Our contract ended without a renewal, so we have moved to another provider and shut our side of the link.\n\n${c.name}` });
+      for (const t of s.business.tickets) if (t.customer === c.id && t.state !== "resolved") resolveTicket(s, t, tx("ticket.log.left"));
+      send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: tx("mail.goodbye.subject", { contract: k.id }), body: tx("mail.goodbye.body", { name: c.name }) });
     }
   }
 }
@@ -124,8 +130,8 @@ function events(s: GameState): void {
     send(s, {
       thread: `maintenance-${u.id}-${day}`,
       from: `Upstream ${u.label} NOC <noc@upstream-${u.label.toLowerCase()}.example>`,
-      subject: `Planned maintenance on your transit port, day ${day}`,
-      body: `Hello,\n\nWe will upgrade the line card behind your transit port on day ${day}. The port will be down for that day.\nMake sure your traffic can fail over to another upstream.\n\nUpstream ${u.label} NOC`,
+      subject: tx("mail.supplierMaintenance.subject", { day }),
+      body: tx("mail.supplierMaintenance.body", { day, label: u.label }),
     });
   }
   if (ixR! < 1 / WORKING_DAYS) {
@@ -133,8 +139,8 @@ function events(s: GameState): void {
     send(s, {
       thread: `ix-${s.day}`,
       from: `${name} Peering <peering@${name.toLowerCase().replace(/[^a-z]+/g, "")}.example>`,
-      subject: `Peering request from ${name}`,
-      body: `Hello,\n\n${name} has joined the City1 IX and we would like to peer with ${s.company}. We have an open peering policy\nand are also on the route server. Details are in the IX portal.\n\n${name} Peering`,
+      subject: tx("mail.peering.subject", { name }),
+      body: tx("mail.peering.body", { name, company: s.company }),
     });
   }
   const racks = [...new Set(s.dc.devices.filter((d) => s.world.devices.some((x) => x.id === d.id)).map((d) => d.rack!))].sort();
@@ -142,7 +148,7 @@ function events(s: GameState): void {
     const feed = Math.floor(s.day / 7) % 2 === 0 ? ("B" as const) : ("A" as const);
     const day = addWorkingDays(s.day, 5);
     s.maintenance.push(...racks.map((rack) => ({ rack, feed, day })));
-    send(s, { thread: `pdu-maintenance-${day}`, from: DC_NOC, subject: `Planned maintenance: PDU feed ${feed}, day ${day}`, body: `Hello,\n\nOn day ${day} we will service the ${feed}-feed PDUs in ${racks.join(" and ")}. Feed ${feed} will be off for the whole day.\nEquipment fed only from ${feed} will lose power.\n\nCity1 Datacenter NOC` });
+    send(s, { thread: `pdu-maintenance-${day}`, from: DC_NOC, subject: tx("mail.pduMaintenance.subject", { feed, day }), body: tx("mail.pduMaintenance.body", { feed, day, racks }) });
   }
 }
 
@@ -167,16 +173,12 @@ function rirReminder(s: GameState): void {
   if (s.day % YEAR_DAYS !== 0) return;
   const reg = s.registry;
   const without = reg.allocations.filter((a) => !reg.roas.some((r) => r.holder === "self" && r.prefix === a.prefix)).map((a) => a.prefix);
-  book(s, "RIR annual membership fee", -RIR_ANNUAL_FEE);
+  book(s, tx("ledger.rirFee"), -RIR_ANNUAL_FEE);
   send(s, {
     thread: `rir-annual-${s.day}`,
     from: "RIR Hostmaster <hostmaster@rir.example>",
-    subject: "Annual membership fee and registry check",
-    body: `Your annual membership fee of $${RIR_ANNUAL_FEE} has been charged.
-
-Please check that your route objects and ROAs match what you announce. ${without.length ? `These allocations have no ROA: ${without.join(", ")}.` : "Every allocation has a ROA."}
-
-RIR Hostmaster`,
+    subject: tx("mail.rirAnnual.subject"),
+    body: tx("mail.rirAnnual.body", { fee: RIR_ANNUAL_FEE, without, n: without.length }),
   });
 }
 

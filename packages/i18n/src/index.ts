@@ -70,7 +70,7 @@ export function detectLocale(languages: readonly string[]): Locale {
 export const template = (locale: Locale, key: MessageKey): string => CATALOGUES[locale][key] ?? en[key];
 
 const numberFormats = new Map<Locale, Intl.NumberFormat>();
-const moneyFormats = new Map<Locale, Intl.NumberFormat>();
+const moneyFormats = new Map<string, Intl.NumberFormat>();
 const listFormats = new Map<Locale, Intl.ListFormat>();
 
 function cached<T>(map: Map<Locale, T>, locale: Locale, make: () => T): T {
@@ -81,9 +81,14 @@ function cached<T>(map: Map<Locale, T>, locale: Locale, make: () => T): T {
 
 export const formatNumber = (locale: Locale, n: number): string => cached(numberFormats, locale, () => new Intl.NumberFormat(locale)).format(n);
 
-/** Dollars: whole amounts without cents (`$66,227`), rates with up to two decimals (`$1.85`). */
-export const formatMoney = (locale: Locale, n: number): string =>
-  cached(moneyFormats, locale, () => new Intl.NumberFormat(locale, { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: 0, maximumFractionDigits: 2 })).format(n);
+/** Dollars: whole amounts without cents (`$66,227`), others with two decimals (`$1.85`, `$4.50`). */
+export function formatMoney(locale: Locale, n: number): string {
+  const digits = Number.isInteger(n) ? 0 : 2;
+  const id = `${locale}:${digits}`;
+  let f = moneyFormats.get(id);
+  if (!f) moneyFormats.set(id, (f = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: digits, maximumFractionDigits: digits })));
+  return f.format(n);
+}
 
 export const formatList = (locale: Locale, items: readonly string[]): string => cached(listFormats, locale, () => new Intl.ListFormat(locale, { type: "conjunction" })).format(items);
 

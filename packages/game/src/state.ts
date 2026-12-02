@@ -1,3 +1,4 @@
+import type { Text } from "@bgp-tycoon/i18n";
 import type { RunningConfig, Topology } from "@bgp-tycoon/net";
 import type { VxState } from "@bgp-tycoon/persona";
 import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
@@ -8,8 +9,8 @@ import type { BusinessState } from "./business/types.ts";
 import type { OkrState } from "./okr/types.ts";
 import type { GuidedState } from "./hints.ts";
 
-/** Bumped when the saved shape changes; `load` refuses other versions. */
-export const STATE_VERSION = 4;
+/** Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`). */
+export const STATE_VERSION = 5;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
@@ -44,8 +45,8 @@ export interface Mail {
   day: number;
   from: string;
   to: string;
-  subject: string;
-  body: string;
+  subject: Text;
+  body: Text;
   read: boolean;
   /** A button the Mail app shows on this message (M3). */
   action?: MailAction;
@@ -64,7 +65,7 @@ export type MailAction =
 /** One cash movement; costs are negative. */
 export interface LedgerEntry {
   day: number;
-  label: string;
+  label: Text;
   amount: number;
   /** Set on bill and invoice entries: the bill id, so the P&L counts it in its service month (M3 Task 2). */
   bill?: string;

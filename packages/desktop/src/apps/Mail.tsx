@@ -1,8 +1,10 @@
+import type { Text } from "@bgp-tycoon/i18n";
 import { page, resolveLink } from "@bgp-tycoon/manual";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Client, HintView, MailView } from "../rpc.ts";
 import { MailActions, type ActionClient } from "./MailActions.tsx";
 import { useLoad } from "./useLoad.ts";
+import { useT } from "../i18n.tsx";
 
 const NEXT_HINT = ["Hint: approach", "Hint: manual pages", "Hint: reference configuration"] as const;
 
@@ -17,11 +19,12 @@ function manualTitle(href: string): string {
 
 /** Guided mode under a story message: the hint levels revealed so far and a button for the next one. */
 export function MailHint({ hint, onReveal, onManual }: { hint: HintView; onReveal: () => void; onManual: (href: string) => void }) {
+  const t = useT();
   return (
     <section className="mail-hint" aria-label="Hint">
       {hint.approach && (
         <p>
-          <b>Approach.</b> {hint.approach}
+          <b>Approach.</b> {t.text(hint.approach)}
         </p>
       )}
       {hint.manual && (
@@ -51,7 +54,7 @@ export function MailHint({ hint, onReveal, onManual }: { hint: HintView; onRevea
 export interface Thread {
   id: string;
   /** Subject of the first message. */
-  subject: string;
+  subject: Text;
   /** Messages in arrival order. */
   messages: MailView[];
   unread: number;
@@ -128,6 +131,7 @@ export function Mail({
   /** Opens a manual link (`slug.md#anchor`). */
   onManual?: (href: string) => void;
 }) {
+  const tr = useT();
   const biz = useLoad(() => (client ? client.businessView() : Promise.resolve(null)), mail).data;
   const contracts = useLoad(() => (client ? client.financeView().then((f) => f.contracts) : Promise.resolve(null)), mail).data;
   const list = threads(mail);
@@ -162,7 +166,7 @@ export function Mail({
           <li key={t.id} role="option" aria-selected={t.id === selected} className={`mail-row${t.unread ? " unread" : ""}${t.id === selected ? " selected" : ""}`} onClick={() => open(t)} onKeyDown={(e) => e.key === "Enter" && open(t)} tabIndex={0}>
             <span className="mail-from">{t.messages.at(-1)!.from.replace(/\s*<[^>]*>$/, "")}</span>
             <span className="mail-subject">
-              {t.subject}
+              {tr.text(t.subject)}
               {t.messages.length > 1 && <span className="mail-count"> ({t.messages.length})</span>}
             </span>
             <span className="mail-day">Day {t.day}</span>
@@ -174,12 +178,12 @@ export function Mail({
           thread.messages.map((m) => (
             <article key={m.id} className="mail-message" data-mail={m.id}>
               <header>
-                <div className="mail-message-subject">{m.subject}</div>
+                <div className="mail-message-subject">{tr.text(m.subject)}</div>
                 <div>From: {m.from}</div>
                 <div>To: {m.to}</div>
                 <div>Day {m.day}</div>
               </header>
-              <pre>{reflow(m.body)}</pre>
+              <pre>{reflow(tr.text(m.body))}</pre>
               {m.action && client && <MailActions action={m.action} day={m.day} biz={biz} contracts={contracts} client={client} onOpenTicket={onOpenTicket} />}
               {m.hint && onHint && <MailHint hint={m.hint} onReveal={() => onHint(m.id)} onManual={onManual} />}
             </article>

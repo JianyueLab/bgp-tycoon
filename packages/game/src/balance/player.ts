@@ -333,7 +333,7 @@ export function play(archetype: ArchetypeName, seed: number, days = 336): Balanc
     signed: f.contracts.filter((k) => k.party === "customer").length,
     live: b.customers.filter((c) => c.state === "live").length,
     revenue: Math.round(customerBills.reduce((t, x) => t + x.total, 0)),
-    burst: Math.round(f.bills.filter((x) => x.party === "supplier").reduce((t, x) => t + x.lines.filter((l) => l.label.startsWith("Burst")).reduce((u, l) => u + l.amount, 0), 0)),
+    burst: Math.round(f.bills.filter((x) => x.party === "supplier").reduce((t, x) => t + x.lines.filter((l) => l.label.key === "bill.line.burst").reduce((u, l) => u + l.amount, 0), 0)),
     hotDays,
     grades: g.okrView().history.map((q) => q.grade),
     reputation: Math.round(b.reputation * 100) / 100,

@@ -1,6 +1,7 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { tx } from "@bgp-tycoon/i18n";
 import type { Alert, MonitorView, Sample } from "../rpc.ts";
 import { directClient, testGame } from "../test/util.ts";
 import { Monitor, percentile95, targetText } from "./Monitor.tsx";
@@ -22,7 +23,7 @@ const alert = (id: string, rule: Alert["rule"], severity: Alert["severity"], sta
   rule,
   target: rule === "session-down" ? "bgp:r1:upstream_b" : "rack1:B",
   severity,
-  detail: "detail",
+  detail: tx("common.verbatim", { text: "detail" }),
   since,
   state,
   resolvedDay: state === "resolved" ? since + 1 : null,

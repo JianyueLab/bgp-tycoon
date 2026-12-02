@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english } from "@bgp-tycoon/i18n";
 import { computeNet, formatPrefix, type RunningConfig } from "@bgp-tycoon/net";
 import { decodeState, encodeState } from "../codec.ts";
 import { createGame, newState } from "../engine.ts";
@@ -62,7 +63,7 @@ describe("RIR applications", () => {
     g.load(encodeState(s));
     for (let i = 0; i < 8; i++) g.endDay();
     const mail = g.view().mail.slice(before);
-    expect(mail.some((m) => /rir1\] IPv6 assignment approved: 2001:db8:4000::\/48/.test(m.subject))).toBe(true);
+    expect(mail.some((m) => /rir1\] IPv6 assignment approved: 2001:db8:4000::\/48/.test(english(m.subject)))).toBe(true);
   });
 });
 

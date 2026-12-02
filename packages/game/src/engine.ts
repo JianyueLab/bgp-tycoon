@@ -1,3 +1,4 @@
+import { tx } from "@bgp-tycoon/i18n";
 import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
 import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
@@ -132,7 +133,7 @@ export function newState(seed: number): GameState {
     world: newWorld(),
     mail: [],
     scenario: { step: 2, maintenanceDay: null, hit: [] },
-    ledger: [{ day: 1, label: "Opening capital", amount: STARTING_CASH, capital: true }],
+    ledger: [{ day: 1, label: tx("ledger.opening"), amount: STARTING_CASH, capital: true }],
     dc: initialDc(),
     rng: { remoteHands: { state: (seed ^ 0x9e3779b9) >>> 0 } },
     tickets: [],

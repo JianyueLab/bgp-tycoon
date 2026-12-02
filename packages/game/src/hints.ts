@@ -3,6 +3,7 @@
  * pages, and a reference configuration. Story mail carries the step's hint id; the Mail app reveals one level at a
  * time while guided mode is on. Revealing level 3 is recorded on the OKR page, without penalty.
  */
+import { tx, type Text } from "@bgp-tycoon/i18n";
 import { customerResources, customerOf } from "./business/customers.ts";
 import { recordLevel3Hint } from "./okr/index.ts";
 import type { GameState, Mail } from "./state.ts";
@@ -12,7 +13,7 @@ export type HintLevel = 1 | 2 | 3;
 
 export interface StoryHint {
   /** Level 1: how to go about it. */
-  approach: string;
+  approach: Text;
   /** Level 2: manual links (`slug.md` or `slug.md#anchor`). */
   manual: string[];
   /** Level 3: a reference configuration, ready to type in. */
@@ -32,7 +33,7 @@ export interface GuidedState {
 export interface HintView {
   id: string;
   level: 0 | HintLevel;
-  approach?: string;
+  approach?: Text;
   manual?: string[];
   snippet?: string;
 }
@@ -96,7 +97,7 @@ function storyCustomer(s: GameState) {
 
 const HINTS: Record<string, (s: GameState) => StoryHint> = {
   "upstream-a": () => ({
-    approach: `Two parts on r1: addresses, then BGP. Put the "You" addresses from Upstream A's mail on ${UPSTREAM_A.playerIface} in a .network file and run "networkctl reload". Then in bird.conf announce our two prefixes (static blackhole routes plus an export filter) and add one BGP session per family to the "Us" addresses, AS${UPSTREAM_A.asn}. Apply with "birdc configure" and watch "birdc show protocols" until both say Established.`,
+    approach: tx("hint.upstream-a", { iface: UPSTREAM_A.playerIface, asn: UPSTREAM_A.asn }),
     manual: ["first-upstream.md", "networkd.md", "bird-bgp.md", "bird-filters.md#where-filters-go"],
     snippet: `${linkNetwork(UPSTREAM_A)}
 
@@ -105,13 +106,13 @@ ${BASE_BIRD}
 ${upstreamSessions(UPSTREAM_A, "upstream_a", "import all")}`,
   }),
   traceroute: () => ({
-    approach: `Nothing to configure: log in to r1 and run traceroute to the address in the mail. If it stops at the first hop, check "birdc show route for ${UPSTREAM_A.target4}" — the route should come from upstream_a.`,
+    approach: tx("hint.traceroute", { target: UPSTREAM_A.target4 }),
     manual: ["cmd-traceroute.md", "cmd-birdc.md"],
     snippet: `ssh ${PLAYER.hostname}
 traceroute ${UPSTREAM_A.target4}`,
   }),
   "prefer-b": () => ({
-    approach: `Same as Upstream A, on ${UPSTREAM_B.playerIface}: a .network file with B's addresses and two more BGP sessions. To prefer B, give B's routes a higher bgp_local_pref than the default 100 in their import filter; the highest local preference wins. Check with "birdc show route for ${PROBE4} all".`,
+    approach: tx("hint.prefer-b", { iface: UPSTREAM_B.playerIface, probe: PROBE4 }),
     manual: ["bird-filters.md#filter-statements", "bgp.md", "transit.md#several-upstreams"],
     snippet: `${linkNetwork(UPSTREAM_B)}
 
@@ -119,7 +120,7 @@ traceroute ${UPSTREAM_A.target4}`,
 ${upstreamSessions(UPSTREAM_B, "upstream_b", "import filter { bgp_local_pref = 200; accept; }")}`,
   }),
   "r2-order": () => ({
-    approach: `Order first, then wait for the delivery mail (3 working days; End day). In DCIM drag r2 from the inventory into Rack 2, click each PSU to pick feed A and feed B, click r1 eth3, r2 eth3 and r2 eth2 to insert the LR optics, then drag cables r1 eth3 → p1, p1 → p2 (same port number) and p2 → r2 eth3.`,
+    approach: tx("hint.r2-order"),
     manual: ["second-router.md#1-order-the-hardware", "second-router.md#2-rack-power-and-cable-it", "dc-optics.md#optic-types", "dc-racks-power.md#feeds", "dc-cabling.md#patch-panels"],
     snippet: `Catalogue, City1 Datacenter:
   1 × r-small
@@ -135,7 +136,7 @@ DCIM:
   cable p2 port 12 → r2 eth3`,
   }),
   "r2-core": () => ({
-    approach: `On r2: a loopback .network file and an eth3 address; on r1 the other end of eth3. Then on both routers add OSPF over eth3 (loopbacks as stub interfaces) so each learns the other's loopback, and an iBGP session between the loopbacks with "source address" and "next hop self". r2 needs its own router id. Check "birdc show ospf neighbors" (Full) and "birdc show protocols" (ibgp Established) on both.`,
+    approach: tx("hint.r2-core"),
     manual: ["second-router.md#3-address-the-link", "second-router.md#4-ospf-and-ibgp", "ospf.md#stub-interfaces", "ibgp.md#next-hop-self"],
     snippet: `# r1: /etc/systemd/network/30-eth3.network
 [Match]
@@ -173,7 +174,7 @@ filter announce { if source = RTS_STATIC then accept; reject; }
 ${core(2)}`,
   }),
   "move-b": () => ({
-    approach: `Wait for the remote hands mail, then patch p2 port 1 to r2 eth2 in DCIM. Move ${UPSTREAM_B.playerIface}'s .network file and the upstream_b sessions from r1 to r2 (shut eth2 on r1 with ActivationPolicy=down). If Monitor shows LOS on r2 eth2, the connection table tells you where the cross-connect really landed: order a correction from DCIM.`,
+    approach: tx("hint.move-b", { iface: UPSTREAM_B.playerIface }),
     manual: ["second-router.md#5-move-an-upstream", "remote-hands.md#mistakes", "dc-cabling.md#finding-a-wrong-cable", "dc-optics.md#los"],
     snippet: `DCIM: cable p2 port 1 → r2 eth2
 
@@ -193,14 +194,14 @@ ${linkNetwork(UPSTREAM_B).split("\n").slice(1).join("\n")}
 ${upstreamSessions(UPSTREAM_B, "upstream_b", "import filter { bgp_local_pref = 200; accept; }")}`,
   }),
   maintenance: () => ({
-    approach: `Nothing to type: make sure every router has one PSU on feed A and the other on feed B before the maintenance day. DCIM's rack view shows each PSU's feed; Monitor raises a single-fed alert for devices on one feed.`,
+    approach: tx("hint.maintenance"),
     manual: ["dc-racks-power.md#maintenance", "dc-racks-power.md#feeds", "app-dcim.md#actions"],
     snippet: `DCIM, Rack 1 and Rack 2, for r1 and r2:
   PSU 1 → feed A
   PSU 2 → feed B`,
   }),
   "m3-quote": (s) => ({
-    approach: `Open the enquiry's quote form in Mail. Start near the market price for its size and keep the commit price above what transit costs us; a delivery time at or under what the customer asked helps. If they counter, accepting is usually fine.`,
+    approach: tx("hint.m3-quote"),
     manual: ["sales.md#a-quote", "sales.md#how-customers-decide", "sales.md#the-market", "transit.md#how-transit-is-priced"],
     snippet: `Quote form for ${storyCustomer(s).name}:
   Port        1000 Mbps
@@ -213,7 +214,7 @@ ${upstreamSessions(UPSTREAM_B, "upstream_b", "import filter { bgp_local_pref = 2
   "m3-deliver": (s) => {
     const c = storyCustomer(s);
     return {
-      approach: `Send the LOA from the contract mail, order the cross-connect onto a free p1 port in DCIM, then insert an LR optic in r1 eth4 and patch it to that port. When the customer mails its details: add AS${c.asn} to our as-set in the RIR portal, give r1 eth4 our side of the link, and add one BGP session per family that imports only the customer's prefixes. Add those prefixes to the announce filter so the upstreams hear them.`,
+      approach: tx("hint.m3-deliver", { asn: c.asn }),
       manual: ["provisioning.md#1-send-the-loa", "provisioning.md#2-order-the-cross-connect", "provisioning.md#4-check-its-irr-data", "provisioning.md#5-configure-the-sessions", "registry.md#irr-objects", "leaks.md#preventing-it"],
       snippet: `RIR portal: as-set ${s.registry.asSet.name} members += AS${c.asn}
 
@@ -250,7 +251,7 @@ protocol bgp cust_c${c.n}_6 {
   "m3-visible": (s) => {
     const c = storyCustomer(s);
     return {
-      approach: `The upstreams need two things: AS${c.asn} in our as-set (their filters are built from it), and r1 exporting ${c.prefix4} and ${c.prefix6} to them. "birdc show route export upstream_a" on r1 lists what we send.`,
+      approach: tx("hint.m3-visible", { asn: c.asn, prefix4: c.prefix4, prefix6: c.prefix6 }),
       manual: ["registry.md#irr-objects", "provisioning.md#5-configure-the-sessions", "bird-filters.md#prefix-sets"],
       snippet: `RIR portal: as-set ${s.registry.asSet.name} members += AS${c.asn}
 

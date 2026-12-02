@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { BusinessView, Client, Customer, ServiceTicket } from "../rpc.ts";
 import { errorText, useLoad } from "./useLoad.ts";
+import { useT } from "../i18n.tsx";
 
 /** Day 1 is a Monday; Saturdays and Sundays are not working days (the game's calendar). */
 export const isWorkingDay = (day: number): boolean => (day - 1) % 7 < 5;
@@ -66,6 +67,7 @@ function Provisioning({ c }: { c: Customer }) {
 
 /** Tickets app: provisioning, fault and security tickets with their SLA, handling options and log. */
 export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<Client, "ticketsView" | "businessView" | "ticketAction">; view: { day: number } | null; ticket?: string | undefined; nav?: string | undefined }) {
+  const tr = useT();
   const tickets = useLoad(() => client.ticketsView(), view);
   const biz = useLoad<BusinessView>(() => client.businessView(), view);
   const [state, setState] = useState<StateFilter>("active");
@@ -90,7 +92,7 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
   const act = async (id: string, option: string) => {
     try {
       const r = await client.ticketAction(id, option);
-      setResult({ ticket: id, text: r.text, error: false });
+      setResult({ ticket: id, text: tr.text(r.text), error: false });
     } catch (e) {
       setResult({ ticket: id, text: errorText(e), error: true });
     }
@@ -157,7 +159,7 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
                   </td>
                   <td>{x.type}</td>
                   <td>{x.priority}</td>
-                  <td>{x.subject}</td>
+                  <td>{tr.text(x.subject)}</td>
                   <td>{customer(x.customer)?.name ?? "—"}</td>
                   <td>{x.state}</td>
                   <td>{slaText(x, day)}</td>
@@ -171,14 +173,14 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
         {t ? (
           <article className="ticket-detail" aria-label={`Ticket ${t.id}`}>
             <h3>
-              {t.id}: {t.subject}
+              {t.id}: {tr.text(t.subject)}
             </h3>
             <p className="muted">
               {t.type}, {t.priority} priority, opened day {t.opened}
               {t.devices.length > 0 && `, devices ${t.devices.join(", ")}`}. {t.state === "waiting" && t.waitUntil !== null ? `Waiting for the customer until day ${t.waitUntil}. ` : ""}
               SLA: {slaText(t, day)}.
             </p>
-            <pre>{t.body}</pre>
+            <pre>{tr.text(t.body)}</pre>
             {t.type === "provisioning" && customer(t.customer) && <Provisioning c={customer(t.customer)!} />}
             {t.options.length > 0 && (
               <section aria-label="Options">
@@ -190,8 +192,8 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
                       <button type="button" disabled={o.tried || t.state !== "open"} onClick={() => void act(t.id, o.id)}>
                         {o.tried ? "Tried" : "Do this"}
                       </button>{" "}
-                      <span>{o.label}</span>
-                      <div className="muted">Hint: {o.hint}</div>
+                      <span>{tr.text(o.label)}</span>
+                      <div className="muted">Hint: {tr.text(o.hint)}</div>
                     </li>
                   ))}
                 </ul>
@@ -206,7 +208,7 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
             <ul className="ticket-log">
               {t.log.map((l, i) => (
                 <li key={i}>
-                  day {l.day}: {l.text}
+                  day {l.day}: {tr.text(l.text)}
                 </li>
               ))}
             </ul>

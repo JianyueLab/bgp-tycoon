@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english } from "@bgp-tycoon/i18n";
 import { formatPrefix, type NetState } from "@bgp-tycoon/net";
 import { ARCHETYPES, Player } from "./balance/player.ts";
 import { netOf } from "./business/testkit.ts";
@@ -68,10 +69,10 @@ describe("M3 story", () => {
     expect(story(g)).toBe(5);
     const bill = g.financeView().bills.find((b) => b.contract === k.id)!;
     expect(bill.total).toBeGreaterThan(0);
-    expect(bill.lines[0]!.label).toStartWith(`Commit 200 Mbps × $`);
+    expect(english(bill.lines[0]!.label)).toStartWith(`Commit 200 Mbps × $`);
     expect(subjects(g)).toContain(`Our first invoice: ${bill.id}`);
     // The CTO writes on the day the invoice is issued, not the day after.
-    expect(g.view().mail.find((m) => m.subject === `Our first invoice: ${bill.id}`)!.day).toBe(bill.day);
+    expect(g.view().mail.find((m) => english(m.subject) === `Our first invoice: ${bill.id}`)!.day).toBe(bill.day);
   });
 
   test("a lost story enquiry brings another hosting company the next morning", () => {

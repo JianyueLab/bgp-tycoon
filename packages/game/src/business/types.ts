@@ -1,4 +1,5 @@
 /** Business state stored in `GameState.business` (M3 plan decisions 1, 2, 4, 5, 8). Plain JSON. */
+import type { Text } from "@bgp-tycoon/i18n";
 import type { Quote } from "../finance/contracts.ts";
 
 /** `enterprise-vx` (M4 plan decision 5): an enterprise whose router runs vendor-x; the first enterprise enquiry is one. */
@@ -62,9 +63,9 @@ export type TicketState = "open" | "waiting" | "resolved";
 
 export interface TicketOption {
   id: string;
-  label: string;
+  label: Text;
   /** Where to look to tell whether this is the right thing to do. */
-  hint: string;
+  hint: Text;
   tried: boolean;
 }
 
@@ -73,8 +74,8 @@ export interface ServiceTicket {
   id: string;
   type: TicketType;
   priority: Priority;
-  subject: string;
-  body: string;
+  subject: Text;
+  body: Text;
   customer: string | null;
   devices: string[];
   opened: number;
@@ -88,7 +89,7 @@ export interface ServiceTicket {
   options: TicketOption[];
   /** Waiting after a wrong option: the day the customer reports back. */
   waitUntil: number | null;
-  log: { day: number; text: string }[];
+  log: { day: number; text: Text }[];
 }
 
 /** One upstream's planned maintenance: its port is down for that day. */

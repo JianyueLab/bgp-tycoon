@@ -1,3 +1,4 @@
+import { tx } from "@bgp-tycoon/i18n";
 import { forward, formatIp, parseIp, prefixContains, prefixEq, parsePrefix, type IpAddr, type NetState } from "@bgp-tycoon/net";
 import { addWorkingDays } from "./calendar.ts";
 import { mistakeFor, resolvePath, type DcAction, type PowerReport } from "./dc/index.ts";
@@ -103,7 +104,7 @@ function openStoryTicket(s: GameState): number {
   const action: DcAction = { kind: "crossConnect", xc: `xc-${UPSTREAM_B.id}`, panelPort: { ...B_ON_R2 } };
   const ticket = { id: `rh${s.tickets.length + 1}`, action, dueDay: addWorkingDays(s.day, 1), done: false, wrong: mistakeFor(s.dc, action, 0) };
   s.tickets.push(ticket);
-  book(s, `Remote hands ${ticket.id}, City1 Datacenter`, -REMOTE_HANDS_FEE_USD);
+  book(s, tx("ledger.remoteHands", { ticket: ticket.id, dc: "City1 Datacenter" }), -REMOTE_HANDS_FEE_USD);
   return ticket.dueDay;
 }
 

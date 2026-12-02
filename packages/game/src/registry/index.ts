@@ -1,3 +1,4 @@
+import { tx } from "@bgp-tycoon/i18n";
 import type { Af } from "@bgp-tycoon/net";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
@@ -57,26 +58,15 @@ export function registryMorning(state: GameState): void {
       send(state, {
         thread: `rir-${app.id}`,
         from: RIR,
-        subject: `[${app.id}] IPv${app.af} assignment approved: ${app.prefix}`,
-        body: `Your request ${app.id} has been approved. ${app.prefix} is now registered to AS${state.registry.asn}.
-
-Before announcing it, create a route${app.af === 6 ? "6" : ""} object and a ROA in the RIR portal:
-upstreams and route servers build their prefix filters from IRR data and drop RPKI-invalid routes.
-
-RIR Hostmaster`,
+        subject: tx("mail.rir.approved.subject", { app: app.id, af: app.af, prefix: app.prefix ?? "" }),
+        body: tx("mail.rir.approved.body", { app: app.id, prefix: app.prefix ?? "", asn: state.registry.asn, route: app.af === 6 ? "route6" : "route" }),
       });
     } else {
       send(state, {
         thread: `rir-${app.id}`,
         from: RIR,
-        subject: `[${app.id}] More information needed`,
-        body: `We cannot approve request ${app.id} (an IPv${app.af} /${app.len}) as submitted.
-
-Please reply in the RIR portal with a fuller justification (what the addresses are for, at least
-40 characters), or ask for a smaller block: we assign at most twice what you already hold plus one
-block (/${app.af === 4 ? 24 : 48}).
-
-RIR Hostmaster`,
+        subject: tx("mail.rir.info.subject", { app: app.id }),
+        body: tx("mail.rir.info.body", { app: app.id, af: app.af, len: app.len, block: app.af === 4 ? 24 : 48 }),
       });
     }
   }

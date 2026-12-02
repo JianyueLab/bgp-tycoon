@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Bill, Client, Contract, FinanceView } from "../rpc.ts";
 import { formatCash } from "../wm/MenuBar.tsx";
 import { useLoad } from "./useLoad.ts";
+import { useT } from "../i18n.tsx";
 
 /** A billing month is 4 weeks (the game's `MONTH_DAYS`). */
 export const MONTH_DAYS = 28;
@@ -22,6 +23,7 @@ const TABS = ["Overview", "Bills", "Contracts", "Forecast", "Ledger"] as const;
 type Tab = (typeof TABS)[number];
 
 function BillDetail({ bill }: { bill: Bill }) {
+  const t = useT();
   return (
     <section className="bill" aria-label={`Bill ${bill.id}`}>
       <h4>
@@ -34,7 +36,7 @@ function BillDetail({ bill }: { bill: Bill }) {
         <tbody>
           {bill.lines.map((l, i) => (
             <tr key={i}>
-              <td>{l.label}</td>
+              <td>{t.text(l.label)}</td>
               <td className="num">{formatCash(l.amount)}</td>
             </tr>
           ))}
@@ -177,6 +179,7 @@ function Overview({ data, cash }: { data: FinanceView; cash: number | null }) {
 /** Finance app: P&L and the bankruptcy count, bills, contracts, the 3-month forecast and the ledger. */
 export function Finance({ client, view }: { client: Pick<Client, "financeView">; view: { day: number; cash: number } | null }) {
   const { data, error } = useLoad(() => client.financeView(), view);
+  const tr = useT();
   const [tab, setTab] = useState<Tab>("Overview");
   return (
     <div className="finance app-col">
@@ -241,7 +244,7 @@ export function Finance({ client, view }: { client: Pick<Client, "financeView">;
               {[...data.ledger].reverse().map((e, i) => (
                 <tr key={i}>
                   <td>day {e.day}</td>
-                  <td>{e.label}</td>
+                  <td>{tr.text(e.label)}</td>
                   <td className={`num${e.amount < 0 ? " negative" : ""}`}>{formatCash(e.amount)}</td>
                 </tr>
               ))}

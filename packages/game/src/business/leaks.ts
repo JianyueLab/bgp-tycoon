@@ -3,6 +3,7 @@
  * network only when the player's import filter for that customer is missing; then it hijacks traffic, arrives as
  * a complaint and a security mark, and opens a security ticket resolved once the leak no longer gets in.
  */
+import { tx } from "@bgp-tycoon/i18n";
 import { parsePrefix, prefixEq, type NetState } from "@bgp-tycoon/net";
 import { addWorkingDays } from "../calendar.ts";
 import { send } from "../mail.ts";
@@ -33,24 +34,16 @@ export function misannounce(s: GameState, c: Customer): boolean {
   const t = openTicket(s, {
     type: "security",
     priority: "high",
-    subject: `Route leak: AS${c.asn} announces ${c.misannounce}`,
-    body: `${c.name} (AS${c.asn}) announces ${c.misannounce}, which belongs to Upstream ${UPSTREAM_A.label} (AS${UPSTREAM_A.asn}), and your routers accept it. Limit your import filter for the customer to its own prefixes (${c.prefix4}, ${c.prefix6}). Resolved once the leak no longer reaches your routing table.`,
+    subject: tx("ticket.leak.subject", { asn: c.asn, prefix: c.misannounce }),
+    body: tx("ticket.leak.body", { name: c.name, asn: c.asn, prefix: c.misannounce, label: UPSTREAM_A.label, upAsn: UPSTREAM_A.asn, prefix4: c.prefix4, prefix6: c.prefix6 }),
     customer: c,
     dueDay: slaDue(s, "high"),
   });
   send(s, {
     thread: `leak-${t.id}`,
     from: NOC_A,
-    subject: `Hijack of our ${c.misannounce} through AS${s.registry.asn}`,
-    body: `Hello,
-
-Our customers report that traffic from your network to ${c.misannounce} never reaches us. Your routers send it to
-AS${c.asn} (${c.name}), which announces our prefix to you. Please filter your customer's announcements:
-accept only the prefixes registered to them.
-
-This has been logged as a security incident against AS${s.registry.asn}.
-
-Upstream ${UPSTREAM_A.label} NOC`,
+    subject: tx("mail.leak.subject", { prefix: c.misannounce, playerAsn: s.registry.asn }),
+    body: tx("mail.leak.body", { prefix: c.misannounce, asn: c.asn, name: c.name, playerAsn: s.registry.asn, label: UPSTREAM_A.label }),
     action: { kind: "ticket", ticket: t.id },
   });
   return true;
@@ -67,7 +60,7 @@ export function leaksCheck(s: GameState, net: NetState): void {
   for (const t of s.business.tickets) {
     if (t.type !== "security" || t.state === "resolved" || !t.customer) continue;
     const c = customerOf(s, t.customer);
-    if (c.misannounce === null || !leakIn(s, net, c)) resolveTicket(s, t, "The leaked prefix no longer reaches your routing table");
+    if (c.misannounce === null || !leakIn(s, net, c)) resolveTicket(s, t, tx("ticket.log.leakGone"));
   }
 }
 
@@ -80,6 +73,6 @@ export function leaksMorning(s: GameState): void {
     const leaked = c.misannounce;
     c.misannounce = null;
     refreshCustomer(s, c);
-    send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: `We announced ${leaked} by mistake`, body: `Apologies: a typo in our router configuration announced ${leaked}, which is not ours. It is fixed now.\n\n${c.name}` });
+    send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: tx("mail.leakFixed.subject", { prefix: leaked }), body: tx("mail.leakFixed.body", { prefix: leaked, name: c.name }) });
   }
 }

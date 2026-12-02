@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english } from "@bgp-tycoon/i18n";
 import { decodeState, encodeState } from "../codec.ts";
 import type { DcAction } from "../dc/index.ts";
 import { createGame, type GameEngine } from "../engine.ts";
@@ -75,7 +76,7 @@ describe("monitor", () => {
     g.dcAct({ kind: "uncable", cable: "c-upa" });
     g.dcAct({ kind: "cable", id: "y", a: { kind: "port", dev: "r1", port: "eth1" }, b: { kind: "panel", panel: "p1", port: 1 }, fibre: "MMF", lengthM: 3 });
     g.endDay();
-    const los = () => Object.fromEntries(g.monitorView().alerts.filter((a) => a.rule === "optical-los" && a.state === "firing").map((a) => [a.target, a.detail]));
+    const los = () => Object.fromEntries(g.monitorView().alerts.filter((a) => a.rule === "optical-los" && a.state === "firing").map((a) => [a.target, english(a.detail)]));
     expect(los()).toEqual({ "r1:eth1": "LOS (wrong fibre)", "r1:eth2": "LOS (nothing at the far end)" });
     expect(g.monitorView().samples.at(-1)?.rx).toEqual({ "r1:eth1": -40, "r1:eth2": -40 });
     // Shutting the port clears its alert.

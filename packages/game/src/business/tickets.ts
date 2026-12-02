@@ -1,4 +1,5 @@
 /** Service tickets: provisioning, fault and security tickets with an SLA in working days (spec §8). */
+import { tx, type Text } from "@bgp-tycoon/i18n";
 import { addWorkingDays, isWorkingDay } from "../calendar.ts";
 import { addSlaCredit, type Contract } from "../finance/contracts.ts";
 import type { GameState } from "../state.ts";
@@ -22,8 +23,8 @@ export function ticketOf(s: GameState, id: string): ServiceTicket {
 export interface TicketInput {
   type: TicketType;
   priority: Priority;
-  subject: string;
-  body: string;
+  subject: Text;
+  body: Text;
   customer: Customer | null;
   dueDay: number;
   template?: string;
@@ -47,7 +48,7 @@ export function openTicket(s: GameState, input: TicketInput): ServiceTicket {
     template: input.template ?? null,
     options: (input.options ?? []).map((o) => ({ ...o, tried: false })),
     waitUntil: null,
-    log: [{ day: s.day, text: "Opened" }],
+    log: [{ day: s.day, text: tx("ticket.log.opened") }],
   };
   s.business.tickets.push(t);
   return t;
@@ -58,14 +59,14 @@ export function openProvisioningTicket(s: GameState, c: Customer, contract: Cont
   return openTicket(s, {
     type: "provisioning",
     priority: "normal",
-    subject: `Provision ${c.name} (${contract.portMbps} Mbps, AS${c.asn})`,
-    body: `Deliver ${c.name}'s ${contract.portMbps} Mbps port by day ${contract.deliveryDue}: send the LOA, order the cross-connect, cable it, then bring up BGP with an import filter limited to their prefixes.`,
+    subject: tx("ticket.provision.subject", { name: c.name, port: contract.portMbps, asn: c.asn }),
+    body: tx("ticket.provision.body", { name: c.name, port: contract.portMbps, due: contract.deliveryDue }),
     customer: c,
     dueDay: contract.deliveryDue,
   });
 }
 
-export function resolveTicket(s: GameState, t: ServiceTicket, text: string): void {
+export function resolveTicket(s: GameState, t: ServiceTicket, text: Text): void {
   if (t.state === "resolved") return;
   t.state = "resolved";
   t.resolvedDay = s.day;
@@ -76,7 +77,7 @@ export function resolveTicket(s: GameState, t: ServiceTicket, text: string): voi
 }
 
 /** The ticket waits (on the datacenter, the customer) or is open again. */
-export function setWaiting(s: GameState, t: ServiceTicket, waiting: boolean, text: string): void {
+export function setWaiting(s: GameState, t: ServiceTicket, waiting: boolean, text: Text): void {
   const next = waiting ? "waiting" : "open";
   if (t.state === "resolved" || t.state === next) return;
   t.state = next;
@@ -94,12 +95,12 @@ export function ticketsMorning(s: GameState): void {
   for (const t of s.business.tickets) {
     if (t.state === "resolved" || t.breached || s.day <= t.dueDay || !isWorkingDay(s.day)) continue;
     t.breached = true;
-    t.log.push({ day: s.day, text: `SLA breached (due day ${t.dueDay})` });
+    t.log.push({ day: s.day, text: tx("ticket.log.breached", { due: t.dueDay }) });
     const c = t.customer ? customerOf(s, t.customer) : null;
     adjustReputation(s, c, REPUTATION.breach);
     const contract = c?.contract ? s.finance.contracts.find((x) => x.id === c.contract) : undefined;
     // Fault tickets earn the customer a credit; a security ticket is about the player's own filter, a provisioning one is covered by the late penalty.
-    if (contract && t.type === "fault") addSlaCredit(s, contract.id, breachCredit(contract), `ticket ${t.id} past its SLA`);
+    if (contract && t.type === "fault") addSlaCredit(s, contract.id, breachCredit(contract), tx("credit.ticketBreach", { ticket: t.id }));
   }
 }
 

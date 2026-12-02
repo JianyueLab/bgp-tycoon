@@ -1,4 +1,5 @@
 /** Contracts with customers and suppliers (M3 plan decision 3). */
+import type { Text } from "@bgp-tycoon/i18n";
 import { addWorkingDays, MONTH_DAYS } from "../calendar.ts";
 import type { GameState } from "../state.ts";
 import type { UpstreamSpec } from "../world.ts";
@@ -20,7 +21,7 @@ export interface Quote {
 export interface SlaCredit {
   day: number;
   amount: number;
-  reason: string;
+  reason: Text;
 }
 
 export interface Contract {
@@ -110,7 +111,7 @@ export function startBilling(s: GameState, id: string, day: number = s.day): voi
 }
 
 /** Queues a credit for the customer's next invoice. */
-export function addSlaCredit(s: GameState, id: string, amount: number, reason: string): void {
+export function addSlaCredit(s: GameState, id: string, amount: number, reason: Text): void {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("a credit must be a positive amount");
   contractOf(s, id).credits.push({ day: s.day, amount: Math.round(amount), reason });
 }

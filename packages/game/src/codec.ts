@@ -1,3 +1,4 @@
+import { isText } from "@bgp-tycoon/i18n";
 import { parseCidr, parseIp, parsePrefix } from "@bgp-tycoon/net";
 import { appliedVx, vxStateProblem } from "@bgp-tycoon/persona";
 import { STATE_VERSION, type GameState } from "./state.ts";
@@ -39,6 +40,7 @@ export function decodeState(data: string): GameState {
   const problem =
     worldProblem(s.world) ??
     (s.mail.every(isMail) ? null : "a mail message is malformed") ??
+    (s.ledger.every((e: unknown) => isObject(e) && typeof e.day === "number" && isText(e.label) && typeof e.amount === "number") ? null : "a ledger entry is malformed") ??
     scenarioProblem(s.scenario) ??
     dcProblem(s.dc) ??
     rngProblem(s.rng) ??
@@ -64,7 +66,7 @@ const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x)
 const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract" };
 
 function isMail(m: unknown): boolean {
-  if (!isObject(m) || !["id", "thread", "from", "to", "subject", "body"].every((k) => typeof m[k] === "string") || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
+  if (!isObject(m) || !["id", "thread", "from", "to"].every((k) => typeof m[k] === "string") || !isText(m.subject) || !isText(m.body) || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
   if ("hint" in m && m.hint !== undefined && !(typeof m.hint === "string" && HINT_IDS.includes(m.hint))) return false;
   if (!("action" in m) || m.action === undefined) return true;
   const a = m.action;
@@ -130,7 +132,8 @@ function rngProblem(rng: unknown): string | null {
 }
 
 function monitorProblem(m: unknown): string | null {
-  return isObject(m) && Array.isArray(m.samples) && Array.isArray(m.alerts) && isStrings(m.seen) && typeof m.nextAlert === "number" ? null : "the monitor state is malformed";
+  const alertOk = (a: unknown) => isObject(a) && typeof a.id === "string" && typeof a.rule === "string" && typeof a.target === "string" && isText(a.detail);
+  return isObject(m) && Array.isArray(m.samples) && Array.isArray(m.alerts) && m.alerts.every(alertOk) && isStrings(m.seen) && typeof m.nextAlert === "number" ? null : "the monitor state is malformed";
 }
 
 const CONTRACT_NUMBERS = ["portMbps", "commitMbps", "commitRate", "burstRate", "termMonths", "start", "end", "deliveryDue", "penaltyPerDay", "lateDays"] as const;
@@ -144,7 +147,7 @@ const isContract = (c: unknown): boolean =>
   CONTRACT_NUMBERS.every((k) => typeof c[k] === "number") &&
   (c.live === null || typeof c.live === "number") &&
   Array.isArray(c.credits) &&
-  c.credits.every((x) => isObject(x) && typeof x.day === "number" && typeof x.amount === "number" && typeof x.reason === "string") &&
+  c.credits.every((x) => isObject(x) && typeof x.day === "number" && typeof x.amount === "number" && isText(x.reason)) &&
   Array.isArray(c.outageDays) &&
   c.outageDays.every((d) => typeof d === "number");
 
@@ -154,13 +157,13 @@ const isBill = (b: unknown): boolean =>
   (b.party === "customer" || b.party === "supplier") &&
   ["month", "from", "to", "day", "p95", "total"].every((k) => typeof b[k] === "number") &&
   Array.isArray(b.lines) &&
-  b.lines.every((l) => isObject(l) && typeof l.label === "string" && typeof l.amount === "number");
+  b.lines.every((l) => isObject(l) && isText(l.label) && typeof l.amount === "number");
 
 function financeProblem(f: Record<string, unknown>): string | null {
   if (!Array.isArray(f.contracts) || !f.contracts.every(isContract)) return "a finance contract is malformed";
   if (!Array.isArray(f.bills) || !f.bills.every(isBill)) return "a finance bill is malformed";
   const over = f.gameOver;
-  if (typeof f.belowZeroDays !== "number" || !(over === null || (isObject(over) && typeof over.day === "number" && typeof over.reason === "string"))) return "the finance state is malformed";
+  if (typeof f.belowZeroDays !== "number" || !(over === null || (isObject(over) && typeof over.day === "number" && isText(over.reason)))) return "the finance state is malformed";
   return null;
 }
 
@@ -228,7 +231,9 @@ const isEnquiry = (e: unknown): boolean =>
 
 const isServiceTicket = (t: unknown): boolean =>
   isObject(t) &&
-  [t.id, t.subject, t.body].every(isStr) &&
+  isStr(t.id) &&
+  isText(t.subject) &&
+  isText(t.body) &&
   oneOf(t.type, ["provisioning", "fault", "security"]) &&
   oneOf(t.priority, ["low", "normal", "high"]) &&
   oneOf(t.state, ["open", "waiting", "resolved"]) &&
@@ -241,9 +246,9 @@ const isServiceTicket = (t: unknown): boolean =>
   typeof t.breached === "boolean" &&
   orNull(t.resolvedDay, isNum) &&
   orNull(t.template, (v) => typeof v === "string" && Object.hasOwn(FAULTS, v)) &&
-  listOf(t.options, (o) => isObject(o) && [o.id, o.label, o.hint].every(isStr) && typeof o.tried === "boolean") &&
+  listOf(t.options, (o) => isObject(o) && isStr(o.id) && isText(o.label) && isText(o.hint) && typeof o.tried === "boolean") &&
   orNull(t.waitUntil, isNum) &&
-  listOf(t.log, (l) => isObject(l) && isNum(l.day) && isStr(l.text));
+  listOf(t.log, (l) => isObject(l) && isNum(l.day) && isText(l.text));
 
 /** Business state, including its references to customers and finance contracts (the engine follows them unchecked). */
 function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>): string | null {
@@ -267,7 +272,7 @@ function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>)
 }
 
 const isOkrResult = (r: unknown): boolean =>
-  isObject(r) && typeof r.template === "string" && TEMPLATE_BY_ID.has(r.template) && isStr(r.title) && isObject(r.params) && Object.values(r.params).every(isNum);
+  isObject(r) && typeof r.template === "string" && TEMPLATE_BY_ID.has(r.template) && isText(r.title) && isObject(r.params) && Object.values(r.params).every(isNum);
 
 const SNAPSHOT_KEYS = ["day", "cash", "signed", "live", "breaches", "securityMarks", "securityTickets", "resolved", "reputation", "dualFed", "devices", "milestones", "outageDays"];
 

@@ -1,4 +1,5 @@
 /** M4 Task 3: the game side of `vendor-x` devices: CLI sessions and the morning rollback of unconfirmed commits. */
+import { tx } from "@bgp-tycoon/i18n";
 import { vxMorning, type VxDevice } from "@bgp-tycoon/persona";
 import { send } from "./mail.ts";
 import type { GameState, PlayerDevice } from "./state.ts";
@@ -24,11 +25,8 @@ export function vendorxMorning(s: GameState): boolean {
     send(s, {
       thread: `vx-rollback-${d.id}`,
       from: `${d.hostname} <noc@${d.hostname}>`,
-      subject: `${d.id}: commit confirmed was not confirmed, rolled back`,
-      body: `The last commit on ${d.hostname} was a 'commit confirmed' that nobody confirmed in time.
-The previous configuration is active again (rollback 1 holds the unconfirmed one).
-
-To keep a change after 'commit confirmed', run 'commit' again before the deadline.`,
+      subject: tx("mail.vxRollback.subject", { dev: d.id }),
+      body: tx("mail.vxRollback.body", { host: d.hostname }),
     });
   }
   return changed;

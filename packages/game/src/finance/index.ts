@@ -1,4 +1,5 @@
 /** Finance: contracts, monthly billing, SLA credits, late penalties, forecast, P&L and bankruptcy (M3 plan decision 7). */
+import { tx, type Text } from "@bgp-tycoon/i18n";
 import { isWorkingDay, MONTH_DAYS, monthEnd, monthOf, monthStart } from "../calendar.ts";
 import { dailyCosts } from "../day.ts";
 import { send } from "../mail.ts";
@@ -14,7 +15,8 @@ export const BANKRUPTCY_DAYS = 30;
 
 export interface GameOver {
   day: number;
-  reason: string;
+  /** Why the game ended; reads after "bankrupt on day N:". */
+  reason: Text;
 }
 
 export interface FinanceState {
@@ -49,23 +51,15 @@ export function financeMorning(s: GameState): void {
         c.lateDays += 1;
         if (c.penaltyPerDay > 0) {
           s.cash -= c.penaltyPerDay;
-          s.ledger.push({ day: s.day, label: `Late delivery penalty: ${c.counterparty}`, amount: -c.penaltyPerDay });
+          s.ledger.push({ day: s.day, label: tx("ledger.latePenalty", { name: c.counterparty }), amount: -c.penaltyPerDay });
         }
       }
     } else if (s.day >= c.live && c.device !== null && !linkUp(s, c.device)) c.outageDays.push(s.day);
   }
   f.belowZeroDays = s.cash < 0 ? f.belowZeroDays + 1 : 0;
   if (f.belowZeroDays >= BANKRUPTCY_DAYS) {
-    f.gameOver = { day: s.day, reason: `Cash below zero for ${BANKRUPTCY_DAYS} consecutive days` };
-    send(s, {
-      thread: "bankruptcy",
-      from: "Board of Directors <board@city1.example>",
-      subject: "We are bankrupt",
-      body: `Our cash has been below zero for ${BANKRUPTCY_DAYS} consecutive days and the bank has called in our loans.
-The company is being wound up. Thank you for everything you did for the network.
-
-The Board`,
-    });
+    f.gameOver = { day: s.day, reason: tx("gameOver.cash", { days: BANKRUPTCY_DAYS }) };
+    send(s, { thread: "bankruptcy", from: "Board of Directors <board@city1.example>", subject: tx("mail.bankrupt.subject"), body: tx("mail.bankrupt.body", { days: BANKRUPTCY_DAYS }) });
   }
 }
 

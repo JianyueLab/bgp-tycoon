@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Alert, Client, Sample } from "../rpc.ts";
 import { errorText, useLoad } from "./useLoad.ts";
+import { useT } from "../i18n.tsx";
 
 /** Days a traffic chart spans. */
 export const CHART_DAYS = 90;
@@ -124,6 +125,7 @@ type Tab = (typeof TABS)[number];
  * `device` (the Map's Monitor action) opens on Traffic with links and sessions of that device only; a new `nav` applies it again.
  */
 export function Monitor({ client, view, device, nav }: { client: Pick<Client, "monitorView" | "ackAlert">; view: unknown; device?: string | undefined; nav?: string | undefined }) {
+  const tr = useT();
   const { data, error } = useLoad(() => client.monitorView(), view);
   const [tab, setTab] = useState<Tab>(device ? "Traffic" : "Alerts");
   const [ackError, setAckError] = useState<string | null>(null);
@@ -203,7 +205,7 @@ export function Monitor({ client, view, device, nav }: { client: Pick<Client, "m
                     <td>{a.severity}</td>
                     <td>{RULE_NAMES[a.rule]}</td>
                     <td>{targetText(a)}</td>
-                    <td>{a.detail}</td>
+                    <td>{tr.text(a.detail)}</td>
                     <td>day {a.since}</td>
                     <td>{a.state === "resolved" ? `resolved day ${a.resolvedDay}` : a.state}</td>
                     <td>
