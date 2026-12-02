@@ -100,6 +100,9 @@ export type Stmt =
 
 // ---------------------------------------------------------------- vocabulary
 
+/** `table[key]` for the table's own keys only: words from the config must never find `Object.prototype` members. */
+export const lookup = <V>(table: Readonly<Record<string, V>>, key: string): V | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
+
 /** Real BIRD constructs the game does not model; reported as `unsupported`, never as syntax errors. */
 const UNSUPPORTED_TOP: Record<string, string> = {
   roa4: "ROA tables",
@@ -318,6 +321,8 @@ class Parser {
   config(): Stmt[] {
     const out: Stmt[] = [];
     while (this.peek().t !== "eof") {
+      // An empty statement is valid BIRD, e.g. `filter f { … };`.
+      if (this.optP(";")) continue;
       const s = this.top();
       if (s) out.push(s);
     }
@@ -371,7 +376,7 @@ class Parser {
         this.skipOption();
         return null;
       default: {
-        const what = UNSUPPORTED_TOP[t.v];
+        const what = lookup(UNSUPPORTED_TOP, t.v);
         if (what) this.unsupported(t, what);
         return this.unexpected(t);
       }
@@ -609,7 +614,7 @@ class Parser {
               this.next();
               iface.stub = this.yesNo();
               this.punct(";");
-            } else if (OSPF_IFACE_UNSUPPORTED[x.text]) this.unsupported(x, OSPF_IFACE_UNSUPPORTED[x.text]!);
+            } else if (lookup(OSPF_IFACE_UNSUPPORTED, x.text)) this.unsupported(x, OSPF_IFACE_UNSUPPORTED[x.text]!);
             else if (OSPF_IFACE_IGNORED.has(x.text)) this.skipOption();
             else this.unexpected(x);
           }
@@ -687,7 +692,7 @@ class Parser {
       this.skipOption();
       return null;
     }
-    const what = BGP_UNSUPPORTED[t.text];
+    const what = lookup(BGP_UNSUPPORTED, t.text);
     if (what) this.unsupported(t, what);
     return this.unexpected(t);
   }

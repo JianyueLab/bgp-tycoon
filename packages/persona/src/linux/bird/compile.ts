@@ -20,7 +20,7 @@ import {
   type StaticRoute,
 } from "@bgp-tycoon/net";
 import { BirdError, fail, type Diagnostic, type Pos } from "./lexer.ts";
-import { parseBird, type ChannelOpt, type Cond, type FStmt, type IpExpr, type NumExpr, type PairSet, type PathTok, type PolicyExpr, type PrefixItem, type ProtoItem, type ProtoType, type Stmt, type Value } from "./parser.ts";
+import { lookup, parseBird, type ChannelOpt, type Cond, type FStmt, type IpExpr, type NumExpr, type PairSet, type PathTok, type PolicyExpr, type PrefixItem, type ProtoItem, type ProtoType, type Stmt, type Value } from "./parser.ts";
 
 export interface BirdContext {
   /** Physical interface names of the device. */
@@ -52,6 +52,13 @@ export type BirdResult = { ok: true; config: BirdConfig } | { ok: false; error: 
 type Source = "bgp" | "static" | "direct" | "ospf";
 type Clause = Match[];
 type Dnf = Clause[];
+/** Route attributes a filter can both test and change. */
+type AttrKind = "path" | "comm";
+/** See `Compiler.rules`. */
+interface Track {
+  stale: Set<AttrKind>;
+  changed: Set<AttrKind>;
+}
 
 const SOURCES: Source[] = ["bgp", "static", "direct", "ospf"];
 const RTS: Record<string, Source> = {
@@ -85,8 +92,9 @@ interface ChannelSettings {
 const unsupported = (pos: Pos, what: string, hint?: string): never =>
   fail(pos, `${what}: not supported by the game${hint ? `; ${hint}` : ""}`, "unsupported");
 
+/** BIRD interface patterns: `*` and `?` are wildcards, every other character is literal. */
 function globRegex(pattern: string): RegExp {
-  const body = pattern.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  const body = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
   return new RegExp(`^${body}$`);
 }
 
@@ -97,6 +105,15 @@ function terminates(stmts: FStmt[], fns: Map<string, FunctionDef>): boolean {
     if (s.k === "call") return terminates(fns.get(s.name)?.body ?? [], fns);
     return false;
   });
+}
+
+function clauseKinds(clause: Clause): Set<AttrKind> {
+  const out = new Set<AttrKind>();
+  for (const m of clause) {
+    if (m.kind === "asPath") out.add("path");
+    else if (m.kind === "community") out.add("comm");
+  }
+  return out;
 }
 
 function actionKinds(stmts: FStmt[], fns: Map<string, FunctionDef>, out = new Set<"path" | "comm" | "other">()): Set<"path" | "comm" | "other"> {
@@ -305,7 +322,7 @@ class Compiler {
         return [[{ kind: "community", values: this.pairs(c.set), negate: c.negate !== neg }]];
       case "source": {
         const list = c.sources.map((s) => {
-          const src = RTS[s.name];
+          const src = lookup(RTS, s.name);
           if (src) return src;
           if (s.name.startsWith("RTS_")) return unsupported(s.pos, s.name);
           return fail(s.pos, `Undefined symbol '${s.name}'`);
@@ -346,37 +363,61 @@ class Compiler {
 
   // ------------------------------------------------ statements → rules
 
-  /** Appends rules for `stmts` evaluated when `clause` holds. Stops after an unconditional accept/reject. */
-  rules(stmts: FStmt[], clause: Clause, out: Rule[], stack: string[]): void {
-    const push = (action: Action | null, terminal: Rule["terminal"]): void => {
+  /**
+   * Appends rules for `stmts` evaluated when `clause` holds. Stops after an unconditional accept/reject.
+   *
+   * net re-tests a rule's whole match on the route as earlier rules left it, while BIRD tested the enclosing `if`
+   * conditions once, before the branch changed the route. So once a branch has changed bgp_path or bgp_community, a
+   * later rule whose clause carries a test of that attribute would be judged on the changed route: `track.stale`
+   * holds the attributes inherited clause tests went stale on, `track.changed` what this branch changed so far.
+   */
+  rules(stmts: FStmt[], clause: Clause, out: Rule[], stack: string[], track: Track = { stale: new Set(), changed: new Set() }): void {
+    const tested = clauseKinds(clause);
+    const push = (action: Action | null, terminal: Rule["terminal"], pos: Pos): void => {
       const last = out[out.length - 1];
       if (last && last.match === clause && last.terminal === null) {
         if (action) last.actions.push(action);
         last.terminal = terminal;
-      } else out.push({ match: clause, actions: action ? [action] : [], terminal });
+      } else {
+        if ([...tested].some((k) => track.stale.has(k) || track.changed.has(k))) {
+          unsupported(pos, "a statement after changing bgp_path or bgp_community under an 'if' that tests it", "end the branch with accept or reject right after the change, or test again in a separate if");
+        }
+        out.push({ match: clause, actions: action ? [action] : [], terminal });
+      }
+      if (action?.kind === "prepend") track.changed.add("path");
+      if (action?.kind === "communityAdd" || action?.kind === "communityDelete") track.changed.add("comm");
+    };
+    /**
+     * Compiles a nested block under `sub`. Tests `sub` shares with `clause` are stale for what this block changed so
+     * far; what the nested block changes carries on to later statements unless the block always ends the filter.
+     */
+    const nested = (body: FStmt[], sub: Clause): void => {
+      const t: Track = { stale: new Set([...track.stale, ...[...tested].filter((k) => track.changed.has(k))]), changed: new Set() };
+      this.rules(body, sub, out, stack, t);
+      if (!terminates(body, this.functions)) for (const k of t.changed) track.changed.add(k);
     };
     for (const s of stmts) {
       switch (s.k) {
         case "term":
-          push(null, s.v);
+          push(null, s.v, s.pos);
           return;
         case "set": {
           const value = this.num(s.value);
-          push({ kind: s.attr, value }, null);
+          push({ kind: s.attr, value }, null, s.pos);
           break;
         }
         case "prepend":
-          push({ kind: "prepend", asn: this.asn(s.asn), count: 1 }, null);
+          push({ kind: "prepend", asn: this.asn(s.asn), count: 1 }, null, s.pos);
           break;
         case "comm":
-          for (const value of this.pairs(s.set)) push({ kind: s.op === "add" ? "communityAdd" : "communityDelete", value }, null);
+          for (const value of this.pairs(s.set)) push({ kind: s.op === "add" ? "communityAdd" : "communityDelete", value }, null, s.pos);
           break;
         case "return":
           return unsupported(s.pos, "return outside a function that returns a value");
         case "call": {
           const fn = this.callee(s.name, s.pos, stack);
           if (fn.pred) return fail(s.pos, `Function ${s.name}() returns a value; use it in a condition`);
-          this.rules(fn.body, clause, out, [...stack, s.name]);
+          this.rules(fn.body, clause, out, [...stack, s.name], track);
           if (terminates(fn.body, this.functions)) return;
           break;
         }
@@ -387,16 +428,17 @@ class Compiler {
               unsupported(s.pos, "changing the route under an 'if' that needs '||'", "split it into separate if statements");
             }
             // Each disjunct gets its own copy; safe because the copy either ends the filter or only accepts/rejects.
-            for (const c of ctx) this.rules(body, c, out, stack);
+            for (const c of ctx) nested(body, c);
           };
           branch(s.then, this.and([clause], this.dnf(s.cond, false, stack, s.pos), s.pos));
           if (s.else === null) break;
           if (terminates(s.then, fns)) {
-            this.rules(s.else, clause, out, stack);
+            // Routes reach these rules only when the then branch did not end them, i.e. when the condition failed.
+            nested(s.else, clause);
           } else {
             const changed = actionKinds(s.then, fns);
-            const tested = condKinds(s.cond, fns);
-            if ((changed.has("path") && tested.has("path")) || (changed.has("comm") && tested.has("comm"))) {
+            const condTested = condKinds(s.cond, fns);
+            if ((changed.has("path") && condTested.has("path")) || (changed.has("comm") && condTested.has("comm"))) {
               unsupported(s.pos, "an else branch after the then branch changed the attributes the condition tests");
             }
             branch(s.else, this.and([clause], this.dnf(s.cond, true, stack, s.pos), s.pos));

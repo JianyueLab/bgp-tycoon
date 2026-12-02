@@ -88,4 +88,11 @@ RequiredForOnline=no
       "/etc/systemd/network/a.network:1: No Name= in the [Match] section; the game needs every .network file to name its interfaces. [semantic]",
     ]);
   });
+
+  test("Name= character classes are reported, never thrown", () => {
+    expect(errors([file("a.network", "[Match]\nName=eth[\n"), file("b.network", "[Match]\nName=eth[12]\n")])).toEqual([
+      "/etc/systemd/network/a.network:2: Name= patterns with [...] character classes: not supported by the game; list the interfaces or use * and ? [unsupported]",
+      "/etc/systemd/network/b.network:2: Name= patterns with [...] character classes: not supported by the game; list the interfaces or use * and ? [unsupported]",
+    ]);
+  });
 });

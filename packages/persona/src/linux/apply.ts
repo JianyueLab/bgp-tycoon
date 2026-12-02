@@ -26,12 +26,11 @@ export function appliedBird(host: LinuxHost): BirdConfig | null {
 }
 
 /**
- * Running config from the snapshots under `/run`. The BIRD half is recompiled against the current interfaces
- * (router id default, `protocol direct` prefixes); if that fails the previous BIRD half is kept, as BIRD keeps running.
+ * Running config for `interfaces` plus the BIRD snapshot under `/run`. The BIRD half is recompiled against the
+ * interfaces (router id default, `protocol direct` prefixes); if that fails the previous BIRD half is kept, as BIRD
+ * keeps running.
  */
-function assemble(host: LinuxHost): RunningConfig {
-  const nd = compileNetworkd(networkFiles(host.fs, RUN_NETWORKD_DIR), host.ifaces);
-  const interfaces = nd.ok ? nd.interfaces : (host.applied?.interfaces ?? []);
+function assemble(host: LinuxHost, interfaces: RunningConfig["interfaces"]): RunningConfig {
   const prev = host.applied;
   let bird: Omit<RunningConfig, "hostname" | "interfaces"> = {
     routerId: prev?.routerId ?? 0,
@@ -69,7 +68,7 @@ export function networkdReload(host: LinuxHost, effects: Effect[]): ApplyResult 
   }
   for (const path of filesIn(host.fs, RUN_NETWORKD_DIR, ".network")) delete host.fs[path];
   for (const f of files) host.fs[`${RUN_NETWORKD_DIR}/${f.path.slice(NETWORKD_DIR.length + 1)}`] = f.text;
-  host.applied = assemble(host);
+  host.applied = assemble(host, res.interfaces);
   effects.push({ kind: "applied", what: "networkd" });
   return { ok: true, out: [] };
 }
@@ -92,7 +91,8 @@ export function birdConfigure(host: LinuxHost, effects: Effect[], check: boolean
   }
   if (check) return { ok: true, out: [...out, "Configuration OK"] };
   host.fs[RUN_BIRD_CONF] = text;
-  host.applied = assemble(host);
+  // The interfaces stay as networkd last applied them; a host set up without a networkd snapshot keeps its own.
+  host.applied = assemble(host, host.applied?.interfaces ?? []);
   appendLog(host.fs, BIRD_LOG, ["<INFO> Reconfiguring", "<INFO> Reconfigured"]);
   effects.push({ kind: "applied", what: "bird" });
   return { ok: true, out: [...out, "Reconfigured"] };

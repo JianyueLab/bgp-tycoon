@@ -78,7 +78,7 @@ export function networkctl(args: string[], ctx: CommandCtx): CommandOut {
   }
   if (verb === "reload") {
     const res = networkdReload(ctx.host, ctx.effects);
-    return { out: res.out, code: res.ok ? 0 : 1 };
+    return res.ok ? ok(res.out) : fail(res.out);
   }
   if (["up", "down", "renew", "reconfigure", "forcerenew", "delete", "edit", "cat"].includes(verb)) {
     return fail([`networkctl ${verb} is not supported by the game; edit /etc/systemd/network and run networkctl reload`]);
@@ -86,13 +86,13 @@ export function networkctl(args: string[], ctx: CommandCtx): CommandOut {
   return fail([`Unknown command verb '${verb}'.`]);
 }
 
-const UNITS: Record<string, { name: string; description: string; log: string | null }> = {
-  bird: { name: "bird.service", description: "BIRD Internet Routing Daemon", log: BIRD_LOG },
-  "systemd-networkd": { name: "systemd-networkd.service", description: "Network Configuration", log: null },
-};
+const UNITS = new Map<string, { name: string; description: string; log: string | null }>([
+  ["bird", { name: "bird.service", description: "BIRD Internet Routing Daemon", log: BIRD_LOG }],
+  ["systemd-networkd", { name: "systemd-networkd.service", description: "Network Configuration", log: null }],
+]);
 
 function unitStatus(fs: Files, unit: string): string[] {
-  const u = UNITS[unit]!;
+  const u = UNITS.get(unit)!;
   const log = u.log ? (fs[u.log] ?? "").replace(/\n$/, "").split("\n").filter(Boolean).slice(-5) : [];
   return [
     `● ${u.name} - ${u.description}`,
@@ -108,12 +108,12 @@ export function systemctl(args: string[], ctx: CommandCtx): CommandOut {
   if (verb === undefined) return fail(["systemctl: listing units is not supported by the game; try systemctl status bird"]);
   if (unitArg === undefined) return fail([`Too few arguments.`]);
   const unit = unitArg.replace(/\.service$/, "");
-  if (!UNITS[unit]) return fail([`Unit ${unit}.service could not be found.`]);
+  if (!UNITS.has(unit)) return fail([`Unit ${unit}.service could not be found.`]);
   if (verb === "status") return ok(unitStatus(ctx.host.fs, unit));
   if (verb === "reload" || verb === "restart" || verb === "reload-or-restart" || verb === "try-restart") {
     if (unit === "systemd-networkd") {
       const res = networkdReload(ctx.host, ctx.effects);
-      return { out: res.out, code: res.ok ? 0 : 1 };
+      return res.ok ? ok(res.out) : fail(res.out);
     }
     const res = birdConfigure(ctx.host, ctx.effects, false);
     if (res.ok) return ok();

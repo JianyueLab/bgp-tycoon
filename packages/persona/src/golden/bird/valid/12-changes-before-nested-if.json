@@ -1,0 +1,73 @@
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "upstream_a BGP"
+  ],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [
+                    "net ~ [192.0.2.0/24{24,32}]"
+                  ],
+                  "actions": [
+                    "prepend 64512 x1"
+                  ],
+                  "terminal": null
+                },
+                {
+                  "match": [
+                    "net ~ [192.0.2.0/24{24,32}]",
+                    "bgp_path ~ [= 64512 64600 * =]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                },
+                {
+                  "match": [
+                    "bgp_path ~ [= 64600 * =]",
+                    "net ~ [198.18.0.0/15{15,32}]"
+                  ],
+                  "actions": [
+                    "community add (64512,1)"
+                  ],
+                  "terminal": "accept"
+                },
+                {
+                  "match": [
+                    "bgp_path ~ [= 64600 * =]"
+                  ],
+                  "actions": [
+                    "bgp_local_pref = 120"
+                  ],
+                  "terminal": null
+                },
+                {
+                  "match": [],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": "none"
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [],
+  "originateOspf": false
+}

@@ -72,4 +72,10 @@ describe("BIRD compiler", () => {
       ]);
     }
   });
+
+  test("an unbalanced '[' in an interface pattern is a plain character", () => {
+    const res = compileBird('router id 1.1.1.1; protocol direct { ipv4; interface "eth[", "eth1"; }', CTX);
+    if (!res.ok) throw new Error(res.error.message);
+    expect(res.config.originate.map((p) => p.len)).toEqual([31]);
+  });
 });

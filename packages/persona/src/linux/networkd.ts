@@ -29,8 +29,9 @@ const UNSUPPORTED_KEYS: Record<string, string[]> = {
 const IGNORED_KEYS: Record<string, string[]> = { Match: [], Network: ["Description"], Link: ["RequiredForOnline"] };
 const UNSUPPORTED_SECTIONS = new Set(["Address", "Route", "RoutingPolicyRule", "DHCP", "DHCPv4", "DHCPv6", "DHCPServer", "IPv6AcceptRA", "IPv6SendRA", "Neighbor", "BridgeVLAN", "Bridge", "CAN", "QDisc", "NextHop", "SR-IOV", "LLDP"]);
 
+/** `*` and `?` wildcards; `[...]` classes are refused when the file is parsed, so every other character is literal. */
 function globMatch(pattern: string, name: string): boolean {
-  const re = new RegExp(`^${pattern.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`);
+  const re = new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`);
   return re.test(name);
 }
 
@@ -69,6 +70,7 @@ function parseFile(path: string, text: string, errors: NetworkdDiag[]): NetworkF
         if (value === "") file.names = [];
         for (const name of value.split(/\s+/).filter(Boolean)) {
           if (name.startsWith("!")) return err(n, "Negative Name= patterns: not supported by the game", "unsupported");
+          if (/[[\]]/.test(name)) return err(n, "Name= patterns with [...] character classes: not supported by the game; list the interfaces or use * and ?", "unsupported");
           file.names.push(name);
         }
         return;

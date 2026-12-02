@@ -119,14 +119,15 @@ const grep: Filter = (args, ctx, input) => {
   }
   const src = inputOf("grep", rest, ctx, input);
   if (typeof src === "string") return fail([src]);
-  const label = (s: Source): string => (src.sources.length > 1 ? `${s.name}:` : "");
+  // Like grep, prefix file names whenever several files were named, even if some could not be read.
+  const label = (s: Source): string => (rest.length > 1 ? `${s.name}:` : "");
   let total = 0;
   const out = src.sources.flatMap((s) => {
     const hits = s.lines.filter((l) => test(l) !== invert);
     total += hits.length;
     return count ? [`${label(s)}${hits.length}`] : hits.map((h) => `${label(s)}${h}`);
   });
-  return { out: [...src.errors, ...out], code: total > 0 ? 0 : 1 };
+  return { out, err: src.errors, code: total > 0 ? 0 : 1 };
 };
 
 function headTail(cmd: "head" | "tail"): Filter {
@@ -143,16 +144,20 @@ function headTail(cmd: "head" | "tail"): Filter {
     }
     const src = inputOf(cmd, files, ctx, input);
     if (typeof src === "string") return fail([src]);
-    const many = src.sources.length > 1;
+    const many = files.length > 1;
     const out = src.sources.flatMap((s, i) => [
       ...(many ? [...(i > 0 ? [""] : []), `==> ${s.name} <==`] : []),
       ...(cmd === "head" ? s.lines.slice(0, n) : n === 0 ? [] : s.lines.slice(-n)),
     ]);
-    return { out: [...src.errors, ...out], code: src.errors.length > 0 ? 1 : 0 };
+    return { out, err: src.errors, code: src.errors.length > 0 ? 1 : 0 };
   };
 }
 
-const FILTERS: Record<string, Filter> = { grep, head: headTail("head"), tail: headTail("tail") };
+const FILTERS = new Map<string, Filter>([
+  ["grep", grep],
+  ["head", headTail("head")],
+  ["tail", headTail("tail")],
+]);
 
 const HELP = [
   "Commands:",
@@ -212,13 +217,13 @@ function ls(args: string[], ctx: CommandCtx): CommandOut {
     if (paths.length > 1) out.push(...(out.length > 0 ? [""] : []), `${p}:`);
     out.push(...render(entries));
   }
-  return { out: [...errors, ...out], code: errors.length > 0 ? 2 : 0 };
+  return { out, err: errors, code: errors.length > 0 ? 2 : 0 };
 }
 
 function cat(args: string[], ctx: CommandCtx): CommandOut {
   if (args.length === 0) return fail(["cat: reading from the terminal is not supported by the game"]);
   const { sources, errors } = readFiles("cat", args, ctx);
-  return { out: [...sources.flatMap((s) => s.lines), ...errors], code: errors.length > 0 ? 1 : 0 };
+  return { out: sources.flatMap((s) => s.lines), err: errors, code: errors.length > 0 ? 1 : 0 };
 }
 
 function cd(args: string[], ctx: CommandCtx): CommandOut {
@@ -251,7 +256,7 @@ function history(args: string[], ctx: CommandCtx): CommandOut {
   return ok(ctx.session.history.map((l, i) => `${String(i + 1).padStart(5)}  ${l}`));
 }
 
-const COMMANDS: Record<string, Command> = {
+const COMMANDS = new Map<string, Command>(Object.entries({
   help: () => ok(HELP),
   ls,
   cat,
@@ -284,19 +289,19 @@ const COMMANDS: Record<string, Command> = {
     return ok(["logout"]);
   },
   history,
-};
+} satisfies Record<string, Command>));
 
 /** Command names for completion. */
-export const COMMAND_NAMES: readonly string[] = [...Object.keys(COMMANDS), ...Object.keys(FILTERS)].sort();
+export const COMMAND_NAMES: readonly string[] = [...COMMANDS.keys(), ...FILTERS.keys()].sort();
 
 function runCommand(name: string, args: string[], ctx: CommandCtx, input: string[] | null): CommandOut {
-  const filter = FILTERS[name];
+  const filter = FILTERS.get(name);
   if (filter) return filter(args, ctx, input);
   if (input !== null) return fail([`bash: ${name}: only grep, head and tail can read a pipe in this game`]);
-  const cmd = COMMANDS[name];
+  const cmd = COMMANDS.get(name);
   if (cmd) return cmd(args, ctx);
-  if (NOT_SUPPORTED.has(name)) return { out: [`bash: ${name}: not supported by the game`], code: 127 };
-  return { out: [`bash: ${name}: command not found`], code: 127 };
+  if (NOT_SUPPORTED.has(name)) return { out: [], err: [`bash: ${name}: not supported by the game`], code: 127 };
+  return { out: [], err: [`bash: ${name}: command not found`], code: 127 };
 }
 
 /** Runs one command line. Mutates `host` (files, applied config) and `session` (cwd, history). */
@@ -316,11 +321,11 @@ export function runShell(host: LinuxHost, session: ShellSession, line: string, n
     return { output: tokens.length === 0 ? "" : "bash: syntax error near unexpected token `|'", effects: [] };
   }
   let input: string[] | null = null;
-  let errors: string[] = [];
-  for (const [i, [name, ...args]] of stages.entries()) {
+  const errors: string[] = [];
+  for (const [name, ...args] of stages) {
     const res = runCommand(name!, args, ctx, input);
-    // Errors of earlier stages go to the terminal (stderr); only the last stage's output is shown otherwise.
-    if (i < stages.length - 1 && res.code !== 0) errors = [...errors, ...res.out];
+    // Standard error of every stage goes to the terminal; standard output feeds the next stage.
+    errors.push(...res.err);
     input = res.out;
   }
   return { output: [...errors, ...(input ?? [])].join("\n"), effects: ctx.effects };

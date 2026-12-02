@@ -14,8 +14,11 @@ function keyword(word: string | undefined, options: readonly string[]): string |
   return hits.length === 1 ? hits[0]! : null;
 }
 
+/** BIRD's replies, errors included, go to standard output; the exit status is still 1. */
+const replyError = (out: string[]): CommandOut => ({ out, err: [], code: 1 });
+
 const syntaxError = (word: string | undefined): CommandOut =>
-  fail([READY, word === undefined ? "syntax error, unexpected END" : `syntax error, unexpected '${word}'`]);
+  replyError([READY, word === undefined ? "syntax error, unexpected END" : `syntax error, unexpected '${word}'`]);
 
 interface ProtoRow {
   name: string;
@@ -153,7 +156,7 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
 /** `show ospf neighbors [NAME]`: neighbours grouped by OSPF protocol (v2 protocols get IPv4 neighbours, v3 IPv6). */
 function showOspfNeighbors(ctx: CommandCtx, name: string | undefined): CommandOut {
   const protos = (appliedBird(ctx.host)?.protocols ?? []).filter((p) => p.proto === "OSPF" && (name === undefined || p.name === name));
-  if (name !== undefined && protos.length === 0) return fail([READY, `${name}: no such OSPF protocol`]);
+  if (name !== undefined && protos.length === 0) return replyError([READY, `${name}: no such OSPF protocol`]);
   const out = [READY];
   for (const p of protos) {
     out.push(`${p.name}:`, "Router ID   \tPri\t     State     \tDTime\tInterface  Router IP");
@@ -171,10 +174,10 @@ export function birdc(args: string[], ctx: CommandCtx): CommandOut {
   if (top === "configure") {
     const opt = args[1] === undefined ? null : keyword(args[1], ["check", "soft"]);
     if (args[1] !== undefined && opt === null) {
-      return args[1].startsWith('"') || args[1].includes("/") ? fail([READY, "configure <file>: not supported by the game"]) : syntaxError(args[1]);
+      return args[1].startsWith('"') || args[1].includes("/") ? replyError([READY, "configure <file>: not supported by the game"]) : syntaxError(args[1]);
     }
     const res = birdConfigure(ctx.host, ctx.effects, opt === "check");
-    return { out: res.out, code: res.ok ? 0 : 1 };
+    return { out: res.out, err: [], code: res.ok ? 0 : 1 };
   }
   if (top !== "show") return syntaxError(args[0]);
   const what = keyword(args[1], ["protocols", "route", "ospf", "status"]);

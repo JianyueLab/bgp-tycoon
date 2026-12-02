@@ -91,7 +91,8 @@ export function lex(src: string): Token[] {
     const v6 = /^[0-9a-fA-F]*:[0-9a-fA-F:.]*/.exec(rest);
     const v4 = /^\d+\.\d+\.\d+\.\d+/.exec(rest);
     let addr: { v: IpAddr; text: string } | null = null;
-    if (v6 && v6[0].length > 1) {
+    // A word with one trailing colon (`1:` in a case label) is a number or symbol and a ':', not an address.
+    if (v6 && v6[0].length > 1 && !/^[0-9a-fA-F]*:$/.test(v6[0])) {
       const text = v6[0];
       const a = parseIpv6(text);
       if (a === null) fail(p, `Invalid IPv6 address ${text}`);

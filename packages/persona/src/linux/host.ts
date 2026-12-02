@@ -39,14 +39,18 @@ export interface CommandCtx {
 }
 
 export interface CommandOut {
+  /** Standard output: what a pipe passes on to the next command. */
   out: string[];
+  /** Standard error: always goes to the terminal. */
+  err: string[];
   code: number;
 }
 
 export type Command = (args: string[], ctx: CommandCtx) => CommandOut;
 
-export const ok = (out: string[] = []): CommandOut => ({ out, code: 0 });
-export const fail = (out: string[]): CommandOut => ({ out, code: 1 });
+export const ok = (out: string[] = []): CommandOut => ({ out, err: [], code: 0 });
+/** Exit status 1 with `err` on standard error. */
+export const fail = (err: string[]): CommandOut => ({ out: [], err, code: 1 });
 
 export function newSession(): ShellSession {
   return { cwd: HOME, history: [] };

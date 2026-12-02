@@ -78,7 +78,7 @@ export function ping(args: string[], ctx: CommandCtx): CommandOut {
     const s = stats(times);
     out.push(`rtt min/avg/max/mdev = ${ms(s.min)}/${ms(s.avg)}/${ms(s.max)}/${ms(s.dev)} ms`);
   }
-  return { out, code: received > 0 ? 0 : 1 };
+  return { out, err: [], code: received > 0 ? 0 : 1 };
 }
 
 /** `traceroute [-4|-6] [-n] [-m MAX] ADDRESS`. */

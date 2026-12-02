@@ -130,4 +130,21 @@ describe("birdc configure", () => {
     expect(host.applied!.routerId).toBe(0xc0000209);
     expect(host.applied!.originate.map(formatPrefix)).toEqual(["192.0.2.8/31", "198.51.100.0/31", "2001:db8:ffff::/127"]);
   });
+
+  test("a host applied without a networkd snapshot keeps its interfaces", () => {
+    const host = blank();
+    host.applied = {
+      hostname: "r1.city1",
+      routerId: 0,
+      interfaces: [{ name: "eth1", up: true, mtu: 1500, addrs: [{ addr: 0xc6336401, len: 31 }] }],
+      statics: [],
+      ospf: [],
+      bgp: null,
+      originate: [],
+      originateOspf: false,
+    };
+    expect(sh(host)("birdc configure").output.split("\n").at(-1)).toBe("Reconfigured");
+    expect(describeInterfaces(host.applied.interfaces)).toEqual(["eth1 up mtu 1500 198.51.100.1/31"]);
+    expect(host.applied.bgp?.sessions.map((s) => s.name)).toEqual(["upstream_a", "upstream_b"]);
+  });
 });
