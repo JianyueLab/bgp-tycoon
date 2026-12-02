@@ -34,8 +34,9 @@ test("taskbar lists windows in open order, marks focus and minimised", () => {
   expect(html).toMatch(/taskbar-btn minimized"[^>]*>Beta/);
 });
 
-test("settings shows current scale and font size", () => {
-  const html = renderToString(<Settings settings={{ scale: 1.5, fontSize: 18, tourDone: true }} onChange={() => {}} />);
+test("settings shows current scale, font size and language", () => {
+  const html = renderToString(<Settings settings={{ scale: 1.5, fontSize: 18, tourDone: true }} onChange={() => {}} locale="zh-TW" onLocale={() => {}} />);
+  expect(html).toContain('value="zh-TW" lang="zh-TW" selected=""');
   expect(html).toContain('value="1.5" selected=""');
   expect(html).toContain('value="18"');
 });

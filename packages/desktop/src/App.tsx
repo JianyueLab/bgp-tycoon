@@ -1,5 +1,7 @@
+import type { Locale } from "@bgp-tycoon/i18n";
 import { resolveLink } from "@bgp-tycoon/manual";
 import { useEffect, useReducer, useState, type CSSProperties } from "react";
+import { LocaleContext } from "./i18n.tsx";
 import { Browser } from "./apps/Browser.tsx";
 import { Catalogue } from "./apps/Catalogue.tsx";
 import { Dcim } from "./apps/Dcim.tsx";
@@ -40,7 +42,7 @@ const LAUNCHER = [
   { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
-  { app: "settings", title: "Settings", rect: { w: 320, h: 200 } },
+  { app: "settings", title: "Settings", rect: { w: 340, h: 260 } },
 ] as const;
 
 /** The manual page behind each window's Help button. */
@@ -89,6 +91,8 @@ export function App({
   store,
   initialLayout = initialWm,
   initialSettings = DEFAULT_SETTINGS,
+  initialLocale = "en",
+  onLocaleChange,
   initialNotice = null,
   onSettingsChange,
   autosaveDelayMs = 1000,
@@ -99,6 +103,9 @@ export function App({
   store: SaveStore;
   initialLayout?: WmState;
   initialSettings?: S;
+  /** The desktop's language; kept apart from `settings`, which save slots carry. */
+  initialLocale?: Locale;
+  onLocaleChange?: (l: Locale) => void;
   /** Shown in a banner until dismissed, e.g. that the autosave could not be restored. */
   initialNotice?: string | null;
   onSettingsChange?: (s: S) => void;
@@ -121,6 +128,7 @@ export function App({
   }, [wm.focused]);
   const [view, setView] = useState<View | null>(null);
   const [settings, setSettings] = useState(initialSettings);
+  const [locale, setLocale] = useState(initialLocale);
   const [notice, setNotice] = useState(initialNotice);
   /** Bumped by every load: windows remount, so no editor keeps a buffer or terminal a session from the old game. */
   const [loads, setLoads] = useState(0);
@@ -150,6 +158,10 @@ export function App({
   };
 
   useEffect(() => onSettingsChange?.(settings), [settings, onSettingsChange]);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    onLocaleChange?.(locale);
+  }, [locale, onLocaleChange]);
 
   useEffect(() => {
     const off = client.onView(setView);
@@ -260,7 +272,7 @@ export function App({
           />
         );
       case "settings":
-        return <Settings settings={settings} onChange={(s) => setSettings(normalizeSettings(s))} />;
+        return <Settings settings={settings} onChange={(s) => setSettings(normalizeSettings(s))} locale={locale} onLocale={setLocale} />;
       case "saves":
         return (
           <Saves
@@ -306,6 +318,7 @@ export function App({
   };
 
   return (
+    <LocaleContext value={locale}>
     <div className="desktop" style={settingsStyle(settings) as CSSProperties}>
       <MenuBar
         view={view}
@@ -356,5 +369,6 @@ export function App({
       {view && tour !== null && <Tour step={tour} onStep={setTour} onDone={endTour} />}
       <Taskbar windows={wm.windows} focused={wm.focused} onClick={(id) => dispatch({ type: "taskbar", id })} />
     </div>
+    </LocaleContext>
   );
 }

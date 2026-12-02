@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { App, Fatal, NEW_GAME_LAYOUT, randomSeed } from "./App.tsx";
 import { createClient, type Port } from "./rpc.ts";
 import { boot, openSaveStore } from "./save.ts";
-import { loadSettings, storeSettings, type Settings } from "./settings.ts";
+import { loadLocale, loadSettings, storeLocale, storeSettings, type Settings } from "./settings.ts";
+import type { Locale } from "@bgp-tycoon/i18n";
 import "@xterm/xterm/css/xterm.css";
 import "./theme.css";
 
@@ -17,6 +18,7 @@ try {
   const { store, persistent } = openSaveStore(globalThis.indexedDB as IDBFactory | undefined);
   const persistSettings = (s: Settings) => storeSettings(localStorage, s);
   const { layout, notice } = await boot(client, store, randomSeed());
+  const persistLocale = (l: Locale) => storeLocale(localStorage, l);
   const notices = [notice, persistent ? null : "This browser has no IndexedDB, so saves last only until this tab is closed."].filter((n) => n !== null);
   root.render(
     <StrictMode>
@@ -27,6 +29,8 @@ try {
         initialSettings={loadSettings(localStorage)}
         initialNotice={notices.length > 0 ? notices.join(" ") : null}
         onSettingsChange={persistSettings}
+        initialLocale={loadLocale(localStorage, navigator.languages.length > 0 ? navigator.languages : [navigator.language])}
+        onLocaleChange={persistLocale}
       />
     </StrictMode>,
   );

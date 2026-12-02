@@ -367,3 +367,14 @@ test("OKR opens from the launcher and its Help button opens its manual page", as
   await act(async () => fireEvent.click(within(okr).getByRole("button", { name: "Help" })));
   await waitFor(() => expect(ui().getByRole("dialog", { name: "Manual" }).querySelector("h1")!.textContent).toBe("OKR"));
 });
+
+test("Settings switches the language at once and reports it; the page language follows", async () => {
+  const changes: string[] = [];
+  const layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} initialLocale="en" onLocaleChange={(l) => void changes.push(l)} />);
+  const select = await waitFor(() => ui().getByRole("combobox", { name: "Language" }) as HTMLSelectElement);
+  expect([...select.options].map((o) => o.textContent)).toEqual(["English", "简体中文", "繁體中文", "日本語"]);
+  await act(async () => fireEvent.change(select, { target: { value: "ja" } }));
+  expect(document.documentElement.lang).toBe("ja");
+  expect(changes).toEqual(["en", "ja"]);
+});

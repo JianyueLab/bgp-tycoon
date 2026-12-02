@@ -1,0 +1,119 @@
+/**
+ * Localisation (spec §10): typed message keys, per-locale catalogues with fallback to `en`, an ICU-style
+ * formatter (`format.ts`) and `Intl` for numbers and money. The game stores player-facing text as `Text`
+ * (`{key, params}`); the desktop renders it in the current locale.
+ */
+import { formatNodes, parse, placeholders, type Formatters } from "./format.ts";
+import { en, type MessageKey, type Messages } from "./locales/en.ts";
+import { messages as ja } from "./locales/ja.ts";
+import { messages as zhCN } from "./locales/zh-CN.ts";
+import { messages as zhTW } from "./locales/zh-TW.ts";
+
+export { en, type MessageKey, type Messages } from "./locales/en.ts";
+export { parse, placeholders } from "./format.ts";
+
+export const LOCALES = ["en", "zh-CN", "zh-TW", "ja"] as const;
+export type Locale = (typeof LOCALES)[number];
+
+/** Each locale's name in its own language, for the Settings switch. */
+export const LOCALE_NAMES: Readonly<Record<Locale, string>> = { en: "English", "zh-CN": "简体中文", "zh-TW": "繁體中文", ja: "日本語" };
+
+export const CATALOGUES: Readonly<Record<Locale, Partial<Messages>>> = { en, "zh-CN": zhCN, "zh-TW": zhTW, ja };
+
+/** A param: plain text, a number, nested text, or a list of those. */
+export type Param = string | number | Text | readonly Param[];
+export type Params = Readonly<Record<string, Param>>;
+
+/** Player-facing text as the game stores it. */
+export interface Text {
+  key: MessageKey;
+  params?: Params;
+}
+
+/** Builds a `Text`; `params` is left out when there are none, so saves stay small. */
+export const tx = (key: MessageKey, params?: Params): Text => (params === undefined ? { key } : { key, params });
+
+export const isLocale = (v: unknown): v is Locale => typeof v === "string" && (LOCALES as readonly string[]).includes(v);
+export const isMessageKey = (v: unknown): v is MessageKey => typeof v === "string" && Object.hasOwn(en, v);
+
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** Whether `v` is a well-formed param (for the save codec). */
+export function isParam(v: unknown): v is Param {
+  if (typeof v === "string") return true;
+  if (typeof v === "number") return Number.isFinite(v);
+  if (Array.isArray(v)) return v.every(isParam);
+  return isText(v);
+}
+
+/** Whether `v` is a well-formed `Text` with a known key (for the save codec). */
+export function isText(v: unknown): v is Text {
+  if (!isObject(v) || !isMessageKey(v.key)) return false;
+  if (Object.keys(v).some((k) => k !== "key" && k !== "params")) return false;
+  if (v.params === undefined) return !("params" in v);
+  return isObject(v.params) && Object.values(v.params).every(isParam);
+}
+
+/** The first supported locale among the browser's languages; `en` when none is. */
+export function detectLocale(languages: readonly string[]): Locale {
+  for (const raw of languages) {
+    const l = raw.toLowerCase();
+    if (l === "zh-tw" || l === "zh-hk" || l === "zh-mo" || l.startsWith("zh-hant")) return "zh-TW";
+    if (l.startsWith("zh")) return "zh-CN";
+    if (l.startsWith("ja")) return "ja";
+    if (l.startsWith("en")) return "en";
+  }
+  return "en";
+}
+
+/** The template for `key` in `locale`, falling back to `en`. */
+export const template = (locale: Locale, key: MessageKey): string => CATALOGUES[locale][key] ?? en[key];
+
+const numberFormats = new Map<Locale, Intl.NumberFormat>();
+const moneyFormats = new Map<Locale, Intl.NumberFormat>();
+const listFormats = new Map<Locale, Intl.ListFormat>();
+
+function cached<T>(map: Map<Locale, T>, locale: Locale, make: () => T): T {
+  let f = map.get(locale);
+  if (!f) map.set(locale, (f = make()));
+  return f;
+}
+
+export const formatNumber = (locale: Locale, n: number): string => cached(numberFormats, locale, () => new Intl.NumberFormat(locale)).format(n);
+
+/** Dollars: whole amounts without cents (`$66,227`), rates with up to two decimals (`$1.85`). */
+export const formatMoney = (locale: Locale, n: number): string =>
+  cached(moneyFormats, locale, () => new Intl.NumberFormat(locale, { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: 0, maximumFractionDigits: 2 })).format(n);
+
+export const formatList = (locale: Locale, items: readonly string[]): string => cached(listFormats, locale, () => new Intl.ListFormat(locale, { type: "conjunction" })).format(items);
+
+/** A game day ("Day 12"). */
+export const formatDay = (locale: Locale, day: number): string => t(locale, "common.day", { day });
+
+const formatterCache = new Map<Locale, Formatters<Param>>();
+const formatters = (locale: Locale): Formatters<Param> => cached(formatterCache, locale, () => makeFormatters(locale));
+
+function makeFormatters(locale: Locale): Formatters<Param> {
+  const f: Formatters<Param> = {
+    locale,
+    value: (v) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : Array.isArray(v) ? v.map(f.value).join(", ") : render(locale, v as Text)),
+    number: (n) => formatNumber(locale, n),
+    money: (n) => formatMoney(locale, n),
+    list: (items) => formatList(locale, items),
+  };
+  return f;
+}
+
+/** The message `key` in `locale` with `params` filled in. */
+export function t(locale: Locale, key: MessageKey, params: Params = {}): string {
+  return formatNodes(parse(template(locale, key)), params, formatters(locale));
+}
+
+/** Renders stored text in `locale`. */
+export const render = (locale: Locale, text: Text): string => t(locale, text.key, text.params);
+
+/** Renders stored text in English: for tests and logs. */
+export const english = (text: Text): string => render("en", text);
+
+/** Placeholders `key` uses in `en`; a translation must use the same ones. */
+export const enPlaceholders = (key: MessageKey): Set<string> => placeholders(en[key]);

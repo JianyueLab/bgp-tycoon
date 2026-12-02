@@ -1,0 +1,75 @@
+import { expect, test } from "bun:test";
+import { formatNodes, parse, placeholders } from "./format.ts";
+import { CATALOGUES, detectLocale, en, english, formatMoney, isText, LOCALES, t, template, tx, type MessageKey } from "./index.ts";
+
+const plain = {
+  locale: "en",
+  value: (v: unknown) => String(v),
+  number: (n: number) => n.toLocaleString("en-US"),
+  money: (n: number) => `$${n}`,
+  list: (items: string[]) => items.join(" & "),
+};
+const fmt = (src: string, params: Record<string, unknown> = {}) => formatNodes(parse(src), params, plain);
+
+test("placeholders, typed args, plural and select", () => {
+  expect(fmt("Hello {name}, AS{asn}", { name: "Dana", asn: 64500 })).toBe("Hello Dana, AS64500");
+  expect(fmt("{n, number} Mbps for {p, money}", { n: 12000, p: 5 })).toBe("12,000 Mbps for $5");
+  expect(fmt("{xs, list} / {xs, lines}", { xs: ["a", "b"] })).toBe("a & b / a\nb");
+  const pl = "{n, plural, =0 {none} one {# day} other {# days}}";
+  expect([0, 1, 2].map((n) => fmt(pl, { n }))).toEqual(["none", "1 day", "2 days"]);
+  expect(fmt("{k, select, a {Alpha {x}} other {Other}}", { k: "a", x: 1 })).toBe("Alpha 1");
+  expect(fmt("{k, select, a {Alpha} other {Other}}", { k: "z" })).toBe("Other");
+  expect(fmt("missing {gone}")).toBe("missing {gone}");
+  expect([...placeholders("{a} {n, plural, one {# {b}} other {{c}}}")]).toEqual(["a", "n", "b", "c"]);
+});
+
+test("malformed templates throw", () => {
+  for (const bad of ["{", "}", "{n, plural, one {x}}", "{n, plural}", "{}", "{a b, c, d}"]) expect(() => parse(bad)).toThrow();
+});
+
+test("every en template parses", () => {
+  for (const [key, src] of Object.entries(en)) expect(() => parse(src), key).not.toThrow();
+});
+
+test("translations use known keys and the en placeholders", () => {
+  for (const locale of LOCALES) {
+    for (const [key, src] of Object.entries(CATALOGUES[locale])) {
+      expect(Object.hasOwn(en, key), `${locale} ${key}`).toBe(true);
+      expect([...placeholders(src!)].sort(), `${locale} ${key}`).toEqual([...placeholders(en[key as MessageKey])].sort());
+    }
+  }
+});
+
+test("a missing translation falls back to en", () => {
+  for (const locale of LOCALES) if (!CATALOGUES[locale]["common.day"]) expect(template(locale, "common.day")).toBe(en["common.day"]);
+  expect(t("en", "common.day", { day: 12 })).toBe("Day 12");
+});
+
+test("Text: nested params render, and validation rejects unknown keys and bad params", () => {
+  const text = tx("common.day", { day: tx("common.day", { day: 3 }) });
+  expect(english(text)).toBe("Day Day 3");
+  expect(isText(text)).toBe(true);
+  expect(isText({ key: "common.day" })).toBe(true);
+  expect(isText({ key: "no.such" })).toBe(false);
+  expect(isText({ key: "common.day", params: { day: null } })).toBe(false);
+  expect(isText({ key: "common.day", params: { day: [1, "a", { key: "common.day" }] } })).toBe(true);
+  expect(isText({ key: "common.day", extra: 1 })).toBe(false);
+  expect(isText("Day 3")).toBe(false);
+});
+
+test("money keeps whole dollars whole and rates to cents", () => {
+  expect(formatMoney("en", 66227)).toBe("$66,227");
+  expect(formatMoney("en", 1.85)).toBe("$1.85");
+  expect(formatMoney("en", -500)).toBe("-$500");
+});
+
+test("browser languages pick a locale", () => {
+  expect(detectLocale(["zh-TW", "en"])).toBe("zh-TW");
+  expect(detectLocale(["zh-Hant-HK"])).toBe("zh-TW");
+  expect(detectLocale(["zh-Hans-CN"])).toBe("zh-CN");
+  expect(detectLocale(["zh"])).toBe("zh-CN");
+  expect(detectLocale(["ja-JP"])).toBe("ja");
+  expect(detectLocale(["fr-FR", "ja"])).toBe("ja");
+  expect(detectLocale(["fr-FR"])).toBe("en");
+  expect(detectLocale([])).toBe("en");
+});
