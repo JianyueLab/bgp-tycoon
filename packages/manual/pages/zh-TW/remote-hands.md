@@ -12,11 +12,11 @@ topics: remote-hands
 
 |操作|範例|
 |---|---|
-|install|把已到貨的設備上架到 U 20|
-|insert optic|在 r2 eth3 插入一個 `SFP+-10G-LR`|
-|cable|用跳線把 r2 eth3 接到配線架 1 的埠 4|
-|uncable|拔除 r2 eth3 的線|
-|power|把 r2 的 PSU 2 改接到供電路 B|
+|安裝|把已到貨的設備上架到 U 20|
+|插入 optic|在 r2 eth3 插入一個 `SFP+-10G-LR`|
+|接線|用跳線把 r2 eth3 接到配線架 1 的埠 4|
+|拆線|拔除 r2 eth3 的線|
+|供電|把 r2 的 PSU 2 改接到供電路 B|
 |cross-connect|把客戶的 cross-connect（交叉連接）交付到某個配線架埠，或改接到另一個埠|
 
 每項工作 $150，1 到 2 個工作日完成。工作日是週一到週五；遊戲第 1 天是週一。工作完成時會收到郵件。

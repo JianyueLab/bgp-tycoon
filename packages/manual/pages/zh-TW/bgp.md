@@ -25,12 +25,12 @@ topics: bgp
 
 一條 BGP 路由就是一個前綴加上一組屬性：
 
-- **AS path：**通告途經的各個 AS，最近的排在最前面。最後一個 AS 是起源。路由器會丟棄路徑中已含有自己 AS 的路由，藉此避免迴圈。
+- **AS path：**宣告途經的各個 AS，最近的排在最前面。最後一個 AS 是起源。路由器會丟棄路徑中已含有自己 AS 的路由，藉此避免迴圈。
 - **Next hop（下一跳）：**流量要轉送到的位址。
 - **Local preference（local-pref，本地優先權）：**你在匯入時指定的數值，只在你的 AS 內部有效。預設為 100。
 - **MED**（multi-exit discriminator，多出口鑑別值）：鄰居給的提示，告訴你在多條鏈路中該用哪一條進入它的網路。數值越低越好。
 - **Community（路由標記）：**例如 `(64600, 100)` 這類標籤，網路之間用來互相傳遞訊息：路由從哪裡學到，或該如何處理。
-- **Origin：**路由進入 BGP 的方式：IGP、EGP 或 incomplete。
+- **Origin（起源）：**路由進入 BGP 的方式：IGP、EGP 或 incomplete。
 
 ## 最佳路徑選擇 {#best-path-selection}
 

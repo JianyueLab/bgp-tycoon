@@ -12,7 +12,7 @@ Show the manual page for TOPIC, e.g. man birdc, man bird-bgp, man ospf.
 In the pager: space next page, b previous page, / search, n next match, q quit.
 ```
 
-每一頁都列有它的主題；所有指令名稱都是主題。`COMMAND --help` 會印出指令的簡短說明，不開啟分頁器。[手冊 App](app-manual.md)也會顯示同樣的頁面，並提供搜尋和連結。
+每一頁都列有它的主題；所有指令名稱都是主題。`COMMAND --help` 會印出指令的簡短說明，不開啟分頁器。[手冊應用程式](app-manual.md)也會顯示同樣的頁面，並提供搜尋和連結。
 
 一些實用的主題：
 

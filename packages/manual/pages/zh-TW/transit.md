@@ -4,7 +4,7 @@ section: Concepts
 order: 6
 topics: transit, 95th-percentile, commit
 ---
-transit（上游網際網路接入）供應商賣給你通往整個網際網路的存取。他們會送給你 full table（完整路由表）或 default route（預設路由），並把你的前綴通告給其他所有人。
+transit（上游網際網路接入）供應商賣給你通往整個網際網路的存取。他們會送給你 full table（完整路由表）或 default route（預設路由），並把你的前綴宣告給其他所有人。
 
 ## Transit 如何計價 {#how-transit-is-priced}
 

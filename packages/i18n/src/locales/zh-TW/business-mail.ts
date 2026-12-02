@@ -11,7 +11,7 @@ export const businessMail: Partial<Messages> = {
 {what}我們正在 City1 資料中心尋找 IP transit（上游網際網路接入）：
 
   預期流量：   尖峰約 {mbps} Mbps
-  BGP：        需要，我們有自己的 AS（AS{asn}）和 prefix
+  BGP：        需要，我們有自己的 AS（AS{asn}）和前綴
   交付：       簽約後 {days} 個工作日內
   合約期：     {months} 個月
 
@@ -69,8 +69,8 @@ City1 Datacenter NOC`,
   Your AS:       AS{playerAsn}
   Our prefixes:  {prefix4}, {prefix6}
 
-兩個 prefix 的 route object 與 ROA 都已登記在 IRR（origin AS{asn}）。請傳送 full table 給我們
-（或至少 default route），並將我們的 prefix 向外宣告。
+兩個前綴的 route object 與 ROA 都已登記在 IRR（起源 AS{asn}）。請傳送 full table 給我們
+（或至少 default route），並將我們的前綴向外宣告。
 {vx}
 {name}`,
   "mail.cabled.vx": `

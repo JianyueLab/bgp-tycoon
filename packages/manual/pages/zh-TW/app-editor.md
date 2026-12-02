@@ -16,6 +16,10 @@ topics: editor
 
 `/etc/bird` 下的檔案以 BIRD 設定標示。`.network` 檔案以 INI 風格的 networkd 檔案標示。vendor-x 路由器上的檔案（位於 `/var/tmp`，或任何以 `.set` 結尾的檔案）以 vendor-x 設定標示：指令、陳述式、介面名稱和位址。其他檔案則是純文字。
 
+## 縮排 {#indentation}
+
+Tab 會在游標處插入兩個空格，這也是本手冊所有範例使用的縮排。選取多行時，Tab 會將它們全部縮排，Shift+Tab 則減少一層縮排。若要把鍵盤焦點移出編輯器，請先按 Esc 再按 Tab。
+
 ## Vim 模式 {#vim-mode}
 
 勾選 **Vim** 即可使用 Vim 按鍵。在 Vim 模式中：

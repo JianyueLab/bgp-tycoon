@@ -10,15 +10,15 @@ topics: browser, portal
 |---|---|
 |`portal.rir.example`|你的區域網際網路註冊管理機構（RIR）：位址、ROA（路由起源授權）和 IRR 物件|
 |`portal.upstream-a.net`、`portal.upstream-b.net`|你的 transit（上游網際網路接入）供應商的客戶入口網站|
-|`my.city1-ix.net`|City1-IX 的成員入口網站|
+|`my.city1-ix.net`|City1-IX 的會員入口網站|
 
 每個網站都有自己的區塊，列在網站標頭下方。
 
 ## RIR 入口網站 {#rir-portal}
 
-- **Resources：**你持有的位址區塊，若某個區塊沒有 route object 或 ROA 會顯示警告；你申請更多位址空間的申請及其狀態；附理由申請 IPv4 或 IPv6 區塊的表單；以及 RIR 要求補充資料時的回覆表單。請參閱 [RIR 與 IRR](registry.md#applying-for-addresses)。
-- **ROAs：**為你的位址空間建立和移除 ROA。請參閱 [RPKI](rpki.md)。
-- **IRR objects：**你的 `route` 和 `route6` 物件，各自附有 RPKI 狀態，以及你的 as-set。上游和 route server 依這些資料建立前綴過濾器，所以這裡的變更會立即影響網路。請參閱 [RIR 與 IRR](registry.md#irr-objects)。
+- **資源：**你持有的位址區塊，若某個區塊沒有 route object 或 ROA 會顯示警告；你申請更多位址空間的申請及其狀態；附理由申請 IPv4 或 IPv6 區塊的表單；以及 RIR 要求補充資料時的回覆表單。請參閱 [RIR 與 IRR](registry.md#applying-for-addresses)。
+- **ROA：**為你的位址空間建立和移除 ROA。請參閱 [RPKI](rpki.md)。
+- **IRR 物件：**你的 `route` 和 `route6` 物件，各自附有 RPKI 狀態，以及你的 as-set。上游和 route server 依這些資料建立前綴過濾器，所以這裡的變更會立即影響網路。請參閱 [RIR 與 IRR](registry.md#irr-objects)。
 
 由客戶維護的物件會以客戶為維護者列出，只有客戶能移除它們。
 
@@ -28,4 +28,4 @@ topics: browser, portal
 
 ## IX 入口網站 {#ix-portal}
 
-交換中心的成員及其 AS 號碼、peering 政策和 peering LAN 位址；它的 route server；埠價格；以及 peering 請求。在你還沒有埠之前就能瀏覽。請參閱[網際網路交換中心](ix.md)。
+交換中心的會員及其 AS 號碼、peering 政策和 peering LAN 位址；它的 route server；埠價格；以及 peering 請求。在你還沒有埠之前就能瀏覽。請參閱[網際網路交換中心](ix.md)。
