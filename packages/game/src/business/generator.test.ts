@@ -189,3 +189,24 @@ test("the invoice complaint only comes after an invoice with a burst charge", ()
   s.finance.bills.push({ ...bill, id: "B-10", month: 2, lines: [...bill.lines, { label: "Burst 40 Mbps over commit (95th 240 Mbps) × $7", amount: 280 }] });
   expect(applies()).toBe(true);
 });
+
+test("transit contracts renew automatically even before open play starts", () => {
+  const s = newState(3);
+  expect(s.business.story).toBe(0);
+  const a = s.finance.contracts.find((k) => k.counterparty === "Upstream A")!;
+  const end = a.end;
+  morning(s, end - RENEWAL_NOTICE - s.day);
+  expect(a.end).toBe(end + 12 * 28);
+  expect(s.mail.at(-1)!.subject).toBe(`Contract ${a.id} renewed until day ${a.end}`);
+});
+
+test("a one-month customer contract is asked to renew once it is live", () => {
+  const { s, k } = live(3, 1);
+  expect(k.end - k.start).toBeLessThan(RENEWAL_NOTICE);
+  morning(s);
+  const asks = () => s.mail.filter((m) => m.action?.kind === "renew" && m.action.contract === k.id).length;
+  expect(asks()).toBe(1);
+  morning(s, 3);
+  expect(asks()).toBe(1);
+  expect(renew(s, k.id).end).toBe(k.start + 2 * 28 - 1);
+});

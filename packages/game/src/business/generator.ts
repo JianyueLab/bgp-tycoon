@@ -44,23 +44,33 @@ export function renew(s: GameState, contractId: string): Contract {
   if (k.party !== "customer") throw new Error(`${contractId} is a supplier contract`);
   const c = customerByContract(s, contractId);
   if (c.state === "churned" || s.day > k.end) throw new Error(`${contractId} has ended`);
-  if (k.end - s.day > RENEWAL_NOTICE) throw new Error(`${contractId} is not up for renewal before day ${k.end - RENEWAL_NOTICE}`);
+  if (s.day < renewalDay(k)) throw new Error(`${contractId} is not up for renewal before day ${renewalDay(k)}`);
   k.end += k.termMonths * MONTH_DAYS;
   send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: `Renewed: ${k.id} until day ${k.end}`, body: `Thank you, we are glad to stay for another ${k.termMonths} months.\n\n${c.name}` });
   return k;
 }
 
-function renewals(s: GameState): void {
+/** The day a contract's renewal comes up: 30 days before its end, or its start for a term shorter than that. */
+export const renewalDay = (k: Contract): number => Math.max(k.start, k.end - RENEWAL_NOTICE);
+
+/** Whether the customer already asked to renew this term (a short term comes up before it is even delivered). */
+const askedToRenew = (s: GameState, k: Contract): boolean => s.mail.some((m) => m.action?.kind === "renew" && m.action.contract === k.id && m.day >= renewalDay(k));
+
+/** Transit contracts renew automatically: they run from day 1, before open play starts. */
+function supplierRenewals(s: GameState): void {
   for (const k of s.finance.contracts) {
-    if (k.live === null) continue;
-    if (k.party === "supplier" && s.day === k.end - RENEWAL_NOTICE) {
-      k.end += k.termMonths * MONTH_DAYS;
-      send(s, { thread: `renewal-${k.id}`, from: `${k.counterparty} Billing <billing@${k.counterparty.toLowerCase().replace(/[^a-z]+/g, "-")}.example>`, subject: `Contract ${k.id} renewed until day ${k.end}`, body: `Your transit contract ${k.id} renews automatically for another ${k.termMonths} months at the same terms.\n\n${k.counterparty}` });
-    }
-    if (k.party !== "customer") continue;
+    if (k.party !== "supplier" || k.live === null || s.day !== renewalDay(k)) continue;
+    k.end += k.termMonths * MONTH_DAYS;
+    send(s, { thread: `renewal-${k.id}`, from: `${k.counterparty} Billing <billing@${k.counterparty.toLowerCase().replace(/[^a-z]+/g, "-")}.example>`, subject: `Contract ${k.id} renewed until day ${k.end}`, body: `Your transit contract ${k.id} renews automatically for another ${k.termMonths} months at the same terms.\n\n${k.counterparty}` });
+  }
+}
+
+function customerRenewals(s: GameState): void {
+  for (const k of s.finance.contracts) {
+    if (k.party !== "customer" || k.live === null) continue;
     const c = customerByContract(s, k.id);
     if (c.state === "churned") continue;
-    if (s.day === k.end - RENEWAL_NOTICE) {
+    if (s.day >= renewalDay(k) && s.day <= k.end && !askedToRenew(s, k)) {
       send(s, {
         thread: `customer-${c.id}`,
         from: customerFrom(c),
@@ -160,11 +170,12 @@ RIR Hostmaster`,
   });
 }
 
-/** Morning part of the generator; nothing but upstream maintenance state changes before open play starts. */
+/** Morning part of the generator; before open play starts only upstream maintenance and transit renewals run. */
 export function generatorMorning(s: GameState): void {
   applySupplierMaintenance(s);
+  supplierRenewals(s);
   if (!generatorOn(s)) return;
-  renewals(s);
+  customerRenewals(s);
   rirReminder(s);
   if (!isWorkingDay(s.day)) return;
   events(s);
