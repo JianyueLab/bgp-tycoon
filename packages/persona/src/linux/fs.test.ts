@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { appendLog, filesIn, isDir, isWritable, listDir, resolvePath } from "./fs.ts";
+import { appendLog, filesIn, isDir, isFile, isWritable, listDir, makeDir, removeTree, resolvePath, touchesReadOnly } from "./fs.ts";
 
 test("resolvePath handles ~, ., .. and repeated slashes", () => {
   expect(resolvePath("/root", "~/x")).toBe("/root/x");
@@ -34,6 +34,29 @@ test("writability: not under /run or /var/log, parent must exist, not a director
   expect(isWritable({}, "/var/log/bird.log")).toBe(false);
   expect(isWritable({}, "/nope/x")).toBe(false);
   expect(isWritable({}, "/etc")).toBe(false);
+});
+
+test("mkdir markers make empty directories; removing a last file keeps its directory", () => {
+  const fs: Record<string, string> = {};
+  makeDir(fs, "/etc/bird/peers");
+  expect(isDir(fs, "/etc/bird/peers")).toBe(true);
+  expect(isFile(fs, "/etc/bird/peers/")).toBe(false);
+  expect(listDir(fs, "/etc/bird")).toEqual([{ name: "peers", dir: true }]);
+  expect(filesIn(fs, "/etc/bird", ".conf")).toEqual([]);
+  fs["/srv/a/b.txt"] = "x";
+  removeTree(fs, "/srv/a/b.txt");
+  expect(isDir(fs, "/srv/a")).toBe(true);
+  removeTree(fs, "/srv");
+  expect(isDir(fs, "/srv")).toBe(false);
+  expect(fs).toEqual({ "/etc/bird/peers/": "" });
+});
+
+test("touchesReadOnly: under /run or /var/log, or holding one of them", () => {
+  expect(touchesReadOnly("/run")).toBe(true);
+  expect(touchesReadOnly("/var")).toBe(true);
+  expect(touchesReadOnly("/var/log/bird.log")).toBe(true);
+  expect(touchesReadOnly("/etc")).toBe(false);
+  expect(touchesReadOnly("/variable")).toBe(false);
 });
 
 test("appendLog keeps the last lines", () => {

@@ -164,3 +164,51 @@ describe("birdc configure", () => {
     expect(run("birdc configure").output.split("\n").at(-1)).toBe("/etc/bird/bird.conf:1:1 Cannot determine router ID, please configure it manually");
   });
 });
+
+describe("birdc configure with include", () => {
+  const PEER_A = "protocol bgp upstream_a {\n  local as 64512;\n  neighbor 198.51.100.0 as 64600;\n  ipv4 { import all; export none; };\n}\n";
+  const included = (): LinuxHost => {
+    const host = blank();
+    host.fs["/etc/bird/bird.conf"] = 'router id 203.0.113.1;\nprotocol device {}\ninclude "peers/*.conf";\n';
+    host.fs["/etc/bird/peers/a.conf"] = PEER_A;
+    return host;
+  };
+
+  test("applies the included files and snapshots each under /run/bird/include", () => {
+    const host = included();
+    const run = sh(host);
+    run("networkctl reload");
+    expect(run("birdc configure").output.split("\n").at(-1)).toBe("Reconfigured");
+    expect(host.applied!.bgp?.sessions.map((s) => s.name)).toEqual(["upstream_a"]);
+    expect(host.fs["/run/bird/include/etc/bird/peers/a.conf"]).toBe(PEER_A);
+  });
+
+  test("a later reload and birdc show use the applied included files, not later edits", () => {
+    const host = included();
+    const run = sh(host);
+    run("networkctl reload");
+    run("birdc configure");
+    host.fs["/etc/bird/peers/a.conf"] = "this is broken";
+    host.fs["/etc/bird/peers/b.conf"] = PEER_A.replaceAll("upstream_a", "upstream_b").replace("198.51.100.0 as 64600", "198.51.100.2 as 64700");
+    run("networkctl reload");
+    expect(host.applied!.bgp?.sessions.map((s) => s.name)).toEqual(["upstream_a"]);
+    expect(run("birdc show protocols").output).toContain("upstream_a");
+    expect(run("birdc show protocols").output).not.toContain("upstream_b");
+  });
+
+  test("an error in an included file names that file; reconfiguring drops files no longer included", () => {
+    const host = included();
+    const run = sh(host);
+    run("networkctl reload");
+    run("birdc configure");
+    host.fs["/etc/bird/peers/a.conf"] = PEER_A.replace("local as 64512;", "local as 64512");
+    const err = "/etc/bird/peers/a.conf:3:3 syntax error, unexpected 'neighbor', expecting ';'";
+    expect(run("birdc configure").output.split("\n").at(-1)).toBe(err);
+    expect(host.fs["/var/log/bird.log"]!.trimEnd().split("\n").at(-1)).toBe(`<ERR> ${err}`);
+    expect(host.fs["/run/bird/include/etc/bird/peers/a.conf"]).toBe(PEER_A);
+    run("rm -r /etc/bird/peers");
+    expect(run("birdc configure").output.split("\n").at(-1)).toBe("Reconfigured");
+    expect(host.fs["/run/bird/include/etc/bird/peers/a.conf"]).toBeUndefined();
+    expect(host.applied!.bgp).toBeNull();
+  });
+});

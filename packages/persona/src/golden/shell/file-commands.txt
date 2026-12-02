@@ -1,0 +1,96 @@
+$ cd /etc/systemd/network
+$ cp 10-eth1.network upstream-a.conf
+$ ls
+05-lo.network  10-eth1.network  upstream-a.conf
+$ mv upstream-a.conf 20-upstream-a.network
+$ ls -l
+total 12
+-rw-r--r-- 1 root root    50 Jan  1 00:00 05-lo.network
+-rw-r--r-- 1 root root    82 Jan  1 00:00 10-eth1.network
+-rw-r--r-- 1 root root    82 Jan  1 00:00 20-upstream-a.network
+$ mv nope.conf x.network
+mv: cannot stat 'nope.conf': No such file or directory
+$ mv 20-upstream-a.network /nope/x.network
+mv: cannot move '20-upstream-a.network' to '/nope/x.network': No such file or directory
+$ mv 20-upstream-a.network /run/systemd/network/
+mv: cannot move '20-upstream-a.network' to '/run/systemd/network/20-upstream-a.network': Read-only file system
+$ rm 20-upstream-a.network
+$ rm 20-upstream-a.network
+rm: cannot remove '20-upstream-a.network': No such file or directory
+$ rm -f 20-upstream-a.network
+$ mkdir /etc/bird/peers
+$ mkdir /etc/bird/peers
+mkdir: cannot create directory '/etc/bird/peers': File exists
+$ mkdir /etc/bird/a/b
+mkdir: cannot create directory '/etc/bird/a/b': No such file or directory
+$ mkdir -p /etc/bird/a/b
+$ mkdir /run/x
+mkdir: cannot create directory '/run/x': Read-only file system
+$ ls /etc/bird
+a  bird.conf  peers
+$ ls /etc/bird/a
+b
+$ touch /etc/bird/peers/a.conf /etc/bird/peers/b.conf /nope/c.conf
+touch: cannot touch '/nope/c.conf': No such file or directory
+$ ls /etc/bird/peers
+a.conf  b.conf
+$ cp /etc/bird/peers /tmp
+cp: -r not specified; omitting directory '/etc/bird/peers'
+$ cp -r /etc/bird/peers /root
+$ ls /root /root/peers
+/root:
+notes.txt  peers
+
+/root/peers:
+a.conf  b.conf
+$ cp /etc/bird/peers/a.conf /etc/bird/peers/b.conf /root/notes.txt
+cp: target '/root/notes.txt' is not a directory
+$ cp -r /root/peers /root/peers/sub
+cp: cannot copy a directory, '/root/peers', into itself, '/root/peers/sub'
+$ rmdir /etc/bird/peers
+rmdir: failed to remove '/etc/bird/peers': Directory not empty
+$ rm /etc/bird/peers
+rm: cannot remove '/etc/bird/peers': Is a directory
+$ rm -r /etc/bird/peers
+$ ls /etc/bird
+a  bird.conf
+$ rmdir /etc/bird/a/b /etc/bird/a
+$ ls /etc/bird
+bird.conf
+$ mv /root/peers /etc/bird
+$ ls /etc/bird/peers /root
+/etc/bird/peers:
+a.conf  b.conf
+
+/root:
+notes.txt
+$ rm /var/log/bird.log
+rm: cannot remove '/var/log/bird.log': Read-only file system
+$ rm -r /var
+rm: cannot remove '/var': Read-only file system
+$ rmdir /run
+rmdir: failed to remove '/run': Directory not empty
+$ touch /run/bird/x
+touch: cannot touch '/run/bird/x': Read-only file system
+$ mv /etc/bird /etc/bird2
+mv: cannot move '/etc/bird' to '/etc/bird2': Device or resource busy
+$ rm -x f
+rm: invalid option -- 'x'
+Try 'rm --help' for more information.
+$ rm --recursive f
+rm: unrecognized option '--recursive'
+Try 'rm --help' for more information.
+$ mv onlyone
+mv: missing destination file operand after 'onlyone'
+Try 'mv --help' for more information.
+$ cp
+cp: missing file operand
+Try 'cp --help' for more information.
+$ mkdir
+mkdir: missing operand
+Try 'mkdir --help' for more information.
+$ rm
+rm: missing operand
+Try 'rm --help' for more information.
+$ ls /etc/systemd/network
+05-lo.network  10-eth1.network
