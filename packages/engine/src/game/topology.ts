@@ -47,23 +47,30 @@ export function placement(w: World, a: Router, b: Router): { kind: LinkKind; lat
 }
 
 /**
- * Throws unless `r` has a free port for one more service of `speedMbps`. A port runs any speed up to its maximum:
- * services up to 10G take a 10G port, or a fast port when the 10G ones are used up; faster services take a fast
- * port (up to the model's `fastPortMbps`). AI routers are not limited. `except`: an interface whose port is being
- * re-sized, counted as free.
+ * Why `r` has no free port for one more service of `speedMbps`, or null when it has one. A port runs any speed up to
+ * its maximum: services up to 10G take a 10G port, or a fast port when the 10G ones are used up; faster services take
+ * a fast port (up to the model's `fastPortMbps`). AI routers are not limited. `except`: an interface whose port is
+ * being re-sized, counted as free. The UI offers only speeds without a problem.
  */
-export function checkPort(w: World, r: Router, speedMbps: number, except: string | null = null): void {
-  if (r.asn !== w.playerAsn) return;
+export function portProblem(w: World, r: Router, speedMbps: number, except: string | null = null): string | null {
+  if (r.asn !== w.playerAsn) return null;
   const model = ROUTER_MODELS[r.model];
   const fastName = `${model.fastPortMbps / 1000}G`;
   const ports = `${model.id}: ${model.ports10g} × 10G, ${model.ports100g} × ${fastName}`;
-  if (speedMbps > model.fastPortMbps) reject(`${r.hostname} has no port for ${speedMbps / 1000}G (${ports})`);
+  if (speedMbps > model.fastPortMbps) return `${r.hostname} has no port for ${speedMbps / 1000}G (${ports})`;
   const used = r.interfaces.filter((i) => i.name !== "lo" && i.name !== except);
   const slow = used.filter((i) => i.speedMbps <= PORT_10G_MBPS).length + (speedMbps <= PORT_10G_MBPS ? 1 : 0);
   const fast = used.filter((i) => i.speedMbps > PORT_10G_MBPS).length + (speedMbps > PORT_10G_MBPS ? 1 : 0);
   if (fast > model.ports100g || slow > model.ports10g + model.ports100g - fast) {
-    reject(`${r.hostname} has no free ${speedMbps > PORT_10G_MBPS ? fastName : "10G"} port (${ports})`);
+    return `${r.hostname} has no free ${speedMbps > PORT_10G_MBPS ? fastName : "10G"} port (${ports})`;
   }
+  return null;
+}
+
+/** Throws the `portProblem`, if any. */
+export function checkPort(w: World, r: Router, speedMbps: number, except: string | null = null): void {
+  const problem = portProblem(w, r, speedMbps, except);
+  if (problem !== null) reject(problem);
 }
 
 /** Lowest unused `ethN` name. */

@@ -28,7 +28,7 @@ export function OrderTransit() {
   if (!w) return null;
   const routers = playerRouters(w);
   const r = routers.find((x) => x.id === routerId) ?? routers[0];
-  const speeds = r ? speedChoices(w, [r]) : [];
+  const speeds = r ? speedChoices(w, [{ router: r }]) : [];
   const portMbps = speeds.includes(port) ? port : (speeds.at(-1) ?? port);
   const valid = validCommit(commit, portMbps);
   // Providers with a router in the city of `r`, priced at a valid size so the list does not flicker while typing.

@@ -6,9 +6,8 @@ import {
   METRO_SETUP,
   placement,
   PNI_MBPS,
-  PORT_10G_MBPS,
+  portProblem,
   PORT_SPEEDS_MBPS,
-  ROUTER_MODELS,
   routerPowerMonthly,
   routerPriceCents,
   ROUTERS_PER_RACK,
@@ -82,13 +81,12 @@ export function transitQuote(w: World, provider: As, router: Router, portMbps: n
   return { kind: c.kind, setup: c.setup, ...transitMonthly(provider.kind, c.monthly, commitMbps, p95Mbps) };
 }
 
-/** Service speeds every one of `routers` has a port type for (AI routers are not limited). */
-export function speedChoices(w: World, routers: readonly Router[]): number[] {
-  const max = Math.min(...routers.filter((r) => r.asn === w.playerAsn).map((r) => {
-    const m = ROUTER_MODELS[r.model];
-    return m.ports100g > 0 ? m.fastPortMbps : PORT_10G_MBPS;
-  }));
-  return PORT_SPEEDS_MBPS.filter((s) => s <= max);
+/** One end of a link to price: its router and, when resizing, the interface whose port is counted as free. */
+export interface LinkEnd { router: Router; except?: string }
+
+/** Speeds every end has a free port for, as the engine checks them (`portProblem`; AI routers are not limited). */
+export function speedChoices(w: World, ends: readonly LinkEnd[]): number[] {
+  return PORT_SPEEDS_MBPS.filter((s) => ends.every((e) => portProblem(w, e.router, s, e.except ?? null) === null));
 }
 
 /** A private interconnect (one 10G port) to the AS's local router; null when it has none in the city. */

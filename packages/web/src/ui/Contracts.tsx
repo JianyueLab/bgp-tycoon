@@ -5,8 +5,8 @@ import type { View } from "../protocol.ts";
 import { asByAsn } from "./quote.ts";
 import { openResize } from "./uiState.ts";
 
-/** "1G commit / 10G port". */
-export const transitTerms = (t: TransitContract): string => `${speedLabel(t.commitMbps)} commit / ${speedLabel(t.portMbps)} port`;
+/** "1 Gbps commit / 10G port". */
+export const transitTerms = (t: TransitContract): string => `${mbps(t.commitMbps)} commit / ${speedLabel(t.portMbps)} port`;
 
 /** Today's load of a link in its busier direction. */
 const loadOf = (v: View, link: number): number => v.links.find((l) => l.id === link)?.mbps ?? 0;

@@ -173,6 +173,20 @@ describe("build modals", () => {
     expect(speeds()).toEqual(["1G", "10G", "25G", "40G", "100G"]);
   });
 
+  test("speeds need a free port: full fast ports leave 10G; a resize counts its own port as free", async () => {
+    engine().state.cash = 100_000_000;
+    await act({ type: "buyRouter", datacenter: homeDc(), model: "large" });
+    const [home, big] = playerIds();
+    // Home is a medium router: its four 100G ports carry 40G circuits.
+    for (let k = 0; k < 4; k++) await act({ type: "orderCircuit", a: home!, b: big!, mbps: 40_000 });
+    await open("circuit");
+    const speeds = () => [...(field("mbps") as HTMLSelectElement).options].map((o) => o.textContent);
+    expect(speeds()).toEqual(["1G", "10G"]);
+    openResize({ kind: "circuit", link: engine().state.circuits[0]!.link });
+    await flush();
+    expect(speeds()).toEqual(["1G", "10G", "25G", "40G", "100G"]);
+  });
+
   test("Join IX: port price, metro hop when needed", async () => {
     const w = engine().state.world;
     const home = w.routers[playerIds()[0]!]!;
@@ -234,7 +248,7 @@ describe("build modals", () => {
     await act({ type: "orderTransit", provider: provider.asn, router: home.id, portMbps: 10_000, commitMbps: 1000 });
     sent = [];
     await open("transit");
-    expect(root.querySelector("table.transit")!.textContent).toContain("1G commit / 10G port");
+    expect(root.querySelector("table.transit")!.textContent).toContain("1 Gbps commit / 10G port");
     button("Resize").click();
     await flush();
     expect(modal.value).toBe("resize");
@@ -280,6 +294,8 @@ describe("build modals", () => {
     openResize({ kind: "circuit", link: engine().state.circuits[0]!.link });
     await flush();
     const select = field("mbps") as HTMLSelectElement;
+    // The small end has only 10G ports.
+    expect([...select.options].map((o) => o.textContent)).toEqual(["1G", "10G"]);
     select.appendChild(Object.assign(document.createElement("option"), { value: "25000", textContent: "25G" }));
     await setField("mbps", 25_000);
     await confirm("Resize");

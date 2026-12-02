@@ -17,7 +17,7 @@ export function OrderCircuit() {
   const others = routers.filter((r) => r !== ra);
   const rb = others.find((r) => r.id === b) ?? others[0];
   // Speeds both ends have a port type for.
-  const speeds = ra && rb ? speedChoices(w, [ra, rb]) : [];
+  const speeds = ra && rb ? speedChoices(w, [{ router: ra }, { router: rb }]) : [];
   const mbps = speeds.includes(speed) ? speed : (speeds.at(-1) ?? speed);
   const q = ra && rb ? circuitQuote(w, ra, rb, mbps) : null;
   return (

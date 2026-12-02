@@ -24,7 +24,7 @@ function ResizeTransit({ provider }: { provider: number }) {
   if (!w || !v || !t) return null;
   const as = asByAsn(w, provider);
   const link = w.links[t.link]!;
-  const speeds = speedChoices(w, [w.routers[t.router]!]);
+  const speeds = speedChoices(w, [{ router: w.routers[link.a.router]!, except: link.a.iface }, { router: w.routers[link.b.router]!, except: link.b.iface }]);
   const valid = validCommit(commit, port);
   const p95 = percentile95(t.samples);
   const circuit = v.assets.circuits.find((c) => c.link === t.link)!;
@@ -65,7 +65,7 @@ function ResizeCircuit({ link }: { link: number }) {
   if (!w || !v || !c) return null;
   const l = w.links[link]!;
   const [ra, rb] = [w.routers[l.a.router]!, w.routers[l.b.router]!];
-  const speeds = speedChoices(w, [ra, rb]);
+  const speeds = speedChoices(w, [{ router: ra, except: l.a.iface }, { router: rb, except: l.b.iface }]);
   const q = { ...circuitQuote(w, ra, rb, speed), setup: 0 };
   return (
     <Modal title="Resize circuit" action={speed !== c.mbps ? { type: "resizeCircuit", circuit: link, mbps: speed } : null} confirm="Resize">

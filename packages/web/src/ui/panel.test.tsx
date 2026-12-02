@@ -129,7 +129,7 @@ describe("router panel", () => {
     await flush();
     const transit = root.querySelector(".router-panel table.transit tbody tr")!.textContent!;
     expect(transit).toContain(`AS${provider.asn}`);
-    expect(transit).toContain("1G commit / 10G port");
+    expect(transit).toContain("1 Gbps commit / 10G port");
     expect(transit).toContain("1.2 Gbps");
     const circuit = root.querySelector(".router-panel table.circuits tbody tr")!.textContent!;
     expect(circuit).toContain("1G");

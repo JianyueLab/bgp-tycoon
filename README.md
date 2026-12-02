@@ -74,7 +74,7 @@ dashed red when down), with BGP sessions as dotted lines to their peers (red whe
 
 **Router panel** (right). Hostname, model, datacenter and ports used. The interfaces table lists addresses
 (IPv4 and IPv6), what each port connects to and its load; the transit table shows each contract's terms
-("1G commit / 10G port"), today's load and the period's running 95th percentile; the circuits table lists the
+("1 Gbps commit / 10G port"), today's load and the period's running 95th percentile; the circuits table lists the
 backbone circuits with speed and load. Both have Resize. The sessions table lists every BGP session with peer,
 state and info. Open config, Open terminal and Sell (asks first).
 
