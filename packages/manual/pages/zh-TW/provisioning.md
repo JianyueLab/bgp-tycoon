@@ -4,23 +4,23 @@ section: Business
 order: 2
 topics: provisioning, loa, customer
 ---
-客戶簽約後，請在交付期限前交付它的埠。[Tickets](app-tickets.md) 中的開通工單會以檢查清單列出下列步驟。
+客戶簽約後，請在交付期限前交付它的埠。[工單](app-tickets.md)中的開通工單會以檢查清單列出下列步驟。
 
 ## 1. 寄送 LOA {#1-send-the-loa}
 
-授權書（LOA）告訴資料中心你接受客戶的線路。在客戶的簽約郵件上點選 **Send LOA to the datacenter**。資料中心會回覆說線路已進入它的 meet-me room（電信匯接室），編號為 cross-connect（交叉連接）`xc-cust-<id>`，但尚未交付給你。
+授權書（LOA）告訴資料中心你接受客戶的線路。在客戶的簽約郵件上點選 **將 LOA 寄給資料中心**。資料中心會回覆說線路已進入它的 meet-me room（電信匯接室），編號為 cross-connect（交叉連接）`xc-cust-<id>`，但尚未交付給你。
 
 ## 2. 訂購 cross-connect {#2-order-the-cross-connect}
 
-在 [DCIM](app-dcim.md) 中開啟放有你配線架的機櫃，點選一個空閒的配線架埠，再點選 **Deliver xc-cust-… here**。這是一件[遠端協助](remote-hands.md)工作：$150，1 到 2 個工作日完成。這段期間工單會等待資料中心。技術人員有時會把 cross-connect 接到隔壁的埠，所以工作完成後請確認它實際接在哪裡：連線表下方的 cross-connect 清單會顯示。
+在 [DCIM](app-dcim.md)中開啟放有你配線架的機櫃，點選一個空閒的配線架埠，再點選 **Deliver xc-cust-… here**。這是一件[遠端協助](remote-hands.md)工作：$150，1 到 2 個工作日完成。這段期間工單會等待資料中心。技術人員有時會把 cross-connect 接到隔壁的埠，所以工作完成後請確認它實際接在哪裡：連線表下方的 cross-connect 清單會顯示。
 
 ## 3. 接線 {#3-cable-it}
 
-在路由器的空閒埠插入一個 optic（光模組），並用跳線把該埠接到 cross-connect 所在的配線架埠。若已沒有庫存，請及早從 [Catalogue](app-catalogue.md) 訂購 optic 和跳線。請參閱[接線](dc-cabling.md)。鏈路一啟用，客戶就會寄來它的 BGP 資料：鏈路位址、AS 號碼和前綴。
+在路由器的空閒埠插入一個 optic（光模組），並用跳線把該埠接到 cross-connect 所在的配線架埠。若已沒有庫存，請及早從[產品目錄](app-catalogue.md)訂購 optic 和跳線。請參閱[接線](dc-cabling.md)。鏈路一啟用，客戶就會寄來它的 BGP 資料：鏈路位址、AS 號碼和前綴。
 
 ## 4. 檢查它的 IRR 資料 {#4-check-its-irr-data}
 
-在 RIR 入口網站（[Browser](app-browser.md)）中，它的 route object 和 ROA 會以客戶為維護者列出。把它的 AS 號碼加進你的 as-set：只有起源在你 as-set 中時，上游才會接受客戶的前綴。請參閱 [RIR 與 IRR](registry.md#irr-objects)。
+在 RIR 入口網站（[瀏覽器](app-browser.md)）中，它的 route object 和 ROA 會以客戶為維護者列出。把它的 AS 號碼加進你的 as-set：只有起源在你 as-set 中時，上游才會接受客戶的前綴。請參閱 [RIR 與 IRR](registry.md#irr-objects)。
 
 ## 5. 設定會話 {#5-configure-the-sessions}
 

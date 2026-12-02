@@ -4,7 +4,7 @@ section: vendor-x reference
 order: 1
 topics: vendor-x, vx, junos, configure, commit-confirmed, rollback
 ---
-`vendor-x` 是第二種設備系統，一種 Junos 風格的命令列。[vx-edge](ds-vx-edge.md) 執行的就是它。登入方式跟其他路由器一樣：在 [Terminal](app-terminal.md) 分頁中執行 `ssh r3`。這裡沒有 shell：你用指令修改設定，在 commit 之後才生效。`/var/tmp` 中的檔案讓你能在 [Editor](app-editor.md) 中撰寫設定再載入；請參閱[檔案](#files)。
+`vendor-x` 是第二種設備系統，一種 Junos 風格的命令列。[vx-edge](ds-vx-edge.md) 執行的就是它。登入方式跟其他路由器一樣：在[終端機](app-terminal.md)分頁中執行 `ssh r3`。這裡沒有 shell：你用指令修改設定，在 commit 之後才生效。`/var/tmp` 中的檔案讓你能在[編輯器](app-editor.md)中撰寫設定再載入；請參閱[檔案](#files)。
 
 ## 模式 {#modes}
 
@@ -40,7 +40,7 @@ noc@r3#
 |`ping ADDRESS [count N] [source ADDRESS]`|除非以 `count` 指定，否則 ping 五次|
 |`traceroute ADDRESS [source ADDRESS]`|通往某位址的路徑|
 |`file list`、`file show FILE`|`/var/tmp` 中的檔案|
-|`file edit FILE`|在 Editor 中開啟 `/var/tmp` 中的檔案（不存在時建立新檔）|
+|`file edit FILE`|在編輯器中開啟 `/var/tmp` 中的檔案（不存在時建立新檔）|
 |`help`|簡短的指令清單|
 |`exit`、`quit`|登出|
 
@@ -86,7 +86,7 @@ noc@r3# top
 
 ## 候選設定與已 commit 設定 {#candidate-and-committed-configuration}
 
-路由器執行的是**已 commit**的設定。`set` 和 `delete` 只會改變**候選**設定，也就是你編輯的副本。在 `commit` 之前，網路上什麼都不會改變。每台路由器只有一份候選設定，由所有 Terminal 分頁共用，離開設定模式後也會保留：候選設定中有未 commit 的變更時，`configure` 會提醒你。
+路由器執行的是**已 commit**的設定。`set` 和 `delete` 只會改變**候選**設定，也就是你編輯的副本。在 `commit` 之前，網路上什麼都不會改變。每台路由器只有一份候選設定，由所有終端機分頁共用，離開設定模式後也會保留：候選設定中有未 commit 的變更時，`configure` 會提醒你。
 
 `commit` 會先檢查整份候選設定。若有缺漏或錯誤，它會列出每個問題及其所屬的階層層級，且不做任何變更：
 
@@ -136,7 +136,7 @@ noc@r3# set protocols bgp grop upstream-a
 
 每台 vendor-x 路由器都有一個存放設定檔的 `/var/tmp` 目錄。不含 `/` 的檔名就是指該目錄中的檔案；其他位置的檔案會被拒絕。
 
-- `file edit r3.set` 會在 [Editor](app-editor.md) 中開啟檔案，並套用 vendor-x 語法標示。在那裡用 Ctrl+S 儲存。
+- `file edit r3.set` 會在[編輯器](app-editor.md)中開啟檔案，並套用 vendor-x 語法標示。在那裡用 Ctrl+S 儲存。
 - `load set r3.set`（設定模式）會逐行讀取檔案。每一行都是從階層頂層開始的 `set` 或 `delete` 指令；空行和以 `#` 開頭的行會略過。只要有任何一行錯誤，就什麼都不載入，錯誤訊息會指出是哪一行。之後用 `show | compare` 查看結果，再 `commit`。
 - `save r3.set` 把候選設定以 `set` 指令寫入檔案：可作為下次編輯的起點。
 - `file show r3.set` 印出檔案內容，`file list` 列出所有檔案。

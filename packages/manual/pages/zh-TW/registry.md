@@ -8,7 +8,7 @@ topics: rir, irr, route-object, as-set
 
 ## 申請位址 {#applying-for-addresses}
 
-你在 RIR 入口網站（[Browser](app-browser.md)）申請區塊：填寫位址族、大小，以及說明這些位址用途的理由。RIR 會在 3 到 5 個工作日內以郵件回覆。
+你在 RIR 入口網站（[瀏覽器](app-browser.md)）申請區塊：填寫位址族、大小，以及說明這些位址用途的理由。RIR 會在 3 到 5 個工作日內以郵件回覆。
 
 |規則|遊戲中|
 |---|---|

@@ -4,7 +4,7 @@ section: Business
 order: 1
 topics: quote, sales, enquiry, contract
 ---
-客戶會透過郵件找上你。詢價會說明客戶預估的尖峰流量、希望何時交付以及合約期間。請用郵件下方的表單回覆報價（[Mail](app-mail.md#action-buttons)）。
+客戶會透過郵件找上你。詢價會說明客戶預估的尖峰流量、希望何時交付以及合約期間。請用郵件下方的表單回覆報價（[郵件](app-mail.md#action-buttons)）。
 
 ## 報價 {#a-quote}
 
@@ -24,7 +24,7 @@ topics: quote, sales, enquiry, contract
 客戶會在下一個工作日回覆，並為報價評分：
 
 - **價格，佔一半分數。**以預估尖峰計，每月要付的金額與同等流量的市場價格比較。等於市場價格時，價格部分得一半；低於市價 30% 得滿分，高於市價 30% 得零分。
-- **聲譽，佔四分之一。**請參閱 [Tickets](app-tickets.md#reputation)。
+- **聲譽，佔四分之一。**請參閱[工單](app-tickets.md#reputation)。
 - **交付，佔四分之一。**在要求的天數內交付得滿分；超出越久，分數越低。
 - 合約期間與要求不同會稍微扣分：較長會綁住客戶，較短則意味著很快又要重新議約。
 - 埠速度小於預估尖峰會直接被拒絕。
@@ -54,4 +54,4 @@ topics: quote, sales, enquiry, contract
 
 ## 簽約 {#signing}
 
-簽約後，合約會出現在 [Finance](app-finance.md) 中並標示交付期限，同時開出一張開通工單，客戶的郵件上會出現 **Send LOA** 按鈕。逾期交付每個工作日都要付罰款：月 commit 費用的四十分之一，最少 $25。計費從服務可用當天開始，而不是簽約當天。下一步：[開通客戶](provisioning.md)。
+簽約後，合約會出現在[財務](app-finance.md)中並標示交付期限，同時開出一張開通工單，客戶的郵件上會出現 **將 LOA 寄給資料中心** 按鈕。逾期交付每個工作日都要付罰款：月 commit 費用的四十分之一，最少 $25。計費從服務可用當天開始，而不是簽約當天。下一步：[開通客戶](provisioning.md)。

@@ -59,6 +59,6 @@ set protocols bgp group upstream-a neighbor 198.51.100.0
 - internal 群組匯出鏈中任何一個 term 裡的 `then next-hop self`，都會套用到該群組匯出的每條路由。
 - 不支援 `next policy`、`community set`、route-filter 清單、聚合與產生的路由、OSPF 匯出與 IS-IS、MPLS、防火牆過濾器，以及其餘的系統設定。嘗試使用時 CLI 會告訴你。
 - AS path 正規表示式只認得 AS 號碼、`.` 和 `.*`，並與整條路徑比對。
-- 沒有 `start shell`：改用 `file edit` 在遊戲的 Editor 中開啟檔案。`save` 寫出的是 `set` 指令而不是大括號格式，`load` 也只讀取 set 格式的檔案（`load set FILE`）；不支援 `load merge`、`load override` 和 `load set terminal`。
+- 沒有 `start shell`：改用 `file edit` 在遊戲的編輯器中開啟檔案。`save` 寫出的是 `set` 指令而不是大括號格式，`load` 也只讀取 set 格式的檔案（`load set FILE`）；不支援 `load merge`、`load override` 和 `load set terminal`。
 - 沒有 `insert`、`rename`、`annotate`、`deactivate`，也沒有共用／私人設定資料庫：所有人編輯同一份候選設定。
 - 不模擬封包計數器、計時器和 `Last Up/Dwn`。

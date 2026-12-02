@@ -20,4 +20,4 @@ transit 每一 Mbps 都要錢。peering（對等互連）比較便宜：兩個�
 
 ## 遊戲中 {#in-the-game}
 
-City1-IX 的成員入口網站，也就是 [Browser](app-browser.md) 中的 `my.city1-ix.net`，列出了各成員及其 peering 政策、route server 和埠價格。它的 route server 跟上游一樣，依 IRR 資料建立過濾器；請參閱 [RIR 與 IRR](registry.md#irr-objects)。
+City1-IX 的成員入口網站，也就是[瀏覽器](app-browser.md)中的 `my.city1-ix.net`，列出了各成員及其 peering 政策、route server 和埠價格。它的 route server 跟上游一樣，依 IRR 資料建立過濾器；請參閱 [RIR 與 IRR](registry.md#irr-objects)。

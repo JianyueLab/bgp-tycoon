@@ -16,7 +16,7 @@ topics: tutorial, walkthrough
 
 ## 1. 登入 {#1-log-in}
 
-開啟 [Terminal](app-terminal.md)。第一個分頁是你的工作站。用 `ssh` 登入路由器：
+開啟[終端機](app-terminal.md)。第一個分頁是你的工作站。用 `ssh` 登入路由器：
 
 ```text
 workstation$ ssh r1

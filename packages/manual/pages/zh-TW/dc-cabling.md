@@ -41,13 +41,13 @@ cross-connect（交叉連接）是資料中心從你的配線架拉到同一棟�
 
 |原因|處理方式|
 |---|---|
-|`no cable`|路徑不完整：某個埠或配線架埠沒有接線|
-|`no optic`|在缺少 optic 的埠插入 optic|
-|`optic mismatch`|兩端使用相同類型的 optic|
-|`wrong fibre`|換成 optic 所需光纖類型的線|
-|`unpowered`|某一端的設備沒有任何供電中的 PSU|
-|`admin down`|某個介面在設定中被關閉（`ActivationPolicy=down`）|
-|`low light`|接收功率低於 optic 的靈敏度：光纖太長或經過太多配線架。請參閱 [Optic](dc-optics.md#optical-power)。|
+|未接線|路徑不完整：某個埠或配線架埠沒有接線|
+|未插 optic|在缺少 optic 的埠插入 optic|
+|optic 不匹配|兩端使用相同類型的 optic|
+|光纖類型錯誤|換成 optic 所需光纖類型的線|
+|未通電|某一端的設備沒有任何供電中的 PSU|
+|管理性關閉|某個介面在設定中被關閉（`ActivationPolicy=down`）|
+|光功率過低|接收功率低於 optic 的靈敏度：光纖太長或經過太多配線架。請參閱 [Optic](dc-optics.md#optical-power)。|
 
 在路由器 shell 中，實體問題會在 `ip link` 顯示為 `NO-CARRIER`，在 `networkctl` 顯示為 `no-carrier`。
 
@@ -57,5 +57,5 @@ cross-connect（交叉連接）是資料中心從你的配線架拉到同一棟�
 
 1. 在 DCIM 的連線表中搜尋該埠，確認遠端是你預期的設備和埠。
 2. 與遠端設備的埠比對：線接偏一個埠是常見的錯誤。
-3. 在 Monitor 中檢查接收功率。有接線的埠出現 `LOS`，表示沒有光到達：路徑錯誤、類型不符，或遠端沒有發光。
+3. 在監控中檢查接收功率。有接線的埠出現 `LOS`，表示沒有光到達：路徑錯誤、類型不符，或遠端沒有發光。
 4. 在你自己的資料中心就自己修正，否則訂購一件[遠端協助](remote-hands.md)工作來改線。

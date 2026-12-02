@@ -8,7 +8,7 @@ topics: tutorial-dc
 
 ## 1. 訂購硬體 {#1-order-the-hardware}
 
-開啟 [Catalogue](app-catalogue.md)。第二台路由器需要：
+開啟[產品目錄](app-catalogue.md)。第二台路由器需要：
 
 - 路由器本身，例如 [r-small](ds-r-small.md)，
 - 每個要用到的埠所需的 optic（光模組）：一個用於連到第一台路由器的鏈路，每條新鏈路的兩端也各需一個，
@@ -18,7 +18,7 @@ optic 與光纖必須相符。資料中心內的短鏈路通常在多模光纖�
 
 ## 2. 上架、供電與接線 {#2-rack-power-and-cable-it}
 
-開啟 [DCIM](app-dcim.md)，前往該機櫃，把路由器從庫存拖到一個空閒的 U 位置。輸入主機名稱 `r2`，點選 **Install**。接著：
+開啟 [DCIM](app-dcim.md)，前往該機櫃，把路由器從庫存拖到一個空閒的 U 位置。輸入主機名稱 `r2`，點選 **安裝**。接著：
 
 1. 點選每個 PSU，把 PSU 1 接到供電路 A、PSU 2 接到供電路 B。兩個 PSU 都接在同一供電路的設備屬於單路供電，該供電路故障時就會斷電。請參閱[機櫃與電力](dc-racks-power.md)。
 2. 點選一個埠，插入 optic。
@@ -77,4 +77,4 @@ r2 的設定相同，只是位址對調。用 `birdc show ospf neighbors` 和 `b
 
 ## 5. 搬移上游 {#5-move-an-upstream}
 
-把上游搬到新路由器，就是在資料中心變更 cross-connect（交叉連接）。在 DCIM 訂購，然後把介面位址和 BGP 會話從 r1 的設定移到 r2 的設定。遊戲裡沒有 `rm`：要拿掉 r1 上的位址，請編輯它的 `.network` 檔；不再使用的埠，可在 `[Link]` 中用 `ActivationPolicy=down` 關閉，或在 DCIM 中移除它的線。已設定的埠若插著 optic、線卻沒接到任何地方，會顯示 LOS。遠端協助回報完成後，請自己用 `ip link` 和 `birdc show protocols` 檢查鏈路。遠端協助有時會出錯。鏈路一直沒起來時，用 DCIM 中的連線表和 Monitor 中的接收光功率找出原因。
+把上游搬到新路由器，就是在資料中心變更 cross-connect（交叉連接）。在 DCIM 訂購，然後把介面位址和 BGP 會話從 r1 的設定移到 r2 的設定。遊戲裡沒有 `rm`：要拿掉 r1 上的位址，請編輯它的 `.network` 檔；不再使用的埠，可在 `[Link]` 中用 `ActivationPolicy=down` 關閉，或在 DCIM 中移除它的線。已設定的埠若插著 optic、線卻沒接到任何地方，會顯示 LOS。遠端協助回報完成後，請自己用 `ip link` 和 `birdc show protocols` 檢查鏈路。遠端協助有時會出錯。鏈路一直沒起來時，用 DCIM 中的連線表和監控中的接收光功率找出原因。

@@ -8,7 +8,7 @@ topics: remote-hands
 
 ## 下單 {#ordering}
 
-像在本地一樣，在 [DCIM](app-dcim.md) 中進行變更。在遠端資料中心，DCIM 不會立即執行，而是把它轉成一張工單。一張工單就是一項操作：
+像在本地一樣，在 [DCIM](app-dcim.md)中進行變更。在遠端資料中心，DCIM 不會立即執行，而是把它轉成一張工單。一張工單就是一項操作：
 
 |操作|範例|
 |---|---|
@@ -28,6 +28,6 @@ topics: remote-hands
 - 路由器上的 `ip link` 和 `networkctl`：鏈路起來了嗎？
 - `birdc show protocols`：會話建立了嗎？
 - DCIM 中的連線表：線是否接到你指定的位置？
-- Monitor 中的接收功率：埠上有光嗎？
+- 監控中的接收功率：埠上有光嗎？
 
 有問題就下單修正。這是一項新工作，要再付 $150。請參閱[找出接錯的線](dc-cabling.md#finding-a-wrong-cable)。

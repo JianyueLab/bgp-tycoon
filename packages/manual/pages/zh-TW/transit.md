@@ -20,7 +20,7 @@ transit 合約通常包含：
 
 這種方式能容忍短暫的尖峰：一個月中最多 5%，約 36 小時，流量高到多少都不必付錢。但流量若長時間居高不下，就要花錢了。
 
-在遊戲中，[Monitor](app-monitor.md) 每天對每條鏈路的每個方向各取一個樣本，並在流量圖上畫出 95th 百分位線。合約依這些樣本按月計費；請參閱[帳單與破產](billing.md)。你的兩個上游各有 600 Mbps 的 commit：Upstream A 每 Mbps $1.85，burst 為 $2.50；Upstream B 每 Mbps $2.55，burst 為 $3.50。
+在遊戲中，[監控](app-monitor.md)每天對每條鏈路的每個方向各取一個樣本，並在流量圖上畫出 95th 百分位線。合約依這些樣本按月計費；請參閱[帳單與破產](billing.md)。你的兩個上游各有 600 Mbps 的 commit：Upstream A 每 Mbps $1.85，burst 為 $2.50；Upstream B 每 Mbps $2.55，burst 為 $3.50。
 
 ## 範例 {#example}
 
