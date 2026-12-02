@@ -3,7 +3,7 @@
  * of the wrong ones and a troubleshooting hint for each. The template decides the outcome; checking the hints in
  * the terminal and Monitor is optional.
  */
-import { addWorkingDays } from "../calendar.ts";
+import { addWorkingDays, streamRand } from "../calendar.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import { UPSTREAM_A, UPSTREAM_B } from "../world.ts";
@@ -174,6 +174,16 @@ export const FAULT_CHANCE: Record<CustomerKind, number> = { hosting: 0.5, eyebal
 
 const thread = (c: Customer) => `customer-${c.id}`;
 
+/** Fisher–Yates with a seeded source, so the right option is not always in the same place. */
+function shuffled<T>(items: readonly T[], rand: () => number): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
 /** Opens a fault ticket from a template for a customer and mails its symptom. */
 export function openFault(s: GameState, c: Customer, templateId: string): ServiceTicket {
   const f = FAULTS[templateId];
@@ -186,7 +196,7 @@ export function openFault(s: GameState, c: Customer, templateId: string): Servic
     customer: c,
     dueDay: slaDue(s, f.priority),
     template: f.id,
-    options: f.options.map(({ id, label, hint }) => ({ id, label, hint })),
+    options: shuffled(f.options, streamRand(s.business.rng.faults)).map(({ id, label, hint }) => ({ id, label, hint })),
   });
   send(s, { thread: thread(c), from: customerFrom(c), subject: `[${t.id}] ${f.subject(c)}`, body: `${f.symptom(c)}\n\nPlease have a look (ticket ${t.id}).\n\n${c.name}`, action: { kind: "ticket", ticket: t.id } });
   return t;

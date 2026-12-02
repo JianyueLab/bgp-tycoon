@@ -221,7 +221,7 @@ const isServiceTicket = (t: unknown): boolean =>
 /** Business state, including its references to customers and finance contracts (the engine follows them unchecked). */
 function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>): string | null {
   if (!isObject(b.rng) || !isStream(b.rng.business) || !isStream(b.rng.faults) || !isNum(b.reputation) || !isNum(b.securityMarks)) return "the business state is malformed";
-  if (!Number.isInteger(b.story) || (b.story as number) < 0 || (b.story as number) > 5) return "the M3 story step is malformed";
+  if (!Number.isInteger(b.story) || (b.story as number) < 0 || (b.story as number) > 5 || !orNull(b.storyCustomer, isStr)) return "the M3 story step is malformed";
   if (!listOf(b.customers, isCustomer)) return "a customer is malformed";
   if (!listOf(b.enquiries, isEnquiry)) return "an enquiry is malformed";
   if (!listOf(b.tickets, isServiceTicket)) return "a service ticket is malformed";
@@ -231,5 +231,6 @@ function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>)
   if ((b.customers as { contract: string | null }[]).some((c) => c.contract !== null && !contracts.has(c.contract))) return "a customer's contract is missing";
   if ((b.enquiries as { customer: string }[]).some((e) => !customers.has(e.customer))) return "an enquiry's customer is missing";
   if ((b.tickets as { customer: string | null }[]).some((t) => t.customer !== null && !customers.has(t.customer))) return "a ticket's customer is missing";
+  if (b.storyCustomer !== null && !customers.has(b.storyCustomer as string)) return "the M3 story's customer is missing";
   return null;
 }

@@ -7,9 +7,10 @@ import { faultsMorning } from "./faults.ts";
 import { generatorMorning } from "./generator.ts";
 import { leaksCheck, leaksMorning } from "./leaks.ts";
 import { provisionCheck, provisioningMorning } from "./provisioning.ts";
+import { storyCheck, storyMorning } from "./story.ts";
 import { MARKET, salesMorning } from "./sales.ts";
 import { ticketsMorning } from "./tickets.ts";
-import type { BusinessState, Customer, Enquiry, ServiceTicket } from "./types.ts";
+import type { BusinessState, Customer, Enquiry, ServiceTicket, StoryStep } from "./types.ts";
 
 export * from "./types.ts";
 export { customerOf, customerResources, deviceIdOf, xcIdOf } from "./customers.ts";
@@ -29,11 +30,13 @@ export function newBusiness(seed: number): BusinessState {
     tickets: [],
     supplierMaintenance: [],
     story: 0,
+    storyCustomer: null,
   };
 }
 
 /** Morning, before the physical state settles: customer answers, provisioning confirmations, leaks, SLA clocks, then the generator. */
 export function businessMorning(s: GameState): void {
+  storyMorning(s);
   salesMorning(s);
   provisioningMorning(s);
   leaksMorning(s);
@@ -46,6 +49,7 @@ export function businessMorning(s: GameState): void {
 export function businessCheck(s: GameState, net: NetState): void {
   provisionCheck(s, net);
   leaksCheck(s, net);
+  storyCheck(s, net);
 }
 
 /** Share of a customer's demand that flows towards it (the rest flows from it to the Internet). */
@@ -74,6 +78,8 @@ export function customerFlows(s: GameState): Flow[] {
 export interface BusinessView {
   reputation: number;
   securityMarks: number;
+  /** M3 story step (0 not started … 5 done). */
+  story: StoryStep;
   customers: Customer[];
   enquiries: Enquiry[];
   market: { maxCommitMbps: number | null; rate: number }[];
@@ -81,7 +87,7 @@ export interface BusinessView {
 
 export function businessView(s: GameState): BusinessView {
   const b = s.business;
-  return structuredClone({ reputation: b.reputation, securityMarks: b.securityMarks, customers: b.customers, enquiries: b.enquiries, market: MARKET.map((m) => ({ ...m })) });
+  return structuredClone({ reputation: b.reputation, securityMarks: b.securityMarks, story: b.story, customers: b.customers, enquiries: b.enquiries, market: MARKET.map((m) => ({ ...m })) });
 }
 
 /** Tickets as the Tickets app shows them, newest first. Options never say which one is right. */

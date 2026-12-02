@@ -114,4 +114,6 @@ export interface BusinessState {
   tickets: ServiceTicket[];
   supplierMaintenance: SupplierMaintenance[];
   story: StoryStep;
+  /** The M3 story's customer (the hosting company), once its enquiry was sent. */
+  storyCustomer: string | null;
 }
