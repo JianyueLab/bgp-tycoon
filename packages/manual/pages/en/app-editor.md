@@ -16,6 +16,10 @@ The status line shows the file type (for example `BIRD`), `modified` when there 
 
 Files under `/etc/bird` are highlighted as BIRD configuration. `.network` files are highlighted as INI-style networkd files. Files on a vendor-x router (in `/var/tmp`, or any file ending in `.set`) are highlighted as vendor-x configuration: commands, statements, interface names and addresses. Other files are plain text.
 
+## Indentation
+
+Tab inserts two spaces at the cursor, the indent used in every example in this manual. With several lines selected, Tab indents all of them and Shift+Tab removes one level. To move keyboard focus out of the editor instead, press Esc and then Tab.
+
 ## Vim mode
 
 Tick **Vim** to use Vim key bindings. In Vim mode:

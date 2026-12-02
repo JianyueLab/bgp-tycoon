@@ -1,6 +1,8 @@
+import { indentLess, indentMore, indentWithTab } from "@codemirror/commands";
+import { getIndentUnit, indentUnit } from "@codemirror/language";
 import { unifiedMergeView } from "@codemirror/merge";
-import { Compartment, EditorState, Prec, Text } from "@codemirror/state";
-import { keymap } from "@codemirror/view";
+import { Compartment, countColumn, EditorSelection, EditorState, Prec, Text } from "@codemirror/state";
+import { type Command, keymap } from "@codemirror/view";
 import { Vim, vim } from "@replit/codemirror-vim";
 import { basicSetup, EditorView } from "codemirror";
 import { useEffect, useRef, useState } from "react";
@@ -20,6 +22,29 @@ Vim.defineEx("write", "w", (cm) => void of(cm)?.save());
 Vim.defineEx("wq", "wq", (cm) => void of(cm)?.save().then(() => of(cm)?.quit(true)));
 Vim.defineEx("xit", "x", (cm) => void of(cm)?.save().then(() => of(cm)?.quit(true)));
 Vim.defineEx("quit", "q", (cm, params) => of(cm)?.quit(params.argString?.trim() === "!"));
+
+/** Indent unit of every file: two spaces, as in the manual's BIRD, networkd and vendor-x examples. */
+const INDENT = "  ";
+
+/**
+ * Tab with a bare cursor inserts spaces up to the next indent stop at the cursor; with a selection it indents every
+ * selected line (`indentMore`). Shift-Tab dedents. Esc then Tab still moves focus (CodeMirror's tab focus mode).
+ */
+const insertIndent: Command = (view) => {
+  const { state } = view;
+  if (state.readOnly) return false;
+  if (state.selection.ranges.some((r) => !r.empty)) return indentMore(view);
+  const unit = getIndentUnit(state);
+  const tr = state.changeByRange((range) => {
+    const line = state.doc.lineAt(range.head);
+    const col = countColumn(line.text.slice(0, range.head - line.from), state.tabSize);
+    const insert = " ".repeat(unit - (col % unit));
+    return { changes: { from: range.head, insert }, range: EditorSelection.cursor(range.head + insert.length) };
+  });
+  view.dispatch(state.update(tr, { scrollIntoView: true, userEvent: "input" }));
+  return true;
+};
+const tabKey = keymap.of([{ ...indentWithTab, run: insertIndent, shift: indentLess }]);
 
 interface Props {
   client: Pick<Client, "readFile" | "writeFile">;
@@ -96,6 +121,8 @@ export function Editor({ client, devId, path, readOnly, fontSize, onClose }: Pro
                 ]),
               ),
               basicSetup,
+              tabKey,
+              indentUnit.of(INDENT),
               // No auto-closed brackets: after Enter between `{}` the `}` sits on the next line, so typing the
               // closing brace by hand (as every config is written) would leave an extra one.
               Prec.highest(EditorState.languageData.of(() => [{ closeBrackets: { brackets: [] } }])),
