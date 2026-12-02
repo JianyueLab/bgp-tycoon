@@ -17,8 +17,11 @@ test("RPC round trip with an in-process worker; view pushed after changes", asyn
   client.onView((v) => views.push(v));
   const v = await client.newGame(42);
   expect(v.devices[0]?.hostname).toBe("r1.city1");
-  expect(await client.shell("r1", "s1", "hello")).toEqual({ output: "hello\n", effects: [] });
-  expect((await client.shell("r1", "s1", "vi /etc/bird/bird.conf")).effects).toEqual([{ kind: "openEditor", devId: "r1", path: "/etc/bird/bird.conf" }]);
+  expect(await client.shell("r1", "s1", "")).toEqual({ output: "", effects: [], prompt: "root@r1:/# " });
+  expect(await client.shell("r1", "s1", "hello")).toEqual({ output: "hello", effects: [], prompt: "root@r1:/# " });
+  expect((await client.shell("r1", "s1", "vi /etc/bird/bird.conf")).effects).toEqual([{ kind: "openEditor", devId: "r1", path: "/etc/bird/bird.conf", readOnly: false }]);
+  expect(await client.complete("r1", "s1", "cat /etc/b")).toEqual(["/etc/bird/"]);
+  expect(await client.complete("r1", "s1", "c")).toEqual(["cat", "clear"]);
   await client.writeFile("r1", "/etc/x", "y");
   expect(await client.readFile("r1", "/etc/x")).toBe("y");
   expect(await client.readFile("r1", "/nope")).toBeNull();
@@ -27,7 +30,12 @@ test("RPC round trip with an in-process worker; view pushed after changes", asyn
   expect(next.day).toBe(2);
   await Bun.sleep(0);
   expect(views.at(-1)?.day).toBe(2);
-  expect(views.length).toBe(5);
+  expect(views.length).toBe(6);
+  expect(v.unreadMail).toBe(3);
+  await client.readMail("m1");
+  await Bun.sleep(0);
+  expect(views.at(-1)?.unreadMail).toBe(2);
+  expect(views.at(-1)?.mail.find((m) => m.id === "m1")?.read).toBe(true);
   expect((await client.load(saved)).day).toBe(1);
   close();
 });

@@ -4,6 +4,7 @@ import { App } from "./App.tsx";
 import { createClient, type Port } from "./rpc.ts";
 import { IdbSaveStore } from "./save.ts";
 import { loadSettings, storeSettings, type Settings } from "./settings.ts";
+import "@xterm/xterm/css/xterm.css";
 import "./theme.css";
 
 const root = document.getElementById("root");

@@ -5,6 +5,19 @@ export interface DeviceView {
   hostname: string;
 }
 
+export interface MailView {
+  id: string;
+  /** Messages with the same thread id form one conversation. */
+  thread: string;
+  /** Game day the message arrived. */
+  day: number;
+  from: string;
+  to: string;
+  subject: string;
+  body: string;
+  read: boolean;
+}
+
 /** What the desktop renders; pushed by the worker after every change. */
 export interface View {
   company: string;
@@ -13,16 +26,23 @@ export interface View {
   alert: boolean;
   unreadMail: number;
   devices: DeviceView[];
+  /** Every message, in arrival order. */
+  mail: MailView[];
 }
 
 export type Effect =
-  | { kind: "openEditor"; devId: string; path: string }
+  /** Open the editor on `path`; the file may not exist yet. */
+  | { kind: "openEditor"; devId: string; path: string; readOnly: boolean }
   | { kind: "clear" }
+  /** The device session ended (`exit`, `logout`). */
   | { kind: "exit" };
 
 export interface ShellResult {
+  /** Output lines joined by `\n`; a trailing newline is optional. */
   output: string;
   effects: Effect[];
+  /** The session's prompt after the command, e.g. `root@r1:~# `. */
+  prompt: string;
 }
 
 /** Methods the worker exposes (decision 14). Implementations may be sync or async. */
@@ -30,17 +50,25 @@ export interface GameApi {
   newGame(seed: number): View;
   load(data: string): View;
   save(): string;
+  /** Runs one line in a device session; `""` opens the session and returns its prompt. */
   shell(devId: string, sessionId: string, line: string): ShellResult;
+  /**
+   * Tab completion for `line` (the text left of the cursor): full replacements for its last word —
+   * command names for the first word, file paths after it; directories end in `/`.
+   */
+  complete(devId: string, sessionId: string, line: string): string[];
   readFile(devId: string, path: string): string | null;
   writeFile(devId: string, path: string, content: string): void;
   endDay(): View;
   view(): View;
+  /** Marks one message read. */
+  readMail(id: string): void;
 }
 
 export type Method = keyof GameApi;
 
 /** Methods after which the worker pushes a fresh view. */
-export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay"];
+export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "readMail"];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
 
@@ -61,7 +89,7 @@ export interface Port {
   addEventListener(type: "message", listener: (event: MessageEvent<Message>) => void): void;
 }
 
-const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "readFile", "writeFile", "endDay", "view"];
+const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "view", "readMail"];
 
 export function createClient(port: Port): Client {
   let nextId = 1;

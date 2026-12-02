@@ -1,0 +1,116 @@
+import "../test/dom.ts";
+import { afterEach, expect, test } from "bun:test";
+import { getChunks } from "@codemirror/merge";
+import { runScopeHandlers } from "@codemirror/view";
+import { getCM, Vim } from "@replit/codemirror-vim";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { createStubGame } from "../stub-game.ts";
+import { directClient } from "../test/util.ts";
+import { Editor, editorView } from "./Editor.tsx";
+import { languageFor } from "./editor/languages.ts";
+
+afterEach(cleanup);
+const ui = () => within(document.body);
+
+async function open(path: string, readOnly = false) {
+  const game = createStubGame();
+  const client = directClient(game);
+  let closed = false;
+  const r = render(<Editor client={client} devId="r1" path={path} readOnly={readOnly} fontSize={16} onClose={() => (closed = true)} />);
+  const view = await waitFor(() => {
+    const v = editorView(r.container);
+    if (!v) throw new Error("editor not ready");
+    return v;
+  });
+  const edit = (insert: string) => act(() => view.dispatch({ changes: { from: view.state.doc.length, insert } }));
+  return { ...r, game, client, view, edit, closed: () => closed };
+}
+
+test("opens the file from the device with its language and the settings font size", async () => {
+  const { view, container } = await open("/etc/bird/bird.conf");
+  expect(view.state.doc.toString()).toBe(createStubGame().readFile("r1", "/etc/bird/bird.conf")!);
+  expect(container.querySelector<HTMLElement>(".editor-host")!.style.fontSize).toBe("16px");
+  expect(ui().getByRole("status").textContent).toContain('"/etc/bird/bird.conf" 11L');
+  expect(container.querySelector(".editor-flags")!.textContent).toBe("BIRD");
+  // A missing file opens empty and is reported as new.
+  cleanup();
+  const fresh = await open("/etc/systemd/network/20-eth2.network");
+  expect(fresh.view.state.doc.toString()).toBe("");
+  expect(ui().getByRole("status").textContent).toBe('"/etc/systemd/network/20-eth2.network" [New]');
+});
+
+test("Save button and Ctrl/Cmd-S write back through RPC", async () => {
+  const { view, game, client, edit, container } = await open("/etc/hostname");
+  await edit("extra\n");
+  expect(container.querySelector(".editor-flags")!.textContent).toBe("Text · modified");
+  await act(async () => fireEvent.click(ui().getByText("Save")));
+  await waitFor(() => expect(game.readFile("r1", "/etc/hostname")).toBe("r1.city1\nextra\n"));
+  expect(container.querySelector(".editor-flags")!.textContent).toBe("Text");
+  expect(ui().getByRole("status").textContent).toBe('"/etc/hostname" 3L, 15B written');
+  await edit("more\n");
+  for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
+    await act(async () => {
+      expect(runScopeHandlers(view, new KeyboardEvent("keydown", { key: "s", ...mod }), "editor")).toBe(true);
+    });
+  }
+  await waitFor(() => expect(game.readFile("r1", "/etc/hostname")).toBe("r1.city1\nextra\nmore\n"));
+  expect(client.calls.filter((c) => c.method === "writeFile").length).toBeGreaterThanOrEqual(2);
+});
+
+test("vim mode toggles; :w saves and :q refuses with unsaved changes, :wq saves and closes", async () => {
+  const { view, game, edit, closed } = await open("/etc/hostname");
+  expect(getCM(view)).toBeNull();
+  await act(async () => fireEvent.click(ui().getByLabelText("Vim")));
+  expect(getCM(view)).not.toBeNull();
+  // getCM's type allows a null vim state; once vim mode is on it is set.
+  const cm = getCM(view) as Parameters<typeof Vim.handleEx>[0];
+  await edit("vim\n");
+  await act(async () => Vim.handleEx(cm, "w"));
+  await waitFor(() => expect(game.readFile("r1", "/etc/hostname")).toBe("r1.city1\nvim\n"));
+  await edit("x");
+  await act(async () => Vim.handleEx(cm, "q"));
+  expect(ui().getByRole("status").textContent).toBe("E37: No write since last change (add ! to override)");
+  expect(closed()).toBe(false);
+  await act(async () => Vim.handleEx(cm, "wq"));
+  await waitFor(() => expect(closed()).toBe(true));
+  expect(game.readFile("r1", "/etc/hostname")).toBe("r1.city1\nvim\nx");
+  await act(async () => fireEvent.click(ui().getByLabelText("Vim")));
+  expect(getCM(view)).toBeNull();
+});
+
+test("diff vs saved shows changed chunks until saved", async () => {
+  const { view, edit } = await open("/etc/bird/bird.conf");
+  await act(async () => fireEvent.click(ui().getByLabelText("Diff vs saved")));
+  expect(getChunks(view.state)?.chunks.length).toBe(0);
+  await edit("protocol static {}\n");
+  expect(getChunks(view.state)?.chunks.length).toBe(1);
+  await act(async () => fireEvent.click(ui().getByText("Save")));
+  await waitFor(() => expect(getChunks(view.state)?.chunks.length).toBe(0));
+  await act(async () => fireEvent.click(ui().getByLabelText("Diff vs saved")));
+  expect(getChunks(view.state)).toBeNull();
+});
+
+test("read-only files cannot be edited or saved", async () => {
+  const { view, game } = await open("/var/log/bird.log", true);
+  expect(view.state.readOnly).toBe(true);
+  expect((ui().getByText("Save") as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => void runScopeHandlers(view, new KeyboardEvent("keydown", { key: "s", ctrlKey: true }), "editor"));
+  expect(ui().getByRole("status").textContent).toBe('"/var/log/bird.log" is read-only');
+  expect(game.readFile("r1", "/var/log/bird.log")).toBe("");
+});
+
+test("languages by path, with highlighted BIRD and networkd tokens", async () => {
+  expect(languageFor("/etc/bird/bird.conf")?.name).toBe("BIRD");
+  expect(languageFor("/etc/systemd/network/10-eth1.network")?.name).toBe("networkd");
+  expect(languageFor("/etc/hostname")).toBeNull();
+  const { container } = await open("/etc/bird/bird.conf");
+  const tokens = (text: string) => [...container.querySelectorAll(".cm-line span")].filter((s) => s.textContent === text).map((s) => s.className);
+  // basicSetup's default highlight style gives each token class its own generated class.
+  const [kw] = tokens("protocol");
+  const [comment] = tokens("# /etc/bird/bird.conf");
+  const [addr] = tokens("198.51.100.0");
+  expect(kw).toBeTruthy();
+  expect(comment).toBeTruthy();
+  expect(addr).toBeTruthy();
+  expect(new Set([kw, comment, addr]).size).toBe(3);
+});

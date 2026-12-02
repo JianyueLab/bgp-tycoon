@@ -3,6 +3,8 @@ import type { View } from "../rpc.ts";
 export interface MenuItem {
   label: string;
   onSelect: () => void;
+  /** Count shown next to the label (e.g. unread mail); hidden when 0. */
+  badge?: number;
 }
 
 export function formatCash(cash: number): string {
@@ -16,6 +18,7 @@ export function MenuBar({ view, menu, onEndDay }: { view: View | null; menu: Men
       {menu.map((m) => (
         <button key={m.label} type="button" role="menuitem" className="menubar-item" onClick={m.onSelect}>
           {m.label}
+          {m.badge ? <span className="menubar-badge" aria-label={`${m.badge} unread`}>{m.badge}</span> : null}
         </button>
       ))}
       <span className="menubar-spacer" />
