@@ -4,7 +4,7 @@ section: Apps
 order: 2
 topics: editor
 ---
-The Editor opens when you run `vi <file>` or `vim <file>` in a router shell. It edits files on that router.
+The Editor opens when you run `vi <file>` or `vim <file>` in a router shell, or `file edit <file>` on a [vendor-x](vx-cli.md) router. It edits files on that router.
 
 ## Saving
 
@@ -14,7 +14,7 @@ The status line shows the file type (for example `BIRD`), `modified` when there 
 
 ## Highlighting
 
-Files under `/etc/bird` are highlighted as BIRD configuration. `.network` files are highlighted as INI-style networkd files. Other files are plain text.
+Files under `/etc/bird` are highlighted as BIRD configuration. `.network` files are highlighted as INI-style networkd files. Files on a vendor-x router (in `/var/tmp`, or any file ending in `.set`) are highlighted as vendor-x configuration: commands, statements, interface names and addresses. Other files are plain text.
 
 ## Vim mode
 

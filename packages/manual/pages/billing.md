@@ -4,7 +4,7 @@ section: Concepts
 order: 8
 topics: billing, bill, bankruptcy
 ---
-Contracts with customers and suppliers are billed once a month. Everything else you pay for is paid when it happens: rack rent every day, purchases and remote hands when ordered.
+Contracts with customers and suppliers are billed once a month. Everything else you pay for is paid when it happens: rack rent every day ($50 for each rack holding one of your routers), purchases and remote hands when ordered.
 
 ## Monthly bills
 

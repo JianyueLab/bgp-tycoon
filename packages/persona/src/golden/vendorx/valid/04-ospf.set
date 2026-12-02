@@ -1,0 +1,11 @@
+# OSPFv2 and OSPFv3 over the core link; the loopback is passive; area given as a number.
+set interfaces xe-0/0/2 unit 0 family inet address 10.0.13.1/31
+set interfaces xe-0/0/2 unit 0 family inet6 address fd00:13::1/127
+set interfaces xe-0/0/3 unit 0 family inet address 10.0.23.1/31
+set interfaces lo0 unit 0 family inet address 203.0.113.3/32
+set interfaces lo0 unit 0 family inet6 address 2001:db8:100::3/128
+set protocols ospf area 0 interface xe-0/0/2.0
+set protocols ospf area 0 interface xe-0/0/3 metric 20
+set protocols ospf area 0 interface lo0.0 passive
+set protocols ospf3 area 0.0.0.0 interface xe-0/0/2
+set protocols ospf3 area 0.0.0.0 interface lo0 passive

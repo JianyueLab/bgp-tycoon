@@ -1,0 +1,238 @@
+import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import type { Client, MapDevice, MapLink, MapView } from "../rpc.ts";
+import { cityPositions, clampLabelX, dots, edgeGeometry, labelWidth, loadOf, logicalLabels, logicalPositions, logicalText, rate, sessionEdges, siteBox, TILE, unplacedSessions, type Point } from "./map/model.ts";
+import { useLoad } from "./useLoad.ts";
+
+const VIEWS = ["City", "Logical"] as const;
+type Mode = (typeof VIEWS)[number];
+/** Logical view drawing size, px. */
+const LOGICAL = { w: 768, h: 480 };
+
+const ROLE_TEXT: Record<MapDevice["role"], string> = { player: "your router", upstream: "upstream router", customer: "customer router", routeserver: "IX route server" };
+
+interface Props {
+  client: Pick<Client, "mapView">;
+  /** The game view: the map reloads whenever it changes. */
+  view: unknown;
+  onDcim: (dev: string) => void;
+  onSsh: (hostname: string) => void;
+  onMonitor: (dev: string) => void;
+}
+
+/** Map app: the city with sites, links and traffic, and the logical BGP view; clicking your router offers DCIM, ssh and Monitor. */
+export function MapApp({ client, view, onDcim, onSsh, onMonitor }: Props) {
+  const { data, error } = useLoad(() => client.mapView(), view);
+  const [mode, setMode] = useState<Mode>("City");
+  const [menu, setMenu] = useState<{ dev: string; x: number; y: number } | null>(null);
+
+  if (!data) return <p className={error ? "app-status error" : "muted"}>{error ?? "Loading…"}</p>;
+  const open = (dev: string, e: MouseEvent | KeyboardEvent) => {
+    const host = (e.currentTarget as Element).closest(".map-body")!.getBoundingClientRect();
+    const at = "clientX" in e ? { x: e.clientX, y: e.clientY } : (e.currentTarget as Element).getBoundingClientRect();
+    setMenu({ dev, x: at.x - host.left, y: at.y - host.top });
+  };
+  const device = (d: MapDevice, p: Point) => (
+    <g
+      key={d.id}
+      className={`map-dev ${d.role}`}
+      role="button"
+      tabIndex={0}
+      aria-label={d.label}
+      onClick={(e) => open(d.id, e)}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open(d.id, e))}
+    >
+      <title>{`${d.label} (${ROLE_TEXT[d.role]}, AS${d.asn})`}</title>
+      <rect x={p.x - 7} y={p.y - 5} width={14} height={10} />
+      <rect className="map-dev-led" x={p.x - 5} y={p.y - 3} width={2} height={2} />
+    </g>
+  );
+  const picked = menu && data.devices.find((d) => d.id === menu.dev);
+
+  return (
+    <div className="map app-col">
+      <div className="app-tabs" role="tablist">
+        {VIEWS.map((v) => (
+          <button key={v} type="button" role="tab" aria-selected={v === mode} onClick={() => (setMode(v), setMenu(null))}>
+            {v}
+          </button>
+        ))}
+        <span className="app-spacer" />
+        <span className="muted">Day {data.day} · AS{data.asn}</span>
+      </div>
+      {error && (
+        <p className="app-status error" role="status">
+          {error}
+        </p>
+      )}
+      <div className="map-body" role="tabpanel" aria-label={mode} onKeyDown={(e) => e.key === "Escape" && setMenu(null)}>
+        {mode === "City" ? <City data={data} device={device} /> : <Logical data={data} device={device} />}
+        {picked && (
+          <div className="map-menu bevel" role="menu" aria-label={picked.label} style={{ left: menu.x, top: menu.y }}>
+            <div className="map-menu-title">
+              <b>{picked.label}</b>
+              <span className="muted">
+                {ROLE_TEXT[picked.role]} · AS{picked.asn}
+                {picked.model && ` · ${picked.model}`}
+              </span>
+            </div>
+            {picked.role === "player" ? (
+              <>
+                <MenuItem onSelect={() => (setMenu(null), onDcim(picked.id))}>DCIM</MenuItem>
+                <MenuItem onSelect={() => (setMenu(null), onSsh(picked.label))}>ssh</MenuItem>
+                <MenuItem onSelect={() => (setMenu(null), onMonitor(picked.id))}>Monitor</MenuItem>
+              </>
+            ) : (
+              <p className="muted">Operated by {data.ases.find((a) => a.asn === picked.asn)?.name ?? `AS${picked.asn}`}: no access.</p>
+            )}
+            <MenuItem onSelect={() => setMenu(null)}>Close</MenuItem>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MenuItem({ onSelect, children }: { onSelect: () => void; children: ReactNode }) {
+  return (
+    <button type="button" role="menuitem" onClick={onSelect}>
+      {children}
+    </button>
+  );
+}
+
+type DeviceFn = (d: MapDevice, p: Point) => ReactNode;
+
+const linkTitle = (l: MapLink) =>
+  `${l.a.dev} ${l.a.iface} ↔ ${l.b.dev} ${l.b.iface}: ${l.up ? `${rate(l.ab)} → / ← ${rate(l.ba)} of ${rate(l.capacity)} (${Math.round(l.utilisation * 100)}%)` : "down"}`;
+
+/** Traffic dots running from `p` to `q`. */
+function Dots({ p, q, mbps, capacity }: { p: Point; q: Point; mbps: number; capacity: number }) {
+  const { n, dur } = dots(mbps, capacity);
+  return Array.from({ length: n }, (_, i) => (
+    <rect key={i} className="map-dot" x={-1.5} y={-1.5} width={3} height={3}>
+      <animateMotion dur={`${dur}s`} begin={`${(-i * dur) / n}s`} repeatCount="indefinite" path={`M${p.x},${p.y} L${q.x},${q.y}`} />
+    </rect>
+  ));
+}
+
+/** Streets, a river and parks: fixed scenery under the sites. */
+function Scenery({ w, h }: { w: number; h: number }) {
+  const streets: ReactNode[] = [];
+  for (let x = 8; x < w; x += 9) streets.push(<rect key={`v${x}`} className="map-street" x={x * TILE} y={0} width={TILE} height={h * TILE} />);
+  for (let y = 9; y < h; y += 9) streets.push(<rect key={`h${y}`} className="map-street" x={0} y={y * TILE} width={w * TILE} height={TILE} />);
+  // A stepped river from the north-east corner to the south edge.
+  const river = Array.from({ length: h }, (_, y) => <rect key={`r${y}`} className="map-river" x={(w - 3 - Math.floor(y / 2)) * TILE} y={y * TILE} width={2 * TILE} height={TILE} />);
+  const parks = [
+    [1, 1, 5, 3],
+    [27, 19, 4, 3],
+    [1, 27, 6, 2],
+  ].map(([x, y, pw, ph], i) => <rect key={`p${i}`} className="map-park" x={x! * TILE} y={y! * TILE} width={pw! * TILE} height={ph! * TILE} />);
+  return (
+    <g aria-hidden="true">
+      <rect className="map-ground" width={w * TILE} height={h * TILE} />
+      {streets}
+      {river}
+      {parks}
+    </g>
+  );
+}
+
+function City({ data, device }: { data: MapView; device: DeviceFn }) {
+  const pos = cityPositions(data);
+  const { w, h } = data.size;
+  return (
+    <svg className="map-svg" role="group" aria-label="City map" viewBox={`0 0 ${w * TILE} ${h * TILE}`} shapeRendering="crispEdges">
+      <Scenery w={w} h={h} />
+      {data.sites.map((s) => {
+        const b = siteBox(data, s);
+        return (
+          <g key={s.id} className={`map-site ${s.kind}${s.connected ? "" : " dark"}`} aria-label={s.name} role="img">
+            <rect x={b.x} y={b.y} width={b.w} height={b.h} />
+            <rect className="map-roof" x={b.x} y={b.y} width={b.w} height={4} />
+          </g>
+        );
+      })}
+      {data.links.map((l) => {
+        const p = pos.get(l.a.dev)!;
+        const q = pos.get(l.b.dev)!;
+        return (
+          <g key={`${l.a.dev}:${l.a.iface}|${l.b.dev}:${l.b.iface}`} className={`map-link ${loadOf(l)}`} data-load={loadOf(l)}>
+            <title>{linkTitle(l)}</title>
+            <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} />
+            {l.up && <Dots p={p} q={q} mbps={l.ab} capacity={l.capacity} />}
+            {l.up && <Dots p={q} q={p} mbps={l.ba} capacity={l.capacity} />}
+          </g>
+        );
+      })}
+      {data.sites.map((s) => {
+        const b = siteBox(data, s);
+        return (
+          <text key={`l-${s.id}`} className="map-label" x={clampLabelX(b.x + b.w / 2, labelWidth(s.name), w * TILE)} y={b.y + b.h + 10} textAnchor="middle" aria-hidden="true">
+            {s.name}
+          </text>
+        );
+      })}
+      {data.devices.map((d) => device(d, pos.get(d.id)!))}
+      <Legend x={8} y={h * TILE - 86} items={[["idle", "no traffic"], ["low", "< 40%"], ["mid", "40–70%"], ["high", "70–90%"], ["full", "≥ 90%"], ["down", "down"]]} />
+    </svg>
+  );
+}
+
+function Logical({ data, device }: { data: MapView; device: DeviceFn }) {
+  const pos = logicalPositions(data, LOGICAL.w, LOGICAL.h);
+  const { labels, size } = logicalLabels(data, pos, LOGICAL.w, LOGICAL.h);
+  const edges = sessionEdges(data);
+  const unplaced = unplacedSessions(data);
+  const label = (d: MapDevice) => {
+    const l = labels.get(d.id)!;
+    return (
+      <text key={`l-${d.id}`} className="map-label" x={l.x} y={l.y} textAnchor={l.anchor} transform={l.rotate ? `rotate(${l.rotate} ${l.x} ${l.y})` : undefined}>
+        {logicalText(d)}
+      </text>
+    );
+  };
+  return (
+    <>
+      <svg className="map-svg" role="group" aria-label="Logical map" viewBox={`0 0 ${size.w} ${size.h}`}>
+        <rect className="map-paper" width={size.w} height={size.h} />
+        {edges.map((e) => {
+          const { d, label: at } = edgeGeometry(data, pos, e.a, e.b);
+          return (
+            <g key={e.key} className={`map-session ${e.state}`} data-state={e.state}>
+              <title>{e.sessions.map((s) => `${s.dev} ${s.name} → AS${s.peerAs} ${s.peer}: ${s.state}${s.state === "Established" ? `, ${s.received} received, ${s.sent} sent` : ""}`).join("\n")}</title>
+              <path d={d} />
+              <text x={at.x + 4} y={at.y - 4}>
+                ↓{e.received} ↑{e.sent}
+              </text>
+            </g>
+          );
+        })}
+        {data.devices.map((d) => label(d))}
+        {data.devices.map((d) => device(d, pos.get(d.id)!))}
+        <Legend x={8} y={8} items={[["up", "Established"], ["partial", "some up"], ["down", "not up"]]} />
+      </svg>
+      {data.sessions.length === 0 && <p className="map-note muted">No BGP sessions configured yet.</p>}
+      {unplaced.length > 0 && (
+        <p className="map-note">
+          No router at the neighbour address: {unplaced.map((s) => `${s.dev} ${s.name} (${s.peer}, ${s.state})`).join(", ")}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Legend({ x, y, items }: { x: number; y: number; items: [string, string][] }) {
+  return (
+    <g className="map-legend" transform={`translate(${x},${y})`} aria-hidden="true">
+      <rect width={112} height={items.length * 12 + 6} />
+      {items.map(([cls, text], i) => (
+        <g key={cls} className={`map-key ${cls}`} transform={`translate(6,${i * 12 + 9})`}>
+          <line x1={0} y1={0} x2={14} y2={0} />
+          <text x={20} y={3}>
+            {text}
+          </text>
+        </g>
+      ))}
+    </g>
+  );
+}

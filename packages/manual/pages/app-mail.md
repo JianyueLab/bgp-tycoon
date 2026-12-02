@@ -33,3 +33,7 @@ Some messages carry an action below their text:
 |A renewal request|**Renew** extends the contract for another term.|
 
 When an action no longer applies, the message shows where things stand instead, for example that the quote was sent.
+
+## Hints
+
+In [guided mode](guided-mode.md), each of the CTO's project mails has a **Hint** button under its text. It reveals the approach first, then manual pages, then a reference configuration. Help → Guided mode turns the buttons off.

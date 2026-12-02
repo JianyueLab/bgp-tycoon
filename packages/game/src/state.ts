@@ -1,21 +1,26 @@
 import type { RunningConfig, Topology } from "@bgp-tycoon/net";
+import type { VxState } from "@bgp-tycoon/persona";
 import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
 import type { RegistryState } from "./registry/registry.ts";
 import type { MonitorState } from "./monitor/monitor.ts";
 import type { FinanceState } from "./finance/index.ts";
 import type { BusinessState } from "./business/types.ts";
+import type { OkrState } from "./okr/types.ts";
+import type { GuidedState } from "./hints.ts";
 
 /** Bumped when the saved shape changes; `load` refuses other versions. */
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
   id: string;
   hostname: string;
-  persona: "linux-bird";
+  persona: "linux-bird" | "vendor-x";
   fs: Record<string, string>;
-  /** Running config from the last successful apply (`networkctl reload`, `birdc configure`). */
+  /** Running config from the last successful apply (`networkctl reload`, `birdc configure`, vendor-x `commit`). */
   applied: RunningConfig | null;
+  /** M4 Task 3 (vendor-x): committed and candidate configuration, commit history; only on `vendor-x` devices. */
+  vx?: VxState;
 }
 
 /** A device the game configures and the player never sees: an upstream, its remote Internet, or an IX route server. */
@@ -44,6 +49,8 @@ export interface Mail {
   read: boolean;
   /** A button the Mail app shows on this message (M3). */
   action?: MailAction;
+  /** Story step whose guided-mode hint the Mail app offers on this message (M4 Task 5). */
+  hint?: string;
 }
 
 /** What a mail's action button does; each maps to one engine method. */
@@ -63,6 +70,8 @@ export interface LedgerEntry {
   bill?: string;
   /** Capital (opening capital, injections): not revenue in the P&L (M3 Task 2). */
   capital?: boolean;
+  /** Equipment bought (an order of devices, optics, cables): capital expenditure, left out of the OKR gross margin (M4 Task 6). */
+  capex?: boolean;
 }
 
 /**
@@ -105,6 +114,10 @@ export interface GameState {
   finance: FinanceState;
   /** M3 business: customers, enquiries, service tickets, reputation, the M3 story. */
   business: BusinessState;
+  /** M4 Task 1 (OKRs): the quarter in progress and graded history. */
+  okr: OkrState;
+  /** M4 Task 5: guided mode and the hint levels revealed. */
+  guided: GuidedState;
 }
 
 export interface OrderLine {

@@ -22,10 +22,14 @@ interface Props {
   onEffect: (e: Effect) => void;
   /** The last tab was closed. */
   onClose: () => void;
+  /** Host to log in to in the first tab when the window opens (the Map's ssh action). */
+  ssh?: string | undefined;
+  /** The `ssh` login was started: the caller drops the request so a reloaded layout does not log in again. */
+  onSshUsed?: (() => void) | undefined;
 }
 
 /** Terminal app: tabs, each a workstation shell that can `ssh` into devices. */
-export function Terminal({ client, devices, fontSize, onEffect, onClose }: Props) {
+export function Terminal({ client, devices, fontSize, onEffect, onClose, ssh, onSshUsed }: Props) {
   const [tabs, setTabs] = useState<Tab[]>([{ id: 1, title: LOCAL_TITLE }]);
   const [active, setActive] = useState(1);
   const nextId = useRef(2);
@@ -74,6 +78,8 @@ export function Terminal({ client, devices, fontSize, onEffect, onClose }: Props
             onTitle={(title) => setTitle(t.id, title)}
             onExit={() => closeTab(t.id)}
             onEffect={onEffect}
+            ssh={t.id === 1 ? ssh : undefined}
+            onSshUsed={onSshUsed}
           />
         ))}
       </div>
@@ -89,9 +95,11 @@ interface PaneProps {
   onTitle: (title: string) => void;
   onExit: () => void;
   onEffect: (e: Effect) => void;
+  ssh?: string | undefined;
+  onSshUsed?: (() => void) | undefined;
 }
 
-function TermPane({ visible, client, devices, fontSize, onTitle, onExit, onEffect }: PaneProps) {
+function TermPane({ visible, client, devices, fontSize, onTitle, onExit, onEffect, ssh, onSshUsed }: PaneProps) {
   const el = useRef<HTMLDivElement>(null);
   const term = useRef<{ xterm: XTerm; fit: () => void } | null>(null);
   const [prefix] = useState(() => `t${++sessionPrefixes}`);
@@ -122,6 +130,10 @@ function TermPane({ visible, client, devices, fontSize, onTitle, onExit, onEffec
       },
     );
     session.start();
+    if (ssh) {
+      void session.input(`ssh ${ssh}\r`);
+      onSshUsed?.();
+    }
     const data = xterm.onData((d) => void session.input(d));
     const observer = new ResizeObserver(fit);
     observer.observe(host);

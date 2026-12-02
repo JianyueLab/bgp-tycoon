@@ -1,0 +1,57 @@
+{
+  "hostname": "edge3",
+  "routerId": "203.0.113.3",
+  "interfaces": [
+    "xe-0/0/0 up mtu 1500 198.51.100.1/31",
+    "lo up mtu 65536 203.0.113.3/32"
+  ],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream-1",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "none",
+            "export": "none"
+          }
+        ]
+      },
+      {
+        "name": "core-1",
+        "peer": "203.0.113.1 AS64512",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = bgp"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "198.51.100.0/31",
+    "203.0.113.3/32"
+  ],
+  "originateOspf": false
+}

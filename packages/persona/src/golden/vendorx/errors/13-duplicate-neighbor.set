@@ -1,0 +1,7 @@
+set routing-options autonomous-system 64512
+set protocols bgp group a type external
+set protocols bgp group a peer-as 64600
+set protocols bgp group a neighbor 198.51.100.0
+set protocols bgp group b type external
+set protocols bgp group b peer-as 64700
+set protocols bgp group b neighbor 198.51.100.0

@@ -1,0 +1,116 @@
+{
+  "hostname": "r3.city1",
+  "routerId": "203.0.113.1",
+  "interfaces": [
+    "xe-0/0/0 up mtu 1500 198.51.100.1/31 2001:db8:ffff::1/127",
+    "lo up mtu 65536 203.0.113.1/32"
+  ],
+  "statics": [
+    "203.0.113.0/24 blackhole",
+    "2001:db8:100::/48 blackhole"
+  ],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream-a-1",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "accept"
+            },
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = static"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                },
+                {
+                  "match": [],
+                  "actions": [],
+                  "terminal": "reject"
+                },
+                {
+                  "match": [
+                    "source = bgp"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      },
+      {
+        "name": "upstream-a-2",
+        "peer": "2001:db8:ffff:: AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 6,
+            "import": {
+              "rules": [
+                {
+                  "match": [],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "accept"
+            },
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = static"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                },
+                {
+                  "match": [],
+                  "actions": [],
+                  "terminal": "reject"
+                },
+                {
+                  "match": [
+                    "source = bgp"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "198.51.100.0/31",
+    "203.0.113.0/24",
+    "203.0.113.1/32",
+    "2001:db8:100::/48",
+    "2001:db8:ffff::/127"
+  ],
+  "originateOspf": false
+}

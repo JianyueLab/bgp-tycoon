@@ -1,7 +1,52 @@
+import { page, resolveLink } from "@bgp-tycoon/manual";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { Client, MailView } from "../rpc.ts";
+import type { Client, HintView, MailView } from "../rpc.ts";
 import { MailActions, type ActionClient } from "./MailActions.tsx";
 import { useLoad } from "./useLoad.ts";
+
+const NEXT_HINT = ["Hint: approach", "Hint: manual pages", "Hint: reference configuration"] as const;
+
+/** A manual link's text: the page title, and the section when the link has an anchor. */
+function manualTitle(href: string): string {
+  const to = resolveLink(href);
+  const p = to && page(to.slug);
+  if (!p) return href;
+  const section = to.anchor ? p.headings.find((h) => h.id === to.anchor)?.text : undefined;
+  return section ? `${p.title} › ${section}` : p.title;
+}
+
+/** Guided mode under a story message: the hint levels revealed so far and a button for the next one. */
+export function MailHint({ hint, onReveal, onManual }: { hint: HintView; onReveal: () => void; onManual: (href: string) => void }) {
+  return (
+    <section className="mail-hint" aria-label="Hint">
+      {hint.approach && (
+        <p>
+          <b>Approach.</b> {hint.approach}
+        </p>
+      )}
+      {hint.manual && (
+        <ul className="mail-hint-links" aria-label="Manual pages">
+          {hint.manual.map((href) => (
+            <li key={href}>
+              <button type="button" className="link" onClick={() => onManual(href)}>
+                {manualTitle(href)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hint.snippet && <pre className="mail-hint-snippet" aria-label="Reference configuration">{hint.snippet}</pre>}
+      {hint.level !== 3 && (
+        <p className="mail-hint-next">
+          <button type="button" onClick={onReveal}>
+            {NEXT_HINT[hint.level]}
+          </button>
+          {hint.level === 2 && <span className="muted"> A working configuration. Using it is noted on the OKR page, without penalty.</span>}
+        </p>
+      )}
+    </section>
+  );
+}
 
 export interface Thread {
   id: string;
@@ -71,11 +116,17 @@ export function Mail({
   onRead,
   client,
   onOpenTicket = () => {},
+  onHint,
+  onManual = () => {},
 }: {
   mail: readonly MailView[];
   onRead: (id: string) => void;
   client?: ActionClient & Pick<Client, "businessView" | "financeView">;
   onOpenTicket?: (id: string) => void;
+  /** Guided mode: reveals the next hint level of a story message. Without it, hints are not shown. */
+  onHint?: (mailId: string) => void;
+  /** Opens a manual link (`slug.md#anchor`). */
+  onManual?: (href: string) => void;
 }) {
   const biz = useLoad(() => (client ? client.businessView() : Promise.resolve(null)), mail).data;
   const contracts = useLoad(() => (client ? client.financeView().then((f) => f.contracts) : Promise.resolve(null)), mail).data;
@@ -130,6 +181,7 @@ export function Mail({
               </header>
               <pre>{reflow(m.body)}</pre>
               {m.action && client && <MailActions action={m.action} day={m.day} biz={biz} contracts={contracts} client={client} onOpenTicket={onOpenTicket} />}
+              {m.hint && onHint && <MailHint hint={m.hint} onReveal={() => onHint(m.id)} onManual={onManual} />}
             </article>
           ))
         ) : (

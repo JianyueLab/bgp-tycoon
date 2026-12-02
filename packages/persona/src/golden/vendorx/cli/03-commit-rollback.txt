@@ -1,0 +1,137 @@
+$ configure
+# noc@r3> configure
+Entering configuration mode
+
+[edit]
+$ set routing-options autonomous-system 64512
+# noc@r3# set routing-options autonomous-system 64512
+
+[edit]
+$ set protocols bgp group a type external
+# noc@r3# set protocols bgp group a type external
+
+[edit]
+$ set protocols bgp group a neighbor 198.51.100.0
+# noc@r3# set protocols bgp group a neighbor 198.51.100.0
+
+[edit]
+$ commit check
+# noc@r3# commit check
+[edit protocols bgp group a] 'peer-as' is required
+error: configuration check-out failed
+
+[edit]
+$ commit
+# noc@r3# commit
+[edit protocols bgp group a] 'peer-as' is required
+error: configuration check-out failed
+
+[edit]
+$ set protocols bgp group a peer-as 64600
+# noc@r3# set protocols bgp group a peer-as 64600
+
+[edit]
+$ commit check
+# noc@r3# commit check
+configuration check succeeds
+
+[edit]
+$ commit
+# noc@r3# commit
+commit complete
+
+[edit]
+@ {"kind":"applied","what":"vendor-x"}
+$ set routing-options router-id 203.0.113.1
+# noc@r3# set routing-options router-id 203.0.113.1
+
+[edit]
+$ commit confirmed 3
+# noc@r3# commit confirmed 3
+commit confirmed will be automatically rolled back in 3 working days unless confirmed
+commit complete
+
+[edit]
+@ {"kind":"applied","what":"vendor-x"}
+$ show | compare
+# noc@r3# show | compare
+
+[edit]
+$ rollback 1
+# noc@r3# rollback 1
+load complete
+
+[edit]
+$ show | compare
+# noc@r3# show | compare
+[edit routing-options]
+-   router-id 203.0.113.1;
+
+[edit]
+$ rollback 0
+# noc@r3# rollback 0
+load complete
+
+[edit]
+$ show | compare
+# noc@r3# show | compare
+
+[edit]
+$ rollback 9
+# noc@r3# rollback 9
+error: rollback 9 does not exist
+
+[edit]
+$ commit and-quit
+# noc@r3# commit and-quit
+commit complete
+Exiting configuration mode
+@ {"kind":"applied","what":"vendor-x"}
+$ show system commit
+# noc@r3> show system commit
+0   by noc via cli
+1   by noc via cli
+2   by noc via cli
+3   by noc via cli
+$ show configuration routing-options
+# noc@r3> show configuration routing-options
+router-id 203.0.113.1;
+autonomous-system 64512;
+$ show configuration | display set
+# noc@r3> show configuration | display set
+set routing-options router-id 203.0.113.1
+set routing-options autonomous-system 64512
+set protocols bgp group a type external
+set protocols bgp group a peer-as 64600
+set protocols bgp group a neighbor 198.51.100.0
+$ configure
+# noc@r3> configure
+Entering configuration mode
+
+[edit]
+$ delete
+# noc@r3# delete
+
+[edit]
+$ show
+# noc@r3# show
+
+[edit]
+$ exit
+# noc@r3# exit
+The configuration has been changed but not committed
+Exiting configuration mode
+$ configure
+# noc@r3> configure
+Entering configuration mode
+The configuration has been changed but not committed
+
+[edit]
+$ rollback
+# noc@r3# rollback
+load complete
+
+[edit]
+$ exit
+# noc@r3# exit
+Exiting configuration mode

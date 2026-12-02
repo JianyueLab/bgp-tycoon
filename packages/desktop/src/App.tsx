@@ -1,3 +1,4 @@
+import { resolveLink } from "@bgp-tycoon/manual";
 import { useEffect, useReducer, useState, type CSSProperties } from "react";
 import { Browser } from "./apps/Browser.tsx";
 import { Catalogue } from "./apps/Catalogue.tsx";
@@ -7,10 +8,12 @@ import { Finance } from "./apps/Finance.tsx";
 import { GameOver } from "./apps/GameOver.tsx";
 import { Mail } from "./apps/Mail.tsx";
 import { Manual, MANUAL_HOME } from "./apps/Manual.tsx";
+import { MapApp } from "./apps/Map.tsx";
 import { Monitor } from "./apps/Monitor.tsx";
 import { Saves } from "./apps/Saves.tsx";
 import { Settings } from "./apps/Settings.tsx";
 import { Terminal } from "./apps/Terminal.tsx";
+import { Okr } from "./apps/Okr.tsx";
 import { Tickets } from "./apps/Tickets.tsx";
 import type { Client, Effect, MailView, View } from "./rpc.ts";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
@@ -18,7 +21,8 @@ import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S 
 import { MenuBar, type MenuItem } from "./wm/MenuBar.tsx";
 import { initialWm, openOrder, wmReducer, type Win, type WmAction, type WmState } from "./wm/state.ts";
 import { Taskbar } from "./wm/Taskbar.tsx";
-import { Window } from "./wm/Window.tsx";
+import { Tour, TOUR } from "./wm/Tour.tsx";
+import { isCloseShortcut, Window } from "./wm/Window.tsx";
 
 /** Most days one Skip days ends; it stops earlier on new mail or a critical alert. */
 export const SKIP_DAYS = 30;
@@ -30,7 +34,9 @@ const LAUNCHER = [
   { app: "browser", title: "Browser", rect: { w: 860, h: 580 } },
   { app: "dcim", title: "DCIM", rect: { w: 920, h: 620 } },
   { app: "monitor", title: "Monitor", rect: { w: 720, h: 520 } },
+  { app: "map", title: "Map", rect: { w: 900, h: 620 } },
   { app: "finance", title: "Finance", rect: { w: 820, h: 520 } },
+  { app: "okr", title: "OKR", rect: { w: 680, h: 480 } },
   { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
@@ -46,6 +52,8 @@ export const HELP_PAGES: Record<string, string> = {
   settings: "app-settings",
   dcim: "app-dcim",
   monitor: "app-monitor",
+  map: "app-map",
+  okr: "app-okr",
   browser: "app-browser",
   finance: "app-finance",
   tickets: "app-tickets",
@@ -100,6 +108,17 @@ export function App({
   newSeed?: () => number;
 }) {
   const [wm, dispatch] = useReducer(wmReducer, initialLayout);
+  // Alt+W with the keyboard focus outside every window (after a click on the menu bar or taskbar) closes the focused
+  // window; inside a window, the window's own handler closes it and marks the event handled.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isCloseShortcut(e) || e.defaultPrevented || wm.focused === null) return;
+      e.preventDefault();
+      dispatch({ type: "close", id: wm.focused });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [wm.focused]);
   const [view, setView] = useState<View | null>(null);
   const [settings, setSettings] = useState(initialSettings);
   const [notice, setNotice] = useState(initialNotice);
@@ -107,6 +126,12 @@ export function App({
   const [loads, setLoads] = useState(0);
   /** The player closed the game-over screen to look around the bankrupt game. */
   const [lookAround, setLookAround] = useState(false);
+  /** Step of the desktop tour on screen; it starts on its own until the player finishes or skips it once. */
+  const [tour, setTour] = useState<number | null>(initialSettings.tourDone ? null : 0);
+  const endTour = () => {
+    setTour(null);
+    setSettings((s) => ({ ...s, tourDone: true }));
+  };
   /** Replaces the windows after the worker switched games. */
   const switchTo = (layout: WmState) => {
     dispatch({ type: "replace", state: layout });
@@ -173,28 +198,67 @@ export function App({
     { label: "Load", onSelect: openSaves },
     {
       label: "Apps",
+      tour: "Apps",
       badge: view?.unreadMail ?? 0,
       items: LAUNCHER.map(({ app, title, rect }) => ({
         label: title,
+        tour: `app-${app}`,
         ...(app === "mail" && { badge: view?.unreadMail ?? 0 }),
         onSelect: () => (app === "terminal" ? dispatch({ type: "open", app, title, rect }) : focusOrOpen((w) => w.app === app, { type: "open", app, title, rect })),
       })),
+    },
+    {
+      label: "Help",
+      items: [
+        { label: "Manual", onSelect: () => openManual(MANUAL_HOME) },
+        { label: "Guided mode", checked: view?.guided ?? false, onSelect: () => void (view && client.setGuided(!view.guided)) },
+        { label: "Desktop tour", onSelect: () => setTour(0) },
+      ],
     },
   ];
   const openMonitor = () => {
     const m = LAUNCHER.find((l) => l.app === "monitor")!;
     focusOrOpen((w) => w.app === "monitor", { type: "open", app: m.app, title: m.title, rect: m.rect });
   };
+  /** Shows launcher app `app` with `props` (a fresh `nav` makes it act on them again), opening it when needed. */
+  const showApp = (app: "dcim" | "monitor", props: Record<string, string>) => {
+    const l = LAUNCHER.find((x) => x.app === app)!;
+    const existing = wm.windows.find((w) => w.app === app);
+    const withNav = { ...props, nav: String(Date.now()) };
+    dispatch(existing ? { type: "show", id: existing.id, props: withNav } : { type: "open", app, title: l.title, props: withNav, rect: l.rect });
+  };
 
   const body = (w: Win) => {
     const close = () => dispatch({ type: "close", id: w.id });
     switch (w.app) {
       case "terminal":
-        return <Terminal client={client} devices={view?.devices ?? []} fontSize={settings.fontSize} onEffect={onEffect} onClose={close} />;
+        return (
+          <Terminal
+            client={client}
+            devices={view?.devices ?? []}
+            fontSize={settings.fontSize}
+            onEffect={onEffect}
+            onClose={close}
+            ssh={w.props.ssh}
+            onSshUsed={() => dispatch({ type: "show", id: w.id, props: {} })}
+          />
+        );
       case "editor":
         return <Editor client={client} devId={w.props.devId ?? ""} path={w.props.path ?? ""} readOnly={w.props.readOnly === "1"} fontSize={settings.fontSize} onClose={close} />;
       case "mail":
-        return <Mail mail={view?.mail ?? NO_MAIL} onRead={(id) => void client.readMail(id)} client={client} onOpenTicket={openTicket} />;
+        return (
+          <Mail
+            mail={view?.mail ?? NO_MAIL}
+            onRead={(id) => void client.readMail(id)}
+            client={client}
+            onOpenTicket={openTicket}
+            onHint={(id) => void client.revealHint(id)}
+            onManual={(href) => {
+              const to = resolveLink(href);
+              if (to) openManual(to.slug, to.anchor ?? undefined);
+            }}
+          />
+        );
       case "settings":
         return <Settings settings={settings} onChange={(s) => setSettings(normalizeSettings(s))} />;
       case "saves":
@@ -205,14 +269,15 @@ export function App({
             onLoad={async (slot) => {
               const { layout, settings: restored } = await loadSlot(client, store, slot);
               switchTo(layout);
-              setSettings(restored);
+              // The tour is per browser: a slot saved before it was done does not bring it back.
+              setSettings({ ...restored, tourDone: restored.tourDone || settings.tourDone });
             }}
           />
         );
       case "dcim":
-        return <Dcim client={client} view={view} onHelp={openManual} />;
+        return <Dcim client={client} view={view} onHelp={openManual} focus={w.props.dev} nav={w.props.nav} />;
       case "monitor":
-        return <Monitor client={client} view={view} />;
+        return <Monitor client={client} view={view} device={w.props.dev} nav={w.props.nav} />;
       case "browser":
         return <Browser client={client} view={view} url={w.props.url} />;
       case "finance":
@@ -221,6 +286,18 @@ export function App({
         return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} />;
       case "catalogue":
         return <Catalogue client={client} view={view} />;
+      case "map":
+        return (
+          <MapApp
+            client={client}
+            view={view}
+            onDcim={(dev) => showApp("dcim", { dev })}
+            onSsh={(ssh) => dispatch({ type: "open", app: "terminal", title: "Terminal", props: { ssh }, rect: LAUNCHER[0].rect })}
+            onMonitor={(dev) => showApp("monitor", { dev })}
+          />
+        );
+      case "okr":
+        return <Okr client={client} view={view} />;
       case "manual":
         return <Manual slug={w.props.slug ?? MANUAL_HOME} anchor={w.props.anchor || null} nav={w.props.nav ?? ""} />;
       default:
@@ -230,7 +307,14 @@ export function App({
 
   return (
     <div className="desktop" style={settingsStyle(settings) as CSSProperties}>
-      <MenuBar view={view} menu={menu} onEndDay={() => void client.endDay()} onSkipDays={() => void client.skipDays(SKIP_DAYS)} onAlert={openMonitor} />
+      <MenuBar
+        view={view}
+        menu={menu}
+        onEndDay={() => void client.endDay()}
+        onSkipDays={() => void client.skipDays(SKIP_DAYS)}
+        onAlert={openMonitor}
+        forceOpen={view && tour !== null ? (TOUR[tour]!.menu ?? null) : null}
+      />
       {notice && (
         <div className="notice" role="alert">
           <span>{notice}</span>
@@ -269,6 +353,7 @@ export function App({
           }}
         />
       )}
+      {view && tour !== null && <Tour step={tour} onStep={setTour} onDone={endTour} />}
       <Taskbar windows={wm.windows} focused={wm.focused} onClick={(id) => dispatch({ type: "taskbar", id })} />
     </div>
   );

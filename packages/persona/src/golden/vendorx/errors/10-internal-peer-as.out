@@ -1,0 +1,1 @@
+[edit protocols bgp group core] 'peer-as 64600' must be the local AS 64512 in an internal group

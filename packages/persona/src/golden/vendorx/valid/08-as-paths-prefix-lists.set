@@ -1,0 +1,24 @@
+set routing-options autonomous-system 64512
+set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set policy-options prefix-list ours 203.0.113.0/24
+set policy-options prefix-list ours 2001:db8:100::/48
+set policy-options prefix-list bogons 10.0.0.0/8
+set policy-options prefix-list bogons 192.168.0.0/16
+set policy-options as-path via-a "64600 .*"
+set policy-options as-path a-only 64600
+set policy-options as-path one-hop ". 64601"
+set policy-options policy-statement in term bogons from prefix-list-filter bogons orlonger
+set policy-options policy-statement in term bogons then reject
+set policy-options policy-statement in term too-long from route-filter 0.0.0.0/0 prefix-length-range /25-/32
+set policy-options policy-statement in term too-long then reject
+set policy-options policy-statement in term ours from prefix-list ours
+set policy-options policy-statement in term ours then reject
+set policy-options policy-statement in term a from as-path [ via-a a-only one-hop ]
+set policy-options policy-statement in term a from route-filter 192.0.2.0/24 upto /26
+set policy-options policy-statement in term a then local-preference 150
+set policy-options policy-statement in term a then next term
+set policy-options policy-statement in then accept
+set protocols bgp group a type external
+set protocols bgp group a peer-as 64600
+set protocols bgp group a import in
+set protocols bgp group a neighbor 198.51.100.0

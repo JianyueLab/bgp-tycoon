@@ -3,7 +3,7 @@ import type { Contract } from "../finance/contracts.ts";
 import type { MailDraft } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import { PLAYER } from "../world.ts";
-import { linkText, xcIdOf } from "./customers.ts";
+import { customerVxSnippet, linkText, xcIdOf } from "./customers.ts";
 import type { Customer, Enquiry } from "./types.ts";
 
 export const DC_NOC = "City1 Datacenter <noc@dc.city1.example>";
@@ -16,6 +16,7 @@ const WHAT: Record<Customer["kind"], string> = {
   hosting: "We run a few racks of web and application servers and most of our traffic goes out to visitors.",
   eyeball: "We sell home broadband in the city; most of our traffic comes in from the Internet to our subscribers.",
   enterprise: "We need dependable Internet access for our offices and a few public services.",
+  "enterprise-vx": "We need dependable Internet access for our offices and a few public services.",
 };
 
 export const enquiryMail = (s: GameState, c: Customer, e: Enquiry): MailDraft => ({
@@ -119,9 +120,15 @@ Our side of the cross-connect is lit. BGP details:
 
 Our route objects and ROAs for both prefixes are in the IRR (origin AS${c.asn}). Please send us a full table
 (or at least a default route) and announce our prefixes onwards.
-
+${c.kind === "enterprise-vx" ? `\n${vxSnippetText(c)}\n` : ""}
 ${c.name}`,
   };
+}
+
+/** The vendor-x customer's own configuration, as its engineers paste it into mail. */
+function vxSnippetText(c: Customer): string {
+  const lines = customerVxSnippet({ ...c, misannounce: null }).trimEnd().split("\n");
+  return `Our router is a vx-edge (vendor-x). For reference, our side of the session:\n\n${lines.map((l) => `  ${l}`).join("\n")}\n\nThe policy names are ours; yours will differ.`;
 }
 
 export const liveMail = (s: GameState, c: Customer, k: Contract): MailDraft => ({

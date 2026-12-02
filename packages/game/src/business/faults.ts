@@ -173,7 +173,7 @@ export const FAULTS: Readonly<Record<string, FaultTemplate>> = {
 };
 
 /** Monthly chance of a fault ticket per live customer, by kind. */
-export const FAULT_CHANCE: Record<CustomerKind, number> = { hosting: 0.5, eyeball: 0.6, enterprise: 0.4 };
+export const FAULT_CHANCE: Record<CustomerKind, number> = { hosting: 0.5, eyeball: 0.6, enterprise: 0.4, "enterprise-vx": 0.4 };
 
 const thread = (c: Customer) => `customer-${c.id}`;
 

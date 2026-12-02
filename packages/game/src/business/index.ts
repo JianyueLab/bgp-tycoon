@@ -53,7 +53,7 @@ export function businessCheck(s: GameState, net: NetState): void {
 }
 
 /** Share of a customer's demand that flows towards it (the rest flows from it to the Internet). */
-const INBOUND: Record<Customer["kind"], number> = { hosting: 0.2, eyeball: 0.8, enterprise: 0.5 };
+const INBOUND: Record<Customer["kind"], number> = { hosting: 0.2, eyeball: 0.8, enterprise: 0.5, "enterprise-vx": 0.5 };
 
 /**
  * Today's customer traffic for Monitor: the remote Internet behind both upstreams sends to each connected

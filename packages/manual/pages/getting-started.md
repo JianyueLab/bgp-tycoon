@@ -12,7 +12,7 @@ The game looks like a desktop computer. Everything you do happens in apps on tha
 
 The menu bar at the top shows your company name, the game day, your cash, and the alert light. The light is green when all is clear and red when an alert is firing; click it to open [Monitor](app-monitor.md) and see why.
 
-The **Apps** menu opens apps: Terminal, Mail, Browser, DCIM, Monitor, Finance, Catalogue, Manual and Settings. **New game**, **Save** and **Load** sit next to it. Open windows appear in the taskbar at the bottom. The **? Help** button in a window's title bar opens that app's page in the Manual.
+The **Apps** menu opens apps: Terminal, Mail, Browser, DCIM, Monitor, [Map](app-map.md), Finance, [OKR](app-okr.md), Tickets, Catalogue, Manual and Settings. **New game**, **Save** and **Load** sit next to it, and **Help** has the Manual, guided mode and the desktop tour. Open windows appear in the taskbar at the bottom. The **? Help** button in a window's title bar opens that app's page in the Manual.
 
 Windows can be dragged by their title bar, resized from the edges, maximised, minimised to the taskbar and closed. Alt+W closes the focused window. You can open several Terminal windows at once. The window layout is saved with your game.
 
@@ -31,6 +31,6 @@ Cash goes down every day for rack rent. Transit and other contracts are billed o
 
 ## What to do first
 
-Read your mail. The first messages tell you what is already in place and what the company wants from you next. When you need to configure a router, the [first upstream walkthrough](first-upstream.md) shows the usual steps, and [Adding a second router](second-router.md) covers the physical work that comes later.
+Read your mail. The first messages tell you what is already in place and what the company wants from you next. When you need to configure a router, the [first upstream walkthrough](first-upstream.md) shows the usual steps, and [Adding a second router](second-router.md) covers the physical work that comes later. Stuck? In [guided mode](guided-mode.md) each of the CTO's project mails has a **Hint** button.
 
 Every command in a router shell has a manual page. Type `man <topic>` in a router shell, for example `man birdc`, or run a command with `--help` for a short summary. The [Manual app](app-manual.md) shows the same pages with search and links.

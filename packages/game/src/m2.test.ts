@@ -48,6 +48,8 @@ describe("M2 story", () => {
     g.endDay();
     expect(step(g)).toBe(10);
     expect(subjects(g).slice(-2)).toEqual(["Re: Planned maintenance: PDU feed A — completed", "Two routers, two feeds, two upstreams"]);
+    // DCIM lists only maintenance still to come.
+    expect(g.dcView().maintenance).toEqual([]);
   });
 
   test("a single-fed r2 is hit by the maintenance", () => {

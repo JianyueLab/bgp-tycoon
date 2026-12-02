@@ -222,7 +222,7 @@ describe("day loop", () => {
     const g = createGame();
     g.newGame(1);
     expect(g.endDay()).toMatchObject({ day: 2, cash: STARTING_CASH - COSTS.rack });
-    expect(decodeState(g.save()).ledger.slice(1)).toEqual([{ day: 1, label: "Rack rent, city1", amount: -50 }]);
+    expect(decodeState(g.save()).ledger.slice(1)).toEqual([{ day: 1, label: "Rack rent, Rack 1", amount: -50 }]);
     const h = stepTwoDone();
     sh(h, "traceroute 192.0.2.1");
     h.endDay();

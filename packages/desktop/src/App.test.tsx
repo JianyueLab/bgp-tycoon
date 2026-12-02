@@ -2,12 +2,15 @@ import "./test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { decodeState, encodeState } from "@bgp-tycoon/game";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { App, Fatal, SKIP_DAYS } from "./App.tsx";
+import { App, Fatal, NEW_GAME_LAYOUT, SKIP_DAYS } from "./App.tsx";
 import { editorView } from "./apps/Editor.tsx";
 import { AUTOSAVE, MemorySaveStore, saveSlot } from "./save.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { initialWm, wmReducer } from "./wm/state.ts";
 import { directClient, testGame } from "./test/util.ts";
+
+/** Settings of a player who has seen the desktop tour. */
+const TOURED = { ...DEFAULT_SETTINGS, tourDone: true };
 
 afterEach(cleanup);
 const ui = () => within(document.body);
@@ -29,7 +32,7 @@ test("the Apps menu shows the unread count; reading mail lowers it", async () =>
   });
   await act(async () => fireEvent.click(apps));
   const menu = ui().getByRole("menu", { name: "Apps" });
-  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Finance", "Tickets", "Catalogue", "Manual", "Settings"]);
+  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Catalogue", "Manual", "Settings"]);
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });
@@ -56,6 +59,19 @@ test("the Apps menu closes on Escape and on a press outside it", async () => {
   expect(ui().queryByRole("menu")).toBeNull();
 });
 
+test("Alt+W with the keyboard focus on the menu bar closes the focused window; inside a window, only that one", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  await launch("Mail");
+  await launch("DCIM");
+  await launch("Monitor");
+  const apps = ui().getByRole("menuitem", { name: /^Apps/ });
+  await act(async () => fireEvent.keyDown(apps, { altKey: true, code: "KeyW" }));
+  expect(ui().queryByRole("dialog", { name: "Monitor" })).toBeNull();
+  const dcim = ui().getByRole("dialog", { name: "DCIM" });
+  await act(async () => fireEvent.keyDown(dcim.querySelector(".titlebar")!, { altKey: true, code: "KeyW" }));
+  expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Mail"]);
+});
+
 test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual on the app's page", async () => {
   render(<App client={directClient(testGame())} store={new MemorySaveStore()} />);
   await launch("DCIM");
@@ -76,6 +92,38 @@ test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual 
   // The alert light opens (or focuses) Monitor.
   await act(async () => fireEvent.click(ui().getByRole("button", { name: "ok" })));
   expect(document.querySelector(".window.focused")!.getAttribute("aria-label")).toBe("Monitor");
+});
+
+test("Map opens from the launcher; its device menu opens DCIM on the router, ssh in a Terminal and Monitor for the router", async () => {
+  const store = new MemorySaveStore();
+  render(<App client={directClient(testGame())} store={store} autosaveDelayMs={0} />);
+  await launch("Map");
+  const map = ui().getByRole("dialog", { name: "Map" });
+  const pick = async (item: string) => {
+    const r1 = await waitFor(() => within(map).getByRole("button", { name: "r1.city1" }));
+    await act(async () => fireEvent.click(r1));
+    await act(async () => fireEvent.click(within(map).getByRole("menuitem", { name: item })));
+  };
+  await pick("DCIM");
+  const dcim = ui().getByRole("dialog", { name: "DCIM" });
+  await waitFor(() => within(dcim).getByRole("group", { name: "r1 front panel" }));
+  await pick("ssh");
+  const term = ui().getByRole("dialog", { name: "Terminal" });
+  await waitFor(() => expect(within(term).getByRole("tab").textContent).toBe("r1.city1"));
+  // The ssh request is consumed: a saved layout reopens the Terminal without logging in again.
+  await waitFor(async () => {
+    const layout = (await store.get(AUTOSAVE))!.layout;
+    expect(layout).toContain('"app":"terminal"');
+    expect(layout).not.toContain('"ssh"');
+  });
+  await pick("Monitor");
+  const monitor = ui().getByRole("dialog", { name: "Monitor" });
+  await waitFor(() => within(monitor).getByText("Device: r1"));
+  expect(within(monitor).getByRole("tab", { name: "Traffic" }).getAttribute("aria-selected")).toBe("true");
+  await act(async () => fireEvent.click(within(monitor).getByRole("button", { name: "All devices" })));
+  expect(within(monitor).queryByText("Device: r1")).toBeNull();
+  await act(async () => fireEvent.click(within(map).getByRole("button", { name: "Help" })));
+  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Map");
 });
 
 test("Browser and Finance open from the launcher; their Help buttons open their manual pages", async () => {
@@ -114,7 +162,7 @@ test("bankruptcy shows the game-over screen; Look around closes it and leaves a 
 
 test("vi in a terminal opens the editor on that file; a second vi does not open another", async () => {
   const game = testGame();
-  render(<App client={directClient(game)} store={new MemorySaveStore()} />);
+  render(<App client={directClient(game)} store={new MemorySaveStore()} initialSettings={TOURED} />);
   await launch("Terminal");
   const term = ui().getByRole("dialog", { name: "Terminal" });
   const ta = term.querySelector("textarea")!;
@@ -145,7 +193,7 @@ test("focusing, minimising and restoring windows never moves or remounts them; t
     ["tickets", "Tickets"],
   ] as const)
     layout = wmReducer(layout, { type: "open", app, title, ...(props && { props }) });
-  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} />);
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} />);
   const win = (name: string) => ui().getByRole("dialog", { name });
   const manual = win("Manual");
   const article = manual.querySelector<HTMLElement>(".manual-page")!;
@@ -226,7 +274,7 @@ test("New game asks first, then clears the autosave and starts over on the inbox
   let answer = false;
   const asked: string[] = [];
   render(
-    <App client={client} store={store} initialLayout={layout} autosaveDelayMs={60_000} confirm={(m) => (asked.push(m), answer)} newSeed={() => 5} />,
+    <App client={client} store={store} initialLayout={layout} initialSettings={TOURED} autosaveDelayMs={60_000} confirm={(m) => (asked.push(m), answer)} newSeed={() => 5} />,
   );
   const date = () => document.querySelector(".menubar-date")?.textContent;
   await waitFor(() => expect(date()).toBe("Day 2"));
@@ -255,4 +303,67 @@ test("the fatal screen names the error and offers a reload", async () => {
   expect(ui().getByRole("alert").textContent).toContain("the game stopped: worker.ts failed to load");
   await act(async () => fireEvent.click(ui().getByRole("button", { name: "Reload" })));
   expect(reloads).toBe(1);
+});
+
+test("the first-run tour walks the menu bar, Apps, Mail, Terminal, DCIM and End day; finishing it is remembered", async () => {
+  const changes: boolean[] = [];
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} onSettingsChange={(s) => void changes.push(s.tourDone)} />);
+  const bubble = () => ui().getByRole("dialog", { name: "Desktop tour" });
+  const title = () => bubble().querySelector(".tour-title")!.firstChild!.textContent;
+  await waitFor(() => expect(title()).toBe("The menu bar"));
+  const seen: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    seen.push(title()!);
+    // Steps about apps hold the Apps menu open: the bubble points at the entry.
+    if (["Mail", "Terminal", "DCIM"].includes(title()!)) expect(ui().getByRole("menu", { name: "Apps" })).toBeTruthy();
+    await act(async () => fireEvent.click(within(bubble()).getByRole("button", { name: "Next" })));
+  }
+  expect(seen).toEqual(["The menu bar", "Apps", "Mail", "Terminal", "DCIM"]);
+  expect(title()).toBe("End day");
+  expect(ui().queryByRole("menu")).toBeNull();
+  await act(async () => fireEvent.click(within(bubble()).getByRole("button", { name: "Back" })));
+  expect(title()).toBe("DCIM");
+  await act(async () => fireEvent.click(within(bubble()).getByRole("button", { name: "Skip tour" })));
+  expect(ui().queryByRole("dialog", { name: "Desktop tour" })).toBeNull();
+  await waitFor(() => expect(changes.at(-1)).toBe(true));
+  // Help replays it.
+  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "Help" })));
+  await act(async () => fireEvent.click(within(ui().getByRole("menu", { name: "Help" })).getByRole("menuitem", { name: "Desktop tour" })));
+  expect(title()).toBe("The menu bar");
+  await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
+  expect(ui().queryByRole("dialog", { name: "Desktop tour" })).toBeNull();
+});
+
+test("guided mode: story mail has a Hint button with three levels; manual links open the Manual; Help turns it off", async () => {
+  const game = testGame();
+  render(<App client={directClient(game)} store={new MemorySaveStore()} initialSettings={TOURED} initialLayout={NEW_GAME_LAYOUT} />);
+  const mail = await waitFor(() => ui().getByRole("dialog", { name: "Mail" }));
+  await act(async () => fireEvent.click(await waitFor(() => within(mail).getByText(/^Welcome to /))));
+  const hint = () => within(mail).getByRole("region", { name: "Hint" });
+  await act(async () => fireEvent.click(within(hint()).getByRole("button", { name: "Hint: approach" })));
+  await waitFor(() => expect(hint().textContent).toContain("networkctl reload"));
+  await act(async () => fireEvent.click(within(hint()).getByRole("button", { name: "Hint: manual pages" })));
+  const link = await waitFor(() => within(hint()).getByRole("button", { name: "Walkthrough - your first upstream" }));
+  await act(async () => fireEvent.click(within(hint()).getByRole("button", { name: "Hint: reference configuration" })));
+  await waitFor(() => expect(within(hint()).getByLabelText("Reference configuration").textContent).toContain("neighbor 198.51.100.0 as 64600;"));
+  expect(within(hint()).queryByRole("button", { name: /^Hint:/ })).toBeNull();
+  expect(game.okrView().level3Total).toBe(1);
+  await act(async () => fireEvent.click(link));
+  await waitFor(() => expect(ui().getByRole("dialog", { name: "Manual" }).querySelector("h1")!.textContent).toBe("Walkthrough - your first upstream"));
+
+  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "Help" })));
+  const toggle = within(ui().getByRole("menu", { name: "Help" })).getByRole("menuitemcheckbox", { name: /Guided mode/ });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  await act(async () => fireEvent.click(toggle));
+  await waitFor(() => expect(within(mail).queryByRole("region", { name: "Hint" })).toBeNull());
+  expect(game.view().guided).toBe(false);
+});
+
+test("OKR opens from the launcher and its Help button opens its manual page", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  await launch("OKR");
+  const okr = ui().getByRole("dialog", { name: "OKR" });
+  await waitFor(() => expect(okr.textContent).toContain("Onboarding: the CTO sets the first objectives on day 85."));
+  await act(async () => fireEvent.click(within(okr).getByRole("button", { name: "Help" })));
+  await waitFor(() => expect(ui().getByRole("dialog", { name: "Manual" }).querySelector("h1")!.textContent).toBe("OKR"));
 });

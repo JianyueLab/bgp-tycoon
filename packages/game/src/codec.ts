@@ -1,7 +1,11 @@
 import { parseCidr, parseIp, parsePrefix } from "@bgp-tycoon/net";
+import { appliedVx, vxStateProblem } from "@bgp-tycoon/persona";
 import { STATE_VERSION, type GameState } from "./state.ts";
 import { FAULTS } from "./business/faults.ts";
 import { quoteProblem, type Quote } from "./finance/contracts.ts";
+import { OBJECTIVES } from "./okr/index.ts";
+import { TEMPLATE_BY_ID } from "./okr/templates.ts";
+import { HINT_IDS } from "./hints.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -31,6 +35,7 @@ export function decodeState(data: string): GameState {
     throw new Error("save is incomplete");
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new Error("save is incomplete");
+  if (!isObject(s.okr) || !isObject(s.guided)) throw new Error("save is incomplete");
   const problem =
     worldProblem(s.world) ??
     (s.mail.every(isMail) ? null : "a mail message is malformed") ??
@@ -43,9 +48,14 @@ export function decodeState(data: string): GameState {
     monitorProblem(s.monitor) ??
     financeProblem(s.finance) ??
     registryProblem(s.registry) ??
-    businessProblem(s.business, s.finance);
+    businessProblem(s.business, s.finance) ??
+    okrProblem(s.okr) ??
+    guidedProblem(s.guided);
   if (problem) throw new Error(`save is damaged: ${problem}`);
-  return s as GameState;
+  const state = s as GameState;
+  // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
+  for (const d of state.world.devices) if (d.vx && d.applied !== null) d.applied = appliedVx({ hostname: d.hostname, state: d.vx });
+  return state;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -55,6 +65,7 @@ const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: 
 
 function isMail(m: unknown): boolean {
   if (!isObject(m) || !["id", "thread", "from", "to", "subject", "body"].every((k) => typeof m[k] === "string") || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
+  if ("hint" in m && m.hint !== undefined && !(typeof m.hint === "string" && HINT_IDS.includes(m.hint))) return false;
   if (!("action" in m) || m.action === undefined) return true;
   const a = m.action;
   if (!isObject(a) || typeof a.kind !== "string" || !Object.hasOwn(MAIL_ACTIONS, a.kind)) return false;
@@ -92,7 +103,14 @@ function worldProblem(w: unknown): string | null {
   if (!topo.links.every((l) => isObject(l) && end(l.a) && end(l.b) && typeof l.up === "boolean")) return "a topology link is malformed";
   if (!Array.isArray(w.devices) || w.devices.length === 0) return "no player devices";
   for (const d of w.devices) {
-    if (!isObject(d) || typeof d.id !== "string" || typeof d.hostname !== "string" || d.persona !== "linux-bird") return "a player device is malformed";
+    if (!isObject(d) || typeof d.id !== "string" || typeof d.hostname !== "string" || (d.persona !== "linux-bird" && d.persona !== "vendor-x")) return "a player device is malformed";
+    // M4 Task 3 (vendor-x): the device's stored configurations must read back, and its commits compile. Its running
+    // config is rebuilt from the committed one on load (decodeState), so only its presence is checked here.
+    if (d.persona === "vendor-x") {
+      const problem = vxStateProblem(d.vx);
+      if (problem) return `device ${d.id}: ${problem}`;
+      if (d.applied === null && isObject(d.vx) && d.vx.committed !== "") return `device ${d.id} has no running config`;
+    } else if (d.vx !== undefined) return `device ${d.id} is not a vendor-x device but has vendor-x state`;
     if (!isObject(d.fs) || !Object.values(d.fs).every((t) => typeof t === "string")) return `device ${d.id} has a malformed file system`;
     if (d.applied !== null && !isObject(d.applied)) return `device ${d.id} has a malformed running config`;
   }
@@ -181,7 +199,7 @@ const isCustomer = (c: unknown): boolean =>
   typeof c.id === "string" &&
   /^c\d+$/.test(c.id) &&
   isStr(c.name) &&
-  oneOf(c.kind, ["hosting", "eyeball", "enterprise"]) &&
+  oneOf(c.kind, ["hosting", "eyeball", "enterprise", "enterprise-vx"]) &&
   isNum(c.asn) &&
   isPrefix(c.prefix4) &&
   isPrefix(c.prefix6) &&
@@ -245,5 +263,36 @@ function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>)
   if ((b.enquiries as { customer: string }[]).some((e) => !customers.has(e.customer))) return "an enquiry's customer is missing";
   if ((b.tickets as { customer: string | null }[]).some((t) => t.customer !== null && !customers.has(t.customer))) return "a ticket's customer is missing";
   if (b.storyCustomer !== null && !customers.has(b.storyCustomer as string)) return "the M3 story's customer is missing";
+  return null;
+}
+
+const isOkrResult = (r: unknown): boolean =>
+  isObject(r) && typeof r.template === "string" && TEMPLATE_BY_ID.has(r.template) && isStr(r.title) && isObject(r.params) && Object.values(r.params).every(isNum);
+
+const SNAPSHOT_KEYS = ["day", "cash", "signed", "live", "breaches", "securityMarks", "securityTickets", "resolved", "reputation", "dualFed", "devices", "milestones", "outageDays"];
+
+/** M4 Task 1: the OKR quarter in progress and graded history. */
+function okrProblem(o: Record<string, unknown>): string | null {
+  if (!isStream(o.rng)) return "the OKR state is malformed";
+  const q = o.current;
+  const snap = isObject(q) ? q.snapshot : null;
+  if (q !== null && !(isObject(q) && [q.quarter, q.start, q.end, q.level3Hints].every(isNum) && Array.isArray(q.objectives) && q.objectives.length === OBJECTIVES && q.objectives.every(isOkrResult) && isObject(snap) && SNAPSHOT_KEYS.every((k) => isNum(snap[k]))))
+    return "the OKR quarter is malformed";
+  const graded = (h: unknown) =>
+    isObject(h) &&
+    [h.quarter, h.start, h.end, h.level3Hints, h.cash, h.reputation].every(isNum) &&
+    oneOf(h.grade, ["A", "B", "C", "D"]) &&
+    Array.isArray(h.results) &&
+    h.results.length === OBJECTIVES &&
+    h.results.every((r) => isOkrResult(r) && isObject(r) && isNum(r.value) && isNum(r.goal) && typeof r.done === "boolean");
+  if (!listOf(o.history, graded)) return "a graded OKR quarter is malformed";
+  return null;
+}
+
+/** M4 Task 5: guided mode, the hint level revealed per story step, and the level-3 count. */
+function guidedProblem(g: Record<string, unknown>): string | null {
+  const revealed = g.revealed;
+  if (typeof g.on !== "boolean" || typeof g.level3 !== "number" || !Number.isInteger(g.level3) || g.level3 < 0 || !isObject(revealed)) return "the guided mode state is malformed";
+  if (!Object.entries(revealed).every(([id, level]) => HINT_IDS.includes(id) && oneOf(level, [1, 2, 3]))) return "a revealed hint is malformed";
   return null;
 }

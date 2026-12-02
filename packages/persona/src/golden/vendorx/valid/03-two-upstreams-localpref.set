@@ -1,0 +1,20 @@
+set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set interfaces xe-0/0/1 unit 0 family inet address 198.51.100.3/31
+set routing-options autonomous-system 64512
+set routing-options static route 203.0.113.0/24 discard
+set policy-options policy-statement prefer-b then local-preference 200
+set policy-options policy-statement prefer-b then accept
+set policy-options policy-statement accept-all then accept
+set policy-options policy-statement announce term own from route-filter 203.0.113.0/24 exact
+set policy-options policy-statement announce term own then accept
+set policy-options policy-statement announce then reject
+set protocols bgp group upstream-a type external
+set protocols bgp group upstream-a peer-as 64600
+set protocols bgp group upstream-a import accept-all
+set protocols bgp group upstream-a export announce
+set protocols bgp group upstream-a neighbor 198.51.100.0
+set protocols bgp group upstream-b type external
+set protocols bgp group upstream-b peer-as 64700
+set protocols bgp group upstream-b import prefer-b
+set protocols bgp group upstream-b export announce
+set protocols bgp group upstream-b neighbor 198.51.100.2

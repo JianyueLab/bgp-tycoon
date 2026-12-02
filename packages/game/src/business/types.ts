@@ -1,7 +1,8 @@
 /** Business state stored in `GameState.business` (M3 plan decisions 1, 2, 4, 5, 8). Plain JSON. */
 import type { Quote } from "../finance/contracts.ts";
 
-export type CustomerKind = "hosting" | "eyeball" | "enterprise";
+/** `enterprise-vx` (M4 plan decision 5): an enterprise whose router runs vendor-x; the first enterprise enquiry is one. */
+export type CustomerKind = "hosting" | "eyeball" | "enterprise" | "enterprise-vx";
 export type CustomerState = "prospect" | "quoted" | "signed" | "provisioning" | "live" | "churned";
 /** Provisioning state machine (plan decision 4). */
 export type Stage = "signed" | "loaSent" | "xcOrdered" | "cabled" | "configured" | "live";

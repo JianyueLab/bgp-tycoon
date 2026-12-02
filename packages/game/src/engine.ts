@@ -1,5 +1,6 @@
 import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
-import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, prompt, resolvePath, runShell, type LinuxHost, type ShellSession } from "@bgp-tycoon/persona";
+import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
+import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
 import { send, upstreamA, welcome } from "./mail.ts";
@@ -12,8 +13,14 @@ import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerE
 import { companyName, newWorld, PLAYER, synthetic, UPSTREAM_A } from "./world.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
+import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketAction, ticketsView, type BusinessView, type Enquiry, type ServiceTicket, type TicketActionResult } from "./business/index.ts";
 import type { Quote } from "./finance/index.ts";
+import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
+import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
+
+/** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
+export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
 
 /** What the desktop renders (the desktop's `View`). */
 export interface GameView {
@@ -24,9 +31,11 @@ export interface GameView {
   unreadMail: number;
   devices: { id: string; hostname: string }[];
   /** Every message, in arrival order. */
-  mail: Mail[];
+  mail: MailItem[];
   /** Bankrupt: the day loop has stopped. */
   gameOver: boolean;
+  /** Guided mode: story mail offers hints (M4 Task 5). */
+  guided: boolean;
 }
 
 export type GameEffect =
@@ -85,6 +94,14 @@ export interface GameEngine extends RegistryFinanceApi {
   ticketAction(ticketId: string, optionId: string): TicketActionResult;
   /** Mail action: renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
+  /** M4 Task 1: this quarter's objectives with live progress, and graded quarters. */
+  okrView(): OkrView;
+  /** M4 map: sites, devices, links with today's load, player BGP sessions and AS relations. */
+  mapView(): MapView;
+  /** M4 Task 5: reveals the next level of a story message's hint (guided mode); returns that level. */
+  revealHint(mailId: string): HintLevel;
+  /** M4 Task 5: turns guided mode on or off. */
+  setGuided(on: boolean): void;
 }
 
 /** What the Finance app shows. */
@@ -125,6 +142,8 @@ export function newState(seed: number): GameState {
     registry: newRegistry({ asn: PLAYER.asn, prefixes: [PLAYER.prefix4, PLAYER.prefix6], seed }),
     finance: emptyFinance(),
     business: newBusiness(seed),
+    okr: emptyOkr(seed),
+    guided: newGuided(),
   };
   regenerateFilters(state.world, state.registry);
   settlePhysical(state);
@@ -141,9 +160,14 @@ function viewOf(s: GameState): GameView {
     cash: s.cash,
     alert: s.monitor.alerts.some((a) => a.state === "firing"),
     gameOver: s.finance.gameOver !== null,
+    guided: s.guided.on,
     unreadMail: s.mail.filter((m) => !m.read).length,
     devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
-    mail: s.mail.map((m) => ({ ...m })),
+    mail: s.mail.map((m) => {
+      const { hint: _, ...rest } = m;
+      const hint = s.guided.on ? hintView(s, m) : undefined;
+      return hint ? { ...rest, hint } : rest;
+    }),
   };
 }
 
@@ -158,6 +182,8 @@ export function createGame(): GameEngine {
   let state: GameState | null = null;
   let net: NetState | null = null;
   let sessions = new Map<string, ShellSession>();
+  /** M4 Task 3: CLI sessions on vendor-x devices, keyed like `sessions`. */
+  let vxSessions = new Map<string, VxSession>();
   const hops = synthetic();
 
   const current = (): GameState => {
@@ -180,6 +206,12 @@ export function createGame(): GameEngine {
     if (!s) sessions.set(key, (s = newSession()));
     return s;
   };
+  const vxSessionOf = (devId: string, sessionId: string): VxSession => {
+    const key = `${devId}\0${sessionId}`;
+    let s = vxSessions.get(key);
+    if (!s) vxSessions.set(key, (s = newVxSession()));
+    return s;
+  };
   /** The computed network; recomputed after configs or cabling change. */
   const network = (): NetState => (net ??= computeWorld(current()));
   /** Switches to `s` only once its view and network have been built, so a bad save leaves the current game intact. */
@@ -189,6 +221,7 @@ export function createGame(): GameEngine {
     state = s;
     net = n;
     sessions = new Map();
+    vxSessions = new Map();
     return v;
   };
 
@@ -203,6 +236,7 @@ export function createGame(): GameEngine {
     closeDay(s);
     morningPhysical(s);
     morning(s);
+    vendorxMorning(s);
     registryMorning(s);
     businessMorning(s);
     const power = settlePhysical(s);
@@ -214,6 +248,7 @@ export function createGame(): GameEngine {
     financeMorning(s);
     // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
     businessCheck(s, network());
+    okrMorning(s, network());
     return fired.some((a) => a.severity === "critical");
   }
 
@@ -229,10 +264,23 @@ export function createGame(): GameEngine {
     shell(devId, sessionId, line) {
       const s = current();
       const device = deviceOf(devId);
-      const host = hostOf(device);
-      const session = sessionOf(devId, sessionId);
-      const res = runShell(host, session, line, netView(network(), devId, { synthetic: hops }));
-      device.applied = host.applied;
+      const view = netView(network(), devId, { synthetic: hops });
+      let res: ShellResult;
+      let promptText: () => string;
+      // The device's personality (M4 plan decision 4) decides who reads the line.
+      if (device.persona === "vendor-x") {
+        const dev = vxDevice(s, device);
+        const session = vxSessionOf(devId, sessionId);
+        res = runVx(dev, session, line, view, s.day);
+        device.applied = dev.applied;
+        promptText = () => vxPrompt(dev, session);
+      } else {
+        const host = hostOf(device);
+        const session = sessionOf(devId, sessionId);
+        res = runShell(host, session, line, view);
+        device.applied = host.applied;
+        promptText = () => prompt(host, session);
+      }
       const effects: GameEffect[] = [];
       let check = false;
       for (const e of res.effects) {
@@ -248,11 +296,16 @@ export function createGame(): GameEngine {
         checkScenario(s, network());
         businessCheck(s, network());
       }
-      if (effects.some((e) => e.kind === "exit")) sessions.delete(`${devId}\0${sessionId}`);
-      return { output: res.output, effects, prompt: prompt(host, session) };
+      if (effects.some((e) => e.kind === "exit")) {
+        sessions.delete(`${devId}\0${sessionId}`);
+        vxSessions.delete(`${devId}\0${sessionId}`);
+      }
+      return { output: res.output, effects, prompt: promptText() };
     },
     complete(devId, sessionId, line) {
-      const fs = deviceOf(devId).fs;
+      const device = deviceOf(devId);
+      if (device.persona === "vendor-x") return vxComplete(vxDevice(current(), device), vxSessionOf(devId, sessionId), line);
+      const fs = device.fs;
       const words = line.split(" ");
       const word = words[words.length - 1]!;
       if (words.length === 1) return COMMAND_NAMES.filter((c) => c.startsWith(word));
@@ -267,9 +320,11 @@ export function createGame(): GameEngine {
     },
     readFile: (devId, path) => deviceOf(devId).fs[path] ?? null,
     writeFile(devId, path, content) {
-      const fs = deviceOf(devId).fs;
-      if (!isWritable(fs, path)) throw new Error(`${path}: read-only or no such directory`);
-      fs[path] = content;
+      const device = deviceOf(devId);
+      // vendor-x devices keep files in /var/tmp only (`file edit`, `save`, `load set`).
+      const ok = device.persona === "vendor-x" ? vxFilePath(path) === path : isWritable(device.fs, path);
+      if (!ok) throw new Error(`${path}: read-only or no such directory`);
+      device.fs[path] = content;
     },
     endDay,
     skipDays(max) {
@@ -322,5 +377,11 @@ export function createGame(): GameEngine {
     ticketsView: () => ticketsView(current()),
     ticketAction: (ticketId, optionId) => ticketAction(current(), ticketId, optionId),
     renew: (contractId) => structuredClone(renew(current(), contractId)),
+    okrView: () => okrView(current(), network()),
+    mapView: () => mapView(current(), network()),
+    revealHint: (mailId) => revealHint(current(), mailId),
+    setGuided(on) {
+      current().guided.on = on;
+    },
   };
 }

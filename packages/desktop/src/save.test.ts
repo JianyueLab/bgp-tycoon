@@ -11,7 +11,7 @@ function harness() {
   return { client, close: () => (ch.port1.close(), ch.port2.close()) };
 }
 
-const settings = { scale: 1, fontSize: 14 };
+const settings = { scale: 1, fontSize: 14, tourDone: false };
 
 test("memory save store: put/get/list/delete", async () => {
   const s = new MemorySaveStore();
@@ -30,12 +30,12 @@ test("save and load a slot: game, layout and settings", async () => {
   const wm = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
   await client.newGame(1);
   await client.endDay();
-  await saveSlot(client, store, "one", wm, { scale: 1.5, fontSize: 18 }, 123);
+  await saveSlot(client, store, "one", wm, { scale: 1.5, fontSize: 18, tourDone: true }, 123);
   expect(await store.list()).toEqual([{ slot: "one", savedAt: 123, day: 2 }]);
   await client.endDay();
   const restored = await loadSlot(client, store, "one");
   expect((await client.view()).day).toBe(2);
-  expect(restored).toEqual({ layout: wm, settings: { scale: 1.5, fontSize: 18 } });
+  expect(restored).toEqual({ layout: wm, settings: { scale: 1.5, fontSize: 18, tourDone: true } });
   await expect(loadSlot(client, store, "missing")).rejects.toThrow("no save");
   close();
 });

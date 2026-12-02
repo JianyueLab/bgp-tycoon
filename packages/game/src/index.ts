@@ -1,6 +1,7 @@
 export { decodeState, encodeState } from "./codec.ts";
 export { COSTS, STARTING_CASH } from "./day.ts";
-export { createGame, newState, type FinanceView, type GameEffect, type GameEngine, type GameShellResult, type GameView, type MonitorView } from "./engine.ts";
+export { createGame, newState, type FinanceView, type GameEffect, type GameEngine, type GameShellResult, type GameView, type MailItem, type MonitorView } from "./engine.ts";
+export { HINT_IDS, storyHint, type HintLevel, type HintView, type StoryHint } from "./hints.ts";
 export type { AiDevice, GameState, LedgerEntry, Mail, MailAction, PlayerDevice, Scenario, World } from "./state.ts";
 export { STATE_VERSION } from "./state.ts";
 export type { DcAction, DcState, End, Feed, InventoryItem, LinkReason } from "./dc/index.ts";
@@ -14,3 +15,6 @@ export type { IxMember, IxView, RegistryFinanceApi, RegistryView, RoaView, Route
 export type { Allocation, Application, ApplicationState, AsSet, Holder, Roa, RouteObject, RovStatus } from "./registry/index.ts";
 export { MARKET } from "./business/sales.ts";
 export type { BusinessView, Customer, CustomerKind, CustomerState, Enquiry, EnquiryState, Priority, ServiceTicket, Stage, TicketActionResult, TicketOption, TicketState, TicketType } from "./business/index.ts";
+export { GRADE_EFFECTS, QUARTER_DAYS } from "./okr/index.ts";
+export type { Grade, GradedQuarter, OkrResult, OkrView } from "./okr/index.ts";
+export type { MapAs, MapDevice, MapDeviceRole, MapLink, MapRelation, MapSession, MapSite, MapSiteKind, MapView } from "./api-map.ts";

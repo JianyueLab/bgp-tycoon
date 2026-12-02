@@ -22,6 +22,9 @@ import {
   type PowerReport,
   type Ticket,
 } from "./dc/index.ts";
+import type { ModelId } from "./dc/catalogue.ts";
+import { customerPort } from "./business/customers.ts";
+import { newVxState } from "@bgp-tycoon/persona";
 import { send } from "./mail.ts";
 import type { GameState, Order, OrderLine, PlayerDevice } from "./state.ts";
 import { BIRD_CONF_STUB, PLAYER, UPSTREAMS, type UpstreamSpec } from "./world.ts";
@@ -97,7 +100,7 @@ function providerPort(s: GameState, to: string): ProviderPort | null {
   const c = s.business.customers.find((x) => `customer:${x.id}` === to);
   if (!c?.device || !s.world.topology.devices.some((d) => d.id === c.device)) return null;
   const mbps = s.finance.contracts.find((k) => k.id === c.contract)?.portMbps ?? 1000;
-  return { end: { dev: c.device, iface: "eth1" }, mbps, latencyUs: 300 };
+  return { end: { dev: c.device, iface: customerPort(c) }, mbps, latencyUs: 300 };
 }
 
 /** Far end of a link-state key part: a device port, or a provider port; null for unmodelled providers. */
@@ -137,8 +140,10 @@ export function settlePhysical(s: GameState): PowerReport {
   return report;
 }
 
-function newPlayerDevice(id: string): PlayerDevice {
+/** A new player device; the model decides its personality (M4 plan decision 4). */
+function newPlayerDevice(id: string, model: ModelId): PlayerDevice {
   const hostname = `${id}.${HOME_DC}`;
+  if (DEVICE_MODELS[model].persona === "vendor-x") return { id, hostname, persona: "vendor-x", fs: {}, applied: null, vx: newVxState() };
   return {
     id,
     hostname,
@@ -152,7 +157,7 @@ function newPlayerDevice(id: string): PlayerDevice {
 function adoptDevices(s: GameState): void {
   for (const d of s.dc.devices) {
     if (d.rack === null || s.world.devices.some((x) => x.id === d.id)) continue;
-    s.world.devices.push(newPlayerDevice(d.id));
+    s.world.devices.push(newPlayerDevice(d.id, d.model));
     s.world.topology.devices.push({ id: d.id, asn: PLAYER.asn, ifaces: DEVICE_MODELS[d.model].ports.map((p) => p.name) });
   }
 }
@@ -214,7 +219,8 @@ export function placeOrder(s: GameState, dcId: string, lines: OrderLine[]): Orde
   const total = lines.reduce((sum, l) => sum + itemPrice(l.item) * l.qty, 0);
   const order: Order = { id: `o${s.orders.length + 1}`, dc: dcId, lines: lines.map((l) => ({ item: { ...l.item }, qty: l.qty })), total, dueDay: addWorkingDays(s.day, DELIVERY_DAYS), delivered: false };
   s.orders.push(order);
-  book(s, `Order ${order.id}`, -total);
+  s.cash -= total;
+  s.ledger.push({ day: s.day, label: `Order ${order.id}`, amount: -total, capex: true });
   return order;
 }
 
@@ -280,6 +286,7 @@ export interface DcView {
   power: { feeds: PowerReport["feeds"]; singleFed: string[] };
   tickets: Omit<Ticket, "wrong">[];
   orders: Order[];
+  /** Planned maintenance from today on; past windows are left out. */
   maintenance: GameState["maintenance"];
 }
 
@@ -292,6 +299,6 @@ export function dcView(s: GameState): DcView {
     power: { feeds: report.feeds, singleFed: report.singleFed },
     tickets: s.tickets.map(({ wrong: _, ...t }) => structuredClone(t)),
     orders: structuredClone(s.orders),
-    maintenance: s.maintenance.map((m) => ({ ...m })),
+    maintenance: s.maintenance.filter((m) => m.day >= s.day).map((m) => ({ ...m })),
   };
 }

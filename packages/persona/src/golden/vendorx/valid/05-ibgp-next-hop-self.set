@@ -1,0 +1,11 @@
+set interfaces xe-0/0/2 unit 0 family inet address 10.0.13.1/31
+set interfaces lo0 unit 0 family inet address 203.0.113.3/32
+set routing-options autonomous-system 64512
+set protocols ospf area 0 interface xe-0/0/2
+set protocols ospf area 0 interface lo0 passive
+set policy-options policy-statement next-hop-self term nhs then next-hop self
+set protocols bgp group core type internal
+set protocols bgp group core local-address 203.0.113.3
+set protocols bgp group core export next-hop-self
+set protocols bgp group core neighbor 203.0.113.1
+set protocols bgp group core neighbor 203.0.113.2
