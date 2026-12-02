@@ -25,7 +25,7 @@ export function Browser({ client, view, url = HOME }: { client: BrowserClient; v
   const [history, setHistory] = useState<string[]>([normalizeAddress(url)]);
   const [typed, setTyped] = useState<string | null>(null);
   const suppliers = useLoad(() => client.suppliersView(), view).data ?? [];
-  const ix = useLoad(() => client.ixView()).data;
+  const ix = useLoad(() => client.ixView(), view).data;
   const current = history.at(-1)!;
   const go = (address: string) => {
     const a = normalizeAddress(address);

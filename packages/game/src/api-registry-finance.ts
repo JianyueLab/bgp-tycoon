@@ -58,6 +58,8 @@ export interface IxView {
   ports: { speed: string; monthly: number; setup: number }[];
   /** Whether the player has a port. */
   member: boolean;
+  /** Peering requests from members, oldest first (they arrive by mail). */
+  requests: { day: number; name: string; asn: number }[];
 }
 
 /** Registry, supplier and IX methods of the engine (the desktop's `GameApi`). Each throws on a refused change. */
@@ -100,10 +102,22 @@ const IX = {
   ],
 };
 
-function ixView(): IxView {
+/** First ASN given to members that joined during the game (their peering request mails introduce them). */
+const NEW_MEMBER_ASN = 65100;
+
+function ixView(s: GameState): IxView {
+  // The generator's peering request mails: thread `ix-<day>`, subject `Peering request from <name>`.
+  const names: string[] = [];
+  const requests = s.mail.flatMap((m) => {
+    const name = m.thread.startsWith("ix-") ? /^Peering request from (.+)$/.exec(m.subject)?.[1] : undefined;
+    if (!name) return [];
+    if (!names.includes(name)) names.push(name);
+    return [{ day: m.day, name, asn: NEW_MEMBER_ASN + names.indexOf(name) }];
+  });
+  const joined = names.map((name, i) => ({ name, asn: NEW_MEMBER_ASN + i, policy: "open" as const, routeServer: true }));
   const upstreams = UPSTREAMS.map((u) => ({ name: `Upstream ${u.label}`, asn: u.asn, policy: u.label === "A" ? ("selective" as const) : ("restrictive" as const), routeServer: false }));
-  const members = [...upstreams, ...IX.members].sort((a, b) => a.asn - b.asn).map((m, i) => ({ ...m, v4: `185.0.10.${10 + i}`, v6: `2001:7f8:a10::${(10 + i).toString(16)}:1` }));
-  return { name: IX.name, site: IX_SITE, peeringLan4: IX.peeringLan4, peeringLan6: IX.peeringLan6, routeServers: IX.routeServers.map((r) => ({ ...r })), members, ports: IX.ports.map((p) => ({ ...p })), member: false };
+  const members = [...upstreams, ...IX.members, ...joined].sort((a, b) => a.asn - b.asn).map((m, i) => ({ ...m, v4: `185.0.10.${10 + i}`, v6: `2001:7f8:a10::${(10 + i).toString(16)}:1` }));
+  return { name: IX.name, site: IX_SITE, peeringLan4: IX.peeringLan4, peeringLan6: IX.peeringLan6, routeServers: IX.routeServers.map((r) => ({ ...r })), members, ports: IX.ports.map((p) => ({ ...p })), member: false, requests };
 }
 
 export const supplierSite = (label: "A" | "B"): string => `portal.upstream-${label.toLowerCase()}.net`;
@@ -153,6 +167,6 @@ export function registryFinanceApi(current: () => GameState, changed: () => void
     asSetSet: (members) => act({ kind: "setAsSet", members }),
     suppliersView: () =>
       UPSTREAMS.map((u) => ({ label: u.label, name: `Upstream ${u.label}`, asn: u.asn, site: supplierSite(u.label), quote: { ...TRANSIT[u.label] }, cabled: isCabled(current().world, u) })),
-    ixView,
+    ixView: () => ixView(current()),
   };
 }

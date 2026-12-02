@@ -29,7 +29,7 @@ test("the Apps menu shows the unread count; reading mail lowers it", async () =>
   });
   await act(async () => fireEvent.click(apps));
   const menu = ui().getByRole("menu", { name: "Apps" });
-  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Finance", "Catalogue", "Manual", "Settings"]);
+  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Finance", "Tickets", "Catalogue", "Manual", "Settings"]);
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });

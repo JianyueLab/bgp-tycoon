@@ -88,7 +88,34 @@ export function IxPortal({ ix }: { ix: IxView }) {
           <p className="muted">Port applications are handled by the {ix.name} membership team; this portal does not take them yet.</p>
         </>
       )}
-      {section === "Peering requests" && <p className="muted">No peering requests.</p>}
+      {section === "Peering requests" &&
+        (ix.requests.length === 0 ? (
+          <p className="muted">No peering requests.</p>
+        ) : (
+          <>
+            <table className="grid" aria-label="Peering requests">
+              <thead>
+                <tr>
+                  <th>Day</th>
+                  <th>From</th>
+                  <th>AS</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ix.requests.map((r, i) => (
+                  <tr key={i}>
+                    <td>day {r.day}</td>
+                    <td>{r.name}</td>
+                    <td>AS{r.asn}</td>
+                    <td>{ix.member ? "pending" : "needs an IX port"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="muted">To peer with a member, you need a port on the exchange. Until then the requests stay open.</p>
+          </>
+        ))}
     </Site>
   );
 }

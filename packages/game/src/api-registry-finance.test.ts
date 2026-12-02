@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { computeNet, formatPrefix, type RunningConfig } from "@bgp-tycoon/net";
 import { decodeState, encodeState } from "./codec.ts";
 import { createGame, type GameEngine } from "./engine.ts";
+import { send } from "./mail.ts";
 import { ETH1_NETWORK, LO_NETWORK } from "./testing.ts";
 import { PLAYER, UPSTREAM_A } from "./world.ts";
 
@@ -114,5 +115,23 @@ describe("supplier API", () => {
     expect(ix.routeServers.map((r) => r.v4)).toEqual(["185.0.10.1", "185.0.10.2"]);
     expect(ix.members.map((m) => m.asn)).toEqual([64600, 64700, 65010, 65020, 65030, 65040]);
     expect(ix.members[0]).toEqual({ name: "Upstream A", asn: 64600, policy: "selective", routeServer: false, v4: "185.0.10.10", v6: "2001:7f8:a10::a:1" });
+    expect(ix.requests).toEqual([]);
+  });
+
+  test("ixView: peering request mails are listed, and their senders join the member list", () => {
+    const g = game();
+    const s = decodeState(g.save());
+    for (const name of ["Kestrel CDN", "Puffin Social", "Kestrel CDN"]) send(s, { thread: `ix-${s.day}`, from: `${name} Peering <peering@x.example>`, subject: `Peering request from ${name}`, body: "" });
+    g.load(encodeState(s));
+    const ix = g.ixView();
+    expect(ix.requests).toEqual([
+      { day: 1, name: "Kestrel CDN", asn: 65100 },
+      { day: 1, name: "Puffin Social", asn: 65101 },
+      { day: 1, name: "Kestrel CDN", asn: 65100 },
+    ]);
+    expect(ix.members.slice(-2).map((m) => [m.name, m.asn, m.policy, m.routeServer])).toEqual([
+      ["Kestrel CDN", 65100, "open", true],
+      ["Puffin Social", 65101, "open", true],
+    ]);
   });
 });
