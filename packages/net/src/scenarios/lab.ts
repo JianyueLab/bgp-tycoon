@@ -1,5 +1,5 @@
 import type { BgpSession, Interface, Policy, RunningConfig } from "../config.ts";
-import { ipAdd, parseCidr, parseIp, parsePrefix, type IpAddr, type Prefix } from "../ip.ts";
+import { formatIp, ipAdd, parseCidr, parseIp, parsePrefix, type IpAddr, type Prefix } from "../ip.ts";
 import type { Link, Topology } from "../topology.ts";
 
 /** Test and benchmark helper: builds a topology and running configs tersely. Specs are "dev:iface". */
@@ -117,6 +117,31 @@ export class Lab {
 
   originate(dev: string, ...nets: string[]): void {
     this.cfg(dev).originate.push(...nets.map(pfx));
+  }
+
+  /** Blackhole static plus originate: the usual way to announce an aggregate. */
+  announce(dev: string, ...nets: string[]): void {
+    for (const n of nets) this.static(dev, n, null, true);
+    this.originate(dev, ...nets);
+  }
+
+  /**
+   * Point-to-point link plus one session each way over the first net's addresses (import/export `all`).
+   * Sessions are named after the far device (`_2`, `_3`… when repeated).
+   */
+  peer(a: string, b: string, ...nets: string[]): [BgpSession, BgpSession] {
+    this.p2p(a, b, ...nets);
+    const [ad, ai] = split(a);
+    const [bd, bi] = split(b);
+    const addrOf = (dev: string, iface: string) => this.cfg(dev).interfaces.find((x) => x.name === iface)!.addrs.at(-nets.length)!.addr;
+    const asOf = (dev: string) => this.topology.devices.find((d) => d.id === dev)!.asn;
+    const nameFor = (dev: string, far: string) => {
+      const used = new Set(this.cfg(dev).bgp?.sessions.map((s) => s.name));
+      let name = far;
+      for (let n = 2; used.has(name); n++) name = `${far}_${n}`;
+      return name;
+    };
+    return [this.session(ad, nameFor(ad, bd), formatIp(addrOf(bd, bi)), asOf(bd)), this.session(bd, nameFor(bd, ad), formatIp(addrOf(ad, ai)), asOf(ad))];
   }
 }
 

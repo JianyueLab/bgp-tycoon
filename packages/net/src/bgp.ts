@@ -1,0 +1,395 @@
+import type { BgpSession, RunningConfig } from "./config.ts";
+import type { Fib } from "./fib.ts";
+import { traceFrom } from "./forward.ts";
+import { afOf, compareIp, formatIp, prefixContains, prefixKey, prefixOf, type Af, type IpAddr, type Prefix } from "./ip.ts";
+import { connectedIface, type L2 } from "./l2.ts";
+import { runPolicy } from "./policy.ts";
+import { PREFERENCE, type BgpAttrs, type NextHop, type Origin, type Route, type RouteSource } from "./route.ts";
+
+export type SessionStateName = "Idle" | "Connect" | "Active" | "Established";
+
+/**
+ * Why a session is in its state:
+ * - `noSource` (Idle): the configured source address is not on this device.
+ * - `noRoute` (Idle): no route to the neighbour; for single-hop eBGP, not on a connected network.
+ * - `timeout` (Connect): packets do not make it to the neighbour and back.
+ * - `refused` (Active): the neighbour has no session for our address (TCP RST).
+ * - `badPeerAs` (Active): an OPEN carried an unexpected AS. `local`: we rejected the neighbour's AS `as`;
+ *   `remote`: the neighbour rejected our AS `as`.
+ */
+export type SessionInfo =
+  | { code: "established" }
+  | { code: "noSource" }
+  | { code: "noRoute" }
+  | { code: "timeout" }
+  | { code: "refused" }
+  | { code: "badPeerAs"; side: "local" | "remote"; as: number };
+
+export interface SessionFamily {
+  af: Af;
+  /** Routes accepted by the import policy. */
+  imported: number;
+  /** Routes rejected by the import policy. */
+  filtered: number;
+  exported: number;
+  /** Imported routes that are the BGP best path. */
+  preferred: number;
+}
+
+export interface SessionState {
+  dev: string;
+  name: string;
+  state: SessionStateName;
+  info: SessionInfo;
+  ebgp: boolean;
+  peer: IpAddr;
+  peerAs: number;
+  /** Local address of the connection (or the one that would be used). */
+  localAddr: IpAddr | null;
+  peerDev: string | null;
+  peerRouterId: number | null;
+  /** Negotiated families; empty unless Established. */
+  families: SessionFamily[];
+}
+
+export interface BgpResult {
+  sessions: SessionState[];
+  /** Every BGP route per device (Adj-RIB-In after import), the BGP best path first per prefix. */
+  routes: Map<string, Route[]>;
+  /** The round cap was hit without convergence. */
+  oscillating: boolean;
+}
+
+export const BGP_ROUND_CAP = 64;
+
+const STATE_OF: Record<SessionInfo["code"], SessionStateName> = {
+  established: "Established",
+  noSource: "Idle",
+  noRoute: "Idle",
+  timeout: "Connect",
+  refused: "Active",
+  badPeerAs: "Active",
+};
+
+interface Pair {
+  dev: string;
+  s: BgpSession;
+  ebgp: boolean;
+  peerDev: string;
+  t: BgpSession;
+  local: IpAddr;
+  egress: string | null;
+  afs: Af[];
+}
+
+interface Cand {
+  prefix: Prefix;
+  key: string;
+  attrs: BgpAttrs;
+  /** Set for routes originated on this device. */
+  local: RouteSource | null;
+  pair: Pair | null;
+  igpMetric: number | null;
+  nexthop: NextHop;
+}
+
+type Conn = { ok: true; peerDev: string; t: BgpSession; local: IpAddr; egress: string | null } | { ok: false; info: SessionInfo; local: IpAddr | null };
+
+const ORIGIN_RANK: Record<Origin, number> = { igp: 0, egp: 1, incomplete: 2 };
+
+/**
+ * BGP: session states from reachability over the IGP FIBs, then path-vector propagation to a fixed point
+ * (devices updated in topology order each round) with RFC 4271 best path selection.
+ */
+export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes: ReadonlyMap<string, Route[]>): BgpResult {
+  const devs = [...l2.ifaces.keys()];
+  const cfgOf = (dev: string): RunningConfig | null => l2.configs[dev] ?? null;
+  const owns = (dev: string, addr: IpAddr): boolean => l2.ifaces.get(dev)?.some((i) => i.admin && i.addrs.some((a) => a.addr === addr)) ?? false;
+  const addrOn = (dev: string, iface: string | null, af: Af): IpAddr | null => {
+    const list = l2.ifaces.get(dev) ?? [];
+    const pick = (i: (typeof list)[number] | undefined) => i?.addrs.find((a) => afOf(a.addr) === af)?.addr ?? null;
+    return pick(list.find((i) => i.name === iface)) ?? list.filter((i) => i.admin).map(pick).find((a) => a !== null) ?? null;
+  };
+
+  const connect = (dev: string, s: BgpSession): Conn => {
+    const bgp = cfgOf(dev)!.bgp!;
+    const af = afOf(s.peer);
+    const fail = (info: SessionInfo, local: IpAddr | null): Conn => ({ ok: false, info, local });
+    let local: IpAddr | null = null;
+    if (s.source !== null) {
+      if (afOf(s.source) !== af || !owns(dev, s.source)) return fail({ code: "noSource" }, s.source);
+      local = s.source;
+    }
+    let egress: string | null;
+    if (s.peerAs !== bgp.localAs && !s.multihop) {
+      const ifc = connectedIface(l2, dev, s.peer);
+      if (!ifc) return fail({ code: "noRoute" }, local);
+      egress = ifc.name;
+      local ??= ifc.addrs.find((a) => afOf(a.addr) === af && prefixContains(prefixOf(a.addr, a.len), s.peer))!.addr;
+    } else {
+      const r = igpFibs.get(dev)?.lookup(s.peer)?.value;
+      if (r?.nexthop.kind !== "iface") return fail({ code: "noRoute" }, local);
+      egress = r.nexthop.iface;
+      local ??= addrOn(dev, egress, af);
+      if (local === null) return fail({ code: "noRoute" }, null);
+    }
+    const there = traceFrom(l2, igpFibs, dev, s.peer);
+    const peerDev = there.hops.at(-1)!.dev;
+    if (there.outcome !== "delivered" || peerDev === dev) return fail({ code: there.hops.length === 1 ? "noRoute" : "timeout" }, local);
+    const back = traceFrom(l2, igpFibs, peerDev, local);
+    if (back.outcome !== "delivered" || back.hops.at(-1)!.dev !== dev) return fail({ code: "timeout" }, local);
+    const pb = cfgOf(peerDev)?.bgp;
+    const t = pb?.sessions.find((x) => x.peer === local);
+    if (!pb || !t || (t.source !== null && t.source !== s.peer)) return fail({ code: "refused" }, local);
+    if (t.peerAs !== pb.localAs && !t.multihop && !connectedIface(l2, peerDev, local)) return fail({ code: "refused" }, local);
+    if (s.peerAs !== pb.localAs) return fail({ code: "badPeerAs", side: "local", as: pb.localAs }, local);
+    if (t.peerAs !== bgp.localAs) return fail({ code: "badPeerAs", side: "remote", as: bgp.localAs }, local);
+    return { ok: true, peerDev, t, local, egress };
+  };
+
+  // Sessions: established when either side's connection succeeds.
+  const sk = (dev: string, name: string) => `${dev}\0${name}`;
+  const conns = new Map<string, Conn>();
+  const incoming = new Map<string, { from: string; s: BgpSession; egress: string | null }>();
+  for (const dev of devs) {
+    for (const s of cfgOf(dev)?.bgp?.sessions ?? []) {
+      const c = connect(dev, s);
+      conns.set(sk(dev, s.name), c);
+      if (c.ok) incoming.set(sk(c.peerDev, c.t.name), { from: dev, s, egress: c.egress });
+    }
+  }
+  const pairs = new Map<string, Pair>();
+  for (const dev of devs) {
+    const bgp = cfgOf(dev)?.bgp;
+    for (const s of bgp?.sessions ?? []) {
+      const c = conns.get(sk(dev, s.name))!;
+      let pair: Omit<Pair, "afs"> | null = null;
+      if (c.ok) pair = { dev, s, ebgp: s.peerAs !== bgp!.localAs, peerDev: c.peerDev, t: c.t, local: c.local, egress: c.egress };
+      else {
+        const inc = incoming.get(sk(dev, s.name));
+        if (inc) {
+          const r = igpFibs.get(dev)?.lookup(s.peer)?.value;
+          const egress = connectedIface(l2, dev, s.peer)?.name ?? (r?.nexthop.kind === "iface" ? r.nexthop.iface : null);
+          pair = { dev, s, ebgp: s.peerAs !== bgp!.localAs, peerDev: inc.from, t: inc.s, local: inc.s.peer, egress };
+        }
+      }
+      if (pair) {
+        const theirs = new Set(pair.t.families.map((f) => f.af));
+        pairs.set(sk(dev, s.name), { ...pair, afs: s.families.map((f) => f.af).filter((af) => theirs.has(af)) });
+      }
+    }
+  }
+
+  // Non-BGP routes per device: a BGP route for such a prefix is not exported; originate needs one.
+  const igpKeys = new Map<string, Map<string, RouteSource>>();
+  for (const dev of devs) {
+    const m = new Map<string, RouteSource>();
+    for (const r of igpRoutes.get(dev) ?? []) if (r.best) m.set(prefixKey(r.prefix), r.source);
+    igpKeys.set(dev, m);
+  }
+  const locals = new Map<string, Cand[]>();
+  for (const dev of devs) {
+    const list: Cand[] = [];
+    for (const p of cfgOf(dev)?.originate ?? []) {
+      const prefix = prefixOf(p.addr, p.len);
+      const key = prefixKey(prefix);
+      const src = igpKeys.get(dev)!.get(key);
+      if (!src || list.some((c) => c.key === key)) continue;
+      const attrs: BgpAttrs = { asPath: [], origin: src === "ospf" ? "incomplete" : "igp", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] };
+      list.push({ prefix, key, attrs, local: src, pair: null, igpMetric: 0, nexthop: { kind: "unreachable" } });
+    }
+    locals.set(dev, list);
+  }
+
+  const best = new Map<string, Map<string, Cand>>(devs.map((d) => [d, new Map()]));
+  const adjIn = new Map<string, { cands: Cand[]; filtered: number[] }>();
+  const routerId = (dev: string) => cfgOf(dev)?.routerId ?? 0;
+
+  const exportCands = (dev: string): Cand[] => {
+    const out = [...locals.get(dev)!];
+    const igp = igpKeys.get(dev)!;
+    for (const [key, c] of best.get(dev)!) if (!igp.has(key)) out.push(c);
+    return out;
+  };
+
+  /** Advertisements `p.dev` sends over `p` in family `af`. */
+  const advertise = (p: Pair, af: Af): { prefix: Prefix; key: string; attrs: BgpAttrs }[] => {
+    const cfg = cfgOf(p.dev)!;
+    const localAs = cfg.bgp!.localAs;
+    const policy = p.s.families.find((f) => f.af === af)!.export;
+    const self = afOf(p.local) === af ? p.local : addrOn(p.dev, p.egress, af);
+    const out: { prefix: Prefix; key: string; attrs: BgpAttrs }[] = [];
+    for (const c of exportCands(p.dev)) {
+      if (afOf(c.prefix.addr) !== af) continue;
+      if (c.pair && c.pair.s === p.s) continue;
+      const learnedIbgp = c.pair !== null && !c.pair.ebgp;
+      if (learnedIbgp && !p.ebgp && !c.pair!.s.rrClient && !p.s.rrClient) continue;
+      const attrs: BgpAttrs = { ...c.attrs, asPath: [...c.attrs.asPath], communities: c.attrs.communities.map(([a, b]) => [a, b]), clusterList: [...c.attrs.clusterList] };
+      if (p.ebgp && c.pair) attrs.med = null;
+      if (!runPolicy(policy, { prefix: c.prefix, source: c.local ?? "bgp", attrs })) continue;
+      if (p.ebgp) {
+        attrs.asPath = [localAs, ...attrs.asPath];
+        attrs.nextHop = self;
+        attrs.localPref = 100;
+        attrs.originatorId = null;
+        attrs.clusterList = [];
+      } else {
+        if (!c.pair || p.s.nextHopSelf) attrs.nextHop = self;
+        if (learnedIbgp) {
+          attrs.originatorId ??= routerId(c.pair!.peerDev);
+          attrs.clusterList = [cfg.routerId, ...attrs.clusterList];
+        }
+      }
+      out.push({ prefix: c.prefix, key: c.key, attrs });
+    }
+    return out;
+  };
+
+  const receive = (p: Pair): { cands: Cand[]; filtered: number[] } => {
+    const cfg = cfgOf(p.dev)!;
+    const localAs = cfg.bgp!.localAs;
+    const back = pairs.get(sk(p.peerDev, p.t.name));
+    const cands: Cand[] = [];
+    const filtered: number[] = [];
+    for (const af of p.afs) {
+      let rejected = 0;
+      if (back && back.peerDev === p.dev) {
+        const policy = p.s.families.find((f) => f.af === af)!.import;
+        for (const adv of advertise(back, af)) {
+          const attrs = adv.attrs;
+          if (p.ebgp ? attrs.asPath.includes(localAs) : attrs.originatorId === cfg.routerId || attrs.clusterList.includes(cfg.routerId)) continue;
+          if (p.ebgp) attrs.localPref = 100;
+          if (!runPolicy(policy, { prefix: adv.prefix, source: "bgp", attrs })) {
+            rejected++;
+            continue;
+          }
+          const nh = attrs.nextHop;
+          if (nh !== null && owns(p.dev, nh)) continue;
+          const r = nh === null ? undefined : igpFibs.get(p.dev)?.lookup(nh)?.value;
+          const resolved = r?.nexthop.kind === "iface" ? r.nexthop : null;
+          cands.push({
+            prefix: adv.prefix,
+            key: adv.key,
+            attrs,
+            local: null,
+            pair: p,
+            igpMetric: resolved ? r!.metric : null,
+            nexthop: resolved ? { kind: "iface", iface: resolved.iface, via: r!.source === "direct" ? nh : resolved.via } : { kind: "unreachable" },
+          });
+        }
+      }
+      filtered.push(rejected);
+    }
+    return { cands, filtered };
+  };
+
+  const neighborAs = (c: Cand, localAs: number) => c.attrs.asPath[0] ?? localAs;
+  const peerId = (c: Cand) => c.attrs.originatorId ?? routerId(c.pair!.peerDev);
+  const selectBest = (cands: Cand[], localAs: number): Cand | null => {
+    let pool = cands.filter((c) => c.igpMetric !== null);
+    if (pool.length === 0) return null;
+    const keep = (score: (c: Cand) => number) => {
+      const min = Math.min(...pool.map(score));
+      pool = pool.filter((c) => score(c) === min);
+    };
+    keep((c) => -c.attrs.localPref);
+    keep((c) => c.attrs.asPath.length);
+    keep((c) => ORIGIN_RANK[c.attrs.origin]);
+    pool = pool.filter((c) => !pool.some((o) => neighborAs(o, localAs) === neighborAs(c, localAs) && (o.attrs.med ?? 0) < (c.attrs.med ?? 0)));
+    keep((c) => (c.pair!.ebgp ? 0 : 1));
+    keep((c) => c.igpMetric!);
+    keep(peerId);
+    keep((c) => c.attrs.clusterList.length);
+    pool.sort((a, b) => compareIp(a.pair!.s.peer, b.pair!.s.peer));
+    return pool[0]!;
+  };
+
+  const signature = (c: Cand): string =>
+    [c.pair!.s.name, c.attrs.asPath.join(" "), c.attrs.localPref, c.attrs.med, c.attrs.origin, c.attrs.communities.join(" "), c.attrs.nextHop === null ? "-" : formatIp(c.attrs.nextHop), c.igpMetric, c.attrs.originatorId, c.attrs.clusterList.join(" ")].join("|");
+
+  let oscillating = true;
+  for (let round = 0; round < BGP_ROUND_CAP; round++) {
+    let changed = false;
+    for (const dev of devs) {
+      const bgp = cfgOf(dev)?.bgp;
+      if (!bgp) continue;
+      const byKey = new Map<string, Cand[]>();
+      for (const s of bgp.sessions) {
+        const p = pairs.get(sk(dev, s.name));
+        if (!p) continue;
+        const got = receive(p);
+        adjIn.set(sk(dev, s.name), got);
+        for (const c of got.cands) {
+          const list = byKey.get(c.key);
+          if (list) list.push(c);
+          else byKey.set(c.key, [c]);
+        }
+      }
+      const prev = best.get(dev)!;
+      const next = new Map<string, Cand>();
+      for (const [key, list] of byKey) {
+        const b = selectBest(list, bgp.localAs);
+        if (b) next.set(key, b);
+      }
+      if (next.size !== prev.size || [...next].some(([k, c]) => prev.get(k) === undefined || signature(prev.get(k)!) !== signature(c))) changed = true;
+      best.set(dev, next);
+    }
+    if (!changed) {
+      oscillating = false;
+      break;
+    }
+  }
+
+  // Outputs.
+  const routes = new Map<string, Route[]>();
+  const sessions: SessionState[] = [];
+  for (const dev of devs) {
+    const bgp = cfgOf(dev)?.bgp;
+    const out: Route[] = [];
+    const devBest = best.get(dev)!;
+    for (const s of bgp?.sessions ?? []) {
+      const p = pairs.get(sk(dev, s.name));
+      const c = conns.get(sk(dev, s.name))!;
+      const ebgp = s.peerAs !== bgp!.localAs;
+      if (!p) {
+        sessions.push({ dev, name: s.name, state: STATE_OF[c.ok ? "established" : c.info.code], info: c.ok ? { code: "established" } : c.info, ebgp, peer: s.peer, peerAs: s.peerAs, localAddr: c.local, peerDev: null, peerRouterId: null, families: [] });
+        continue;
+      }
+      const got = adjIn.get(sk(dev, s.name)) ?? { cands: [], filtered: p.afs.map(() => 0) };
+      const back = pairs.get(sk(p.peerDev, p.t.name));
+      const families = p.afs.map((af, i): SessionFamily => {
+        const mine = got.cands.filter((x) => afOf(x.prefix.addr) === af);
+        return {
+          af,
+          imported: mine.length,
+          filtered: got.filtered[i] ?? 0,
+          exported: back && back.peerDev === dev ? advertise(p, af).length : 0,
+          preferred: mine.filter((x) => devBest.get(x.key) === x).length,
+        };
+      });
+      sessions.push({ dev, name: s.name, state: "Established", info: { code: "established" }, ebgp, peer: s.peer, peerAs: s.peerAs, localAddr: p.local, peerDev: p.peerDev, peerRouterId: routerId(p.peerDev), families });
+      for (const x of got.cands) {
+        out.push({
+          prefix: x.prefix,
+          source: "bgp",
+          proto: s.name,
+          nexthop: x.nexthop,
+          metric: x.igpMetric ?? 0,
+          pref: PREFERENCE.bgp,
+          best: false,
+          ospf: null,
+          bgp: { ...x.attrs, ebgp: p.ebgp, peerAddr: s.peer, peerRouterId: routerId(p.peerDev), peerAs: s.peerAs, igpMetric: x.igpMetric },
+        });
+      }
+    }
+    // The BGP best path first per prefix, then the others in session order.
+    const isBest = (r: Route) => {
+      const b = devBest.get(prefixKey(r.prefix));
+      return b !== undefined && b.pair!.s.name === r.proto;
+    };
+    out.sort((a, b) => Number(isBest(b)) - Number(isBest(a)));
+    routes.set(dev, out);
+  }
+  return { sessions, routes, oscillating };
+}
+
