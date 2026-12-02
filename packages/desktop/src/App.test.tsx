@@ -1,7 +1,7 @@
 import "./test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { App, SKIP_DAYS } from "./App.tsx";
+import { App, Fatal, SKIP_DAYS } from "./App.tsx";
 import { editorView } from "./apps/Editor.tsx";
 import { AUTOSAVE, MemorySaveStore, saveSlot } from "./save.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
@@ -82,4 +82,45 @@ test("loading a slot reopens its windows on the loaded game, even where window i
   const saves = ui().getByRole("dialog", { name: "Saves" });
   await act(async () => fireEvent.click(await waitFor(() => within(saves).getByRole("button", { name: "Load" }))));
   await waitFor(() => expect(editorText()).toBe(saved));
+});
+
+test("New game asks first, then clears the autosave and starts over on the inbox", async () => {
+  const game = testGame();
+  const client = directClient(game);
+  const store = new MemorySaveStore();
+  const layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
+  await saveSlot(client, store, AUTOSAVE, layout, DEFAULT_SETTINGS);
+  game.endDay();
+  let answer = false;
+  const asked: string[] = [];
+  render(
+    <App client={client} store={store} initialLayout={layout} autosaveDelayMs={60_000} confirm={(m) => (asked.push(m), answer)} newSeed={() => 5} />,
+  );
+  const date = () => document.querySelector(".menubar-date")?.textContent;
+  await waitFor(() => expect(date()).toBe("Day 2"));
+  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "New game" })));
+  expect(asked.length).toBe(1);
+  expect(date()).toBe("Day 2");
+  expect(await store.get(AUTOSAVE)).not.toBeNull();
+  answer = true;
+  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "New game" })));
+  await waitFor(() => expect(date()).toBe("Day 1"));
+  expect(await store.get(AUTOSAVE)).toBeNull();
+  expect(client.calls.filter((c) => c.method === "newGame").map((c) => c.args)).toEqual([[5]]);
+  expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Mail"]);
+});
+
+test("a start-up notice shows until dismissed", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialNotice="The autosave could not be restored." />);
+  expect(ui().getByRole("alert").textContent).toContain("The autosave could not be restored.");
+  await act(async () => fireEvent.click(within(ui().getByRole("alert")).getByRole("button", { name: "OK" })));
+  expect(ui().queryByRole("alert")).toBeNull();
+});
+
+test("the fatal screen names the error and offers a reload", async () => {
+  let reloads = 0;
+  render(<Fatal error={new Error("the game stopped: worker.ts failed to load")} onReload={() => reloads++} />);
+  expect(ui().getByRole("alert").textContent).toContain("the game stopped: worker.ts failed to load");
+  await act(async () => fireEvent.click(ui().getByRole("button", { name: "Reload" })));
+  expect(reloads).toBe(1);
 });

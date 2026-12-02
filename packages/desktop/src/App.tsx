@@ -15,27 +15,70 @@ import { Window } from "./wm/Window.tsx";
 /** Most days one Skip days ends; it stops earlier on new mail. */
 export const SKIP_DAYS = 30;
 
+/** Windows of a new game: the inbox with the welcome mail. */
+export const NEW_GAME_LAYOUT: WmState = wmReducer(initialWm, { type: "open", app: "mail", title: "Mail", rect: { w: 620, h: 480 } });
+
+export const randomSeed = (): number => Math.floor(Math.random() * 2 ** 31);
+
+/** Shown instead of the desktop when the game cannot start (worker failed, saves unreadable). */
+export function Fatal({ error, onReload = () => location.reload() }: { error: unknown; onReload?: () => void }) {
+  return (
+    <div className="desktop">
+      <div className="fatal bevel" role="alert">
+        <p>BGP Tycoon could not start.</p>
+        <pre>{error instanceof Error ? error.message : String(error)}</pre>
+        <button type="button" onClick={onReload}>
+          Reload
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function App({
   client,
   store,
   initialLayout = initialWm,
   initialSettings = DEFAULT_SETTINGS,
+  initialNotice = null,
   onSettingsChange,
   autosaveDelayMs = 1000,
+  confirm = (message) => window.confirm(message),
+  newSeed = randomSeed,
 }: {
   client: Client;
   store: SaveStore;
   initialLayout?: WmState;
   initialSettings?: S;
+  /** Shown in a banner until dismissed, e.g. that the autosave could not be restored. */
+  initialNotice?: string | null;
   onSettingsChange?: (s: S) => void;
   /** Quiet time after a change before the autosave slot is written. */
   autosaveDelayMs?: number;
+  confirm?: (message: string) => boolean;
+  newSeed?: () => number;
 }) {
   const [wm, dispatch] = useReducer(wmReducer, initialLayout);
   const [view, setView] = useState<View | null>(null);
   const [settings, setSettings] = useState(initialSettings);
+  const [notice, setNotice] = useState(initialNotice);
   /** Bumped by every load: windows remount, so no editor keeps a buffer or terminal a session from the old game. */
   const [loads, setLoads] = useState(0);
+  /** Replaces the windows after the worker switched games. */
+  const switchTo = (layout: WmState) => {
+    dispatch({ type: "replace", state: layout });
+    setLoads((n) => n + 1);
+  };
+  const newGame = async () => {
+    if (!confirm("Start a new game? The current game is lost unless it is in a save slot; save slots are kept.")) return;
+    try {
+      await store.delete(AUTOSAVE);
+      await client.newGame(newSeed());
+      switchTo(NEW_GAME_LAYOUT);
+    } catch (e) {
+      setNotice(`New game failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
   useEffect(() => onSettingsChange?.(settings), [settings, onSettingsChange]);
 
@@ -70,6 +113,7 @@ export function App({
   };
   const openSaves = () => focusOrOpen((w) => w.app === "saves", { type: "open", app: "saves", title: "Saves", rect: { w: 440, h: 280 } });
   const menu: MenuItem[] = [
+    { label: "New game", onSelect: () => void newGame() },
     { label: "Save", onSelect: openSaves },
     { label: "Load", onSelect: openSaves },
     { label: "Terminal", onSelect: () => dispatch({ type: "open", app: "terminal", title: "Terminal", rect: { w: 680, h: 420 } }) },
@@ -99,8 +143,7 @@ export function App({
             onSave={(slot) => saveSlot(client, store, slot, wm, settings)}
             onLoad={async (slot) => {
               const { layout, settings: restored } = await loadSlot(client, store, slot);
-              dispatch({ type: "replace", state: layout });
-              setLoads((n) => n + 1);
+              switchTo(layout);
               setSettings(restored);
             }}
           />
@@ -113,6 +156,14 @@ export function App({
   return (
     <div className="desktop" style={settingsStyle(settings) as CSSProperties}>
       <MenuBar view={view} menu={menu} onEndDay={() => void client.endDay()} onSkipDays={() => void client.skipDays(SKIP_DAYS)} />
+      {notice && (
+        <div className="notice" role="alert">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)}>
+            OK
+          </button>
+        </div>
+      )}
       <main className="workspace">
         {wm.windows.map((w, i) => (
           <Window key={`${loads}:${w.id}`} win={w} z={i + 1} focused={w.id === wm.focused} dispatch={dispatch} scale={settings.scale}>

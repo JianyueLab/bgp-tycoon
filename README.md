@@ -17,7 +17,8 @@ bun run build    # static site in packages/desktop/dist
 ```
 
 The game is a static site with no server. The simulation runs in a Web Worker. Saves are kept in
-the browser's IndexedDB, and settings in `localStorage`.
+the browser's IndexedDB (in memory for the tab when the browser has none), and settings in
+`localStorage`.
 
 ## What M1 contains
 
@@ -59,8 +60,8 @@ real router:
 **The desktop:**
 
 - Windows can be dragged, resized, maximised, minimised and closed.
-- The menu bar shows the company, day and cash, and has End day and Skip days. Skip days ends up
-  to 30 days and stops at new mail.
+- The menu bar shows the company, day and cash, and has New game, End day and Skip days. Skip days
+  ends up to 30 days and stops at new mail.
 - Apps: Terminal (tabs, history, Tab completion), Editor (BIRD and networkd highlighting, vim
   mode, diff against the saved file), Mail, Saves and Settings (UI scale 100–200%, font size
   11–20 px).
@@ -71,7 +72,9 @@ cabled.
 **Saves:**
 
 - The game autosaves to the `autosave` slot about a second after any change. It reopens from
-  there on the next visit; a new game starts when there is no autosave.
+  there on the next visit; a new game starts when there is no autosave. An autosave that no longer
+  loads is kept as `autosave-broken-<time>` and a banner says so.
+- New game asks first, then clears the autosave. Named slots are kept.
 - Save and Load keep named slots, each with the window layout and settings.
 
 ## Keyboard

@@ -60,6 +60,27 @@ test("errors reject the call", async () => {
   close();
 });
 
+test("a worker error rejects pending calls and every later call", async () => {
+  const target = new EventTarget();
+  const sent: unknown[] = [];
+  // A worker that never answers, like one that failed to load.
+  const port = { postMessage: (m: unknown) => void sent.push(m), addEventListener: target.addEventListener.bind(target) } as unknown as Port;
+  const client = createClient(port);
+  const pending = rejection(client.view());
+  target.dispatchEvent(new ErrorEvent("error", { message: "worker.ts failed to load" }));
+  expect(await pending).toBe("the game stopped: worker.ts failed to load");
+  expect(await rejection(client.newGame(1))).toBe("the game stopped: worker.ts failed to load");
+  expect(sent.length).toBe(1);
+});
+
+test("an undecodable message breaks the client the same way", async () => {
+  const target = new EventTarget();
+  const client = createClient({ postMessage: () => {}, addEventListener: target.addEventListener.bind(target) } as unknown as Port);
+  const pending = rejection(client.save());
+  target.dispatchEvent(new Event("messageerror"));
+  expect(await pending).toBe("the game sent a message that could not be read");
+});
+
 test("a failing view push does not fail the call", async () => {
   const game = createGame();
   game.newGame(1);

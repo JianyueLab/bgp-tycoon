@@ -64,6 +64,25 @@ export function newState(seed: number): GameState {
   return state;
 }
 
+function viewOf(s: GameState): GameView {
+  return {
+    company: s.company,
+    day: s.day,
+    cash: s.cash,
+    alert: false,
+    unreadMail: s.mail.filter((m) => !m.read).length,
+    devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
+    mail: s.mail.map((m) => ({ ...m })),
+  };
+}
+
+function computeWorld(s: GameState): NetState {
+  const configs: Record<string, RunningConfig | null> = {};
+  for (const d of s.world.devices) configs[d.id] = d.applied;
+  for (const d of s.world.ai) configs[d.id] = d.config;
+  return computeNet(s.world.topology, configs);
+}
+
 export function createGame(): GameEngine {
   let state: GameState | null = null;
   let net: NetState | null = null;
@@ -91,34 +110,19 @@ export function createGame(): GameEngine {
     return s;
   };
   /** The computed network; recomputed after configs or cabling change. */
-  const network = (): NetState => {
-    if (!net) {
-      const w = current().world;
-      const configs: Record<string, RunningConfig | null> = {};
-      for (const d of w.devices) configs[d.id] = d.applied;
-      for (const d of w.ai) configs[d.id] = d.config;
-      net = computeNet(w.topology, configs);
-    }
-    return net;
-  };
+  const network = (): NetState => (net ??= computeWorld(current()));
+  /** Switches to `s` only once its view and network have been built, so a bad save leaves the current game intact. */
   const reset = (s: GameState): GameView => {
+    const v = viewOf(s);
+    const n = computeWorld(s);
     state = s;
-    net = null;
+    net = n;
     sessions = new Map();
-    return view();
+    return v;
   };
 
   function view(): GameView {
-    const s = current();
-    return {
-      company: s.company,
-      day: s.day,
-      cash: s.cash,
-      alert: false,
-      unreadMail: s.mail.filter((m) => !m.read).length,
-      devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
-      mail: s.mail.map((m) => ({ ...m })),
-    };
+    return viewOf(current());
   }
 
   function endDay(): GameView {

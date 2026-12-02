@@ -28,29 +28,56 @@ export async function saveSlot(client: Client, store: SaveStore, slot: string, w
   await store.put({ slot, savedAt: now, day: view.day, data, layout: serializeLayout(wm), settings });
 }
 
-/** Restores the game in the worker; returns the layout and settings to apply. */
+/** Restores the game in the worker; returns the layout and settings to apply. Nothing changes if the slot is damaged. */
 export async function loadSlot(client: Client, store: SaveStore, slot: string): Promise<{ layout: WmState; settings: Settings }> {
-  const rec = await store.get(slot);
+  const rec: unknown = await store.get(slot);
   if (!rec) throw new Error(`no save in slot ${slot}`);
-  await client.load(rec.data);
-  return { layout: parseLayout(rec.layout), settings: normalizeSettings(rec.settings ?? {}) };
+  const r = rec as Partial<Record<keyof SaveRecord, unknown>>;
+  const settingsOk = r.settings === undefined || (r.settings !== null && typeof r.settings === "object");
+  if (typeof r.data !== "string" || typeof r.layout !== "string" || !settingsOk) throw new Error(`save in slot ${slot} is damaged`);
+  const layout = parseLayout(r.layout);
+  const settings = normalizeSettings((r.settings ?? {}) as Partial<Settings>);
+  await client.load(r.data);
+  return { layout, settings };
 }
 
 /** Slot the desktop writes after every change and restores on start. */
 export const AUTOSAVE = "autosave";
 
+export interface Boot {
+  /** The autosaved window layout, or null for a new game. */
+  layout: WmState | null;
+  /** Something the player must be told, e.g. that the autosave could not be restored. */
+  notice: string | null;
+}
+
 /**
- * Starts the session: restores the autosave, or starts a new game with `seed` when there is none or it no longer loads.
- * Returns the autosaved window layout, or null for a new game.
+ * Starts the session: restores the autosave, or starts a new game with `seed` when there is none. An autosave that
+ * does not load is kept as `autosave-broken-<now>` (the autosave slot is about to be overwritten) and reported.
  */
-export async function boot(client: Client, store: SaveStore, seed: number): Promise<WmState | null> {
+export async function boot(client: Client, store: SaveStore, seed: number, now = Date.now()): Promise<Boot> {
+  let rec: SaveRecord | null = null;
   try {
-    if (await store.get(AUTOSAVE)) return (await loadSlot(client, store, AUTOSAVE)).layout;
+    rec = await store.get(AUTOSAVE);
+    if (rec) return { layout: (await loadSlot(client, store, AUTOSAVE)).layout, notice: null };
   } catch (e) {
     console.error("autosave not restored", e);
+    const reason = e instanceof Error ? e.message : String(e);
+    let notice = `The autosave could not be restored (${reason}), so a new game has started.`;
+    if (rec) {
+      const slot = `${AUTOSAVE}-broken-${now}`;
+      try {
+        await store.put({ ...rec, slot });
+        notice += ` The old autosave is kept in slot ${slot}.`;
+      } catch (copy) {
+        console.error("broken autosave not kept", copy);
+      }
+    }
+    await client.newGame(seed);
+    return { layout: null, notice };
   }
   await client.newGame(seed);
-  return null;
+  return { layout: null, notice: null };
 }
 
 const meta = ({ slot, savedAt, day }: SaveRecord): SaveMeta => ({ slot, savedAt, day });
@@ -71,6 +98,11 @@ export class MemorySaveStore implements SaveStore {
   async delete(slot: string) {
     this.#records.delete(slot);
   }
+}
+
+/** IndexedDB saves where the browser has IndexedDB (`factory`); otherwise saves that last as long as the tab. */
+export function openSaveStore(factory: IDBFactory | undefined): { store: SaveStore; persistent: boolean } {
+  return factory ? { store: new IdbSaveStore("bgp-tycoon", factory), persistent: true } : { store: new MemorySaveStore(), persistent: false };
 }
 
 const STORE = "saves";

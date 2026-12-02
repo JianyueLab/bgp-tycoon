@@ -89,6 +89,8 @@ export type Message =
 export interface Port {
   postMessage(message: Message): void;
   addEventListener(type: "message", listener: (event: MessageEvent<Message>) => void): void;
+  /** `error` (the worker threw or failed to load) and `messageerror` (a message could not be decoded). */
+  addEventListener(type: "error" | "messageerror", listener: (event: Event) => void): void;
 }
 
 const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail"];
@@ -97,6 +99,16 @@ export function createClient(port: Port): Client {
   let nextId = 1;
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   const listeners = new Set<(view: View) => void>();
+  /** Set once the worker failed: every pending and later call rejects with it. */
+  let broken: Error | null = null;
+  const fail = (event: Event) => {
+    const detail = event instanceof ErrorEvent && event.message ? `: ${event.message}` : "";
+    broken ??= new Error(event.type === "messageerror" ? "the game sent a message that could not be read" : `the game stopped${detail}`);
+    for (const p of pending.values()) p.reject(broken);
+    pending.clear();
+  };
+  port.addEventListener("error", fail);
+  port.addEventListener("messageerror", fail);
   port.addEventListener("message", (event) => {
     const msg = event.data;
     if (msg.kind === "view") {
@@ -111,6 +123,7 @@ export function createClient(port: Port): Client {
   });
   const call = (method: Method, args: unknown[]) =>
     new Promise<unknown>((resolve, reject) => {
+      if (broken) return reject(broken);
       const id = nextId++;
       pending.set(id, { resolve, reject });
       port.postMessage({ kind: "req", id, method, args } as Request);

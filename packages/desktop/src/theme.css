@@ -32,6 +32,10 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .menubar-item:hover { background: var(--c-title); color: var(--c-light); }
 .menubar-logo { padding: 0 6px; }
 .menubar-spacer { flex: 1; }
+.notice { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: #ffffe0; border-bottom: 2px solid var(--c-dark); }
+.notice span { flex: 1; }
+.fatal { max-width: 40em; margin: 15vh auto; padding: 16px; background: var(--c-face); }
+.fatal pre { white-space: pre-wrap; font: inherit; }
 .menubar-company, .menubar-date, .menubar-cash { padding: 0 8px; border-left: 2px solid var(--c-shadow); }
 .menubar-alert { width: 12px; height: 12px; margin: 0 8px; border: 2px solid var(--c-dark); }
 .menubar-alert.on { background: var(--c-alert); }

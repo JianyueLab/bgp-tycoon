@@ -257,4 +257,32 @@ describe("saves", () => {
     expect(() => decodeState('{"version":99}')).toThrow("save version 99 is not supported");
     expect(() => decodeState('{"version":1}')).toThrow("save is incomplete");
   });
+
+  test("damaged worlds are refused and a failed load keeps the current game", () => {
+    const good = encodeState(newState(3));
+    const damage = (f: (s: Record<string, any>) => void): string => {
+      const s = JSON.parse(good);
+      f(s);
+      return JSON.stringify(s);
+    };
+    const cases: [string, (s: Record<string, any>) => void][] = [
+      ["topology is malformed", (s) => (s.world.topology = null)],
+      ["a topology device is malformed", (s) => (s.world.topology.devices[0].ifaces = "eth1")],
+      ["a topology link is malformed", (s) => delete s.world.topology.links[0].a],
+      ["no player devices", (s) => (s.world.devices = [])],
+      ["device r1 has a malformed file system", (s) => (s.world.devices[0].fs["/etc/hostname"] = 7)],
+      ["device r1 has a malformed running config", (s) => (s.world.devices[0].applied = "up")],
+      ["an AI device is malformed", (s) => (s.world.ai[0].config = null)],
+      ["a mail message is malformed", (s) => (s.mail[0].read = "no")],
+    ];
+    const g = createGame();
+    g.newGame(1);
+    sh(g, "cd /etc");
+    const before = g.save();
+    for (const [problem, f] of cases) expect(() => g.load(damage(f))).toThrow(`save is damaged: ${problem}`);
+    // A save that decodes but whose world cannot be built is refused without switching either.
+    expect(() => g.load(damage((s) => (s.world.topology.links[0].a.dev = "nowhere")))).toThrow();
+    expect(g.save()).toBe(before);
+    expect(sh(g, "pwd").output).toBe("/etc");
+  });
 });
