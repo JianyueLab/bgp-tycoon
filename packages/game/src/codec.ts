@@ -2,6 +2,7 @@ import { parseCidr, parseIp, parsePrefix } from "@bgp-tycoon/net";
 import { STATE_VERSION, type GameState } from "./state.ts";
 import { FAULTS } from "./business/faults.ts";
 import { quoteProblem, type Quote } from "./finance/contracts.ts";
+import { TEMPLATE_BY_ID } from "./okr/templates.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -31,6 +32,7 @@ export function decodeState(data: string): GameState {
     throw new Error("save is incomplete");
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new Error("save is incomplete");
+  if (!isObject(s.okr)) throw new Error("save is incomplete");
   const problem =
     worldProblem(s.world) ??
     (s.mail.every(isMail) ? null : "a mail message is malformed") ??
@@ -43,7 +45,8 @@ export function decodeState(data: string): GameState {
     monitorProblem(s.monitor) ??
     financeProblem(s.finance) ??
     registryProblem(s.registry) ??
-    businessProblem(s.business, s.finance);
+    businessProblem(s.business, s.finance) ??
+    okrProblem(s.okr);
   if (problem) throw new Error(`save is damaged: ${problem}`);
   return s as GameState;
 }
@@ -245,5 +248,26 @@ function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>)
   if ((b.enquiries as { customer: string }[]).some((e) => !customers.has(e.customer))) return "an enquiry's customer is missing";
   if ((b.tickets as { customer: string | null }[]).some((t) => t.customer !== null && !customers.has(t.customer))) return "a ticket's customer is missing";
   if (b.storyCustomer !== null && !customers.has(b.storyCustomer as string)) return "the M3 story's customer is missing";
+  return null;
+}
+
+const isOkrResult = (r: unknown): boolean =>
+  isObject(r) && typeof r.template === "string" && TEMPLATE_BY_ID.has(r.template) && isStr(r.title) && isObject(r.params) && Object.values(r.params).every(isNum);
+
+const SNAPSHOT_KEYS = ["day", "cash", "signed", "live", "breaches", "securityMarks", "securityTickets", "resolved", "reputation", "dualFed", "devices", "milestones", "outageDays"];
+
+/** M4 Task 1: the OKR quarter in progress and graded history. */
+function okrProblem(o: Record<string, unknown>): string | null {
+  if (!isStream(o.rng)) return "the OKR state is malformed";
+  const q = o.current;
+  const snap = isObject(q) ? q.snapshot : null;
+  if (q !== null && !(isObject(q) && [q.quarter, q.start, q.end, q.level3Hints].every(isNum) && listOf(q.objectives, isOkrResult) && isObject(snap) && SNAPSHOT_KEYS.every((k) => isNum(snap[k]))))
+    return "the OKR quarter is malformed";
+  const graded = (h: unknown) =>
+    isObject(h) &&
+    [h.quarter, h.start, h.end, h.level3Hints, h.cash, h.reputation].every(isNum) &&
+    oneOf(h.grade, ["A", "B", "C", "D"]) &&
+    listOf(h.results, (r) => isOkrResult(r) && isObject(r) && isNum(r.value) && isNum(r.goal) && typeof r.done === "boolean");
+  if (!listOf(o.history, graded)) return "a graded OKR quarter is malformed";
   return null;
 }

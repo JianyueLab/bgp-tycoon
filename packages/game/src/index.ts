@@ -14,3 +14,5 @@ export type { IxMember, IxView, RegistryFinanceApi, RegistryView, RoaView, Route
 export type { Allocation, Application, ApplicationState, AsSet, Holder, Roa, RouteObject, RovStatus } from "./registry/index.ts";
 export { MARKET } from "./business/sales.ts";
 export type { BusinessView, Customer, CustomerKind, CustomerState, Enquiry, EnquiryState, Priority, ServiceTicket, Stage, TicketActionResult, TicketOption, TicketState, TicketType } from "./business/index.ts";
+export { GRADE_EFFECTS, QUARTER_DAYS } from "./okr/index.ts";
+export type { Grade, GradedQuarter, OkrResult, OkrView } from "./okr/index.ts";

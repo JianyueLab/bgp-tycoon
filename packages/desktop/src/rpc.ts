@@ -3,12 +3,14 @@ import type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
   IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
   TicketActionResult,
+  OkrView,
 } from "@bgp-tycoon/game";
 
 export type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
   IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
   TicketActionResult,
+  OkrView,
 };
 
 export interface DeviceView {
@@ -127,6 +129,8 @@ export interface GameApi {
   ticketAction(ticketId: string, optionId: string): TicketActionResult;
   /** Renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
+  /** OKR app: this quarter's objectives with live progress, and graded quarters. */
+  okrView(): OkrView;
 }
 
 export type Method = keyof GameApi;
@@ -163,6 +167,7 @@ const METHODS: readonly Method[] = [
   "newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
   "financeView", "suppliersView", "ixView", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
   "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "ticketAction", "renew",
+  "okrView",
 ];
 
 export function createClient(port: Port): Client {

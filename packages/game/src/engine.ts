@@ -14,6 +14,7 @@ import { newRegistry, regenerateFilters, registryMorning } from "./registry/inde
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketAction, ticketsView, type BusinessView, type Enquiry, type ServiceTicket, type TicketActionResult } from "./business/index.ts";
 import type { Quote } from "./finance/index.ts";
+import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 
 /** What the desktop renders (the desktop's `View`). */
 export interface GameView {
@@ -85,6 +86,8 @@ export interface GameEngine extends RegistryFinanceApi {
   ticketAction(ticketId: string, optionId: string): TicketActionResult;
   /** Mail action: renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
+  /** M4 Task 1: this quarter's objectives with live progress, and graded quarters. */
+  okrView(): OkrView;
 }
 
 /** What the Finance app shows. */
@@ -125,6 +128,7 @@ export function newState(seed: number): GameState {
     registry: newRegistry({ asn: PLAYER.asn, prefixes: [PLAYER.prefix4, PLAYER.prefix6], seed }),
     finance: emptyFinance(),
     business: newBusiness(seed),
+    okr: emptyOkr(seed),
   };
   regenerateFilters(state.world, state.registry);
   settlePhysical(state);
@@ -214,6 +218,7 @@ export function createGame(): GameEngine {
     financeMorning(s);
     // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
     businessCheck(s, network());
+    okrMorning(s, network());
     return fired.some((a) => a.severity === "critical");
   }
 
@@ -322,5 +327,6 @@ export function createGame(): GameEngine {
     ticketsView: () => ticketsView(current()),
     ticketAction: (ticketId, optionId) => ticketAction(current(), ticketId, optionId),
     renew: (contractId) => structuredClone(renew(current(), contractId)),
+    okrView: () => okrView(current(), network()),
   };
 }

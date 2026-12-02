@@ -4,6 +4,7 @@ import type { RegistryState } from "./registry/registry.ts";
 import type { MonitorState } from "./monitor/monitor.ts";
 import type { FinanceState } from "./finance/index.ts";
 import type { BusinessState } from "./business/types.ts";
+import type { OkrState } from "./okr/types.ts";
 
 /** Bumped when the saved shape changes; `load` refuses other versions. */
 export const STATE_VERSION = 3;
@@ -105,6 +106,8 @@ export interface GameState {
   finance: FinanceState;
   /** M3 business: customers, enquiries, service tickets, reputation, the M3 story. */
   business: BusinessState;
+  /** M4 Task 1 (OKRs): the quarter in progress and graded history. */
+  okr: OkrState;
 }
 
 export interface OrderLine {
