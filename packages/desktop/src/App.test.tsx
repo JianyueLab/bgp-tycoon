@@ -75,7 +75,7 @@ test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual 
   await waitFor(() => within(ui().getByRole("dialog", { name: "Catalogue" })).getByRole("table", { name: "Catalogue" }));
   // The alert light opens (or focuses) Monitor.
   await act(async () => fireEvent.click(ui().getByRole("button", { name: "ok" })));
-  expect(ui().getAllByRole("dialog").at(-1)!.getAttribute("aria-label")).toBe("Monitor");
+  expect(document.querySelector(".window.focused")!.getAttribute("aria-label")).toBe("Monitor");
 });
 
 test("Map opens from the launcher; its device menu opens DCIM on the router, ssh in a Terminal and Monitor for the router", async () => {
@@ -162,6 +162,59 @@ test("vi in a terminal opens the editor on that file; a second vi does not open 
   expect(view.state.doc.toString()).toBe(game.readFile("r1", "/etc/bird/bird.conf")!);
   await run("vi /etc/bird/bird.conf");
   await waitFor(() => expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Terminal", "/etc/bird/bird.conf — r1.city1"]));
+});
+
+test("focusing, minimising and restoring windows never moves or remounts them; the Manual keeps its page and scroll", async () => {
+  const path = "/etc/bird/bird.conf";
+  const editorTitle = `${path} — r1.city1`;
+  let layout = initialWm;
+  for (const [app, title, props] of [
+    ["manual", "Manual"],
+    ["terminal", "Terminal"],
+    ["editor", editorTitle, { devId: "r1", path, readOnly: "" }],
+    ["dcim", "DCIM"],
+    ["browser", "Browser"],
+    ["tickets", "Tickets"],
+  ] as const)
+    layout = wmReducer(layout, { type: "open", app, title, ...(props && { props }) });
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} />);
+  const win = (name: string) => ui().getByRole("dialog", { name });
+  const manual = win("Manual");
+  const article = manual.querySelector<HTMLElement>(".manual-page")!;
+  fireEvent.click(within(manual).getByRole("button", { name: "DCIM" }));
+  article.scrollTop = 300;
+  await waitFor(() => expect(editorView(win(editorTitle))).not.toBeNull());
+  const editor = editorView(win(editorTitle))!;
+  // happy-dom fires selectionchange synchronously while a focused view writes its DOM selection; unfocused, it does not.
+  editor.contentDOM.blur();
+  await act(async () => editor.dispatch({ changes: { from: 0, insert: "# mine\n" }, selection: { anchor: 4 } }));
+  await waitFor(() => within(win("DCIM")).getByRole("group", { name: "Floor plan" }));
+  const dialogs = ui().getAllByRole("dialog");
+  const label = (n: Node) => (n as Element).getAttribute("aria-label");
+  const bodies = dialogs.map((d) => d.querySelector(".window-body")!.firstElementChild);
+  // Browsers reset the scroll offsets of a node moved in the DOM (happy-dom keeps them), so no window may move.
+  const moved: (string | null)[] = [];
+  const observer = new MutationObserver((records) => records.forEach((r) => moved.push(...[...r.removedNodes].map(label))));
+  observer.observe(document.querySelector(".workspace")!, { childList: true });
+
+  for (const d of dialogs) await act(async () => fireEvent.pointerDown(d));
+  // Each taskbar button raises its window, minimises it, then restores it.
+  for (const button of document.querySelectorAll(".taskbar-btn")) for (let i = 0; i < 3; i++) await act(async () => fireEvent.click(button));
+  await act(async () => fireEvent.click(within(manual).getByRole("button", { name: "Minimise" })));
+  await act(async () => fireEvent.click([...document.querySelectorAll(".taskbar-btn")].find((b) => b.textContent === "Manual")!));
+
+  moved.push(...observer.takeRecords().flatMap((r) => [...r.removedNodes].map(label)));
+  observer.disconnect();
+  expect(moved).toEqual([]);
+  expect(dialogs.filter((d) => !d.isConnected).map(label)).toEqual([]);
+  // A remounted app would render a new body element.
+  expect(dialogs.filter((d, i) => d.querySelector(".window-body")!.firstElementChild !== bodies[i]).map(label)).toEqual([]);
+  expect(manual.classList.contains("focused")).toBe(true);
+  expect(article.querySelector("h1")!.textContent).toBe("DCIM");
+  expect(article.scrollTop).toBe(300);
+  expect(editorView(win(editorTitle)) === editor).toBe(true);
+  expect(editor.state.doc.line(1).text).toBe("# mine");
+  expect(editor.state.selection.main.head).toBe(4);
 });
 
 test("End day and Skip days advance the game; the autosave slot follows", async () => {

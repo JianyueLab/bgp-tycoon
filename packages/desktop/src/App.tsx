@@ -17,7 +17,7 @@ import type { Client, Effect, MailView, View } from "./rpc.ts";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
 import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S } from "./settings.ts";
 import { MenuBar, type MenuItem } from "./wm/MenuBar.tsx";
-import { initialWm, wmReducer, type Win, type WmAction, type WmState } from "./wm/state.ts";
+import { initialWm, openOrder, wmReducer, type Win, type WmAction, type WmState } from "./wm/state.ts";
 import { Taskbar } from "./wm/Taskbar.tsx";
 import { Window } from "./wm/Window.tsx";
 
@@ -270,11 +270,11 @@ export function App({
         </div>
       )}
       <main className="workspace">
-        {wm.windows.map((w, i) => (
+        {openOrder(wm.windows).map((w) => (
           <Window
             key={`${loads}:${w.id}`}
             win={w}
-            z={i + 1}
+            z={wm.windows.indexOf(w) + 1}
             focused={w.id === wm.focused}
             dispatch={dispatch}
             scale={settings.scale}

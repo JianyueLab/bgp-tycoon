@@ -1,10 +1,9 @@
-import type { Win } from "./state.ts";
+import { openOrder, type Win } from "./state.ts";
 
 export function Taskbar({ windows, focused, onClick }: { windows: Win[]; focused: number | null; onClick: (id: number) => void }) {
-  const ordered = [...windows].sort((a, b) => a.id - b.id);
   return (
     <footer className="taskbar">
-      {ordered.map((w) => (
+      {openOrder(windows).map((w) => (
         <button
           key={w.id}
           type="button"
