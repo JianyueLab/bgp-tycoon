@@ -1,0 +1,193 @@
+import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
+import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, prompt, resolvePath, runShell, type LinuxHost, type ShellSession } from "@bgp-tycoon/persona";
+import { decodeState, encodeState } from "./codec.ts";
+import { closeDay, STARTING_CASH } from "./day.ts";
+import { send, upstreamA, welcome } from "./mail.ts";
+import { checkScenario, morning, onTrace } from "./scenario.ts";
+import { STATE_VERSION, type GameState, type Mail, type PlayerDevice } from "./state.ts";
+import { companyName, newWorld, synthetic } from "./world.ts";
+
+/** What the desktop renders (the desktop's `View`). */
+export interface GameView {
+  company: string;
+  day: number;
+  cash: number;
+  alert: boolean;
+  unreadMail: number;
+  devices: { id: string; hostname: string }[];
+  /** Every message, in arrival order. */
+  mail: Mail[];
+}
+
+export type GameEffect = { kind: "openEditor"; devId: string; path: string; readOnly: boolean } | { kind: "clear" } | { kind: "exit" };
+
+export interface GameShellResult {
+  output: string;
+  effects: GameEffect[];
+  /** The session's prompt after the command. */
+  prompt: string;
+}
+
+/** The simulation behind the desktop's worker RPC (implements the desktop's `GameApi`). */
+export interface GameEngine {
+  newGame(seed: number): GameView;
+  load(data: string): GameView;
+  save(): string;
+  /** Runs one line in a device session; `""` opens the session and returns its prompt. */
+  shell(devId: string, sessionId: string, line: string): GameShellResult;
+  /** Completions of the last word of `line`: command names for the first word, paths (directories end in `/`) after it. */
+  complete(devId: string, sessionId: string, line: string): string[];
+  readFile(devId: string, path: string): string | null;
+  /** Throws for paths the player may not write (`/run`, `/var/log`, missing directories). */
+  writeFile(devId: string, path: string, content: string): void;
+  endDay(): GameView;
+  /** Ends up to `max` days, stopping after a morning that brought new mail. */
+  skipDays(max: number): GameView;
+  view(): GameView;
+  readMail(id: string): void;
+}
+
+export function newState(seed: number): GameState {
+  const state: GameState = {
+    version: STATE_VERSION,
+    seed,
+    company: companyName(seed),
+    day: 1,
+    cash: STARTING_CASH,
+    world: newWorld(),
+    mail: [],
+    scenario: { step: 2 },
+    ledger: [{ day: 1, label: "Opening capital", amount: STARTING_CASH }],
+  };
+  send(state, welcome(state));
+  send(state, upstreamA());
+  return state;
+}
+
+export function createGame(): GameEngine {
+  let state: GameState | null = null;
+  let net: NetState | null = null;
+  let sessions = new Map<string, ShellSession>();
+  const hops = synthetic();
+
+  const current = (): GameState => {
+    if (!state) throw new Error("no game loaded");
+    return state;
+  };
+  const deviceOf = (devId: string): PlayerDevice => {
+    const d = current().world.devices.find((x) => x.id === devId);
+    if (!d) throw new Error(`no device ${devId}`);
+    return d;
+  };
+  const hostOf = (d: PlayerDevice): LinuxHost => ({
+    ifaces: current().world.topology.devices.find((x) => x.id === d.id)?.ifaces ?? [],
+    fs: d.fs,
+    applied: d.applied,
+  });
+  const sessionOf = (devId: string, sessionId: string): ShellSession => {
+    const key = `${devId}\0${sessionId}`;
+    let s = sessions.get(key);
+    if (!s) sessions.set(key, (s = newSession()));
+    return s;
+  };
+  /** The computed network; recomputed after configs or cabling change. */
+  const network = (): NetState => {
+    if (!net) {
+      const w = current().world;
+      const configs: Record<string, RunningConfig | null> = {};
+      for (const d of w.devices) configs[d.id] = d.applied;
+      for (const d of w.ai) configs[d.id] = d.config;
+      net = computeNet(w.topology, configs);
+    }
+    return net;
+  };
+  const reset = (s: GameState): GameView => {
+    state = s;
+    net = null;
+    sessions = new Map();
+    return view();
+  };
+
+  function view(): GameView {
+    const s = current();
+    return {
+      company: s.company,
+      day: s.day,
+      cash: s.cash,
+      alert: false,
+      unreadMail: s.mail.filter((m) => !m.read).length,
+      devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
+      mail: s.mail.map((m) => ({ ...m })),
+    };
+  }
+
+  function endDay(): GameView {
+    const s = current();
+    closeDay(s);
+    if (morning(s)) net = null;
+    checkScenario(s, network());
+    return view();
+  }
+
+  return {
+    newGame: (seed) => reset(newState(seed)),
+    load: (data) => reset(decodeState(data)),
+    save: () => encodeState(current()),
+    shell(devId, sessionId, line) {
+      const s = current();
+      const device = deviceOf(devId);
+      const host = hostOf(device);
+      const session = sessionOf(devId, sessionId);
+      const res = runShell(host, session, line, netView(network(), devId, { synthetic: hops }));
+      device.applied = host.applied;
+      const effects: GameEffect[] = [];
+      let check = false;
+      for (const e of res.effects) {
+        if (e.kind === "openEditor") effects.push({ kind: "openEditor", devId, path: e.path, readOnly: e.readOnly });
+        else if (e.kind === "clear" || e.kind === "exit") effects.push({ kind: e.kind });
+        else if (e.kind === "applied") {
+          net = null;
+          check = true;
+        } else if (e.kind === "trace") onTrace(s, devId, e.dst, e.reached);
+      }
+      if (check) checkScenario(s, network());
+      if (effects.some((e) => e.kind === "exit")) sessions.delete(`${devId}\0${sessionId}`);
+      return { output: res.output, effects, prompt: prompt(host, session) };
+    },
+    complete(devId, sessionId, line) {
+      const fs = deviceOf(devId).fs;
+      const words = line.split(" ");
+      const word = words[words.length - 1]!;
+      if (words.length === 1) return COMMAND_NAMES.filter((c) => c.startsWith(word));
+      const cut = word.lastIndexOf("/") + 1;
+      const dirPart = word.slice(0, cut);
+      const prefix = word.slice(cut);
+      const dir = resolvePath(sessionOf(devId, sessionId).cwd, dirPart === "" ? "." : dirPart);
+      if (!isDir(fs, dir)) return [];
+      return listDir(fs, dir)
+        .filter((e) => e.name.startsWith(prefix) && (prefix.startsWith(".") || !e.name.startsWith(".")))
+        .map((e) => `${dirPart}${e.name}${e.dir ? "/" : ""}`);
+    },
+    readFile: (devId, path) => deviceOf(devId).fs[path] ?? null,
+    writeFile(devId, path, content) {
+      const fs = deviceOf(devId).fs;
+      if (!isWritable(fs, path)) throw new Error(`${path}: read-only or no such directory`);
+      fs[path] = content;
+    },
+    endDay,
+    skipDays(max) {
+      const s = current();
+      for (let i = 0; i < max; i++) {
+        const before = s.mail.length;
+        endDay();
+        if (s.mail.length > before) break;
+      }
+      return view();
+    },
+    view,
+    readMail(id) {
+      const m = current().mail.find((x) => x.id === id);
+      if (m) m.read = true;
+    },
+  };
+}

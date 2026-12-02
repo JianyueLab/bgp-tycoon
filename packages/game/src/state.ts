@@ -1,0 +1,69 @@
+import type { RunningConfig, Topology } from "@bgp-tycoon/net";
+
+/** Bumped when the saved shape changes; `load` refuses other versions. */
+export const STATE_VERSION = 1;
+
+/** A device the player logs into. Files and the applied config are the whole device state. */
+export interface PlayerDevice {
+  id: string;
+  hostname: string;
+  persona: "linux-bird";
+  fs: Record<string, string>;
+  /** Running config from the last successful apply (`networkctl reload`, `birdc configure`). */
+  applied: RunningConfig | null;
+}
+
+/** A device the game configures and the player never sees: an upstream or its remote Internet. */
+export interface AiDevice {
+  id: string;
+  role: "upstream" | "remote";
+  config: RunningConfig;
+}
+
+export interface World {
+  topology: Topology;
+  devices: PlayerDevice[];
+  ai: AiDevice[];
+}
+
+export interface Mail {
+  id: string;
+  /** Messages with the same thread id form one conversation. */
+  thread: string;
+  /** Game day the message arrived. */
+  day: number;
+  from: string;
+  to: string;
+  subject: string;
+  body: string;
+  read: boolean;
+}
+
+/** One cash movement; costs are negative. */
+export interface LedgerEntry {
+  day: number;
+  label: string;
+  amount: number;
+}
+
+/**
+ * The M1 story (plan decision 11). `step` is the objective in progress:
+ * 2 session with upstream A, 3 traceroute, 4 second upstream preferred by local-pref, 5 done.
+ */
+export interface Scenario {
+  step: 2 | 3 | 4 | 5;
+}
+
+/** Plain serialisable game state (plan decision 10); saves are its encoding (`codec.ts`). */
+export interface GameState {
+  version: number;
+  seed: number;
+  company: string;
+  day: number;
+  /** Dollars. */
+  cash: number;
+  world: World;
+  mail: Mail[];
+  scenario: Scenario;
+  ledger: LedgerEntry[];
+}
