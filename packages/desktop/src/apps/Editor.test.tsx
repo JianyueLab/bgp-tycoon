@@ -160,3 +160,61 @@ test("brackets are not auto-closed, so hand-typed blocks come out exactly as typ
     cleanup();
   }
 });
+
+const key = (view: EditorView, key: string, shiftKey = false) => runScopeHandlers(view, new KeyboardEvent("keydown", { key, shiftKey }), "editor");
+
+test("Tab inserts a two-space indent at the cursor, Shift-Tab removes it, a selection indents every line", async () => {
+  const { view } = await open("/etc/bird/bird.conf", false, { "/etc/bird/bird.conf": "protocol static {\nipv4;\nroute 203.0.113.0/24 blackhole;\n}\n" });
+  view.contentDOM.blur();
+  const line2 = view.state.doc.line(2);
+  await act(async () => {
+    view.dispatch({ selection: { anchor: line2.from } });
+    expect(key(view, "Tab")).toBe(true);
+  });
+  expect(view.state.doc.line(2).text).toBe("  ipv4;");
+  expect(view.state.selection.main.head).toBe(line2.from + 2);
+  // Mid-line, Tab pads to the next indent stop at the cursor.
+  await act(async () => {
+    view.dispatch({ selection: { anchor: line2.from + 3 } });
+    expect(key(view, "Tab")).toBe(true);
+  });
+  expect(view.state.doc.line(2).text).toBe("  i pv4;");
+  await act(async () => void key(view, "Tab", true));
+  expect(view.state.doc.line(2).text).toBe("i pv4;");
+  // A selection over lines 2-3 indents both whole lines.
+  await act(async () => {
+    view.dispatch({ selection: { anchor: view.state.doc.line(2).from + 1, head: view.state.doc.line(3).from + 2 } });
+    expect(key(view, "Tab")).toBe(true);
+  });
+  expect(view.state.doc.toString()).toBe("protocol static {\n  i pv4;\n  route 203.0.113.0/24 blackhole;\n}\n");
+  await act(async () => void key(view, "Tab", true));
+  expect(view.state.doc.toString()).toBe("protocol static {\ni pv4;\nroute 203.0.113.0/24 blackhole;\n}\n");
+});
+
+test("Tab indents in vim insert mode; read-only files leave Tab to focus navigation", async () => {
+  const { view } = await open("/etc/hostname", false, { "/etc/hostname": "r1\n" });
+  await act(async () => fireEvent.click(ui().getByLabelText("Vim")));
+  const cm = getCM(view) as Parameters<typeof Vim.handleKey>[0];
+  view.contentDOM.blur();
+  await act(async () => {
+    Vim.handleKey(cm, "I", "test");
+    expect(key(view, "Tab")).toBe(true);
+  });
+  expect(view.state.doc.toString()).toBe("  r1\n");
+  cleanup();
+  const ro = await open("/var/log/bird.log", true);
+  expect(key(ro.view, "Tab")).toBe(false);
+});
+
+test("Esc then Tab leaves the editor to focus navigation instead of indenting", async () => {
+  const { view } = await open("/etc/hostname", false, { "/etc/hostname": "r1\n" });
+  view.contentDOM.blur();
+  const tab = () => fireEvent.keyDown(view.contentDOM, { key: "Tab", keyCode: 9 });
+  await act(async () => void tab());
+  expect(view.state.doc.toString()).toBe("  r1\n");
+  await act(async () => {
+    fireEvent.keyDown(view.contentDOM, { key: "Escape", keyCode: 27 });
+    tab();
+  });
+  expect(view.state.doc.toString()).toBe("  r1\n");
+});
