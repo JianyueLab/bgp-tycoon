@@ -39,11 +39,15 @@ function assemble(host: LinuxHost): RunningConfig {
     ospf: prev?.ospf ?? [],
     bgp: prev?.bgp ?? null,
     originate: prev?.originate ?? [],
+    originateOspf: prev?.originateOspf ?? false,
   };
   const text = host.fs[RUN_BIRD_CONF];
   if (text !== undefined) {
     const res = compileBird(text, { ifaces: host.ifaces, interfaces });
-    if (res.ok) bird = { routerId: res.config.routerId, statics: res.config.statics, ospf: res.config.ospf, bgp: res.config.bgp, originate: res.config.originate };
+    if (res.ok) {
+      const { routerId, statics, ospf, bgp, originate, originateOspf } = res.config;
+      bird = { routerId, statics, ospf, bgp, originate, originateOspf };
+    }
   } else {
     const v4 = interfaces.flatMap((i) => i.addrs.map((a) => a.addr)).filter((a): a is number => typeof a === "number");
     bird.routerId = v4.length > 0 ? Math.min(...v4) : 0;

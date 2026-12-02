@@ -30,14 +30,14 @@
         "source": "10.255.0.1",
         "flags": [
           "multihop",
-          "rr-client",
-          "next-hop-self"
+          "rr-client"
         ],
         "families": [
           {
             "af": 4,
             "import": "all",
-            "export": "all"
+            "export": "all",
+            "nextHopSelf": true
           }
         ]
       },
@@ -45,14 +45,13 @@
         "name": "core_2",
         "peer": "10.255.0.3 AS64512",
         "source": "10.255.0.1",
-        "flags": [
-          "next-hop-self"
-        ],
+        "flags": [],
         "families": [
           {
             "af": 4,
             "import": "all",
-            "export": "all"
+            "export": "all",
+            "nextHopSelf": true
           }
         ]
       },
@@ -73,5 +72,6 @@
       }
     ]
   },
-  "originate": []
+  "originate": [],
+  "originateOspf": true
 }

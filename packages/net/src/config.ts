@@ -19,6 +19,11 @@ export interface RunningConfig {
    * each session's export policy still applies.
    */
   originate: Prefix[];
+  /**
+   * Offer every best OSPF route to BGP as well (as in BIRD, where OSPF routes sit in the table BGP exports from);
+   * each session's export policy still applies, and a prefix with a better static or direct route is not offered.
+   */
+  originateOspf: boolean;
 }
 
 export interface Interface {
@@ -59,8 +64,8 @@ export interface BgpSession {
   multihop: boolean;
   /** The peer is our route-reflector client. */
   rrClient: boolean;
-  nextHopSelf: boolean;
-  families: { af: 4 | 6; import: Policy; export: Policy }[];
+  /** Per family; `nextHopSelf` rewrites the next hop of every route exported over iBGP, reflected ones included. */
+  families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean }[];
 }
 
 export type Policy = { kind: "all" } | { kind: "none" } | { kind: "rules"; rules: Rule[]; default: "accept" | "reject" };

@@ -225,14 +225,24 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
   const locals = new Map<string, Cand[]>();
   for (const dev of devs) {
     const list: Cand[] = [];
-    for (const p of cfgOf(dev)?.originate ?? []) {
+    const cfg = cfgOf(dev);
+    const offer = (prefix: Prefix, src: RouteSource): void => {
+      // BIRD marks routes from non-BGP protocols ORIGIN incomplete.
+      const attrs: BgpAttrs = { asPath: [], origin: "incomplete", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] };
+      list.push({ prefix, key: prefixKey(prefix), attrs, ebgp: false, peerRouterId: cfg!.routerId, peerAddr: 0, local: src, pair: null, igpMetric: 0, nexthop: { kind: "unreachable" } });
+    };
+    for (const p of cfg?.originate ?? []) {
       const prefix = prefixOf(p.addr, p.len);
       const key = prefixKey(prefix);
       const src = igpKeys.get(dev)!.get(key);
       if (!src || list.some((c) => c.key === key)) continue;
-      // BIRD marks routes from non-BGP protocols ORIGIN incomplete.
-      const attrs: BgpAttrs = { asPath: [], origin: "incomplete", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] };
-      list.push({ prefix, key, attrs, ebgp: false, peerRouterId: cfgOf(dev)!.routerId, peerAddr: 0, local: src, pair: null, igpMetric: 0, nexthop: { kind: "unreachable" } });
+      offer(prefix, src);
+    }
+    if (cfg?.originateOspf) {
+      for (const r of igpRoutes.get(dev) ?? []) {
+        const key = prefixKey(r.prefix);
+        if (r.best && r.source === "ospf" && !list.some((c) => c.key === key)) offer(r.prefix, "ospf");
+      }
     }
     locals.set(dev, list);
   }
@@ -259,7 +269,8 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
   const advertise = (p: Pair, af: Af): { prefix: Prefix; key: string; attrs: BgpAttrs }[] => {
     const cfg = cfgOf(p.dev)!;
     const localAs = cfg.bgp!.localAs;
-    const policy = p.s.families.find((f) => f.af === af)!.export;
+    const fam = p.s.families.find((f) => f.af === af)!;
+    const policy = fam.export;
     const self = afOf(p.local) === af ? p.local : addrOn(p.dev, p.egress, af);
     const out: { prefix: Prefix; key: string; attrs: BgpAttrs }[] = [];
     for (const c of exportCands(p.dev)) {
@@ -277,7 +288,7 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
         attrs.originatorId = null;
         attrs.clusterList = [];
       } else {
-        if (!c.pair || p.s.nextHopSelf) attrs.nextHop = self;
+        if (!c.pair || fam.nextHopSelf) attrs.nextHop = self;
         if (learnedIbgp) {
           attrs.originatorId ??= routerId(c.pair!.peerDev);
           attrs.clusterList = [cfg.routerId, ...attrs.clusterList];

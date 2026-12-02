@@ -18,6 +18,7 @@ export class Lab {
       ospf: [],
       bgp: null,
       originate: [],
+      originateOspf: false,
     };
     this.configs[id] = cfg;
     return cfg;
@@ -91,8 +92,14 @@ export class Lab {
     area.ifaces.push({ name, cost, passive: opts.passive ?? false });
   }
 
-  /** Adds a BGP session; families default to the peer address family with import/export `all`. */
-  session(dev: string, name: string, peer: string, peerAs: number, opts: Partial<Omit<BgpSession, "name" | "peer" | "peerAs" | "source">> & { source?: string } = {}): BgpSession {
+  /** Adds a BGP session; families default to the peer address family with import/export `all`; `nextHopSelf` applies to the default family. */
+  session(
+    dev: string,
+    name: string,
+    peer: string,
+    peerAs: number,
+    opts: Partial<Omit<BgpSession, "name" | "peer" | "peerAs" | "source">> & { source?: string; nextHopSelf?: boolean } = {},
+  ): BgpSession {
     const cfg = this.cfg(dev);
     cfg.bgp ??= { localAs: this.topology.devices.find((d) => d.id === dev)!.asn, sessions: [] };
     const peerAddr = ip(peer);
@@ -104,11 +111,15 @@ export class Lab {
       source: opts.source ? ip(opts.source) : null,
       multihop: opts.multihop ?? false,
       rrClient: opts.rrClient ?? false,
-      nextHopSelf: opts.nextHopSelf ?? false,
-      families: opts.families ?? [{ af: typeof peerAddr === "number" ? 4 : 6, import: all, export: all }],
+      families: opts.families ?? [{ af: typeof peerAddr === "number" ? 4 : 6, import: all, export: all, nextHopSelf: opts.nextHopSelf ?? false }],
     };
     cfg.bgp.sessions.push(s);
     return s;
+  }
+
+  /** Turns next-hop-self on (or off) for every family of the sessions. */
+  static nextHopSelf(on: boolean, ...sessions: BgpSession[]): void {
+    for (const s of sessions) for (const f of s.families) f.nextHopSelf = on;
   }
 
   static(dev: string, net: string, via: string | null, blackhole = false): void {
