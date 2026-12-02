@@ -1,1 +1,2 @@
-export const PACKAGE = "@bgp-tycoon/net";
+export * from "./ip.ts";
+export * from "./lpm.ts";
