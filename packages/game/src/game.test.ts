@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { decodeState, encodeState } from "./codec.ts";
 import { COSTS, STARTING_CASH } from "./day.ts";
+import { STATE_VERSION } from "./state.ts";
 import { createGame, newState, type GameEngine } from "./engine.ts";
 import { birdA, birdAB, ETH1_NETWORK, ETH2_NETWORK, LO_NETWORK } from "./testing.ts";
 import { AGGREGATES, isCabled, UPSTREAM_A, UPSTREAM_B } from "./world.ts";
@@ -255,7 +256,8 @@ describe("saves", () => {
   test("bad saves are refused", () => {
     expect(() => decodeState("nope")).toThrow("not a bgp-tycoon save");
     expect(() => decodeState('{"version":99}')).toThrow("save version 99 is not supported");
-    expect(() => decodeState('{"version":1}')).toThrow("save is incomplete");
+    expect(() => decodeState('{"version":1}')).toThrow("save version 1 is not supported");
+    expect(() => decodeState(`{"version":${STATE_VERSION}}`)).toThrow("save is incomplete");
   });
 
   test("damaged worlds are refused and a failed load keeps the current game", () => {
@@ -274,6 +276,8 @@ describe("saves", () => {
       ["device r1 has a malformed running config", (s) => (s.world.devices[0].applied = "up")],
       ["an AI device is malformed", (s) => (s.world.ai[0].config = null)],
       ["a mail message is malformed", (s) => (s.mail[0].read = "no")],
+      ["the datacenter state is malformed", (s) => (s.dc.cables = null)],
+      ["the remote hands stream is malformed", (s) => (s.rng.remoteHands = {})],
     ];
     const g = createGame();
     g.newGame(1);

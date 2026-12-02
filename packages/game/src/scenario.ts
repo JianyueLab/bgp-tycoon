@@ -1,7 +1,8 @@
 import { formatIp, parseIp, prefixEq, parsePrefix, type IpAddr, type NetState } from "@bgp-tycoon/net";
 import { finished, secondUpstream, send, tracerouteAsk, tracerouteDone, upstreamB } from "./mail.ts";
 import type { GameState } from "./state.ts";
-import { isCabled, playerLink, PLAYER, PROBE4, UPSTREAM_A, UPSTREAM_B, type UpstreamSpec } from "./world.ts";
+import { connectUpstream } from "./physical.ts";
+import { isCabled, PLAYER, PROBE4, UPSTREAM_A, UPSTREAM_B, type UpstreamSpec } from "./world.ts";
 
 /** Address families negotiated on Established sessions between the player and upstream `u`. */
 function familiesUp(net: NetState, u: UpstreamSpec): Set<4 | 6> {
@@ -59,8 +60,8 @@ export function onTrace(state: GameState, devId: string, dst: IpAddr, reached: b
 
 /** Morning events: upstream B is cabled the working day after the traceroute. Returns whether the world changed. */
 export function morning(state: GameState): boolean {
-  if (state.scenario.step < 4 || isCabled(state.world, UPSTREAM_B)) return false;
-  state.world.topology.links.push(playerLink(UPSTREAM_B));
+  if (state.scenario.step < 4 || state.dc.crossConnects.some((x) => x.id === `xc-${UPSTREAM_B.id}`)) return false;
+  state.dc = connectUpstream(state.dc, UPSTREAM_B);
   send(state, upstreamB());
   send(state, secondUpstream(state));
   return true;

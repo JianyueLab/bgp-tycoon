@@ -1,4 +1,7 @@
 /** Typed request/response RPC between the desktop (main thread) and the simulation worker. */
+import type { Alert, CatalogueEntry, DcAction, DcActResult, DcView, MonitorView, Order, OrderLine, Sample } from "@bgp-tycoon/game";
+
+export type { Alert, CatalogueEntry, DcAction, DcActResult, DcView, MonitorView, Order, OrderLine, Sample };
 
 export interface DeviceView {
   id: string;
@@ -60,17 +63,29 @@ export interface GameApi {
   readFile(devId: string, path: string): string | null;
   writeFile(devId: string, path: string, content: string): void;
   endDay(): View;
-  /** Ends up to `max` days, stopping after a morning that brought new mail. */
+  /** Ends up to `max` days, stopping after a morning that brought new mail or a critical alert. */
   skipDays(max: number): View;
   view(): View;
   /** Marks one message read. */
   readMail(id: string): void;
+  /** DCIM: DC state with link states, power, tickets, orders and planned maintenance. */
+  dcView(): DcView;
+  /** DCIM action; local datacenters apply at once (throws when refused), remote ones open a remote hands ticket. */
+  dcAct(action: DcAction): DcActResult;
+  /** Supplier catalogue with prices. */
+  catalogue(): CatalogueEntry[];
+  /** Orders items, paid now, delivered to the datacenter inventory in 3 working days. */
+  order(dc: string, lines: OrderLine[]): Order;
+  /** Monitor: daily samples (last 90 days, oldest first) and alerts. */
+  monitorView(): MonitorView;
+  /** Acknowledges a firing alert. */
+  ackAlert(id: string): void;
 }
 
 export type Method = keyof GameApi;
 
 /** Methods after which the worker pushes a fresh view. */
-export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail"];
+export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert"];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
 
@@ -93,7 +108,7 @@ export interface Port {
   addEventListener(type: "error" | "messageerror", listener: (event: Event) => void): void;
 }
 
-const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail"];
+const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert"];
 
 export function createClient(port: Port): Client {
   let nextId = 1;

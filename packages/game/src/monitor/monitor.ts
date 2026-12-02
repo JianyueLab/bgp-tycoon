@@ -1,0 +1,179 @@
+/** Daily monitoring: samples in a 90-day ring buffer and fixed alert rules (plan decision 6, spec §7). */
+import { parseIp, routeFlows, type Flow, type NetState } from "@bgp-tycoon/net";
+import { OPTICS, portLinkState, resolvePath, type DcState, type PowerReport } from "../dc/index.ts";
+import { PLAYER, UPSTREAMS } from "../world.ts";
+
+export const SAMPLE_DAYS = 90;
+/** Resolved alerts kept for the alert list. */
+const RESOLVED_KEPT = 50;
+
+export interface LinkSample {
+  /** Mbps carried from `a` to `b` and back. */
+  ab: number;
+  ba: number;
+  capacity: number;
+}
+
+export interface Sample {
+  day: number;
+  /** Keyed `dev:iface|dev:iface` (topology order) for links touching player devices. */
+  links: Record<string, LinkSample>;
+  /** BGP `bgp:dev:protocol` and OSPF `ospf:dev:iface:vN`: state name, or `Down` once gone. */
+  sessions: Record<string, string>;
+  /** Keyed `rack:feed`. */
+  feeds: Record<string, { w: number; maxW: number; live: boolean }>;
+  /** Received power per cabled port with an optic, keyed `dev:port`. */
+  rx: Record<string, number>;
+}
+
+export type AlertRule = "link-utilisation" | "session-down" | "optical-los" | "optical-abnormal" | "rack-power" | "single-fed" | "pdu-trip";
+export type Severity = "critical" | "warning";
+
+export interface Alert {
+  id: string;
+  rule: AlertRule;
+  target: string;
+  severity: Severity;
+  detail: string;
+  since: number;
+  state: "firing" | "acked" | "resolved";
+  resolvedDay: number | null;
+}
+
+export interface MonitorState {
+  samples: Sample[];
+  alerts: Alert[];
+  nextAlert: number;
+  /** Sessions seen up at least once; only those can be "down". */
+  seen: string[];
+}
+
+export const emptyMonitor = (): MonitorState => ({ samples: [], alerts: [], nextAlert: 1, seen: [] });
+
+const SEVERITY: Record<AlertRule, Severity> = {
+  "link-utilisation": "warning",
+  "session-down": "critical",
+  "optical-los": "critical",
+  "optical-abnormal": "warning",
+  "rack-power": "warning",
+  "single-fed": "warning",
+  "pdu-trip": "critical",
+};
+
+/** Daily demand: the remote Internet sends to the player's prefix, the player sends towards each remote. */
+function demand(): Flow[] {
+  const to = parseIp(PLAYER.prefix4.replace("0/24", "1"))!;
+  return UPSTREAMS.flatMap((u) => [
+    { src: u.remote, dst: to, mbps: 300 },
+    { src: PLAYER.id, dst: parseIp(u.target4)!, mbps: 80 },
+  ]);
+}
+
+export interface SampleInput {
+  day: number;
+  net: NetState;
+  dc: DcState;
+  power: PowerReport;
+  /** Player device ids. */
+  devices: ReadonlySet<string>;
+}
+
+export function takeSample({ day, net, dc, power, devices }: SampleInput): Sample {
+  const traffic = routeFlows(net, demand());
+  const links: Record<string, LinkSample> = {};
+  net.l2.topology.links.forEach((l, i) => {
+    if (!devices.has(l.a.dev) && !devices.has(l.b.dev)) return;
+    const t = traffic.links[i]!;
+    links[`${l.a.dev}:${l.a.iface}|${l.b.dev}:${l.b.iface}`] = { ab: Math.round(t.aToB), ba: Math.round(t.bToA), capacity: l.mbps };
+  });
+  const sessions: Record<string, string> = {};
+  for (const s of net.sessions) if (devices.has(s.dev)) sessions[`bgp:${s.dev}:${s.name}`] = s.state;
+  for (const n of net.ospfNeighbors) if (devices.has(n.dev)) sessions[`ospf:${n.dev}:${n.iface}:v${n.version}`] = n.state;
+  const feeds: Sample["feeds"] = {};
+  for (const f of power.feeds) feeds[`${f.rack}:${f.feed}`] = { w: Math.round(f.w), maxW: f.maxW, live: f.live };
+  const rx: Record<string, number> = {};
+  for (const d of dc.devices)
+    for (const p of d.ports) if (p.optic && resolvePath(dc, d.id, p.name)) rx[`${d.id}:${p.name}`] = portLinkState(dc, d.id, p.name, { powered: power.powered }).rxDbm;
+  return { day, links, sessions, feeds, rx };
+}
+
+interface Condition {
+  rule: AlertRule;
+  target: string;
+  detail: string;
+}
+
+/** Conditions true in this sample. `seen` lists sessions that were up before. */
+export function evaluate(sample: Sample, dc: DcState, power: PowerReport, seen: ReadonlySet<string>): Condition[] {
+  const out: Condition[] = [];
+  for (const [key, l] of Object.entries(sample.links)) {
+    const peak = Math.max(l.ab, l.ba);
+    if (peak > 0.9 * l.capacity) out.push({ rule: "link-utilisation", target: key, detail: `${Math.round((100 * peak) / l.capacity)}% of ${l.capacity} Mbps` });
+  }
+  for (const key of seen) {
+    const st = sample.sessions[key] ?? "Down";
+    if (st !== "Established" && st !== "Full") out.push({ rule: "session-down", target: key, detail: st });
+  }
+  for (const [key, rx] of Object.entries(sample.rx)) {
+    const i = key.lastIndexOf(":");
+    const dev = key.slice(0, i);
+    const port = key.slice(i + 1);
+    const st = portLinkState(dc, dev, port, { powered: power.powered });
+    if (st.reason === "unpowered" || st.reason === "admin down") continue;
+    const optic = dc.devices.find((d) => d.id === dev)?.ports.find((p) => p.name === port)?.optic;
+    if (!st.up) out.push({ rule: "optical-los", target: key, detail: `LOS (${st.reason})` });
+    else if (optic && rx < OPTICS[optic].minRxDbm + 2) out.push({ rule: "optical-abnormal", target: key, detail: `${rx} dBm` });
+  }
+  for (const f of power.feeds) {
+    const key = `${f.rack}:${f.feed}`;
+    if (f.tripped) out.push({ rule: "pdu-trip", target: key, detail: "tripped" });
+    else if (f.live && f.w > 0.8 * f.maxW) out.push({ rule: "rack-power", target: key, detail: `${Math.round(f.w)} W of ${f.maxW} W` });
+  }
+  for (const dev of power.singleFed) out.push({ rule: "single-fed", target: dev, detail: "all PSUs on one feed" });
+  return out;
+}
+
+/**
+ * Records a sample and updates alerts: a new condition fires, a firing or acked alert whose
+ * condition cleared resolves. Returns the alerts that fired today.
+ */
+export function monitorDay(m: MonitorState, input: SampleInput): Alert[] {
+  const sample = takeSample(input);
+  m.samples.push(sample);
+  if (m.samples.length > SAMPLE_DAYS) m.samples.splice(0, m.samples.length - SAMPLE_DAYS);
+  const seen = new Set(m.seen);
+  const conditions = evaluate(sample, input.dc, input.power, seen);
+  for (const [k, st] of Object.entries(sample.sessions)) if (st === "Established" || st === "Full") seen.add(k);
+  m.seen = [...seen].sort();
+  const now = new Map(conditions.map((c) => [`${c.rule}\0${c.target}`, c]));
+  const fired: Alert[] = [];
+  for (const a of m.alerts) {
+    if (a.state === "resolved") continue;
+    const k = `${a.rule}\0${a.target}`;
+    if (now.has(k)) {
+      a.detail = now.get(k)!.detail;
+      now.delete(k);
+    } else {
+      a.state = "resolved";
+      a.resolvedDay = input.day;
+    }
+  }
+  for (const c of now.values()) {
+    const a: Alert = { id: `a${m.nextAlert++}`, ...c, severity: SEVERITY[c.rule], since: input.day, state: "firing", resolvedDay: null };
+    m.alerts.push(a);
+    fired.push(a);
+  }
+  const resolved = m.alerts.filter((a) => a.state === "resolved");
+  if (resolved.length > RESOLVED_KEPT) {
+    const drop = new Set(resolved.slice(0, resolved.length - RESOLVED_KEPT));
+    m.alerts = m.alerts.filter((a) => !drop.has(a));
+  }
+  return fired;
+}
+
+/** firing → acked; other states are left alone. */
+export function ackAlert(m: MonitorState, id: string): void {
+  const a = m.alerts.find((x) => x.id === id);
+  if (!a) throw new Error(`no alert ${id}`);
+  if (a.state === "firing") a.state = "acked";
+}

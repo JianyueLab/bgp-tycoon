@@ -1,7 +1,9 @@
 import type { RunningConfig, Topology } from "@bgp-tycoon/net";
+import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
+import type { MonitorState } from "./monitor/monitor.ts";
 
 /** Bumped when the saved shape changes; `load` refuses other versions. */
-export const STATE_VERSION = 1;
+export const STATE_VERSION = 2;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
@@ -66,4 +68,33 @@ export interface GameState {
   mail: Mail[];
   scenario: Scenario;
   ledger: LedgerEntry[];
+  dc: DcState;
+  /** Seeded random streams; each persists its own state so outcomes survive save and load. */
+  rng: { remoteHands: { state: number } };
+  tickets: Ticket[];
+  orders: Order[];
+  /** Planned PDU maintenance: the feed is down for that day. */
+  maintenance: Maintenance[];
+  monitor: MonitorState;
+}
+
+export interface OrderLine {
+  item: InventoryItem;
+  qty: number;
+}
+
+export interface Order {
+  id: string;
+  dc: string;
+  lines: OrderLine[];
+  /** Dollars. */
+  total: number;
+  dueDay: number;
+  delivered: boolean;
+}
+
+export interface Maintenance {
+  rack: string;
+  feed: Feed;
+  day: number;
 }
