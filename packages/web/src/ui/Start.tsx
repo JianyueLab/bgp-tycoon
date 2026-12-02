@@ -48,13 +48,21 @@ export function Start() {
   useEffect(() => void refresh(), [store]);
 
   const continueSlot = async (id: string) => {
-    const rec = await store?.get(id);
-    if (rec) loadGame(rec.save, rec.ui);
-    else setError(`Save ${id} is gone`);
+    try {
+      const rec = await store?.get(id);
+      if (rec) loadGame(rec.save, rec.ui);
+      else setError(`Save ${id} is gone`);
+    } catch (e) {
+      fail(e);
+    }
   };
   const exportSlot = async (meta: SlotMeta) => {
-    const rec = await store?.get(meta.id);
-    if (rec) download(`bgp-tycoon-${meta.seed}-day${meta.day}.json`, exportSave(rec));
+    try {
+      const rec = await store?.get(meta.id);
+      if (rec) download(`bgp-tycoon-${meta.seed}-day${meta.day}.json`, exportSave(rec));
+    } catch (e) {
+      fail(e);
+    }
   };
   const importSlot = async (id: string, name: string, file: File | undefined) => {
     if (!store || !file) return;

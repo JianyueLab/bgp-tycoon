@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createGame, serialize } from "@bgp-tycoon/engine";
 import type { FromWorker, ToWorker } from "./protocol.ts";
 import { AUTOSAVE_ID, memoryStore } from "./save/idb.ts";
-import { act, connect, draftBases, drafts, followEngineDraft, newGame, query, selectedRouter, setDraft, snapshot, startAutosave, workerError, world, type WorkerLike } from "./store.ts";
+import { act, connect, draftBases, drafts, followEngineDraft, freshSnapshot, loadGame, newGame, query, selectedRouter, setDraft, snapshot, startAutosave, workerError, world, type WorkerLike } from "./store.ts";
 import { createHandler } from "./worker/handler.ts";
 
 /** A worker running the real handler in-process. */
@@ -43,9 +43,26 @@ describe("v2 store", () => {
     const w: WorkerLike = { onmessage: null, postMessage() {} };
     connect(w);
     const p = act({ type: "declineOffer", offer: 1 });
-    w.onmessage!({ data: { type: "error", message: "boom" } } as MessageEvent<FromWorker>);
+    w.onmessage!({ data: { type: "error", message: "Simulation error: boom" } } as MessageEvent<FromWorker>);
     await expect(p).rejects.toThrow("Simulation error: boom");
     expect(workerError.value!.text).toBe("Simulation error: boom");
+  });
+
+  test("a loaded save's client state applies once the worker accepts it, and not when the load fails", async () => {
+    const w = fakeWorker();
+    connect(w);
+    newGame("pending-ui", "normal");
+    const save = await freshSnapshot();
+    setDraft(0, "# current");
+    w.postMessage = (m) => void w.sent.push(m); // hold the worker's answer
+    loadGame(save, { drafts: { 0: "# saved" } });
+    expect(drafts.value).toEqual({ 0: "# current" });
+    connect(fakeWorker());
+    loadGame("{", { drafts: { 0: "# broken" } });
+    expect(workerError.value!.text).toStartWith("Save could not be loaded: ");
+    expect(drafts.value).toEqual({ 0: "# current" });
+    loadGame(save, { drafts: { 0: "# saved" } });
+    expect(drafts.value).toEqual({ 0: "# saved" });
   });
 
   test("client drafts follow the engine draft: appended snippets join an edited draft", () => {

@@ -92,6 +92,23 @@ export function importSave(text: string, id: string): SaveRecord {
   const file = JSON.parse(text) as Partial<SaveFile>;
   if (file.format !== "bgp-tycoon-save") throw new Error("not a bgp-tycoon save file");
   const save = serialize(deserialize(JSON.stringify(file.state)));
-  const ui = file.ui && typeof file.ui === "object" ? { ui: file.ui } : {};
-  return { meta: metaOf(id, typeof file.name === "string" ? file.name : "Imported", save), save, ...ui };
+  const ui = uiOf(file.ui);
+  return { meta: metaOf(id, typeof file.name === "string" ? file.name : "Imported", save), save, ...(ui ? { ui } : {}) };
+}
+
+/** Keeps only integer router ids with string texts; anything else in a file is dropped. */
+function textsOf(value: unknown): Record<number, string> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const out: Record<number, string> = {};
+  for (const [k, v] of Object.entries(value)) if (/^(0|[1-9]\d*)$/.test(k) && typeof v === "string") out[Number(k)] = v;
+  return out;
+}
+
+/** The client state of an imported file, rebuilt field by field; undefined when there is none. */
+function uiOf(value: unknown): SaveUi | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const drafts = "drafts" in value ? textsOf(value.drafts) : undefined;
+  const bases = "bases" in value ? textsOf(value.bases) : undefined;
+  if (!drafts && !bases) return undefined;
+  return { ...(drafts ? { drafts } : {}), ...(bases ? { bases } : {}) };
 }

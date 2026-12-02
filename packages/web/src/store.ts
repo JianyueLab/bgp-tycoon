@@ -82,13 +82,15 @@ let nextReqId = 1;
 const pending = new Map<number, Pending>();
 /** Waiting for the next `snapshot` message (`freshSnapshot`). */
 let snapshotWaiters: Pending[] = [];
+/** Client state of a save being loaded; applied with the worker's first `world` of it, dropped if the load fails. */
+let pendingUi: SaveUi | null = null;
 
-/** The worker failed: nothing pending will be answered, and the game is paused. */
-function fail(message: string): void {
-  const text = `Simulation error: ${message}`;
+/** The worker failed: nothing pending will be answered, and the game is paused. `text` is shown as it is. */
+function fail(text: string): void {
   const all = [...pending.values(), ...snapshotWaiters];
   pending.clear();
   snapshotWaiters = [];
+  pendingUi = null;
   for (const p of all) p.reject(new Error(text));
   speed.value = 0;
   workerError.value = { id: (workerError.peek()?.id ?? 0) + 1, text };
@@ -103,6 +105,10 @@ function settle(reqId: number, value: unknown): void {
 export function onWorkerMessage(m: FromWorker): void {
   switch (m.type) {
     case "world":
+      if (pendingUi) {
+        restoreUi(pendingUi);
+        pendingUi = null;
+      }
       if (sameGame && world.peek()) remapRouterIds(world.peek()!, m.world);
       sameGame = true;
       world.value = m.world;
@@ -131,10 +137,10 @@ export function onWorkerMessage(m: FromWorker): void {
 
 /** Connects the store to a worker; replaces any previous one and fails its pending requests. */
 export function connect(w: WorkerLike): void {
-  if (worker) fail("worker replaced");
+  if (worker) fail("Simulation error: worker replaced");
   worker = w;
   w.onmessage = (ev) => onWorkerMessage(ev.data);
-  w.onerror = (ev) => fail(ev.message);
+  w.onerror = (ev) => fail(`Simulation error: ${ev.message}`);
 }
 
 export function send(m: ToWorker): void {
@@ -151,12 +157,13 @@ function request<T>(build: (reqId: number) => ToWorker): Promise<T> {
 }
 
 export function newGame(seed: string, difficulty: Difficulty): void {
+  pendingUi = null;
   restoreUi(undefined);
   send({ type: "new", seed, difficulty });
 }
-/** Loads `save` and the client state saved with it. */
+/** Loads `save`; the client state saved with it replaces the current one once the worker has accepted the save. */
 export function loadGame(save: string, ui?: SaveUi): void {
-  restoreUi(ui);
+  pendingUi = ui ?? {};
   send({ type: "load", save });
 }
 export const setSpeed = (s: Speed) => send({ type: "speed", speed: s });

@@ -157,11 +157,24 @@ describe("v2 handler", () => {
     expect(ofType(out, "view")).toHaveLength(0);
   });
 
-  test("an unexpected failure pauses and posts error", () => {
+  test("a save that cannot be loaded pauses and says so; the running game stays", () => {
     const { h, out } = setup();
+    const before = h.engine;
     h.onMessage({ type: "speed", speed: 1 });
     h.onMessage({ type: "load", save: "{" });
-    expect(out.at(-1)!.type).toBe("error");
+    const m = out.at(-1)!;
+    expect(m.type === "error" && m.message).toStartWith("Save could not be loaded: ");
+    expect(h.speed).toBe(0);
+    expect(h.engine).toBe(before);
+  });
+
+  test("an unexpected failure pauses and posts a simulation error", () => {
+    const { h, out } = setup();
+    h.onMessage({ type: "speed", speed: 1 });
+    Object.assign(h.engine!.state, { world: null });
+    h.tick();
+    const m = out.at(-1)!;
+    expect(m.type === "error" && m.message).toStartWith("Simulation error: ");
     expect(h.speed).toBe(0);
   });
 

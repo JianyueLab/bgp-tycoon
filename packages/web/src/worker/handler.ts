@@ -159,6 +159,8 @@ export function runQuery(e: Engine, q: Query): QueryResults[Query["kind"]] {
   }
 }
 
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
 export function createHandler(post: (m: FromWorker) => void): Handler {
   let engine: Engine | null = null;
   let speed: Speed = 0;
@@ -188,9 +190,18 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
       case "new":
         start(createEngine(m.seed, m.difficulty));
         return;
-      case "load":
-        start(engineFromState(deserialize(m.save)));
+      case "load": {
+        let e: Engine;
+        try {
+          e = engineFromState(deserialize(m.save));
+        } catch (err) {
+          speed = 0;
+          post({ type: "error", message: `Save could not be loaded: ${errorText(err)}` });
+          return;
+        }
+        start(e);
         return;
+      }
       case "speed":
         speed = m.speed;
         postView();
@@ -247,7 +258,7 @@ export function createHandler(post: (m: FromWorker) => void): Handler {
       fn();
     } catch (err) {
       speed = 0;
-      post({ type: "error", message: err instanceof Error ? err.message : String(err) });
+      post({ type: "error", message: `Simulation error: ${errorText(err)}` });
     }
   }
 

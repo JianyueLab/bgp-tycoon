@@ -45,6 +45,16 @@ describe("export / import", () => {
     expect(r.meta.name).toBe("My net");
   });
 
+  test("import keeps only integer-keyed string drafts and bases", () => {
+    const file = JSON.parse(exportSave({ meta: metaOf("x", "My net", save), save }));
+    file.ui = { drafts: { 0: "ok", "1.5": "x", "-1": "x", a: "x", 2: 5, "03": "x" }, bases: ["nope"], evil: { x: 1 } };
+    expect(importSave(JSON.stringify(file), "y").ui).toEqual({ drafts: { 0: "ok" } });
+    file.ui = { drafts: "nope" };
+    expect(importSave(JSON.stringify(file), "y").ui).toBeUndefined();
+    file.ui = 7;
+    expect(importSave(JSON.stringify(file), "y").ui).toBeUndefined();
+  });
+
   test("rejects foreign or broken files", () => {
     expect(() => importSave("{}", "y")).toThrow(/not a bgp-tycoon save/);
     expect(() => importSave("nope", "y")).toThrow();
