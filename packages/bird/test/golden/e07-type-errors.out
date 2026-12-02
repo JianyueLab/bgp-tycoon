@@ -1,7 +1,0 @@
-diagnostics:
-bird.conf:2:26 Type mismatch: plen returns int, got bool [error semantic]
-bird.conf:4:20 Type mismatch: bgp_local_pref is int, got ip [error semantic]
-bird.conf:5:10 Incompatible types for ~: prefix and int [error semantic]
-bird.conf:6:15 Type mismatch: condition is bool, got int [error semantic]
-bird.conf:7:16 Type mismatch: bgp_origin is ORIGIN_* enum, got RTS_* enum [error semantic]
-config: null

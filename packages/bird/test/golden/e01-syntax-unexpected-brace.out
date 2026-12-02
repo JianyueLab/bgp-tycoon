@@ -1,3 +1,0 @@
-diagnostics:
-bird.conf:4:1 syntax error, unexpected '}' [error syntax]
-config: null
