@@ -27,8 +27,8 @@ export function decodeState(data: string): GameState {
   if (typeof s.day !== "number" || typeof s.cash !== "number" || !s.world || !Array.isArray(s.mail) || !s.scenario || !Array.isArray(s.ledger)) {
     throw new Error("save is incomplete");
   }
-  if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance)) throw new Error("save is incomplete");
-  const problem = worldProblem(s.world) ?? (s.mail.every(isMail) ? null : "a mail message is malformed") ?? dcProblem(s.dc) ?? rngProblem(s.rng);
+  if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor)) throw new Error("save is incomplete");
+  const problem = worldProblem(s.world) ?? (s.mail.every(isMail) ? null : "a mail message is malformed") ?? dcProblem(s.dc) ?? rngProblem(s.rng) ?? monitorProblem(s.monitor);
   if (problem) throw new Error(`save is damaged: ${problem}`);
   return s as GameState;
 }
@@ -67,4 +67,8 @@ function dcProblem(dc: unknown): string | null {
 
 function rngProblem(rng: unknown): string | null {
   return isObject(rng) && isObject(rng.remoteHands) && typeof rng.remoteHands.state === "number" ? null : "the remote hands stream is malformed";
+}
+
+function monitorProblem(m: unknown): string | null {
+  return isObject(m) && Array.isArray(m.samples) && Array.isArray(m.alerts) && isStrings(m.seen) && typeof m.nextAlert === "number" ? null : "the monitor state is malformed";
 }

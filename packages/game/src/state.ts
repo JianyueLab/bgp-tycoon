@@ -1,5 +1,6 @@
 import type { RunningConfig, Topology } from "@bgp-tycoon/net";
 import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
+import type { MonitorState } from "./monitor/monitor.ts";
 
 /** Bumped when the saved shape changes; `load` refuses other versions. */
 export const STATE_VERSION = 2;
@@ -74,6 +75,7 @@ export interface GameState {
   orders: Order[];
   /** Planned PDU maintenance: the feed is down for that day. */
   maintenance: Maintenance[];
+  monitor: MonitorState;
 }
 
 export interface OrderLine {

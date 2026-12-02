@@ -6,6 +6,7 @@ import { send, upstreamA, welcome } from "./mail.ts";
 import { checkScenario, morning, onTrace } from "./scenario.ts";
 import { catalogue, dcAct, dcView, initialDc, morningPhysical, placeOrder, settlePhysical, type CatalogueEntry, type DcActResult, type DcView } from "./physical.ts";
 import type { DcAction } from "./dc/index.ts";
+import { ackAlert, emptyMonitor, monitorDay, type Alert, type Sample } from "./monitor/monitor.ts";
 import { STATE_VERSION, type OrderLine, type Order, type GameState, type Mail, type PlayerDevice } from "./state.ts";
 import { companyName, newWorld, synthetic } from "./world.ts";
 
@@ -43,7 +44,7 @@ export interface GameEngine {
   /** Throws for paths the player may not write (`/run`, `/var/log`, missing directories). */
   writeFile(devId: string, path: string, content: string): void;
   endDay(): GameView;
-  /** Ends up to `max` days, stopping after a morning that brought new mail. */
+  /** Ends up to `max` days, stopping after a morning that brought new mail or a critical alert. */
   skipDays(max: number): GameView;
   view(): GameView;
   readMail(id: string): void;
@@ -54,6 +55,15 @@ export interface GameEngine {
   catalogue(): CatalogueEntry[];
   /** Orders items for delivery to a datacenter's inventory. */
   order(dc: string, lines: OrderLine[]): Order;
+  monitorView(): MonitorView;
+  /** Acknowledges a firing alert. */
+  ackAlert(id: string): void;
+}
+
+/** What the Monitor app shows: up to 90 daily samples (oldest first) and current and recent alerts. */
+export interface MonitorView {
+  samples: Sample[];
+  alerts: Alert[];
 }
 
 export function newState(seed: number): GameState {
@@ -72,6 +82,7 @@ export function newState(seed: number): GameState {
     tickets: [],
     orders: [],
     maintenance: [],
+    monitor: emptyMonitor(),
   };
   settlePhysical(state);
   send(state, welcome(state));
@@ -84,7 +95,7 @@ function viewOf(s: GameState): GameView {
     company: s.company,
     day: s.day,
     cash: s.cash,
-    alert: false,
+    alert: s.monitor.alerts.some((a) => a.state === "firing"),
     unreadMail: s.mail.filter((m) => !m.read).length,
     devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
     mail: s.mail.map((m) => ({ ...m })),
@@ -140,14 +151,21 @@ export function createGame(): GameEngine {
     return viewOf(current());
   }
 
-  function endDay(): GameView {
+  /** Ends the day; returns whether a critical alert fired the next morning. */
+  function closeAndMonitor(): boolean {
     const s = current();
     closeDay(s);
     morningPhysical(s);
     morning(s);
-    settlePhysical(s);
+    const power = settlePhysical(s);
     net = null;
     checkScenario(s, network());
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)) });
+    return fired.some((a) => a.severity === "critical");
+  }
+
+  function endDay(): GameView {
+    closeAndMonitor();
     return view();
   }
 
@@ -201,8 +219,8 @@ export function createGame(): GameEngine {
       const s = current();
       for (let i = 0; i < max; i++) {
         const before = s.mail.length;
-        endDay();
-        if (s.mail.length > before) break;
+        const critical = closeAndMonitor();
+        if (critical || s.mail.length > before) break;
       }
       return view();
     },
@@ -223,6 +241,8 @@ export function createGame(): GameEngine {
       return r;
     },
     catalogue,
+    monitorView: () => structuredClone({ samples: current().monitor.samples, alerts: current().monitor.alerts }),
+    ackAlert: (id) => ackAlert(current().monitor, id),
     order: (dc, lines) => structuredClone(placeOrder(current(), dc, lines)),
   };
 }
