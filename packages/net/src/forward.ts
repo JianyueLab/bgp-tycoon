@@ -1,3 +1,4 @@
+import type { NetState } from "./compute.ts";
 import type { Fib } from "./fib.ts";
 import { afOf, type IpAddr } from "./ip.ts";
 import type { IfaceState, L2 } from "./l2.ts";
@@ -66,4 +67,22 @@ export function traceFrom(l2: L2, fibs: ReadonlyMap<string, Fib>, dev: string, d
     inIface = out.peer.iface;
   }
   return { outcome: "ttlExceeded", hops };
+}
+
+/** Forwards a packet from `dev` towards `dst` through the network's FIBs. */
+export function forward(net: NetState, dev: string, dst: IpAddr): Trace {
+  return traceFrom(net.l2, net.fib, dev, dst);
+}
+
+/** Source address for packets from `dev` to `dst`: the egress interface's address of that family, else any admin-up one. */
+export function sourceFor(net: NetState, dev: string, dst: IpAddr): IpAddr | null {
+  const ifaces = net.l2.ifaces.get(dev) ?? [];
+  const nh = net.fib.get(dev)?.lookup(dst)?.value.nexthop;
+  const egress = nh?.kind === "iface" ? ifaces.find((i) => i.name === nh.iface) : undefined;
+  for (const i of egress ? [egress, ...ifaces] : ifaces) {
+    if (!i.admin) continue;
+    const a = i.addrs.find((x) => afOf(x.addr) === afOf(dst));
+    if (a) return a.addr;
+  }
+  return null;
 }

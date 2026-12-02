@@ -8,11 +8,10 @@ interface Node<T> {
 
 const newNode = <T>(): Node<T> => ({ zero: null, one: null, entry: null });
 
-/** Bit reader for one address: IPv6 is split into four u32 words once, so walking is plain number math. */
-function bitReader(addr: IpAddr): (i: number) => number {
-  if (typeof addr === "number") return (i) => (addr >>> (31 - i)) & 1;
-  const words = [Number((addr >> 96n) & 0xffffffffn), Number((addr >> 64n) & 0xffffffffn), Number((addr >> 32n) & 0xffffffffn), Number(addr & 0xffffffffn)];
-  return (i) => (words[i >> 5]! >>> (31 - (i & 31))) & 1;
+/** The address as u32 words (one for IPv4, four for IPv6), so walking the trie is plain number math. */
+function words(addr: IpAddr): number[] {
+  if (typeof addr === "number") return [addr];
+  return [Number((addr >> 96n) & 0xffffffffn), Number((addr >> 64n) & 0xffffffffn), Number((addr >> 32n) & 0xffffffffn), Number(addr & 0xffffffffn)];
 }
 
 /** Binary trie keyed by prefix with longest-prefix-match lookup. Holds both families in separate roots. */
@@ -30,10 +29,10 @@ export class Lpm<T> {
   }
 
   #find(p: Prefix, create: boolean): Node<T> | null {
-    const bit = bitReader(p.addr);
+    const w = words(p.addr);
     let node = this.#root(p.addr);
     for (let i = 0; i < p.len; i++) {
-      const key = bit(i) ? "one" : "zero";
+      const key = (w[i >> 5]! >>> (31 - (i & 31))) & 1 ? "one" : "zero";
       let next = node[key];
       if (!next) {
         if (!create) return null;
@@ -64,12 +63,12 @@ export class Lpm<T> {
   }
 
   lookup(addr: IpAddr): { prefix: Prefix; value: T } | null {
-    const bit = bitReader(addr);
-    const bits = typeof addr === "number" ? 32 : 128;
+    const w = words(addr);
+    const bits = w.length * 32;
     let node: Node<T> | null = this.#root(addr);
     let best = node.entry;
     for (let i = 0; i < bits && node; i++) {
-      node = bit(i) ? node.one : node.zero;
+      node = (w[i >> 5]! >>> (31 - (i & 31))) & 1 ? node.one : node.zero;
       if (node?.entry) best = node.entry;
     }
     return best;

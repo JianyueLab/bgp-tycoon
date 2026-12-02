@@ -10,3 +10,4 @@ export * from "./bgp.ts";
 export * from "./fib.ts";
 export * from "./forward.ts";
 export * from "./compute.ts";
+export * from "./traffic.ts";

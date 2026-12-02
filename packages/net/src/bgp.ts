@@ -205,11 +205,18 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
   const adjIn = new Map<string, { cands: Cand[]; filtered: number[] }>();
   const routerId = (dev: string) => cfgOf(dev)?.routerId ?? 0;
 
+  /** Bumped whenever a device's best paths change. */
+  const version = new Map<string, number>(devs.map((d) => [d, 0]));
+  const exportCache = new Map<string, { v: number; list: Cand[] }>();
   const exportCands = (dev: string): Cand[] => {
-    const out = [...locals.get(dev)!];
+    const v = version.get(dev)!;
+    const hit = exportCache.get(dev);
+    if (hit?.v === v) return hit.list;
+    const list = [...locals.get(dev)!];
     const igp = igpKeys.get(dev)!;
-    for (const [key, c] of best.get(dev)!) if (!igp.has(key)) out.push(c);
-    return out;
+    for (const [key, c] of best.get(dev)!) if (!igp.has(key)) list.push(c);
+    exportCache.set(dev, { v, list });
+    return list;
   };
 
   /** Advertisements `p.dev` sends over `p` in family `af`. */
@@ -289,6 +296,7 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
     let pool = cands.filter((c) => c.igpMetric !== null);
     if (pool.length === 0) return null;
     const keep = (score: (c: Cand) => number) => {
+      if (pool.length < 2) return;
       const min = Math.min(...pool.map(score));
       pool = pool.filter((c) => score(c) === min);
     };
@@ -307,19 +315,27 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
   const signature = (c: Cand): string =>
     [c.pair!.s.name, c.attrs.asPath.join(" "), c.attrs.localPref, c.attrs.med, c.attrs.origin, c.attrs.communities.join(" "), c.attrs.nextHop === null ? "-" : formatIp(c.attrs.nextHop), c.igpMetric, c.attrs.originatorId, c.attrs.clusterList.join(" ")].join("|");
 
+  // Gauss-Seidel rounds. A device's Adj-RIB-In from a peer only changes when that peer's best paths
+  // change, so received routes are cached against the peer's version.
+  const seen = new Map<string, number>();
   let oscillating = true;
   for (let round = 0; round < BGP_ROUND_CAP; round++) {
     let changed = false;
     for (const dev of devs) {
       const bgp = cfgOf(dev)?.bgp;
       if (!bgp) continue;
-      const byKey = new Map<string, Cand[]>();
+      let stale = round === 0;
       for (const s of bgp.sessions) {
         const p = pairs.get(sk(dev, s.name));
-        if (!p) continue;
-        const got = receive(p);
-        adjIn.set(sk(dev, s.name), got);
-        for (const c of got.cands) {
+        if (!p || seen.get(sk(dev, s.name)) === version.get(p.peerDev)) continue;
+        seen.set(sk(dev, s.name), version.get(p.peerDev)!);
+        adjIn.set(sk(dev, s.name), receive(p));
+        stale = true;
+      }
+      if (!stale) continue;
+      const byKey = new Map<string, Cand[]>();
+      for (const s of bgp.sessions) {
+        for (const c of adjIn.get(sk(dev, s.name))?.cands ?? []) {
           const list = byKey.get(c.key);
           if (list) list.push(c);
           else byKey.set(c.key, [c]);
@@ -331,8 +347,11 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
         const b = selectBest(list, bgp.localAs);
         if (b) next.set(key, b);
       }
-      if (next.size !== prev.size || [...next].some(([k, c]) => prev.get(k) === undefined || signature(prev.get(k)!) !== signature(c))) changed = true;
       best.set(dev, next);
+      if (next.size !== prev.size || [...next].some(([k, c]) => prev.get(k) === undefined || signature(prev.get(k)!) !== signature(c))) {
+        changed = true;
+        version.set(dev, version.get(dev)! + 1);
+      }
     }
     if (!changed) {
       oscillating = false;
@@ -345,6 +364,8 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
   const sessions: SessionState[] = [];
   for (const dev of devs) {
     const bgp = cfgOf(dev)?.bgp;
+    // The BGP best path first per prefix, then the others in session order.
+    const first: Route[] = [];
     const out: Route[] = [];
     const devBest = best.get(dev)!;
     for (const s of bgp?.sessions ?? []) {
@@ -369,7 +390,7 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
       });
       sessions.push({ dev, name: s.name, state: "Established", info: { code: "established" }, ebgp, peer: s.peer, peerAs: s.peerAs, localAddr: p.local, peerDev: p.peerDev, peerRouterId: routerId(p.peerDev), families });
       for (const x of got.cands) {
-        out.push({
+        (devBest.get(x.key) === x ? first : out).push({
           prefix: x.prefix,
           source: "bgp",
           proto: s.name,
@@ -382,14 +403,7 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
         });
       }
     }
-    // The BGP best path first per prefix, then the others in session order.
-    const isBest = (r: Route) => {
-      const b = devBest.get(prefixKey(r.prefix));
-      return b !== undefined && b.pair!.s.name === r.proto;
-    };
-    out.sort((a, b) => Number(isBest(b)) - Number(isBest(a)));
-    routes.set(dev, out);
+    routes.set(dev, [...first, ...out]);
   }
   return { sessions, routes, oscillating };
 }
-
