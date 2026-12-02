@@ -107,6 +107,16 @@ describe("shell, files and completion", () => {
     expect(e.text.split("\n")[0]).toBe("OSPF");
   });
 
+  test("setLocale works before a game and reaches open terminals; untranslated pages fall back to en", () => {
+    const g = createGame();
+    g.setLocale("ja");
+    g.newGame(1);
+    const e = sh(g, "man ospf").effects[0]!;
+    expect(e.kind === "pager" && e.title).toBe("OSPF");
+    g.setLocale("zh-CN");
+    expect(sh(g, "birdc --help").output).toStartWith("Usage: birdc");
+  });
+
   test("readFile and writeFile; read-only paths are refused", () => {
     const g = createGame();
     g.newGame(1);

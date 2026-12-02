@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { LOCALES } from "@bgp-tycoon/i18n";
+import { links, manPage, page, pages, pagesIn, parseHeading, parsePage, plainText, resolveLink, SECTIONS, search, shortHelp, topics, translated, type Page } from "./index.ts";
 import { GEN_FILE, generate } from "./gen.ts";
-import { links, manPage, page, pages, parsePage, plainText, resolveLink, SECTIONS, search, shortHelp, topics } from "./index.ts";
 
-test("pages/*.md and src/pages.gen.ts agree (run `bun run gen`)", () => {
+test("pages/<locale>/*.md and src/pages.gen.ts agree (run `bun run gen`)", () => {
   expect(readFileSync(GEN_FILE, "utf8")).toBe(generate());
 });
 
@@ -88,5 +89,87 @@ describe("index", () => {
     const t = plainText(manPage("ping")!);
     expect(t.split("\n")[0]).toBe(manPage("ping")!.title.toUpperCase());
     expect(t).not.toMatch(/\]\(/);
+  });
+});
+
+/** What a translation must keep from its en page: section, order, topics, heading anchors and every code block. */
+function translationProblems(p: Page): string[] {
+  const where = `${p.locale}/${p.slug}`;
+  const en = page(p.slug);
+  if (!en) return [`${where}: no en page`];
+  const out: string[] = [];
+  if (p.section !== en.section || p.order !== en.order) out.push(`${where}: section or order differ from en`);
+  if (p.topics.join() !== en.topics.join()) out.push(`${where}: topics differ from en`);
+  if (p.headings.map((h) => h.id).join() !== en.headings.map((h) => h.id).join()) out.push(`${where}: heading anchors differ from en`);
+  const code = (x: Page) => JSON.stringify(x.code.map((c) => [c.lang, c.args, c.text]));
+  if (code(p) !== code(en)) out.push(`${where}: code blocks differ from en`);
+  return out;
+}
+
+describe("locales", () => {
+  const NON_EN = LOCALES.filter((l) => l !== "en");
+
+  test("every translated page matches its en page: code blocks, anchors, topics, section", () => {
+    expect(NON_EN.flatMap((l) => translated(l).flatMap(translationProblems))).toEqual([]);
+  });
+
+  test("the translation check catches changed code and anchors", () => {
+    const en = page("ibgp")!;
+    const source = (body: string) => `---\ntitle: iBGP（訳）\nsection: ${en.section}\norder: ${en.order}\ntopics: ${en.topics.join(", ")}\n---\n${body}`;
+    expect(translationProblems(parsePage("ibgp", source(en.body), "ja"))).toEqual([]);
+    const fence = en.body.indexOf("\n", en.body.indexOf("```")) + 1;
+    const changed = `${en.body.slice(0, fence)}x${en.body.slice(fence)}`;
+    expect(translationProblems(parsePage("ibgp", source(changed), "ja"))).toEqual(["ja/ibgp: code blocks differ from en"]);
+    const renamed = en.body.replace("## Loopback sessions", "## ループバックセッション");
+    expect(translationProblems(parsePage("ibgp", source(renamed), "ja"))).toEqual(["ja/ibgp: heading anchors differ from en"]);
+    const kept = en.body.replace("## Loopback sessions", "## ループバックセッション {#loopback-sessions}");
+    expect(translationProblems(parsePage("ibgp", source(kept), "ja"))).toEqual([]);
+  });
+
+  test("translations add no pages of their own", () => {
+    for (const l of NON_EN) for (const p of translated(l)) expect(page(p.slug)).toBeDefined();
+  });
+
+  test("every internal link resolves in every locale, anchors included", () => {
+    const bad: string[] = [];
+    for (const l of LOCALES) {
+      for (const p of pagesIn(l)) {
+        for (const lk of links(p)) {
+          if (/^https?:/.test(lk.href)) continue;
+          const r = resolveLink(lk.href, p.slug);
+          const ok = r !== null && (r.anchor === null || page(r.slug, l)!.headings.some((h) => h.id === r.anchor));
+          if (!ok) bad.push(`${l}/${p.slug}: ${lk.href}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  test("an untranslated page falls back to en with the fallback flag", () => {
+    expect(page("bgp")!.fallback).toBe(false);
+    for (const l of NON_EN) {
+      expect(pagesIn(l).map((p) => p.slug)).toEqual(pages.map((p) => p.slug));
+      for (const p of pagesIn(l)) expect(p.fallback).toBe(p.locale === "en");
+      const own = new Set(translated(l).map((p) => p.slug));
+      const bgp = page("bgp", l)!;
+      expect(bgp.fallback).toBe(!own.has("bgp"));
+      expect(manPage("birdc", l)?.slug).toBe("cmd-birdc");
+      expect(shortHelp("birdc", l)).toBe(shortHelp("birdc"));
+    }
+  });
+
+  test("search runs over the locale's pages", () => {
+    for (const l of LOCALES) {
+      const hits = search("next hop self", l);
+      expect(hits.length).toBeGreaterThan(0);
+      for (const h of hits) expect(h.page).toBe(page(h.page.slug, l)!);
+    }
+  });
+
+  test("headings take an explicit {#id}", () => {
+    expect(parseHeading("## 最適経路の選択 {#best-path-selection}")).toEqual({ depth: 2, text: "最適経路の選択", id: "best-path-selection" });
+    expect(parseHeading("### Best path")).toEqual({ depth: 3, text: "Best path", id: "best-path" });
+    expect(parseHeading("no heading")).toBeNull();
+    expect(plainText(parsePage("x", "---\ntitle: X\nsection: Concepts\norder: 1\n---\n## 見出し {#a}\n"))).toBe("X\n\n見出し");
   });
 });

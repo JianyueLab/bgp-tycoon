@@ -1,4 +1,4 @@
-import type { Text } from "@bgp-tycoon/i18n";
+import type { Locale, Text } from "@bgp-tycoon/i18n";
 import { page, resolveLink } from "@bgp-tycoon/manual";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Client, HintView, MailView } from "../rpc.ts";
@@ -8,10 +8,10 @@ import { useT } from "../i18n.tsx";
 
 const NEXT_HINT = ["mailApp.hint.next1", "mailApp.hint.next2", "mailApp.hint.next3"] as const;
 
-/** A manual link's text: the page title, and the section when the link has an anchor. */
-function manualTitle(href: string): string {
+/** A manual link's text in `locale`: the page title, and the section when the link has an anchor. */
+function manualTitle(href: string, locale: Locale): string {
   const to = resolveLink(href);
-  const p = to && page(to.slug);
+  const p = to && page(to.slug, locale);
   if (!p) return href;
   const section = to.anchor ? p.headings.find((h) => h.id === to.anchor)?.text : undefined;
   return section ? `${p.title} › ${section}` : p.title;
@@ -32,7 +32,7 @@ export function MailHint({ hint, onReveal, onManual }: { hint: HintView; onRevea
           {hint.manual.map((href) => (
             <li key={href}>
               <button type="button" className="link" onClick={() => onManual(href)}>
-                {manualTitle(href)}
+                {manualTitle(href, t.locale)}
               </button>
             </li>
           ))}

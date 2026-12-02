@@ -183,6 +183,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .manual-nav small { display: block; color: var(--c-shadow); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .manual-page { flex: 1; min-width: 0; overflow: auto; padding: 6px 14px; line-height: 1.45; }
 .manual-page h1 { font-size: 1.4em; margin: 4px 0; }
+.manual-fallback { margin: 4px 0 8px; padding: 4px 8px; border: 2px solid var(--c-shadow); background: #ffffe0; }
 .manual-page h2 { font-size: 1.15em; margin: 14px 0 4px; border-bottom: 2px solid var(--c-face); }
 .manual-page h3, .manual-page h4 { font-size: 1em; margin: 10px 0 4px; }
 .manual-page pre { padding: 6px 8px; background: #f0f0f0; border: 1px solid var(--c-shadow); overflow: auto; }

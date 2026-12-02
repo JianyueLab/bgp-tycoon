@@ -54,6 +54,9 @@
     "packages/manual": {
       "name": "@bgp-tycoon/manual",
       "version": "0.0.0",
+      "dependencies": {
+        "@bgp-tycoon/i18n": "workspace:*",
+      },
     },
     "packages/net": {
       "name": "@bgp-tycoon/net",

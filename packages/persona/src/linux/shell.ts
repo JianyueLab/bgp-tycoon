@@ -185,7 +185,7 @@ const HELP = [
 function man(args: string[], ctx: CommandCtx): CommandOut {
   if (args.length === 0) return fail(["What manual page do you want?", "For example, try 'man man'."]);
   if (args.length > 1) return fail(["man: give one topic, e.g. man birdc"]);
-  const page = manPage(args[0]!);
+  const page = manPage(args[0]!, ctx.session.locale);
   if (!page) return { out: [], err: [`No manual entry for ${args[0]}`], code: 16 };
   ctx.effects.push({ kind: "pager", title: page.title, text: plainText(page) });
   return ok();
@@ -319,7 +319,7 @@ export const COMMAND_NAMES: readonly string[] = [...COMMANDS.keys(), ...FILTERS.
 
 function runCommand(name: string, args: string[], ctx: CommandCtx, input: string[] | null): CommandOut {
   // `--help` anywhere prints the manual's short help; echo prints it as text, as in bash.
-  const help = name !== "echo" && args.includes("--help") ? shortHelp(name) : undefined;
+  const help = name !== "echo" && args.includes("--help") ? shortHelp(name, ctx.session.locale) : undefined;
   if (help !== undefined && (FILTERS.has(name) || COMMANDS.has(name))) return ok(help.split("\n"));
   const filter = FILTERS.get(name);
   if (filter) return filter(args, ctx, input);

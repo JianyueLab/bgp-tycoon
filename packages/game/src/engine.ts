@@ -1,4 +1,4 @@
-import { TextError, tx } from "@bgp-tycoon/i18n";
+import { TextError, tx, type Locale } from "@bgp-tycoon/i18n";
 import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
 import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
@@ -103,6 +103,8 @@ export interface GameEngine extends RegistryFinanceApi {
   revealHint(mailId: string): HintLevel;
   /** M4 Task 5: turns guided mode on or off. */
   setGuided(on: boolean): void;
+  /** Language of `man` and `--help` in every terminal; not part of the save. */
+  setLocale(locale: Locale): void;
 }
 
 /** What the Finance app shows. */
@@ -183,6 +185,7 @@ export function createGame(): GameEngine {
   let state: GameState | null = null;
   let net: NetState | null = null;
   let sessions = new Map<string, ShellSession>();
+  let locale: Locale = "en";
   /** M4 Task 3: CLI sessions on vendor-x devices, keyed like `sessions`. */
   let vxSessions = new Map<string, VxSession>();
   const hops = synthetic();
@@ -204,7 +207,8 @@ export function createGame(): GameEngine {
   const sessionOf = (devId: string, sessionId: string): ShellSession => {
     const key = `${devId}\0${sessionId}`;
     let s = sessions.get(key);
-    if (!s) sessions.set(key, (s = newSession()));
+    if (!s) sessions.set(key, (s = newSession(locale)));
+    s.locale = locale;
     return s;
   };
   const vxSessionOf = (devId: string, sessionId: string): VxSession => {
@@ -383,6 +387,9 @@ export function createGame(): GameEngine {
     revealHint: (mailId) => revealHint(current(), mailId),
     setGuided(on) {
       current().guided.on = on;
+    },
+    setLocale(l) {
+      locale = l;
     },
   };
 }

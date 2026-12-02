@@ -31,6 +31,11 @@ const settings = {
   "settings.languageLabel": "Language",
 } as const;
 
+const manual = {
+  /** Shown above a manual page that has no translation in the current language. */
+  "manual.fallback": "This page is not translated yet; it is shown in English.",
+} as const;
+
 /** M1–M2 story mail (game `mail.ts`). */
 const storyMail = {
   "mail.welcome.subject": "Welcome to {company}",
@@ -159,7 +164,7 @@ Two routers in two racks, both dual-fed, each with its own upstream. Nice work.
 Dana`,
 } as const;
 
-export const en = { ...common, ...settings, ...storyMail, ...businessMail, ...m3Mail, ...openPlayMail, ...systemMail, ...faults, ...tickets, ...ledger, ...okr, ...monitor, ...hints, ...uiShell, ...uiApps, ...senders, ...errors } as const;
+export const en = { ...common, ...settings, ...manual, ...storyMail, ...businessMail, ...m3Mail, ...openPlayMail, ...systemMail, ...faults, ...tickets, ...ledger, ...okr, ...monitor, ...hints, ...uiShell, ...uiApps, ...senders, ...errors } as const;
 
 export type MessageKey = keyof typeof en;
 export type Messages = { readonly [K in MessageKey]: string };
