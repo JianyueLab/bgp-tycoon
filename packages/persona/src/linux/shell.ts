@@ -1,3 +1,4 @@
+import { manPage, plainText, shortHelp } from "@bgp-tycoon/manual";
 import { birdc } from "./birdc.ts";
 import { HOME, isDir, isFile, isWritable, listDir, resolvePath } from "./fs.ts";
 import { fail, hostnameOf, ok, type Command, type CommandCtx, type CommandOut, type LinuxHost, type ShellResult, type ShellSession } from "./host.ts";
@@ -8,7 +9,7 @@ import { mtr, ping, traceroute } from "./trace.ts";
 
 /** Real commands the game deliberately leaves out. */
 const NOT_SUPPORTED = new Set(
-  "rm mv cp mkdir rmdir touch chmod chown ln sudo su apt apt-get dnf yum nano emacs less more ssh scp curl wget tcpdump ifconfig route netstat ss dig nslookup host whois reboot shutdown top ps kill man journalctl vtysh".split(" "),
+  "rm mv cp mkdir rmdir touch chmod chown ln sudo su apt apt-get dnf yum nano emacs less more ssh scp curl wget tcpdump ifconfig route netstat ss dig nslookup host whois reboot shutdown top ps kill journalctl vtysh".split(" "),
 );
 
 type Token = { kind: "word"; text: string } | { kind: "pipe" };
@@ -175,8 +176,20 @@ const HELP = [
   "  systemctl reload|status bird|systemd-networkd",
   "  birdc <command>        BIRD control: configure, show protocols, show route, show ospf neighbors",
   "  history, clear, exit",
+  "  man <topic>            manual page, e.g. man birdc, man bird-bgp, man ospf",
   "Pipes: <command> | grep|head|tail",
+  "Short help: <command> --help",
 ];
+
+/** `man TOPIC`: the manual page goes to the terminal pager. */
+function man(args: string[], ctx: CommandCtx): CommandOut {
+  if (args.length === 0) return fail(["What manual page do you want?", "For example, try 'man man'."]);
+  if (args.length > 1) return fail(["man: give one topic, e.g. man birdc"]);
+  const page = manPage(args[0]!);
+  if (!page) return { out: [], err: [`No manual entry for ${args[0]}`], code: 16 };
+  ctx.effects.push({ kind: "pager", title: page.title, text: plainText(page) });
+  return ok();
+}
 
 function ls(args: string[], ctx: CommandCtx): CommandOut {
   let long = false;
@@ -298,12 +311,16 @@ const COMMANDS = new Map<string, Command>(Object.entries({
     return ok(["logout"]);
   },
   history,
+  man,
 } satisfies Record<string, Command>));
 
 /** Command names for completion. */
 export const COMMAND_NAMES: readonly string[] = [...COMMANDS.keys(), ...FILTERS.keys()].sort();
 
 function runCommand(name: string, args: string[], ctx: CommandCtx, input: string[] | null): CommandOut {
+  // `--help` anywhere prints the manual's short help; echo prints it as text, as in bash.
+  const help = name !== "echo" && args.includes("--help") ? shortHelp(name) : undefined;
+  if (help !== undefined && (FILTERS.has(name) || COMMANDS.has(name))) return ok(help.split("\n"));
   const filter = FILTERS.get(name);
   if (filter) return filter(args, ctx, input);
   if (input !== null) return fail([`bash: ${name}: only grep, head and tail can read a pipe in this game`]);

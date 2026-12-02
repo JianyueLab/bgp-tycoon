@@ -1,6 +1,10 @@
 import { useEffect, useReducer, useState, type CSSProperties } from "react";
+import { Catalogue } from "./apps/Catalogue.tsx";
+import { Dcim } from "./apps/Dcim.tsx";
 import { Editor } from "./apps/Editor.tsx";
 import { Mail } from "./apps/Mail.tsx";
+import { Manual, MANUAL_HOME } from "./apps/Manual.tsx";
+import { Monitor } from "./apps/Monitor.tsx";
 import { Saves } from "./apps/Saves.tsx";
 import { Settings } from "./apps/Settings.tsx";
 import { Terminal } from "./apps/Terminal.tsx";
@@ -12,8 +16,32 @@ import { initialWm, wmReducer, type Win, type WmAction, type WmState } from "./w
 import { Taskbar } from "./wm/Taskbar.tsx";
 import { Window } from "./wm/Window.tsx";
 
-/** Most days one Skip days ends; it stops earlier on new mail. */
+/** Most days one Skip days ends; it stops earlier on new mail or a critical alert. */
 export const SKIP_DAYS = 30;
+
+/** Apps in the Apps menu: window title and size. Terminal opens a new window each time; the others focus an open one. */
+const LAUNCHER = [
+  { app: "terminal", title: "Terminal", rect: { w: 680, h: 420 } },
+  { app: "mail", title: "Mail", rect: { w: 620, h: 480 } },
+  { app: "dcim", title: "DCIM", rect: { w: 920, h: 620 } },
+  { app: "monitor", title: "Monitor", rect: { w: 720, h: 520 } },
+  { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
+  { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
+  { app: "settings", title: "Settings", rect: { w: 320, h: 200 } },
+] as const;
+
+/** The manual page behind each window's Help button. */
+export const HELP_PAGES: Record<string, string> = {
+  terminal: "app-terminal",
+  editor: "app-editor",
+  mail: "app-mail",
+  saves: "app-saves",
+  settings: "app-settings",
+  dcim: "app-dcim",
+  monitor: "app-monitor",
+  catalogue: "app-catalogue",
+  manual: "app-manual",
+};
 
 /** Windows of a new game: the inbox with the welcome mail. */
 export const NEW_GAME_LAYOUT: WmState = wmReducer(initialWm, { type: "open", app: "mail", title: "Mail", rect: { w: 620, h: 480 } });
@@ -112,18 +140,30 @@ export function App({
     });
   };
   const openSaves = () => focusOrOpen((w) => w.app === "saves", { type: "open", app: "saves", title: "Saves", rect: { w: 440, h: 280 } });
+  const openManual = (slug: string, anchor?: string) => {
+    // A new `nav` makes the Manual navigate even when asked for the page it was opened on.
+    const props = { slug, anchor: anchor ?? "", nav: String(Date.now()) };
+    const existing = wm.windows.find((w) => w.app === "manual");
+    dispatch(existing ? { type: "show", id: existing.id, props } : { type: "open", app: "manual", title: "Manual", props, rect: { w: 800, h: 560 } });
+  };
   const menu: MenuItem[] = [
     { label: "New game", onSelect: () => void newGame() },
     { label: "Save", onSelect: openSaves },
     { label: "Load", onSelect: openSaves },
-    { label: "Terminal", onSelect: () => dispatch({ type: "open", app: "terminal", title: "Terminal", rect: { w: 680, h: 420 } }) },
     {
-      label: "Mail",
+      label: "Apps",
       badge: view?.unreadMail ?? 0,
-      onSelect: () => focusOrOpen((w) => w.app === "mail", { type: "open", app: "mail", title: "Mail", rect: { w: 620, h: 480 } }),
+      items: LAUNCHER.map(({ app, title, rect }) => ({
+        label: title,
+        ...(app === "mail" && { badge: view?.unreadMail ?? 0 }),
+        onSelect: () => (app === "terminal" ? dispatch({ type: "open", app, title, rect }) : focusOrOpen((w) => w.app === app, { type: "open", app, title, rect })),
+      })),
     },
-    { label: "Settings", onSelect: () => dispatch({ type: "open", app: "settings", title: "Settings", rect: { w: 320, h: 200 } }) },
   ];
+  const openMonitor = () => {
+    const m = LAUNCHER.find((l) => l.app === "monitor")!;
+    focusOrOpen((w) => w.app === "monitor", { type: "open", app: m.app, title: m.title, rect: m.rect });
+  };
 
   const body = (w: Win) => {
     const close = () => dispatch({ type: "close", id: w.id });
@@ -148,14 +188,22 @@ export function App({
             }}
           />
         );
+      case "dcim":
+        return <Dcim client={client} view={view} onHelp={openManual} />;
+      case "monitor":
+        return <Monitor client={client} view={view} />;
+      case "catalogue":
+        return <Catalogue client={client} view={view} />;
+      case "manual":
+        return <Manual slug={w.props.slug ?? MANUAL_HOME} anchor={w.props.anchor || null} nav={w.props.nav ?? ""} />;
       default:
-        return <p>{w.app}: not available yet</p>;
+        return <p>{w.app}: not available</p>;
     }
   };
 
   return (
     <div className="desktop" style={settingsStyle(settings) as CSSProperties}>
-      <MenuBar view={view} menu={menu} onEndDay={() => void client.endDay()} onSkipDays={() => void client.skipDays(SKIP_DAYS)} />
+      <MenuBar view={view} menu={menu} onEndDay={() => void client.endDay()} onSkipDays={() => void client.skipDays(SKIP_DAYS)} onAlert={openMonitor} />
       {notice && (
         <div className="notice" role="alert">
           <span>{notice}</span>
@@ -166,7 +214,15 @@ export function App({
       )}
       <main className="workspace">
         {wm.windows.map((w, i) => (
-          <Window key={`${loads}:${w.id}`} win={w} z={i + 1} focused={w.id === wm.focused} dispatch={dispatch} scale={settings.scale}>
+          <Window
+            key={`${loads}:${w.id}`}
+            win={w}
+            z={i + 1}
+            focused={w.id === wm.focused}
+            dispatch={dispatch}
+            scale={settings.scale}
+            onHelp={HELP_PAGES[w.app] ? () => openManual(HELP_PAGES[w.app]!) : undefined}
+          >
             {body(w)}
           </Window>
         ))}

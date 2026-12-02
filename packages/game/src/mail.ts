@@ -113,8 +113,95 @@ export const finished = (s: GameState): MailDraft => ({
   subject: "Re: Second upstream: prefer B",
   body: `Both upstreams are up and outbound traffic prefers B. If B fails, we fall back to A on our own.
 
-That's our network on its feet. Next up: racks, cabling and monitoring (coming in M2).
+That's our network on its feet. Tomorrow: a second router, so one box is not a single point of failure.
 
 Thanks!
+Dana`,
+});
+
+const DC_NOC = "City1 Datacenter <noc@dc.city1.example>";
+
+export const secondRouter = (s: GameState): MailDraft => ({
+  thread: "r2",
+  from: cto(s),
+  subject: "A second router: r2",
+  body: `Everything still runs through one box. Let's add a second router, r2, in another rack of the same datacenter.
+
+1. Order it from the Catalogue: one r-small, SFP+-10G-LR optics (one for each end of the r1–r2 link, and one
+   for r2's eth2, where Upstream B will move later) and a few single-mode patch cables.
+2. When it is delivered (3 working days), open DCIM: rack it in Rack 2 as "r2", feed one PSU from PDU A and
+   the other from PDU B, insert the optics, and cable r1 eth3 to r2 eth3 through the patch panels
+   (p1 in Rack 1, p2 in Rack 2).
+
+The Manual has pages on optics, patch panels and power if you need them.
+
+Dana`,
+});
+
+export const r2Racked = (s: GameState): MailDraft => ({
+  thread: "r2",
+  from: cto(s),
+  subject: "Re: A second router: r2",
+  body: `r2 is racked, dual-fed, and the link to r1 is lit. Now make the two routers one network:
+
+- Give r2 a loopback (203.0.113.2/32, 2001:db8:100::2/128) and address the r1–r2 link (e.g. 10.0.12.0/31).
+- Run OSPF between r1 and r2 over eth3, with the loopbacks as stub interfaces.
+- Run iBGP (AS${PLAYER.asn}) between the loopbacks: "source address" set to the local loopback, and
+  "next hop self" so each router can reach the other's upstream.
+
+"ssh r2.city1" works from the Terminal; "birdc show ospf neighbors" and "birdc show protocols" will tell you.
+
+Dana`,
+});
+
+export const moveB = (s: GameState, dueDay: number): MailDraft => ({
+  thread: "r2",
+  from: cto(s),
+  subject: "Re: A second router: r2 — move Upstream B",
+  body: `OSPF and iBGP are up. Last step: Upstream B should land on r2, so losing r1 does not take both upstreams.
+
+I have asked the datacenter to move B's cross-connect to panel p2 port 1 in Rack 2 (remote hands, due day
+${dueDay}). Patch p2 port 1 to r2 eth2, move the eth2 addresses and the B sessions from r1 to r2, and keep
+preferring B (local-pref) with next hop self towards r1. When ${PROBE4} from r1 goes out through r2 and B, we are done.
+
+Dana`,
+});
+
+export const maintenanceNotice = (day: number): MailDraft => ({
+  thread: "pdu-maintenance",
+  from: DC_NOC,
+  subject: `Planned maintenance: PDU feed A, day ${day}`,
+  body: `Hello,
+
+On day ${day} we will service the A-feed PDUs in Rack 1 and Rack 2. Feed A will be off for the whole day.
+Equipment with a power supply on feed B keeps running; equipment fed only from A will lose power.
+
+City1 Datacenter NOC`,
+});
+
+export const maintenanceDone = (): MailDraft => ({
+  thread: "pdu-maintenance",
+  from: DC_NOC,
+  subject: "Re: Planned maintenance: PDU feed A — completed",
+  body: `Hello,
+
+The A-feed maintenance is complete and the feed is back on.
+
+City1 Datacenter NOC`,
+});
+
+export const m2Finished = (s: GameState, hit: readonly string[]): MailDraft => ({
+  thread: "r2",
+  from: cto(s),
+  subject: hit.length ? "PDU maintenance took routers down" : "Two routers, two feeds, two upstreams",
+  body: hit.length
+    ? `The A-feed maintenance took ${hit.join(" and ")} offline for the day: ${hit.length > 1 ? "they were" : "it was"} fed only from A.
+Check the PSUs in DCIM so both feeds are used — the next maintenance should be a non-event.
+
+Dana`
+    : `The A-feed maintenance came and went without a blip: every router stayed up on feed B.
+
+Two routers in two racks, both dual-fed, each with its own upstream. Nice work.
+
 Dana`,
 });

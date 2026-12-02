@@ -1,6 +1,6 @@
 import { createGame } from "@bgp-tycoon/game";
 import type { Terminal } from "@xterm/xterm";
-import type { Client, GameApi, View } from "../rpc.ts";
+import { MUTATING, type Client, type GameApi, type View } from "../rpc.ts";
 
 /** The real game after `newGame(seed)`; typed as the RPC surface, which the engine must implement. */
 export function testGame(seed = 1): GameApi {
@@ -11,7 +11,7 @@ export function testGame(seed = 1): GameApi {
 
 export type DirectClient = Client & { calls: { method: string; args: unknown[] }[] };
 
-/** A `Client` that calls `game` directly (no worker), pushing the view after every call. */
+/** A `Client` that calls `game` directly (no worker), pushing the view after mutating calls as the worker does. */
 export function directClient(game: GameApi): DirectClient {
   const listeners = new Set<(v: View) => void>();
   const calls: { method: string; args: unknown[] }[] = [];
@@ -26,6 +26,7 @@ export function directClient(game: GameApi): DirectClient {
     client[method] = async (...args: unknown[]) => {
       calls.push({ method, args });
       const value = await (game[method] as (...a: unknown[]) => unknown)(...args);
+      if (!MUTATING.includes(method)) return value;
       const view = game.view();
       for (const l of listeners) l(view);
       return value;

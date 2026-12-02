@@ -23,7 +23,9 @@ export type Effect =
   | { kind: "exit" }
   /** `host.applied` changed; recompute the network. */
   | { kind: "applied"; what: "networkd" | "bird" }
-  | { kind: "trace"; dst: IpAddr; reached: boolean };
+  | { kind: "trace"; dst: IpAddr; reached: boolean }
+  /** `man`: show `text` in the terminal pager. */
+  | { kind: "pager"; title: string; text: string };
 
 export interface ShellResult {
   /** Output lines joined by `\n`, without a trailing newline; empty when silent. */

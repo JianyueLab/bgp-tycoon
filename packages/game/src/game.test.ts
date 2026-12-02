@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { decodeState, encodeState } from "./codec.ts";
 import { COSTS, STARTING_CASH } from "./day.ts";
+import { STATE_VERSION } from "./state.ts";
 import { createGame, newState, type GameEngine } from "./engine.ts";
 import { birdA, birdAB, ETH1_NETWORK, ETH2_NETWORK, LO_NETWORK } from "./testing.ts";
 import { AGGREGATES, isCabled, UPSTREAM_A, UPSTREAM_B } from "./world.ts";
@@ -90,6 +91,19 @@ describe("shell, files and completion", () => {
     sh(g, "cd /etc");
     expect(sh(g, "exit").effects).toEqual([{ kind: "exit" }]);
     expect(sh(g, "pwd").output).toBe("/root");
+  });
+
+  test("man passes the pager effect through", () => {
+    const g = createGame();
+    g.newGame(1);
+    const r = sh(g, "man ospf");
+    expect(r.output).toBe("");
+    expect(r.effects).toHaveLength(1);
+    const e = r.effects[0]!;
+    expect(e.kind).toBe("pager");
+    if (e.kind !== "pager") return;
+    expect(e.title).toBe("OSPF");
+    expect(e.text.split("\n")[0]).toBe("OSPF");
   });
 
   test("readFile and writeFile; read-only paths are refused", () => {
@@ -255,7 +269,8 @@ describe("saves", () => {
   test("bad saves are refused", () => {
     expect(() => decodeState("nope")).toThrow("not a bgp-tycoon save");
     expect(() => decodeState('{"version":99}')).toThrow("save version 99 is not supported");
-    expect(() => decodeState('{"version":1}')).toThrow("save is incomplete");
+    expect(() => decodeState('{"version":1}')).toThrow("save version 1 is not supported");
+    expect(() => decodeState(`{"version":${STATE_VERSION}}`)).toThrow("save is incomplete");
   });
 
   test("damaged worlds are refused and a failed load keeps the current game", () => {
@@ -274,6 +289,14 @@ describe("saves", () => {
       ["device r1 has a malformed running config", (s) => (s.world.devices[0].applied = "up")],
       ["an AI device is malformed", (s) => (s.world.ai[0].config = null)],
       ["a mail message is malformed", (s) => (s.mail[0].read = "no")],
+      ["the datacenter state is malformed", (s) => (s.dc.cables = null)],
+      ["the remote hands stream is malformed", (s) => (s.rng.remoteHands = {})],
+      ["the scenario step is malformed", (s) => (s.scenario.step = 11)],
+      ["the scenario is malformed", (s) => (s.scenario.hit = null)],
+      ["the scenario is malformed", (s) => (s.scenario.maintenanceDay = "soon")],
+      ["a remote hands ticket is malformed", (s) => s.tickets.push({ id: "rh1", action: null, dueDay: 2, done: false, wrong: null })],
+      ["an order is malformed", (s) => s.orders.push({ id: "o1", dc: "city1", lines: [{ qty: 1 }], total: 1, dueDay: 4, delivered: false })],
+      ["a maintenance window is malformed", (s) => s.maintenance.push({ rack: "rack1", feed: "C", day: 5 })],
     ];
     const g = createGame();
     g.newGame(1);

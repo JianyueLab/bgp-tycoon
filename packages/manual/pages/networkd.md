@@ -1,0 +1,93 @@
+---
+title: systemd-networkd configuration
+section: networkd reference
+order: 1
+topics: networkd, systemd.network, systemd-networkd
+---
+On `linux-bird` routers, interface addresses, MTU and admin state come from systemd-networkd. Its files are `/etc/systemd/network/*.network`. Routes do not go here: static routes, OSPF and BGP belong in [BIRD](bird-overview.md).
+
+## Applying
+
+Edit the files, then run `networkctl reload` (or `systemctl reload systemd-networkd`). All files are checked first. If any file has a problem, every problem is printed as `file:line: message` and the previous network configuration stays active. See [networkctl](cmd-networkctl.md).
+
+## How files apply
+
+- Files are read in lexical order of their names. Start names with a number, such as `10-eth1.network`, to control the order.
+- For each interface, the first file whose `[Match]` section matches it configures it. Later matching files are ignored for that interface.
+- An interface that no file matches is unmanaged: it stays down with no addresses.
+- `lo` always has `127.0.0.1/8` and `::1/128`. Add your loopback address in a file for `lo`.
+
+## Example
+
+```networkd 10-lo.network
+[Match]
+Name=lo
+
+[Network]
+Address=10.255.0.1/32
+Address=2001:db8:100::1/128
+```
+
+```networkd 20-eth1.network
+[Match]
+Name=eth1
+
+[Network]
+Description=Upstream A
+Address=198.51.100.1/31
+Address=2001:db8:ffff::1/127
+
+[Link]
+MTUBytes=1500
+```
+
+```networkd 90-spare.network
+# Keep the unused ports administratively down.
+[Match]
+Name=eth5 eth6 eth7 eth8
+
+[Link]
+ActivationPolicy=down
+```
+
+## [Match]
+
+|Key|Meaning|
+|---|---|
+|`Name=`|Interface names separated by spaces. `*` matches any characters and `?` one character. Several `Name=` lines add to the list; an empty `Name=` clears it.|
+
+Every file must have a `Name=`. Negative patterns (`!eth1`) and `[…]` character classes are not supported; list the names instead. Other match keys, such as `MACAddress=` or `Driver=`, are not supported.
+
+## [Network]
+
+|Key|Meaning|
+|---|---|
+|`Address=`|An address with its prefix length, such as `198.51.100.1/31`. Repeat the key for several addresses. Without a length, IPv4 gets /32 and IPv6 /128. An empty `Address=` clears the list.|
+|`Description=`|Accepted and ignored.|
+
+Not supported: `Gateway=`, `DNS=`, `Domains=`, `DHCP=`, `IPv6AcceptRA=`, `LinkLocalAddressing=`, `IPForward=`, VLAN, bridge, bond, VRF and tunnel keys, LLDP, and similar. IPv6 link-local addresses are always present on interfaces with carrier.
+
+## [Link]
+
+|Key|Meaning|
+|---|---|
+|`MTUBytes=` or `MTU=`|MTU in bytes, 68 to 65535. Default 1500.|
+|`ActivationPolicy=`|`up` or `always-up` brings the interface up (the default). `down` or `always-down` keeps it administratively down.|
+|`RequiredForOnline=`|Accepted and ignored.|
+
+`ActivationPolicy=manual` and `bound` are not supported, nor are `MACAddress=` and the other link keys.
+
+## Sections not supported
+
+`[Address]`, `[Route]`, `[RoutingPolicyRule]`, `[DHCP]`, `[DHCPv4]`, `[DHCPv6]`, `[DHCPServer]`, `[IPv6AcceptRA]`, `[IPv6SendRA]`, `[Neighbor]`, `[Bridge]`, `[BridgeVLAN]`, `[CAN]`, `[QDisc]`, `[NextHop]`, `[SR-IOV]` and `[LLDP]`. Write each address as an `Address=` key in `[Network]`.
+
+```networkd 30-eth2.network unsupported
+[Match]
+Name=eth2
+
+[Network]
+Address=198.51.100.3/31
+Gateway=198.51.100.2
+```
+
+The example above is refused because of `Gateway=`. Use a static route or BGP in BIRD instead.

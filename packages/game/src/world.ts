@@ -1,5 +1,6 @@
 import { formatIp, parseCidr, parseIp, parsePrefix, type IpAddr, type Link, type Policy, type Prefix, type RunningConfig } from "@bgp-tycoon/net";
 import type { SyntheticHop } from "@bgp-tycoon/persona";
+import { DEVICE_MODELS } from "./dc/catalogue.ts";
 import type { AiDevice, PlayerDevice, World } from "./state.ts";
 
 /** The player's router (plan decision 11). */
@@ -224,12 +225,7 @@ function playerDevice(): PlayerDevice {
   };
 }
 
-/** The cable between the player's router and an upstream. */
-export function playerLink(u: UpstreamSpec): Link {
-  return { a: { dev: PLAYER.id, iface: u.playerIface }, b: { dev: u.id, iface: "eth1" }, mbps: 1000, latencyUs: u.linkLatencyUs, up: true };
-}
-
-/** Day-1 world: r1 cabled to upstream A; upstream B exists but is not cabled yet. */
+/** Day-1 world without player-side links: those come from the DC layer (`physical.ts`). */
 export function newWorld(): World {
   const ai: AiDevice[] = UPSTREAMS.flatMap((u) => [
     { id: u.id, role: "upstream" as const, config: upstreamConfig(u) },
@@ -238,14 +234,13 @@ export function newWorld(): World {
   return {
     topology: {
       devices: [
-        { id: PLAYER.id, asn: PLAYER.asn, ifaces: [...PLAYER.ifaces] },
+        { id: PLAYER.id, asn: PLAYER.asn, ifaces: DEVICE_MODELS["r-small"].ports.map((p) => p.name) },
         ...UPSTREAMS.flatMap((u) => [
           { id: u.id, asn: u.asn, ifaces: ["eth1", "eth2"] },
           { id: u.remote, asn: u.asn, ifaces: ["eth1"] },
         ]),
       ],
       links: [
-        playerLink(UPSTREAM_A),
         ...UPSTREAMS.map((u): Link => ({ a: { dev: u.id, iface: "eth2" }, b: { dev: u.remote, iface: "eth1" }, mbps: 100_000, latencyUs: 1000, up: true })),
       ],
     },
@@ -254,9 +249,9 @@ export function newWorld(): World {
   };
 }
 
-/** Whether upstream `u` is cabled to the player's router. */
-export function isCabled(world: World, u: UpstreamSpec): boolean {
-  return world.topology.links.some((l) => l.a.dev === PLAYER.id && l.b.dev === u.id);
+/** Whether upstream `u` is cabled to a player router (to `dev` when given). */
+export function isCabled(world: World, u: UpstreamSpec, dev?: string): boolean {
+  return world.topology.links.some((l) => (dev === undefined ? world.devices.some((d) => d.id === l.a.dev) : l.a.dev === dev) && l.b.dev === u.id);
 }
 
 /** Small seeded PRNG (mulberry32): same seed, same world. */

@@ -1,0 +1,112 @@
+import { page, pages, resolveLink, search, SECTIONS } from "@bgp-tycoon/manual";
+import { useEffect, useRef, useState } from "react";
+import { Inline, Markdown } from "./manual/markdown.tsx";
+
+export const MANUAL_HOME = "getting-started";
+
+interface At {
+  slug: string;
+  anchor: string | null;
+}
+
+/**
+ * Manual app: contents by section or search results on the left, the rendered page on the right.
+ * `slug`/`anchor` pick the page (Help buttons); a new `nav` value navigates there again.
+ */
+export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?: string; anchor?: string | null; nav?: string }) {
+  const [at, setAt] = useState<At>({ slug, anchor });
+  const [back, setBack] = useState<At[]>([]);
+  const [query, setQuery] = useState("");
+  const article = useRef<HTMLElement>(null);
+  const current = page(at.slug);
+
+  const go = (to: At) => {
+    if (to.slug === at.slug && to.anchor === at.anchor) return;
+    setBack((b) => [...b, at]);
+    setAt(to);
+  };
+
+  useEffect(() => go({ slug, anchor }), [slug, anchor, nav]);
+
+  useEffect(() => {
+    const el = article.current;
+    if (!el) return;
+    const target = at.anchor ? el.querySelector(`[data-anchor="${at.anchor}"]`) : null;
+    if (target) target.scrollIntoView?.({ block: "start" });
+    else el.scrollTop = 0;
+  }, [at]);
+
+  const onLink = (href: string) => {
+    const to = resolveLink(href, at.slug);
+    if (to) go(to);
+  };
+  const goBack = () => {
+    const prev = back.at(-1);
+    if (!prev) return;
+    setBack(back.slice(0, -1));
+    setAt(prev);
+  };
+  const pick = (s: string) => go({ slug: s, anchor: null });
+  const hits = query.trim() ? search(query) : null;
+
+  return (
+    <div className="manual">
+      <div className="app-toolbar">
+        <button type="button" onClick={goBack} disabled={back.length === 0}>
+          Back
+        </button>
+        <input type="search" aria-label="Search the manual" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </div>
+      <div className="manual-main">
+        {hits ? (
+          <nav className="manual-nav" aria-label="Search results">
+            {hits.length === 0 && <p className="muted">No pages match.</p>}
+            <ul>
+              {hits.map((h) => (
+                <li key={h.page.slug}>
+                  <button type="button" className="link" aria-current={h.page.slug === at.slug ? "page" : undefined} onClick={() => pick(h.page.slug)}>
+                    {h.page.title}
+                  </button>
+                  <small>
+                    {/* The snippet is a raw source line: drop list and table markers, render the inline markup. */}
+                    <Inline text={h.snippet.replace(/^(\d+\.|[-*|])\s*/, "").replace(/\|/g, " ")} onLink={onLink} />
+                  </small>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : (
+          <nav className="manual-nav" aria-label="Contents">
+            {SECTIONS.map((section) => (
+              <section key={section}>
+                <h3>{section}</h3>
+                <ul>
+                  {pages
+                    .filter((p) => p.section === section)
+                    .map((p) => (
+                      <li key={p.slug}>
+                        <button type="button" className="link" aria-current={p.slug === at.slug ? "page" : undefined} onClick={() => pick(p.slug)}>
+                          {p.title}
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              </section>
+            ))}
+          </nav>
+        )}
+        <article className="manual-page" ref={article} aria-label={current?.title ?? "Manual page"}>
+          {current ? (
+            <>
+              <h1>{current.title}</h1>
+              {current.topics.length > 0 && <p className="muted">man {current.topics.join(", ")}</p>}
+              <Markdown source={current.body} onLink={onLink} />
+            </>
+          ) : (
+            <p>No manual page {at.slug}.</p>
+          )}
+        </article>
+      </div>
+    </div>
+  );
+}

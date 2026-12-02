@@ -1,3 +1,4 @@
+import { shortHelp } from "@bgp-tycoon/manual";
 import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, prefixCovers, prefixEq, prefixOf, prefixKey, type Policy, type Prefix, type Route } from "@bgp-tycoon/net";
 import { appliedBird, BIRD_READY as READY, BIRD_VERSION, birdConfigure } from "./apply.ts";
 import type { ProtocolInfo } from "./bird/compile.ts";
@@ -170,7 +171,8 @@ function showOspfNeighbors(ctx: CommandCtx, name: string | undefined): CommandOu
 /** `birdc <command>`: BIRD control, non-interactive. Commands and keywords accept unambiguous prefixes. */
 export function birdc(args: string[], ctx: CommandCtx): CommandOut {
   if (args.length === 0) return fail(["birdc: interactive mode is not supported by the game; run birdc <command>, e.g. birdc show protocols"]);
-  const top = keyword(args[0], ["show", "configure"]);
+  const top = keyword(args[0], ["show", "configure", "help"]);
+  if (top === "help") return ok([READY, ...(shortHelp("birdc") ?? "").split("\n")]);
   if (top === "configure") {
     const opt = args[1] === undefined ? null : keyword(args[1], ["check", "soft"]);
     if (args[1] !== undefined && opt === null) {

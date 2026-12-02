@@ -1,0 +1,3 @@
+[test]
+# happy-dom must be installed before react-dom loads: react-dom checks for `input` event support once, at load.
+preload = ["./packages/desktop/src/test/dom.ts"]

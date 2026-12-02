@@ -41,6 +41,12 @@ describe("window manager", () => {
     const other = run(open("x"));
     expect(wmReducer(run(open("a"), open("b")), { type: "replace", state: other })).toBe(other);
   });
+  test("show replaces a window's props and raises it", () => {
+    const s = run(open("a"), open("b"), { type: "minimize", id: 1 }, { type: "show", id: 1, props: { slug: "x" } });
+    expect(s.windows.map((w) => w.id)).toEqual([2, 1]);
+    expect(s.windows[1]).toMatchObject({ props: { slug: "x" }, minimized: false });
+    expect(s.focused).toBe(1);
+  });
   test("maximise toggles and restores geometry; ignores drag while maximised", () => {
     const m = run(open("a"), { type: "move", id: 1, x: 70, y: 80 }, { type: "maximize", id: 1 }, { type: "move", id: 1, x: 5, y: 5 });
     expect(m.windows[0]).toMatchObject({ maximized: true, x: 70, y: 80 });

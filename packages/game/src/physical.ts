@@ -1,0 +1,275 @@
+/** Game wiring of the DC layer: world placement, topology from link states, ordering, remote hands, DCIM views. */
+import type { Link, LinkEnd } from "@bgp-tycoon/net";
+import { addWorkingDays, streamRand } from "./calendar.ts";
+import {
+  actionSite,
+  applyAction,
+  CABLES,
+  completeTickets,
+  DEVICE_MODELS,
+  feedKey,
+  linkStates,
+  OPTICS,
+  openTicket,
+  PDU_MAX_W,
+  REMOTE_HANDS_FEE_USD,
+  settlePower,
+  type DcAction,
+  type DcState,
+  type End,
+  type InventoryItem,
+  type LinkReason,
+  type PowerReport,
+  type Ticket,
+} from "./dc/index.ts";
+import { send } from "./mail.ts";
+import type { GameState, Order, OrderLine, PlayerDevice } from "./state.ts";
+import { BIRD_CONF_STUB, PLAYER, UPSTREAMS, type UpstreamSpec } from "./world.ts";
+
+export const HOME_DC = "city1";
+const NOC_DC = "City1 Datacenter <noc@dc.city1.example>";
+const SUPPLIER = "Packet Supply Co. <orders@packetsupply.example>";
+/** Working days from order to delivery at the datacenter. */
+export const DELIVERY_DAYS = 3;
+
+/** The cross-connect `to` name of an upstream and the provider port it lands on. */
+const providerOf = (u: UpstreamSpec) => `upstream:${u.label}`;
+const PROVIDER_ENDS: ReadonlyMap<string, { end: LinkEnd; u: UpstreamSpec }> = new Map(UPSTREAMS.map((u) => [providerOf(u), { end: { dev: u.id, iface: "eth1" }, u }]));
+
+/** Day-1 DC: r1 in rack1 fed from A and B, LR optics in eth1/eth2, upstream A delivered on panel p1 port 1 and patched to eth1. */
+export function initialDc(): DcState {
+  const pdus = () => ({ A: { maxW: PDU_MAX_W, tripped: false }, B: { maxW: PDU_MAX_W, tripped: false } });
+  return {
+    datacenters: [{ id: HOME_DC, name: "City1 Datacenter", remote: false }],
+    racks: [
+      { id: "rack1", dc: HOME_DC, name: "Rack 1", units: 42, pdus: pdus() },
+      { id: "rack2", dc: HOME_DC, name: "Rack 2", units: 42, pdus: pdus() },
+    ],
+    devices: [
+      {
+        id: PLAYER.id,
+        model: "r-small",
+        rack: "rack1",
+        u: 20,
+        psus: ["A", "B"],
+        ports: DEVICE_MODELS["r-small"].ports.map((p) => ({ name: p.name, optic: (PLAYER.ifaces as readonly string[]).includes(p.name) ? "SFP+-10G-LR" : null })),
+      },
+    ],
+    inventory: [],
+    panels: [
+      { id: "p1", rack: "rack1", ports: 24 },
+      { id: "p2", rack: "rack2", ports: 24 },
+    ],
+    ...connectUpstreamParts(0),
+  };
+}
+
+/** Upstream `i`'s cross-connect on p1 port i+1, patched to the player's interface for it. */
+function connectUpstreamParts(i: number): Pick<DcState, "cables" | "crossConnects"> {
+  const u = UPSTREAMS[i]!;
+  return {
+    crossConnects: [{ id: `xc-${u.id}`, dc: HOME_DC, to: providerOf(u), panelPort: { panel: "p1", port: i + 1 } }],
+    cables: [{ id: `c-${u.id}`, a: { kind: "port", dev: PLAYER.id, port: u.playerIface }, b: { kind: "panel", panel: "p1", port: i + 1 }, fibre: "SMF", lengthM: 3 }],
+  };
+}
+
+/** The provider delivers and patches upstream `u` (M1's morning cabling of upstream B). */
+export function connectUpstream(dc: DcState, u: UpstreamSpec): DcState {
+  const parts = connectUpstreamParts(UPSTREAMS.indexOf(u));
+  return { ...dc, crossConnects: [...dc.crossConnects, ...parts.crossConnects], cables: [...dc.cables, ...parts.cables] };
+}
+
+/** Far end of a link-state key part as a net link end; null for unmodelled providers. */
+function netEnd(part: string): LinkEnd | null {
+  const provider = PROVIDER_ENDS.get(part);
+  if (provider) return provider.end;
+  const i = part.lastIndexOf(":");
+  return part.startsWith("upstream:") ? null : { dev: part.slice(0, i), iface: part.slice(i + 1) };
+}
+
+/** Feeds under planned maintenance today. */
+const downToday = (s: GameState) => new Set(s.maintenance.filter((m) => m.day === s.day).map((m) => feedKey(m.rack, m.feed)));
+
+/**
+ * Settles power (persisting trips) and rebuilds the player-side topology from DC link states:
+ * a link exists while its cable path is complete and is up while it is physically lit.
+ */
+export function settlePhysical(s: GameState): PowerReport {
+  const { dc, report } = settlePower(s.dc, downToday(s));
+  s.dc = dc;
+  const dcIds = new Set(dc.devices.map((d) => d.id));
+  const links: Link[] = [];
+  for (const [key, st] of linkStates(dc, { powered: report.powered })) {
+    const [p, q] = key.split("|") as [string, string];
+    const a = netEnd(p);
+    const b = netEnd(q);
+    if (!a || !b) continue;
+    // The DC device is the `a` end (provider ends sort either way).
+    const [x, y] = dcIds.has(a.dev) ? [a, b] : [b, a];
+    const provider = PROVIDER_ENDS.get(p) ?? PROVIDER_ENDS.get(q);
+    const optic = dc.devices.find((d) => d.id === x.dev)?.ports.find((pt) => pt.name === x.iface)?.optic;
+    links.push({ a: x, b: y, mbps: provider ? 1000 : (optic ? OPTICS[optic].gbps : 10) * 1000, latencyUs: provider ? provider.u.linkLatencyUs : 5, up: st.up });
+  }
+  const topo = s.world.topology;
+  topo.links = [...links, ...topo.links.filter((l) => !dcIds.has(l.a.dev) && !dcIds.has(l.b.dev))];
+  return report;
+}
+
+function newPlayerDevice(id: string): PlayerDevice {
+  const hostname = `${id}.${HOME_DC}`;
+  return {
+    id,
+    hostname,
+    persona: "linux-bird",
+    fs: { "/etc/hostname": `${hostname}\n`, "/etc/bird/bird.conf": BIRD_CONF_STUB.replace(`${PLAYER.hostname}`, hostname), "/var/log/bird.log": "<INFO> Started\n" },
+    applied: null,
+  };
+}
+
+/** A device racked for the first time becomes a player device and a net device. */
+function adoptDevices(s: GameState): void {
+  for (const d of s.dc.devices) {
+    if (d.rack === null || s.world.devices.some((x) => x.id === d.id)) continue;
+    s.world.devices.push(newPlayerDevice(d.id));
+    s.world.topology.devices.push({ id: d.id, asn: PLAYER.asn, ifaces: DEVICE_MODELS[d.model].ports.map((p) => p.name) });
+  }
+}
+
+export type DcActResult = { kind: "done" } | { kind: "ticket"; id: string; dueDay: number };
+
+/** Local sites apply at once (throws on a refused action); remote sites open a remote hands ticket. */
+export function dcAct(s: GameState, action: DcAction): DcActResult {
+  const site = actionSite(s.dc, action);
+  const dc = s.dc.datacenters.find((d) => d.id === site);
+  if (!dc) throw new Error("no such datacenter object");
+  // Cross-connects are the datacenter's own work, so they always go through a ticket.
+  if (dc.remote || action.kind === "crossConnect") {
+    // A cross-connect move depends on nothing still pending, so refuse an impossible one before charging for it.
+    const check = action.kind === "crossConnect" ? applyAction(s.dc, action) : null;
+    if (check && !check.ok) throw new Error(check.error);
+    const t = openTicket(s.dc, `rh${s.tickets.length + 1}`, action, s.day, streamRand(s.rng.remoteHands));
+    s.tickets.push(t);
+    book(s, `Remote hands ${t.id}, ${dc.name}`, -REMOTE_HANDS_FEE_USD);
+    return { kind: "ticket", id: t.id, dueDay: t.dueDay };
+  }
+  const r = applyAction(s.dc, action);
+  if (!r.ok) throw new Error(r.error);
+  s.dc = r.dc;
+  adoptDevices(s);
+  return { kind: "done" };
+}
+
+export function book(s: GameState, label: string, amount: number): void {
+  s.cash += amount;
+  s.ledger.push({ day: s.day, label, amount });
+}
+
+const itemPrice = (item: InventoryItem): number =>
+  item.kind === "device" ? DEVICE_MODELS[item.model].priceUsd : item.kind === "optic" ? OPTICS[item.optic].priceUsd : (CABLES.find((c) => c.fibre === item.fibre && c.lengthM === item.lengthM)?.priceUsd ?? NaN);
+
+export const itemName = (item: InventoryItem): string =>
+  item.kind === "device" ? DEVICE_MODELS[item.model].name : item.kind === "optic" ? item.optic : `${item.fibre} patch cable, ${item.lengthM} m`;
+
+export interface CatalogueEntry {
+  item: InventoryItem;
+  name: string;
+  priceUsd: number;
+}
+
+export function catalogue(): CatalogueEntry[] {
+  const items: InventoryItem[] = [
+    ...Object.values(DEVICE_MODELS).map((m): InventoryItem => ({ kind: "device", model: m.id })),
+    ...Object.values(OPTICS).map((o): InventoryItem => ({ kind: "optic", optic: o.id })),
+    ...CABLES.map((c): InventoryItem => ({ kind: "cable", fibre: c.fibre, lengthM: c.lengthM })),
+  ];
+  return items.map((item) => ({ item, name: itemName(item), priceUsd: itemPrice(item) }));
+}
+
+/** Charges the order now; it arrives in the datacenter inventory after `DELIVERY_DAYS` working days. */
+export function placeOrder(s: GameState, dcId: string, lines: OrderLine[]): Order {
+  if (!s.dc.datacenters.some((d) => d.id === dcId)) throw new Error(`no datacenter ${dcId}`);
+  if (lines.length === 0 || lines.some((l) => !Number.isInteger(l.qty) || l.qty < 1 || !Number.isFinite(itemPrice(l.item)))) throw new Error("order lines are invalid");
+  const total = lines.reduce((sum, l) => sum + itemPrice(l.item) * l.qty, 0);
+  const order: Order = { id: `o${s.orders.length + 1}`, dc: dcId, lines: lines.map((l) => ({ item: { ...l.item }, qty: l.qty })), total, dueDay: addWorkingDays(s.day, DELIVERY_DAYS), delivered: false };
+  s.orders.push(order);
+  book(s, `Order ${order.id}`, -total);
+  return order;
+}
+
+const listLines = (lines: OrderLine[]) => lines.map((l) => `  ${String(l.qty).padStart(3)} × ${itemName(l.item)}`).join("\n");
+
+/** Morning: deliveries due today and remote hands tickets due today (their mail always says done). */
+export function morningPhysical(s: GameState): void {
+  for (const o of s.orders) {
+    if (o.delivered || o.dueDay > s.day) continue;
+    o.delivered = true;
+    for (const l of o.lines) {
+      const line = s.dc.inventory.find((x) => x.dc === o.dc && JSON.stringify(x.item) === JSON.stringify(l.item));
+      if (line) line.qty += l.qty;
+      else s.dc.inventory.push({ dc: o.dc, item: { ...l.item }, qty: l.qty });
+    }
+    send(s, { thread: `order-${o.id}`, from: SUPPLIER, subject: `Order ${o.id} delivered`, body: `Hello,\n\nYour order ${o.id} was delivered to the ${o.dc} datacenter inventory today:\n\n${listLines(o.lines)}\n\nThank you for your business.\n` });
+  }
+  const r = completeTickets(s.dc, s.tickets, s.day);
+  s.dc = r.dc;
+  s.tickets = r.tickets;
+  adoptDevices(s);
+  for (const c of r.completed) {
+    const status = c.error ? `could not be completed: ${c.error}` : "has been completed as requested";
+    send(s, { thread: `rh-${c.ticket.id}`, from: NOC_DC, subject: `Remote hands ${c.ticket.id}: ${c.error ? "failed" : "done"}`, body: `Hello,\n\nYour remote hands ticket ${c.ticket.id} (${describe(c.ticket.action)}) ${status}.\n\nCity1 Datacenter NOC\n` });
+  }
+}
+
+export function describe(a: DcAction): string {
+  switch (a.kind) {
+    case "install":
+      return `install ${a.model} as ${a.dev} in ${a.rack} U${a.u}`;
+    case "insertOptic":
+      return `insert ${a.optic} into ${a.dev} ${a.port}`;
+    case "removeOptic":
+      return `remove the optic from ${a.dev} ${a.port}`;
+    case "cable":
+      return `cable ${endText(a.a)} to ${endText(a.b)}`;
+    case "uncable":
+      return `remove cable ${a.cable}`;
+    case "power":
+      return `connect ${a.dev} PSU ${a.psu + 1} to ${a.feed ? `feed ${a.feed}` : "nothing"}`;
+    case "crossConnect":
+      return `move cross-connect ${a.xc} to ${a.panelPort.panel} port ${a.panelPort.port}`;
+    case "resetFeed":
+      return `reset feed ${a.feed} in ${a.rack}`;
+  }
+}
+
+const endText = (e: End): string =>
+  e.kind === "port" ? `${e.dev} ${e.port}` : e.kind === "panel" ? `${e.panel} port ${e.port}` : `cross-connect ${e.xc}`;
+
+export interface DcLinkView {
+  key: string;
+  up: boolean;
+  reason: LinkReason | null;
+  rxDbm: number;
+}
+
+/** Everything DCIM shows. Remote hands tickets omit what the technician will really do. */
+export interface DcView {
+  dc: DcState;
+  links: DcLinkView[];
+  power: { feeds: PowerReport["feeds"]; singleFed: string[] };
+  tickets: Omit<Ticket, "wrong">[];
+  orders: Order[];
+  maintenance: GameState["maintenance"];
+}
+
+export function dcView(s: GameState): DcView {
+  const { report } = settlePower(s.dc, downToday(s));
+  const links = [...linkStates(s.dc, { powered: report.powered })].map(([key, st]) => ({ key, ...st }));
+  return {
+    dc: structuredClone(s.dc),
+    links,
+    power: { feeds: report.feeds, singleFed: report.singleFed },
+    tickets: s.tickets.map(({ wrong: _, ...t }) => structuredClone(t)),
+    orders: structuredClone(s.orders),
+    maintenance: s.maintenance.map((m) => ({ ...m })),
+  };
+}

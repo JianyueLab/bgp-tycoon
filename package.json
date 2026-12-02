@@ -5,7 +5,7 @@
   "workspaces": ["packages/*"],
   "scripts": {
     "build": "bun run --cwd packages/desktop build",
-    "check": "tsc -p packages/net && tsc -p packages/persona && tsc -p packages/game && tsc -p packages/desktop",
+    "check": "tsc -p packages/net && tsc -p packages/manual && tsc -p packages/persona && tsc -p packages/game && tsc -p packages/desktop",
     "dev": "bun run --cwd packages/desktop dev",
     "test": "bun test"
   },

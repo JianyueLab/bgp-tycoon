@@ -13,7 +13,7 @@ function setup(cols = 80) {
   const titles: string[] = [];
   const effects: Effect[] = [];
   let exited = false;
-  const s = new TermSession(client, () => game.view().devices, "t1", { write: (d) => term.write(d), cols: () => term.cols }, {
+  const s = new TermSession(client, () => game.view().devices, "t1", { write: (d) => term.write(d), cols: () => term.cols, rows: () => term.rows }, {
     onTitle: (t) => titles.push(t),
     onExit: () => (exited = true),
     onEffect: (e) => effects.push(e),
@@ -21,6 +21,47 @@ function setup(cols = 80) {
   s.start();
   return { s, term, client, titles, effects, exited: () => exited };
 }
+
+test("man opens the pager on the alternate screen; space, b, / and n move; q returns to the prompt", async () => {
+  const { s, term, effects } = setup();
+  await s.input("ssh r1\r");
+  await s.input("man bird-filters\r");
+  let lines = await screen(term);
+  expect(term.buffer.active.type).toBe("alternate");
+  const title = lines[0]!;
+  expect(title).toBe("BIRD FILTERS, FUNCTIONS AND CONSTANTS");
+  // The status line is cut at the terminal width.
+  expect(lines[23]).toMatch(/^BIRD filters, functions and constants lines 1-23\/\d+ — space next, b back/);
+  await s.input(" ");
+  expect((await screen(term))[23]).toMatch(/ lines 24-46\//);
+  await s.input("b");
+  expect((await screen(term))[0]).toBe(title);
+  await s.input("/community");
+  expect((await screen(term))[23]).toBe("/community");
+  await s.input("\r");
+  lines = await screen(term);
+  expect(lines[0]).toContain("bgp_community");
+  const range = (status: string) => / lines (\d+-\d+)\//.exec(status)?.[1];
+  const found = range(lines[23]!);
+  expect(found).not.toBe("1-23");
+  await s.input("n");
+  lines = await screen(term);
+  expect(lines[0]).toContain("bgp_community");
+  const next = range(lines[23]!);
+  expect(next).not.toBe(found);
+  await s.input("/no such words here\r");
+  const status = (await screen(term))[23]!;
+  expect(status).toStartWith("Pattern not found — ");
+  expect(range(status)).toBe(next);
+  await s.input("q");
+  lines = await screen(term);
+  expect(term.buffer.active.type).toBe("normal");
+  expect(lines.slice(-2)).toEqual(["root@r1:~# man bird-filters", "root@r1:~# "]);
+  expect(effects).toEqual([]);
+  // Keys go back to the shell.
+  await s.input("pwd\r");
+  expect((await screen(term)).slice(-2)).toEqual(["/root", "root@r1:~# "]);
+});
 
 test("local shell: help, unknown commands, ssh errors", async () => {
   const { s, term } = setup();
