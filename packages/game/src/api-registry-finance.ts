@@ -88,7 +88,7 @@ export interface RegistryFinanceApi {
 const IX_SITE = "my.city1-ix.net";
 
 /** City1-IX: route servers and the members other than the upstreams (which come from the world). */
-const IX = {
+export const IX = {
   name: "City1-IX",
   peeringLan4: "185.0.10.0/24",
   peeringLan6: "2001:7f8:a10::/64",

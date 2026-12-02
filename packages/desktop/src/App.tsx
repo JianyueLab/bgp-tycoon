@@ -7,6 +7,7 @@ import { Finance } from "./apps/Finance.tsx";
 import { GameOver } from "./apps/GameOver.tsx";
 import { Mail } from "./apps/Mail.tsx";
 import { Manual, MANUAL_HOME } from "./apps/Manual.tsx";
+import { MapApp } from "./apps/Map.tsx";
 import { Monitor } from "./apps/Monitor.tsx";
 import { Saves } from "./apps/Saves.tsx";
 import { Settings } from "./apps/Settings.tsx";
@@ -30,6 +31,7 @@ const LAUNCHER = [
   { app: "browser", title: "Browser", rect: { w: 860, h: 580 } },
   { app: "dcim", title: "DCIM", rect: { w: 920, h: 620 } },
   { app: "monitor", title: "Monitor", rect: { w: 720, h: 520 } },
+  { app: "map", title: "Map", rect: { w: 900, h: 620 } },
   { app: "finance", title: "Finance", rect: { w: 820, h: 520 } },
   { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
@@ -46,6 +48,7 @@ export const HELP_PAGES: Record<string, string> = {
   settings: "app-settings",
   dcim: "app-dcim",
   monitor: "app-monitor",
+  map: "app-map",
   browser: "app-browser",
   finance: "app-finance",
   tickets: "app-tickets",
@@ -185,12 +188,19 @@ export function App({
     const m = LAUNCHER.find((l) => l.app === "monitor")!;
     focusOrOpen((w) => w.app === "monitor", { type: "open", app: m.app, title: m.title, rect: m.rect });
   };
+  /** Shows launcher app `app` with `props` (a fresh `nav` makes it act on them again), opening it when needed. */
+  const showApp = (app: "dcim" | "monitor", props: Record<string, string>) => {
+    const l = LAUNCHER.find((x) => x.app === app)!;
+    const existing = wm.windows.find((w) => w.app === app);
+    const withNav = { ...props, nav: String(Date.now()) };
+    dispatch(existing ? { type: "show", id: existing.id, props: withNav } : { type: "open", app, title: l.title, props: withNav, rect: l.rect });
+  };
 
   const body = (w: Win) => {
     const close = () => dispatch({ type: "close", id: w.id });
     switch (w.app) {
       case "terminal":
-        return <Terminal client={client} devices={view?.devices ?? []} fontSize={settings.fontSize} onEffect={onEffect} onClose={close} />;
+        return <Terminal client={client} devices={view?.devices ?? []} fontSize={settings.fontSize} onEffect={onEffect} onClose={close} ssh={w.props.ssh} />;
       case "editor":
         return <Editor client={client} devId={w.props.devId ?? ""} path={w.props.path ?? ""} readOnly={w.props.readOnly === "1"} fontSize={settings.fontSize} onClose={close} />;
       case "mail":
@@ -210,9 +220,9 @@ export function App({
           />
         );
       case "dcim":
-        return <Dcim client={client} view={view} onHelp={openManual} />;
+        return <Dcim client={client} view={view} onHelp={openManual} focus={w.props.dev} nav={w.props.nav} />;
       case "monitor":
-        return <Monitor client={client} view={view} />;
+        return <Monitor client={client} view={view} device={w.props.dev} nav={w.props.nav} />;
       case "browser":
         return <Browser client={client} view={view} url={w.props.url} />;
       case "finance":
@@ -221,6 +231,16 @@ export function App({
         return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} />;
       case "catalogue":
         return <Catalogue client={client} view={view} />;
+      case "map":
+        return (
+          <MapApp
+            client={client}
+            view={view}
+            onDcim={(dev) => showApp("dcim", { dev })}
+            onSsh={(ssh) => dispatch({ type: "open", app: "terminal", title: "Terminal", props: { ssh }, rect: LAUNCHER[0].rect })}
+            onMonitor={(dev) => showApp("monitor", { dev })}
+          />
+        );
       case "manual":
         return <Manual slug={w.props.slug ?? MANUAL_HOME} anchor={w.props.anchor || null} nav={w.props.nav ?? ""} />;
       default:

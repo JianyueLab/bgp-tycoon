@@ -14,3 +14,4 @@ export type { IxMember, IxView, RegistryFinanceApi, RegistryView, RoaView, Route
 export type { Allocation, Application, ApplicationState, AsSet, Holder, Roa, RouteObject, RovStatus } from "./registry/index.ts";
 export { MARKET } from "./business/sales.ts";
 export type { BusinessView, Customer, CustomerKind, CustomerState, Enquiry, EnquiryState, Priority, ServiceTicket, Stage, TicketActionResult, TicketOption, TicketState, TicketType } from "./business/index.ts";
+export type { MapAs, MapDevice, MapDeviceRole, MapLink, MapRelation, MapSession, MapSite, MapSiteKind, MapView } from "./api-map.ts";

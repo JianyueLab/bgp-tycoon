@@ -119,11 +119,21 @@ function Bar({ label, w, maxW, live }: { label: string; w: number; maxW: number;
 const TABS = ["Alerts", "Traffic", "Sessions", "Power", "Optics"] as const;
 type Tab = (typeof TABS)[number];
 
-/** Monitor app: alerts with acknowledge, traffic charts with the 95th percentile, sessions, rack power and optical power. */
-export function Monitor({ client, view }: { client: Pick<Client, "monitorView" | "ackAlert">; view: unknown }) {
+/**
+ * Monitor app: alerts with acknowledge, traffic charts with the 95th percentile, sessions, rack power and optical power.
+ * `device` (the Map's Monitor action) opens on Traffic with links and sessions of that device only; a new `nav` applies it again.
+ */
+export function Monitor({ client, view, device, nav }: { client: Pick<Client, "monitorView" | "ackAlert">; view: unknown; device?: string | undefined; nav?: string | undefined }) {
   const { data, error } = useLoad(() => client.monitorView(), view);
-  const [tab, setTab] = useState<Tab>("Alerts");
+  const [tab, setTab] = useState<Tab>(device ? "Traffic" : "Alerts");
   const [ackError, setAckError] = useState<string | null>(null);
+  const [only, setOnly] = useState(device ?? null);
+  const [applied, setApplied] = useState(nav);
+  if (nav !== applied) {
+    setApplied(nav);
+    setOnly(device ?? null);
+    if (device) setTab("Traffic");
+  }
   const samples = data?.samples ?? [];
   const latest = samples.at(-1);
   const alerts = data?.alerts ?? [];
@@ -139,10 +149,10 @@ export function Monitor({ client, view }: { client: Pick<Client, "monitorView" |
     }
   };
   const noSamples = <p className="muted">No samples yet. Monitor takes one sample at the end of each day.</p>;
-  const linkKeys = [...new Set(samples.flatMap((s) => Object.keys(s.links)))].sort();
+  const linkKeys = [...new Set(samples.flatMap((s) => Object.keys(s.links)))].filter((k) => only === null || k.split("|").some((end) => end.split(":")[0] === only)).sort();
   // Sessions configured today, plus lost ones still alerting (a lost OSPF neighbour leaves the sample).
   const downKeys = alerts.filter((a) => a.rule === "session-down" && a.state !== "resolved").map((a) => a.target);
-  const sessionKeys = [...new Set([...Object.keys(latest?.sessions ?? {}), ...downKeys])].sort();
+  const sessionKeys = [...new Set([...Object.keys(latest?.sessions ?? {}), ...downKeys])].filter((k) => only === null || k.split(":")[1] === only).sort();
   const racks = latest ? [...new Set(Object.keys(latest.feeds).map((k) => k.slice(0, k.lastIndexOf(":"))))] : [];
 
   return (
@@ -155,6 +165,14 @@ export function Monitor({ client, view }: { client: Pick<Client, "monitorView" |
           </button>
         ))}
         <span className="app-spacer" />
+        {only && (
+          <>
+            <span>Device: {only}</span>
+            <button type="button" onClick={() => setOnly(null)}>
+              All devices
+            </button>
+          </>
+        )}
         {latest && <span className="muted">Last sample: day {latest.day}</span>}
       </div>
       {(error ?? ackError) && (
@@ -200,7 +218,7 @@ export function Monitor({ client, view }: { client: Pick<Client, "monitorView" |
               </tbody>
             </table>
           ))}
-        {tab === "Traffic" && (latest ? linkKeys.map((k) => <TrafficChart key={k} linkKey={k} samples={samples} />) : noSamples)}
+        {tab === "Traffic" && (latest ? (linkKeys.length === 0 && only ? <p className="muted">No links on {only}.</p> : linkKeys.map((k) => <TrafficChart key={k} linkKey={k} samples={samples} />)) : noSamples)}
         {tab === "Sessions" &&
           (latest && sessionKeys.length === 0 ? (
             <p className="muted">No BGP or OSPF sessions configured yet.</p>

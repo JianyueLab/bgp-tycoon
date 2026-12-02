@@ -12,7 +12,7 @@ The game looks like a desktop computer. Everything you do happens in apps on tha
 
 The menu bar at the top shows your company name, the game day, your cash, and the alert light. The light is green when all is clear and red when an alert is firing; click it to open [Monitor](app-monitor.md) and see why.
 
-The **Apps** menu opens apps: Terminal, Mail, Browser, DCIM, Monitor, Finance, Catalogue, Manual and Settings. **New game**, **Save** and **Load** sit next to it. Open windows appear in the taskbar at the bottom. The **? Help** button in a window's title bar opens that app's page in the Manual.
+The **Apps** menu opens apps: Terminal, Mail, Browser, DCIM, Monitor, [Map](app-map.md), Finance, Catalogue, Manual and Settings. **New game**, **Save** and **Load** sit next to it. Open windows appear in the taskbar at the bottom. The **? Help** button in a window's title bar opens that app's page in the Manual.
 
 Windows can be dragged by their title bar, resized from the edges, maximised, minimised to the taskbar and closed. Alt+W closes the focused window. You can open several Terminal windows at once. The window layout is saved with your game.
 

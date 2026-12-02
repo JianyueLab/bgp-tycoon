@@ -12,6 +12,7 @@ import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerE
 import { companyName, newWorld, PLAYER, synthetic, UPSTREAM_A } from "./world.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
+import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketAction, ticketsView, type BusinessView, type Enquiry, type ServiceTicket, type TicketActionResult } from "./business/index.ts";
 import type { Quote } from "./finance/index.ts";
 
@@ -85,6 +86,8 @@ export interface GameEngine extends RegistryFinanceApi {
   ticketAction(ticketId: string, optionId: string): TicketActionResult;
   /** Mail action: renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
+  /** M4 map: sites, devices, links with today's load, player BGP sessions and AS relations. */
+  mapView(): MapView;
 }
 
 /** What the Finance app shows. */
@@ -322,5 +325,6 @@ export function createGame(): GameEngine {
     ticketsView: () => ticketsView(current()),
     ticketAction: (ticketId, optionId) => ticketAction(current(), ticketId, optionId),
     renew: (contractId) => structuredClone(renew(current(), contractId)),
+    mapView: () => mapView(current(), network()),
   };
 }
