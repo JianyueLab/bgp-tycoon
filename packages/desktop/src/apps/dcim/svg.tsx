@@ -100,7 +100,7 @@ export function FrontPanel({ dc, links, device, selection, onStartDrag, onSelect
         {device.id}
       </text>
       <text x={10} y={40} className="chassis-model">
-        {DEVICE_MODELS[device.model].name.split(" (")[0]}
+        {device.model}
       </text>
       {layout.map(({ p, type, x, row }) => {
         const { state, link } = portState(dc, links, device.id, p.name);

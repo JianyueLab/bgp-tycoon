@@ -10,8 +10,7 @@ const port = (dev: string, p: string): End => ({ kind: "port", dev, port: p });
 const panel = (id: string, p: number): End => ({ kind: "panel", panel: id, port: p });
 const cable = (id: string, a: End, b: End): DcAction => ({ kind: "cable", id, a, b, fibre: "SMF", lengthM: 3 });
 
-function apply(g: GameEngine, dev: string, files: Record<string, string>, remove: string[] = []): void {
-  for (const path of remove) g.shell(dev, "t", `rm ${path}`);
+function apply(g: GameEngine, dev: string, files: Record<string, string>): void {
   for (const [path, text] of Object.entries(files)) g.writeFile(dev, path, text);
   for (const cmd of ["networkctl reload", "birdc configure"]) {
     const out = g.shell(dev, "t", cmd).output;
@@ -89,10 +88,13 @@ function coreUp(g: GameEngine): void {
   apply(g, "r2", { "/etc/systemd/network/05-lo.network": R2_LO, "/etc/systemd/network/30-eth3.network": ETH3(1), "/etc/bird/bird.conf": birdA().replace("router id 203.0.113.1;", "router id 203.0.113.2;").replace(/protocol bgp upstream_a[\s\S]*$/, "") + core(2) });
 }
 
+/** r1's eth2 once B has moved: addresses gone, port shut (the game has no `rm`). */
+const ETH2_SHUT = "[Match]\nName=eth2\n\n[Link]\nActivationPolicy=down\n";
+
 /** Step 8 player work: patch p2:1 to r2 eth2, move eth2 and the B sessions to r2. */
 function moveB(g: GameEngine): void {
   g.dcAct(cable("c4", panel("p2", 1), port("r2", "eth2")));
-  apply(g, "r1", { "/etc/bird/bird.conf": birdA() + core(1) }, ["/etc/systemd/network/20-eth2.network"]);
+  apply(g, "r1", { "/etc/systemd/network/20-eth2.network": ETH2_SHUT, "/etc/bird/bird.conf": birdA() + core(1) });
   apply(g, "r2", { "/etc/systemd/network/20-eth2.network": ETH2_NETWORK, "/etc/bird/bird.conf": r2Bird() });
 }
 
@@ -117,9 +119,10 @@ describe("M2 story", () => {
     moveB(g);
     until(g, "Remote hands rh1: done");
     expect(step(g)).toBe(8);
-    // The alert: r1's B sessions went down when the cross-connect left p1 port 2.
-    const down = g.monitorView().alerts.filter((a) => a.rule === "session-down" && a.state === "firing").map((a) => a.target);
-    expect(down).toContain("bgp:r1:upstream_b");
+    // The alert: r2's eth2 is patched to p2 port 1, where nothing arrived. r1's B sessions were removed on purpose: no alert.
+    const firing = (rule: string) => g.monitorView().alerts.filter((a) => a.rule === rule && a.state === "firing").map((a) => a.target);
+    expect(firing("optical-los")).toEqual(["r2:eth2"]);
+    expect(firing("session-down")).toEqual([]);
     expect(g.view().alert).toBe(true);
     // DCIM shows where it really landed: p2 port 2, while our patch is on port 1.
     const v = g.dcView();
@@ -131,6 +134,8 @@ describe("M2 story", () => {
     until(g, "Remote hands rh2: done");
     expect(g.dcView().links.find((l) => l.key === "r2:eth2|upstream:B")).toMatchObject({ up: true });
     expect(step(g)).toBe(9);
+    expect(firing("optical-los")).toEqual([]);
+    expect(firing("session-down")).toEqual([]);
     const day = decodeState(g.save()).scenario.maintenanceDay!;
     expect(subjects(g).at(-1)).toBe(`Planned maintenance: PDU feed A, day ${day}`);
     expect(g.dcView().maintenance).toEqual([

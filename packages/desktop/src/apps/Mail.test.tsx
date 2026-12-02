@@ -2,7 +2,7 @@ import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import type { MailView } from "../rpc.ts";
-import { Mail, threads } from "./Mail.tsx";
+import { Mail, reflow, threads } from "./Mail.tsx";
 
 afterEach(cleanup);
 const ui = () => within(document.body);
@@ -25,6 +25,42 @@ test("threads group messages and sort by latest activity", () => {
     ["b", "Beta", 1, 1, 2],
   ]);
   expect(threads([])).toEqual([]);
+});
+
+test("reflow joins hard-wrapped prose and list items; tables, commands and signatures stay", () => {
+  const long = "x".repeat(70);
+  const body = [
+    `Hello, ${long}`,
+    "rest of the paragraph.",
+    "",
+    `1. Order it ${long}`,
+    "   for r2's eth2.",
+    `2. Rack it ${long}`,
+    "",
+    "            IPv4               IPv6",
+    "  Link net  198.51.100.0/31    2001:db8:ffff::/127",
+    "",
+    `Run this ${long}`,
+    "  traceroute 192.0.2.1",
+    "",
+    "Thanks!",
+    "Dana",
+  ].join("\n");
+  expect(reflow(body).split("\n")).toEqual([
+    `Hello, ${long} rest of the paragraph.`,
+    "",
+    `1. Order it ${long} for r2's eth2.`,
+    `2. Rack it ${long}`,
+    "",
+    "            IPv4               IPv6",
+    "  Link net  198.51.100.0/31    2001:db8:ffff::/127",
+    "",
+    `Run this ${long}`,
+    "  traceroute 192.0.2.1",
+    "",
+    "Thanks!",
+    "Dana",
+  ]);
 });
 
 test("list marks unread threads; opening a thread shows it and marks its unread messages read", () => {

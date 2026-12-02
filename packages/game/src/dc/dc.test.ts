@@ -74,6 +74,13 @@ describe("link resolution", () => {
     expect(state(dc, "r1", "eth1").reason).toBe("no cable");
   });
 
+  test("a cross-connect cannot land on a panel port patched on both sides", () => {
+    const dc = r1r2(world());
+    expect(applyAction(dc, { kind: "crossConnect", xc: "xc-a", panelPort: { panel: "p2", port: 2 } })).toEqual({ ok: false, error: "p2 port 2 is patched on both sides" });
+    const half = act(world(), cable("c1", port("r2", "eth2"), panel("p2", 4)));
+    expect(applyAction(half, { kind: "crossConnect", xc: "xc-a", panelPort: { panel: "p2", port: 4 } }).ok).toBe(true);
+  });
+
   test("reason matrix", () => {
     expect(state(world())).toEqual({ up: false, reason: "no cable", rxDbm: LOS_DBM });
     // Half path: cable to a panel port with nothing behind it.

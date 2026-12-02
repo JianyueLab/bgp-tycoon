@@ -144,6 +144,9 @@ export function dcAct(s: GameState, action: DcAction): DcActResult {
   if (!dc) throw new Error("no such datacenter object");
   // Cross-connects are the datacenter's own work, so they always go through a ticket.
   if (dc.remote || action.kind === "crossConnect") {
+    // A cross-connect move depends on nothing still pending, so refuse an impossible one before charging for it.
+    const check = action.kind === "crossConnect" ? applyAction(s.dc, action) : null;
+    if (check && !check.ok) throw new Error(check.error);
     const t = openTicket(s.dc, `rh${s.tickets.length + 1}`, action, s.day, streamRand(s.rng.remoteHands));
     s.tickets.push(t);
     book(s, `Remote hands ${t.id}, ${dc.name}`, -REMOTE_HANDS_FEE_USD);

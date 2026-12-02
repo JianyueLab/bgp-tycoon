@@ -11,6 +11,12 @@ test("wrapLines breaks at spaces, keeps indentation, cuts long words and drops a
   expect(wrapLines("", 4)).toEqual([""]);
 });
 
+test("wrapLines hangs continuation rows under a help table's second column", () => {
+  expect(wrapLines("  configure [check]  apply the file now and more", 40)).toEqual(["  configure [check]  apply the file now", "                     and more"]);
+  // A second column too far right keeps the line's indentation.
+  expect(wrapLines("  a                       b c d e", 30)).toEqual(["  a                       b c", "  d e"]);
+});
+
 test("paging stays within the text; end shows (END)", () => {
   const p = new Pager("T", text, 40, 11);
   expect(p.open()).toStartWith("\x1b[?1049h");
@@ -56,6 +62,13 @@ test("search moves to the match and highlights it; n repeats; an empty search re
   p.key(text_("/"));
   p.key({ kind: "enter" });
   expect(p.top).toBe(20);
+});
+
+test("several keys at once keep the last redraw when a later key draws nothing", () => {
+  const p = new Pager("T", text, 40, 6);
+  const r = p.key(text_(" x"));
+  expect(p.top).toBe(5);
+  expect(r.out).toContain("T lines 6-10/30");
 });
 
 test("q and Ctrl+C leave the alternate screen; Ctrl+C while typing a search only cancels it", () => {

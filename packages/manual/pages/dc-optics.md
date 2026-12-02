@@ -41,4 +41,4 @@ Example: two `SFP+-10G-LR` optics over 10 m of single-mode fibre through one pat
 
 ## LOS
 
-LOS (loss of signal) means no usable light arrives. Monitor shows it as −40 dBm. You see LOS when the received power is below the sensitivity, when the far end has no optic or a different type, when the fibre is wrong, when the far device is unpowered, or when the far interface is down. Power close to the sensitivity is abnormal and raises an alert before the link fails.
+LOS (loss of signal) means no usable light arrives. Monitor shows it as −40 dBm. You see LOS when the received power is below the sensitivity, when the cable path ends at a panel port with nothing behind it, when the far end has no optic or a different type, when the fibre is wrong, when the far device is unpowered, or when the far interface is down. Power close to the sensitivity is abnormal and raises an alert before the link fails.

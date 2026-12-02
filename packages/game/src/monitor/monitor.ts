@@ -1,6 +1,6 @@
 /** Daily monitoring: samples in a 90-day ring buffer and fixed alert rules (plan decision 6, spec §7). */
 import { parseIp, routeFlows, type Flow, type NetState } from "@bgp-tycoon/net";
-import { OPTICS, portLinkState, resolvePath, type DcState, type PowerReport } from "../dc/index.ts";
+import { OPTICS, portLinkState, type DcState, type PowerReport } from "../dc/index.ts";
 import { PLAYER, UPSTREAMS } from "../world.ts";
 
 export const SAMPLE_DAYS = 90;
@@ -92,8 +92,9 @@ export function takeSample({ day, net, dc, power, devices }: SampleInput): Sampl
   const feeds: Sample["feeds"] = {};
   for (const f of power.feeds) feeds[`${f.rack}:${f.feed}`] = { w: Math.round(f.w), maxW: f.maxW, live: f.live };
   const rx: Record<string, number> = {};
+  const plugged = new Set(dc.cables.flatMap((c) => [c.a, c.b]).flatMap((e) => (e.kind === "port" ? [`${e.dev}:${e.port}`] : [])));
   for (const d of dc.devices)
-    for (const p of d.ports) if (p.optic && resolvePath(dc, d.id, p.name)) rx[`${d.id}:${p.name}`] = portLinkState(dc, d.id, p.name, { powered: power.powered }).rxDbm;
+    for (const p of d.ports) if (p.optic && plugged.has(`${d.id}:${p.name}`)) rx[`${d.id}:${p.name}`] = portLinkState(dc, d.id, p.name, { powered: power.powered }).rxDbm;
   return { day, links, sessions, feeds, rx };
 }
 
@@ -104,7 +105,7 @@ interface Condition {
 }
 
 /** Conditions true in this sample. `seen` lists sessions that were up before. */
-export function evaluate(sample: Sample, dc: DcState, power: PowerReport, seen: ReadonlySet<string>): Condition[] {
+export function evaluate(sample: Sample, net: NetState, dc: DcState, power: PowerReport, seen: ReadonlySet<string>): Condition[] {
   const out: Condition[] = [];
   for (const [key, l] of Object.entries(sample.links)) {
     const peak = Math.max(l.ab, l.ba);
@@ -114,14 +115,18 @@ export function evaluate(sample: Sample, dc: DcState, power: PowerReport, seen: 
     const st = sample.sessions[key] ?? "Down";
     if (st !== "Established" && st !== "Full") out.push({ rule: "session-down", target: key, detail: st });
   }
+  // Interface admin state from the running configs, as the network core reads it.
+  const adminUp = (dev: string, port: string) => net.l2.configs[dev]?.interfaces.some((i) => i.name === port && i.up) ?? false;
   for (const [key, rx] of Object.entries(sample.rx)) {
     const i = key.lastIndexOf(":");
     const dev = key.slice(0, i);
     const port = key.slice(i + 1);
-    const st = portLinkState(dc, dev, port, { powered: power.powered });
+    // A port nobody configured or that has no power is dark on purpose.
+    if (!power.powered.has(dev) || !adminUp(dev, port)) continue;
+    const st = portLinkState(dc, dev, port, { powered: power.powered, adminUp });
     if (st.reason === "unpowered" || st.reason === "admin down") continue;
     const optic = dc.devices.find((d) => d.id === dev)?.ports.find((p) => p.name === port)?.optic;
-    if (!st.up) out.push({ rule: "optical-los", target: key, detail: `LOS (${st.reason})` });
+    if (!st.up) out.push({ rule: "optical-los", target: key, detail: `LOS (${st.reason === "no cable" ? "nothing at the far end" : st.reason})` });
     else if (optic && rx < OPTICS[optic].minRxDbm + 2) out.push({ rule: "optical-abnormal", target: key, detail: `${rx} dBm` });
   }
   for (const f of power.feeds) {
@@ -134,6 +139,18 @@ export function evaluate(sample: Sample, dc: DcState, power: PowerReport, seen: 
 }
 
 /**
+ * The session behind a `sessions` key is still in its device's running config: a BGP protocol, or an
+ * OSPF interface (not stub) of that version. Removed sessions are dropped from `seen` so they never alert.
+ */
+function configured(net: NetState, key: string): boolean {
+  const [kind, dev, name, v] = key.split(":");
+  const cfg = net.l2.configs[dev!];
+  if (!cfg) return false;
+  if (kind === "bgp") return cfg.bgp?.sessions.some((s) => s.name === name) ?? false;
+  return cfg.ospf.some((o) => `v${o.version}` === v && o.areas.some((a) => a.ifaces.some((i) => i.name === name && !i.passive)));
+}
+
+/**
  * Records a sample and updates alerts: a new condition fires, a firing or acked alert whose
  * condition cleared resolves. Returns the alerts that fired today.
  */
@@ -141,8 +158,8 @@ export function monitorDay(m: MonitorState, input: SampleInput): Alert[] {
   const sample = takeSample(input);
   m.samples.push(sample);
   if (m.samples.length > SAMPLE_DAYS) m.samples.splice(0, m.samples.length - SAMPLE_DAYS);
-  const seen = new Set(m.seen);
-  const conditions = evaluate(sample, input.dc, input.power, seen);
+  const seen = new Set(m.seen.filter((k) => configured(input.net, k)));
+  const conditions = evaluate(sample, input.net, input.dc, input.power, seen);
   for (const [k, st] of Object.entries(sample.sessions)) if (st === "Established" || st === "Full") seen.add(k);
   m.seen = [...seen].sort();
   const now = new Map(conditions.map((c) => [`${c.rule}\0${c.target}`, c]));

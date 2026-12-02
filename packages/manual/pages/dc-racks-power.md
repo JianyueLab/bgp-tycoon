@@ -17,7 +17,7 @@ Each of your devices has two PSUs (power supplies). Connect PSU 1 to feed A and 
 - while both feeds are up, the device's draw is split evenly between them,
 - when one feed goes down, the other carries the whole draw and the device keeps running.
 
-A device with all its powered PSUs on one feed is **single-fed**. It goes dark when that feed fails, and Monitor raises an alert for it. A device with no powered PSU is off, and all its links are down.
+A device whose connected PSUs are all on one feed is **single-fed**. It goes dark when that feed fails, and Monitor raises an alert for it. A device with no powered PSU is off, and all its links are down.
 
 ## Load and trips
 

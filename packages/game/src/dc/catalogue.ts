@@ -46,10 +46,10 @@ const ports = (from: number, to: number, type: PortType): PortSpec[] =>
   Array.from({ length: to - from + 1 }, (_, i) => ({ name: `eth${from + i}`, type }));
 
 export const DEVICE_MODELS: Readonly<Record<ModelId, DeviceModel>> = {
-  "r-small": { id: "r-small", name: "Router, small (1U, 8×SFP+)", heightU: 1, psus: 2, drawW: 180, priceUsd: 6000, ports: ports(1, 8, "SFP+") },
+  "r-small": { id: "r-small", name: "r-small router (1U, 8×SFP+)", heightU: 1, psus: 2, drawW: 180, priceUsd: 6000, ports: ports(1, 8, "SFP+") },
   "r-medium": {
     id: "r-medium",
-    name: "Router, medium (1U, 24×SFP+, 4×QSFP28)",
+    name: "r-medium router (1U, 24×SFP+, 4×QSFP28)",
     heightU: 1,
     psus: 2,
     drawW: 350,

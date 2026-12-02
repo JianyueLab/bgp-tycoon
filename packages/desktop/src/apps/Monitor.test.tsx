@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { Alert, MonitorView, Sample } from "../rpc.ts";
 import { directClient, testGame } from "../test/util.ts";
-import { Monitor, percentile95 } from "./Monitor.tsx";
+import { Monitor, percentile95, targetText } from "./Monitor.tsx";
 
 afterEach(cleanup);
 const ui = () => within(document.body);
@@ -50,6 +50,15 @@ test("percentile95 drops the top 5% of samples", () => {
   expect(percentile95([...values, 1000])).toBe(20);
 });
 
+test("alert targets read as ports, links, sessions and feeds", () => {
+  expect(targetText({ rule: "optical-los", target: "r2:eth2" })).toBe("r2 eth2");
+  expect(targetText({ rule: "optical-abnormal", target: "r1:eth3" })).toBe("r1 eth3");
+  expect(targetText({ rule: "link-utilisation", target: LINK })).toBe("r1 eth1 ↔ upa eth1");
+  expect(targetText({ rule: "session-down", target: "ospf:r1:eth3:v2" })).toBe("r1 OSPFv2 eth3");
+  expect(targetText({ rule: "pdu-trip", target: "rack2:A" })).toBe("rack2 feed A");
+  expect(targetText({ rule: "single-fed", target: "r2" })).toBe("r2");
+});
+
 test("alerts: active first, critical highlighted, Ack moves a firing alert to acked", async () => {
   const view: MonitorView = {
     samples: [sample(1, 100)],
@@ -58,6 +67,7 @@ test("alerts: active first, critical highlighted, Ack moves a firing alert to ac
   const { acked, refresh } = setup(view);
   const table = await waitFor(() => ui().getByRole("table", { name: "Alerts" }));
   const rows = within(table).getAllByRole("row").slice(1);
+  expect(rows.map((r) => r.querySelector("td:nth-child(3)")!.textContent)).toEqual(["r1 BGP upstream_b", "rack1 feed B", "rack1 feed B"]);
   expect(rows.map((r) => r.querySelector("td:nth-child(2)")!.textContent)).toEqual(["Session down", "Rack power", "Rack power"]);
   expect(rows.map((r) => r.classList.contains("critical"))).toEqual([true, false, false]);
   expect(rows[2]!.textContent).toContain("resolved day 2");
@@ -84,9 +94,13 @@ test("traffic: one chart per link with both directions and the 95th percentile l
 });
 
 test("sessions, power bars and optics come from the latest sample", async () => {
-  setup({ samples: [sample(1, 1), sample(2, 1), sample(3, 1), sample(4, 1)], alerts: [] });
+  // bgp:r1:old was removed from the config after day 1; a lost OSPF neighbour still alerting stays listed as Down.
+  const first = sample(1, 1, { sessions: { "bgp:r1:old": "Established", "bgp:r1:upstream_a": "Active", "ospf:r1:eth3:v2": "Full" } });
+  const lost: Alert = { ...alert("a1", "session-down", "critical", "firing", 2), target: "ospf:r1:eth3:v2" };
+  setup({ samples: [first, sample(2, 1), sample(3, 1), sample(4, 1)], alerts: [lost] });
   fireEvent.click(await waitFor(() => ui().getByRole("tab", { name: "Sessions" })));
-  expect(within(ui().getByRole("table", { name: "Sessions" })).getAllByRole("row")[1]!.textContent).toBe("BGPr1upstream_aEstablishedday 3");
+  const sessions = within(ui().getByRole("table", { name: "Sessions" })).getAllByRole("row").slice(1);
+  expect(sessions.map((r) => r.textContent)).toEqual(["BGPr1upstream_aEstablishedday 3", "OSPFr1eth3 v2Downday 2"]);
   fireEvent.click(ui().getByRole("tab", { name: "Power" }));
   const meters = within(ui().getByRole("region", { name: "Power rack1" })).getAllByRole("meter");
   expect(meters.map((m) => m.getAttribute("aria-valuenow"))).toEqual(["90", "3000"]);

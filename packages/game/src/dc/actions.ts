@@ -142,6 +142,9 @@ export function applyAction(dc: DcState, a: DcAction): ActionResult {
       if (!x) return fail(`no cross-connect ${a.xc}`);
       if (!p || a.panelPort.port < 1 || a.panelPort.port > p.ports) return fail("no such panel port");
       if (dc.crossConnects.some((c) => c.id !== x.id && c.panelPort?.panel === p.id && c.panelPort.port === a.panelPort.port)) return fail("panel port has a cross-connect");
+      // The cross-connect takes the rear of the port: only one patch cable may stay on it.
+      const end = endKey({ kind: "panel", panel: p.id, port: a.panelPort.port });
+      if (dc.cables.filter((c) => endKey(c.a) === end || endKey(c.b) === end).length > 1) return fail(`${p.id} port ${a.panelPort.port} is patched on both sides`);
       return { ok: true, dc: { ...dc, crossConnects: dc.crossConnects.map((c) => (c.id === x.id ? { ...c, panelPort: a.panelPort } : c)) } };
     }
     case "resetFeed":

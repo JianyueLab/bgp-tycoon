@@ -28,7 +28,16 @@ export function decodeState(data: string): GameState {
     throw new Error("save is incomplete");
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor)) throw new Error("save is incomplete");
-  const problem = worldProblem(s.world) ?? (s.mail.every(isMail) ? null : "a mail message is malformed") ?? dcProblem(s.dc) ?? rngProblem(s.rng) ?? monitorProblem(s.monitor);
+  const problem =
+    worldProblem(s.world) ??
+    (s.mail.every(isMail) ? null : "a mail message is malformed") ??
+    scenarioProblem(s.scenario) ??
+    dcProblem(s.dc) ??
+    rngProblem(s.rng) ??
+    (s.tickets.every(isTicket) ? null : "a remote hands ticket is malformed") ??
+    (s.orders.every(isOrder) ? null : "an order is malformed") ??
+    (s.maintenance.every(isMaintenance) ? null : "a maintenance window is malformed") ??
+    monitorProblem(s.monitor);
   if (problem) throw new Error(`save is damaged: ${problem}`);
   return s as GameState;
 }
@@ -39,6 +48,26 @@ const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x)
 function isMail(m: unknown): boolean {
   return isObject(m) && ["id", "thread", "from", "to", "subject", "body"].every((k) => typeof m[k] === "string") && typeof m.day === "number" && typeof m.read === "boolean";
 }
+
+function scenarioProblem(sc: unknown): string | null {
+  if (!isObject(sc) || typeof sc.step !== "number" || !Number.isInteger(sc.step) || sc.step < 2 || sc.step > 10) return "the scenario step is malformed";
+  return (sc.maintenanceDay === null || typeof sc.maintenanceDay === "number") && isStrings(sc.hit) ? null : "the scenario is malformed";
+}
+
+const isTicket = (t: unknown): boolean =>
+  isObject(t) && typeof t.id === "string" && isObject(t.action) && typeof t.action.kind === "string" && typeof t.dueDay === "number" && typeof t.done === "boolean" && (t.wrong === null || isObject(t.wrong));
+
+const isOrder = (o: unknown): boolean =>
+  isObject(o) &&
+  typeof o.id === "string" &&
+  typeof o.dc === "string" &&
+  Array.isArray(o.lines) &&
+  o.lines.every((l) => isObject(l) && isObject(l.item) && typeof l.item.kind === "string" && typeof l.qty === "number") &&
+  typeof o.total === "number" &&
+  typeof o.dueDay === "number" &&
+  typeof o.delivered === "boolean";
+
+const isMaintenance = (m: unknown): boolean => isObject(m) && typeof m.rack === "string" && (m.feed === "A" || m.feed === "B") && typeof m.day === "number";
 
 /** What is wrong with the world's shape, or null. The engine indexes these fields without further checks. */
 function worldProblem(w: unknown): string | null {

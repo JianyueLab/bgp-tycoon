@@ -200,8 +200,13 @@ export function search(query: string): SearchHit[] {
       score += (inTitle ? 10 : 0) + (inTopic ? 8 : 0) + inHeads * 3 + Math.min(inBody, 10);
     }
     if (!all) continue;
-    const line = p.body.split("\n").find((l) => words.some((w) => l.toLowerCase().includes(w)) && !l.startsWith("```")) ?? "";
-    hits.push({ page: p, score, snippet: line.trim() });
+    // The snippet is the first line with the whole phrase, else the first with the most words.
+    const phrase = words.join(" ");
+    const rank = (l: string) => (l.toLowerCase().includes(phrase) ? words.length + 1 : 0) + words.filter((w) => l.toLowerCase().includes(w)).length;
+    let line = "";
+    for (const l of p.body.split("\n")) if (!l.startsWith("```") && rank(l) > rank(line)) line = l;
+    if (words.length > 1 && body.includes(phrase)) score += 20;
+    hits.push({ page: p, score, snippet: line.replace(/^#+\s+/, "").trim() });
   }
   return hits.sort((a, b) => b.score - a.score || pages.indexOf(a.page) - pages.indexOf(b.page));
 }

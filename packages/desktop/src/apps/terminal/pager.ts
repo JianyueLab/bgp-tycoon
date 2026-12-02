@@ -10,12 +10,16 @@ const HINT = "space next, b back, / search, n next match, q quit";
 
 /**
  * Splits `text` into screen rows of at most `cols` characters, breaking at spaces where it can.
- * Continuation rows keep the line's indentation; words longer than a row are cut.
+ * Continuation rows keep the line's indentation, or hang under the last column of a two-column row
+ * (text after a run of two or more spaces, as in help tables); words longer than a row are cut.
  */
 export function wrapLines(text: string, cols: number): string[] {
   const out: string[] = [];
   for (const line of text.replace(/\n$/, "").split("\n")) {
-    const indent = /^ */.exec(line)![0].slice(0, Math.floor(cols / 2));
+    const lead = /^ */.exec(line)![0].length;
+    let hang = lead;
+    if (line.length > cols) for (const m of line.slice(0, cols).matchAll(/\S( {2,})(?=\S)/g)) hang = m.index + 1 + m[1]!.length;
+    const indent = " ".repeat(hang <= Math.floor(cols * 0.6) ? hang : Math.min(lead, Math.floor(cols / 2)));
     let rest = line;
     while (rest.length > cols) {
       const space = rest.lastIndexOf(" ", cols);
@@ -75,7 +79,8 @@ export class Pager {
       for (const ch of key.text) {
         const r = this.#char(ch);
         if (r.done) return { out: out + r.out, done: true };
-        out = r.out;
+        // A key that draws nothing must not discard the redraw of an earlier one.
+        out = r.out || out;
       }
       return { out, done: false };
     }

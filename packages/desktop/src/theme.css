@@ -124,7 +124,8 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .menubar-dropdown { position: absolute; top: 100%; left: 0; z-index: 10000; display: flex; flex-direction: column; min-width: 160px; padding: 2px; background: var(--c-face); box-shadow: 2px 2px 0 var(--c-dark); }
 .menubar-dropdown .menubar-item { text-align: left; padding: 2px 10px; }
 .desktop button.menubar-alert { padding: 0; cursor: pointer; }
-.tb-btn.help { width: 16px; font-size: 10px; line-height: 10px; font-weight: bold; }
+/* Text on the face colour: the title bar's own colour (white when focused) would vanish on it. */
+.tb-btn.help { width: auto; height: 16px; padding: 0 4px; font-size: 12px; line-height: 12px; font-weight: bold; color: var(--c-ink); white-space: nowrap; }
 /* Shared app chrome. */
 .app-col, .manual { display: flex; flex-direction: column; height: calc(100% + 12px); margin: -6px; }
 .app-toolbar, .app-tabs { display: flex; align-items: center; gap: 8px; padding: 2px 4px; background: var(--c-face); border-bottom: 2px solid var(--c-shadow); }

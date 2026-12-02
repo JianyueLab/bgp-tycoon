@@ -144,6 +144,23 @@ test("removing an optic and a cable return them to the inventory; no stock, no c
   expect(ui().queryByRole("dialog")).toBeNull();
 });
 
+test("a cancelled drag drops nothing and leaves no ghost", async () => {
+  setup();
+  await click(await waitFor(() => ui().getByRole("button", { name: "Rack 1" })));
+  await click(ui().getByRole("button", { name: "r1 U20" }));
+  await act(async () => {
+    fireEvent.pointerDown(ui().getByRole("button", { name: "r1 eth3" }), { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 60, clientY: 60 });
+  });
+  expect(document.querySelector(".drag-ghost")).not.toBeNull();
+  await act(async () => {
+    fireEvent.pointerCancel(window);
+    fireEvent.pointerUp(ui().getByRole("button", { name: "p1 port 5" }), { clientX: 60, clientY: 60 });
+  });
+  expect(document.querySelector(".drag-ghost")).toBeNull();
+  expect(ui().queryByRole("dialog")).toBeNull();
+});
+
 test("a cross-connect move is a remote hands ticket listed under Remote hands", async () => {
   setup();
   await click(await waitFor(() => ui().getByRole("button", { name: "Rack 1" })));

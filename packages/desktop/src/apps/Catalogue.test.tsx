@@ -18,7 +18,7 @@ test("lists the catalogue by group; ordering charges cash and lists the order wi
   expect(ui().getByText("No orders yet.")).toBeTruthy();
   const order = ui().getByRole("button", { name: "Order" }) as HTMLButtonElement;
   expect(order.disabled).toBe(true);
-  fireEvent.change(ui().getByLabelText("Quantity of Router, small (1U, 8×SFP+)"), { target: { value: "1" } });
+  fireEvent.change(ui().getByLabelText("Quantity of r-small router (1U, 8×SFP+)"), { target: { value: "1" } });
   fireEvent.change(ui().getByLabelText("Quantity of SFP+-10G-LR"), { target: { value: "3" } });
   expect(ui().getByText("Total $6,180")).toBeTruthy();
   await act(async () => fireEvent.click(order));
@@ -26,8 +26,10 @@ test("lists the catalogue by group; ordering charges cash and lists the order wi
   expect(game.view().cash).toBe(cash - 6180);
   r.rerender(<Catalogue client={client} view={game.view()} />);
   const orders = await waitFor(() => ui().getByRole("table", { name: "Orders" }));
-  expect(within(orders).getAllByRole("row")[1]!.textContent).toBe("o1City1 Datacenter1 × Router, small (1U, 8×SFP+), 3 × SFP+-10G-LR$6,180Due day 4");
-  expect((ui().getByLabelText("Quantity of SFP+-10G-LR") as HTMLInputElement).value).toBe("0");
+  expect(within(orders).getAllByRole("row")[1]!.textContent).toBe("o1City1 Datacenter1 × r-small router (1U, 8×SFP+), 3 × SFP+-10G-LR$6,180Due day 4");
+  // Cleared after ordering: empty, showing the 0 placeholder.
+  const cleared = ui().getByLabelText("Quantity of SFP+-10G-LR") as HTMLInputElement;
+  expect([cleared.value, cleared.placeholder]).toEqual(["", "0"]);
 });
 
 test("a refused order shows the error", async () => {

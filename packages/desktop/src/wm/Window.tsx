@@ -76,7 +76,7 @@ export function Window({
         <span className="title">{win.title}</span>
         {onHelp && (
           <button type="button" className="tb-btn help" aria-label="Help" title="Help: open this app's manual page" onPointerDown={(e) => e.stopPropagation()} onClick={onHelp}>
-            ?
+            ? Help
           </button>
         )}
         <button type="button" className="tb-btn min" aria-label="Minimise" onPointerDown={(e) => e.stopPropagation()} onClick={() => dispatch({ type: "minimize", id })} />

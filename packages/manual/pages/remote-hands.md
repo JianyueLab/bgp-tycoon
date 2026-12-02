@@ -23,7 +23,7 @@ Each job costs $150 and is done in 1 to 2 working days. Working days are Monday 
 
 ## Mistakes
 
-Technicians make mistakes about one time in ten: the cable goes to the port next to the right one, or the wrong PSU is moved. The completion mail says the job is done either way. Always check the result:
+Technicians make mistakes about one time in ten: the cable, optic or cross-connect goes to the port next to the right one, a device is racked one U off, or the right PSU is connected to the other feed. The completion mail says the job is done either way. Always check the result:
 
 - `ip link` and `networkctl` on the router: is the link up?
 - `birdc show protocols`: did the session come up?

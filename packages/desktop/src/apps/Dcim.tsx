@@ -80,19 +80,27 @@ export function Dcim({ client, view, onHelp }: { client: Pick<Client, "dcView" |
       d.moved = true;
       setGhost({ label, x: ev.clientX, y: ev.clientY });
     };
-    const up = (ev: PointerEvent) => {
+    const end = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
       const d = drag.current;
       drag.current = null;
       setGhost(null);
+      return d;
+    };
+    const up = (ev: PointerEvent) => {
+      const d = end();
       if (!d?.moved) return;
       const under = document.elementFromPoint(ev.clientX, ev.clientY) ?? (ev.target instanceof Element ? ev.target : null);
       const target = under?.closest("[data-drop]")?.getAttribute("data-drop");
       if (target) drop(d.payload, JSON.parse(target) as Drop);
     };
+    // The browser took the pointer (scroll, touch gesture, lost focus): abandon the drag without dropping.
+    const cancel = () => void end();
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
   };
 
   const submitDialog = async (e: FormEvent) => {
@@ -269,6 +277,7 @@ export function Dcim({ client, view, onHelp }: { client: Pick<Client, "dcView" |
                 const fs = feeds(r.id);
                 const bad = fs.some((f) => f.tripped);
                 const maint = fs.some((f) => f.maintenance);
+                const n = dc.devices.filter((d) => d.rack === r.id).length;
                 return (
                   <g key={r.id} role="button" tabIndex={0} aria-label={r.name} className={`floor-rack${bad ? " tripped" : maint ? " maintenance" : ""}`} onClick={() => setAt({ rack: r.id, dev: null })} onKeyDown={(e) => e.key === "Enter" && setAt({ rack: r.id, dev: null })}>
                     <rect x={10 + i * 110} y={10} width={95} height={150} />
@@ -276,7 +285,7 @@ export function Dcim({ client, view, onHelp }: { client: Pick<Client, "dcView" |
                       {r.name}
                     </text>
                     <text x={57 + i * 110} y={62} textAnchor="middle" className="small">
-                      {dc.devices.filter((d) => d.rack === r.id).length} devices
+                      {n} {n === 1 ? "device" : "devices"}
                     </text>
                     {fs.map((f, j) => (
                       <text key={f.feed} x={57 + i * 110} y={92 + j * 18} textAnchor="middle" className="small">

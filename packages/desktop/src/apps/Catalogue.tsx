@@ -83,7 +83,9 @@ export function Catalogue({ client, view }: { client: Pick<Client, "catalogue" |
                         type="number"
                         min={0}
                         aria-label={`Quantity of ${e.name}`}
-                        value={qty[itemKey(e)] ?? 0}
+                        // Empty with a 0 placeholder: typing a number replaces it instead of turning 0 into 02.
+                        placeholder="0"
+                        value={qty[itemKey(e)] || ""}
                         onChange={(ev) => setQty({ ...qty, [itemKey(e)]: Math.max(0, Math.floor(Number(ev.target.value) || 0)) })}
                       />
                     </td>

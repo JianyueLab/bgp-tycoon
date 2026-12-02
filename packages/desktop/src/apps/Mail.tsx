@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { MailView } from "../rpc.ts";
 
 export interface Thread {
@@ -32,17 +32,56 @@ export function threads(mail: readonly MailView[]): Thread[] {
   return order.sort((a, b) => last.get(b.id)! - last.get(a.id)!);
 }
 
+const LIST_ITEM = /^ *(?:\d+\.|[-*]) +/;
+/** Shortest line taken as hard-wrapped: the game's mail is wrapped near 110 columns, signatures are short. */
+const WRAPPED_MIN = 60;
+
+/**
+ * Joins hard-wrapped prose lines so the window wraps them at its own width. A line continues the one
+ * before when that one was long, both are prose (no column gaps of two spaces), and it starts at the
+ * paragraph's or list item's text column. Tables, commands, list items and short lines stay as written.
+ */
+export function reflow(body: string): string {
+  const out: string[] = [];
+  /** Text column a continuation must start at; -1 when the open line cannot continue. */
+  let cont = -1;
+  let lastLen = 0;
+  for (const line of body.split("\n")) {
+    const indent = /^ */.exec(line)![0].length;
+    const item = LIST_ITEM.exec(line);
+    const prose = line.trim() !== "" && !/\S {2,}\S/.test(line.slice(indent));
+    if (prose && !item && indent === cont && lastLen >= WRAPPED_MIN) out[out.length - 1] += ` ${line.slice(indent)}`;
+    else {
+      out.push(line);
+      cont = !prose ? -1 : item ? item[0].length : indent;
+    }
+    lastLen = line.length;
+  }
+  return out.join("\n");
+}
+
 /** Mail app: thread list above, the selected thread below; opening a thread marks it read. */
 export function Mail({ mail, onRead }: { mail: readonly MailView[]; onRead: (id: string) => void }) {
   const list = threads(mail);
   const [selected, setSelected] = useState<string | null>(null);
+  /** Message to show first when a thread opens: its first unread one, else its latest. */
+  const [focus, setFocus] = useState<string | null>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
   const thread = list.find((t) => t.id === selected) ?? null;
   const unread = mail.filter((m) => !m.read).length;
 
   const open = (t: Thread) => {
     setSelected(t.id);
+    setFocus((t.messages.find((m) => !m.read) ?? t.messages.at(-1)!).id);
     for (const m of t.messages) if (!m.read) onRead(m.id);
   };
+
+  // Scrolls only the thread pane (scrollIntoView would also move the desktop).
+  useLayoutEffect(() => {
+    const pane = threadRef.current;
+    const el = focus ? pane?.querySelector(`[data-mail="${focus}"]`) : null;
+    if (pane && el) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+  }, [selected, focus]);
 
   return (
     <div className="mail">
@@ -62,17 +101,17 @@ export function Mail({ mail, onRead }: { mail: readonly MailView[]; onRead: (id:
           </li>
         ))}
       </ul>
-      <div className="mail-thread" aria-label="Thread">
+      <div className="mail-thread" aria-label="Thread" ref={threadRef}>
         {thread ? (
           thread.messages.map((m) => (
-            <article key={m.id} className="mail-message">
+            <article key={m.id} className="mail-message" data-mail={m.id}>
               <header>
                 <div className="mail-message-subject">{m.subject}</div>
                 <div>From: {m.from}</div>
                 <div>To: {m.to}</div>
                 <div>Day {m.day}</div>
               </header>
-              <pre>{m.body}</pre>
+              <pre>{reflow(m.body)}</pre>
             </article>
           ))
         ) : (

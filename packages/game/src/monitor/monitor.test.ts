@@ -59,22 +59,30 @@ describe("monitor", () => {
     const g = createGame();
     g.newGame(3);
     const s = decodeState(g.save());
-    s.dc.inventory.push({ dc: "city1", item: { kind: "cable", fibre: "MMF", lengthM: 3 }, qty: 1 });
+    s.dc.inventory.push({ dc: "city1", item: { kind: "cable", fibre: "MMF", lengthM: 3 }, qty: 2 });
     s.dc.racks[0]!.pdus.B.maxW = 100;
     g.load(encodeState(s));
-    // An LR optic over multi-mode fibre into a panel port that carries nothing: no path, no rx.
+    // An LR optic over multi-mode fibre into a panel port that carries nothing; eth2 is not configured, so it is dark on purpose.
     g.dcAct({ kind: "cable", id: "x", a: { kind: "port", dev: "r1", port: "eth2" }, b: { kind: "panel", panel: "p1", port: 9 }, fibre: "MMF", lengthM: 3 });
     g.dcAct({ kind: "power", dev: "r1", psu: 0, feed: "B" });
     g.endDay();
     expect(firing(g).sort()).toEqual(["pdu-trip rack1:B firing", "single-fed r1 firing"]);
     g.dcAct({ kind: "power", dev: "r1", psu: 1, feed: "A" });
-    g.dcAct({ kind: "uncable", cable: "x" });
+    // Both ports configured (admin up): eth2's cable leads nowhere, eth1 is re-patched over the wrong fibre.
+    g.writeFile("r1", "/etc/systemd/network/10-eth1.network", ETH1_NETWORK);
+    g.writeFile("r1", "/etc/systemd/network/20-eth2.network", "[Match]\nName=eth2\n");
+    g.shell("r1", "t1", "networkctl reload");
     g.dcAct({ kind: "uncable", cable: "c-upa" });
     g.dcAct({ kind: "cable", id: "y", a: { kind: "port", dev: "r1", port: "eth1" }, b: { kind: "panel", panel: "p1", port: 1 }, fibre: "MMF", lengthM: 3 });
     g.endDay();
-    expect(firing(g)).toContain("optical-los r1:eth1 firing");
-    expect(g.monitorView().alerts.find((a) => a.rule === "optical-los")?.detail).toBe("LOS (wrong fibre)");
-    expect(g.monitorView().samples.at(-1)?.rx["r1:eth1"]).toBe(-40);
+    const los = () => Object.fromEntries(g.monitorView().alerts.filter((a) => a.rule === "optical-los" && a.state === "firing").map((a) => [a.target, a.detail]));
+    expect(los()).toEqual({ "r1:eth1": "LOS (wrong fibre)", "r1:eth2": "LOS (nothing at the far end)" });
+    expect(g.monitorView().samples.at(-1)?.rx).toEqual({ "r1:eth1": -40, "r1:eth2": -40 });
+    // Shutting the port clears its alert.
+    g.writeFile("r1", "/etc/systemd/network/20-eth2.network", "[Match]\nName=eth2\n\n[Link]\nActivationPolicy=down\n");
+    g.shell("r1", "t1", "networkctl reload");
+    g.endDay();
+    expect(Object.keys(los())).toEqual(["r1:eth1"]);
   });
 
   test(`samples keep the last ${SAMPLE_DAYS} days`, () => {

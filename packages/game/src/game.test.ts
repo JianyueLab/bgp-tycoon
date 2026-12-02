@@ -291,6 +291,12 @@ describe("saves", () => {
       ["a mail message is malformed", (s) => (s.mail[0].read = "no")],
       ["the datacenter state is malformed", (s) => (s.dc.cables = null)],
       ["the remote hands stream is malformed", (s) => (s.rng.remoteHands = {})],
+      ["the scenario step is malformed", (s) => (s.scenario.step = 11)],
+      ["the scenario is malformed", (s) => (s.scenario.hit = null)],
+      ["the scenario is malformed", (s) => (s.scenario.maintenanceDay = "soon")],
+      ["a remote hands ticket is malformed", (s) => s.tickets.push({ id: "rh1", action: null, dueDay: 2, done: false, wrong: null })],
+      ["an order is malformed", (s) => s.orders.push({ id: "o1", dc: "city1", lines: [{ qty: 1 }], total: 1, dueDay: 4, delivered: false })],
+      ["a maintenance window is malformed", (s) => s.maintenance.push({ rack: "rack1", feed: "C", day: 5 })],
     ];
     const g = createGame();
     g.newGame(1);

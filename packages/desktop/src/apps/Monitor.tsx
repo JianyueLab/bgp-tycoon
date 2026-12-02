@@ -26,6 +26,29 @@ export function percentile95(values: readonly number[]): number {
 /** `dev:iface` → `dev iface`. */
 const portText = (p: string) => p.replace(/:(?=[^:]*$)/, " ");
 const linkText = (key: string) => key.split("|").map(portText).join(" ↔ ");
+/** `bgp:r1:upstream_b` → `r1 BGP upstream_b`; `ospf:r1:eth3:v2` → `r1 OSPFv2 eth3`. */
+function sessionText(key: string): string {
+  const [type, dev, name, v] = key.split(":");
+  return type === "bgp" ? `${dev} BGP ${name}` : `${dev} OSPF${v ?? ""} ${name}`;
+}
+
+/** An alert target as people read it, by rule. */
+export function targetText(a: Pick<Alert, "rule" | "target">): string {
+  switch (a.rule) {
+    case "link-utilisation":
+      return linkText(a.target);
+    case "session-down":
+      return sessionText(a.target);
+    case "optical-los":
+    case "optical-abnormal":
+      return portText(a.target);
+    case "rack-power":
+    case "pdu-trip":
+      return a.target.replace(/:(A|B)$/, " feed $1");
+    case "single-fed":
+      return a.target;
+  }
+}
 
 function TrafficChart({ linkKey, samples }: { linkKey: string; samples: Sample[] }) {
   const W = 540;
@@ -117,7 +140,9 @@ export function Monitor({ client, view }: { client: Pick<Client, "monitorView" |
   };
   const noSamples = <p className="muted">No samples yet. Monitor takes one sample at the end of each day.</p>;
   const linkKeys = [...new Set(samples.flatMap((s) => Object.keys(s.links)))].sort();
-  const sessionKeys = [...new Set(samples.flatMap((s) => Object.keys(s.sessions)))].sort();
+  // Sessions configured today, plus lost ones still alerting (a lost OSPF neighbour leaves the sample).
+  const downKeys = alerts.filter((a) => a.rule === "session-down" && a.state !== "resolved").map((a) => a.target);
+  const sessionKeys = [...new Set([...Object.keys(latest?.sessions ?? {}), ...downKeys])].sort();
   const racks = latest ? [...new Set(Object.keys(latest.feeds).map((k) => k.slice(0, k.lastIndexOf(":"))))] : [];
 
   return (
@@ -159,7 +184,7 @@ export function Monitor({ client, view }: { client: Pick<Client, "monitorView" |
                   <tr key={a.id} className={`alert ${a.state}${a.severity === "critical" && a.state !== "resolved" ? " critical" : ""}`}>
                     <td>{a.severity}</td>
                     <td>{RULE_NAMES[a.rule]}</td>
-                    <td>{a.rule.startsWith("link") ? linkText(a.target) : a.target}</td>
+                    <td>{targetText(a)}</td>
                     <td>{a.detail}</td>
                     <td>day {a.since}</td>
                     <td>{a.state === "resolved" ? `resolved day ${a.resolvedDay}` : a.state}</td>

@@ -62,6 +62,10 @@ describe("index", () => {
   test("search ranks title and topic hits first and needs every word", () => {
     const hits = search("next hop self");
     expect(hits[0]!.page.slug).toBe("ibgp");
+    // Snippets show the phrase, not a line where "self" is part of "itself".
+    expect(hits.find((h) => h.page.slug === "second-router")!.snippet).toContain("next hop self");
+    // A heading snippet loses its Markdown marks.
+    expect(hits[0]!.snippet).toBe("Next hop self");
     expect(search("ospf cost").every((h) => /ospf/i.test(h.page.body) && /cost/i.test(h.page.body))).toBe(true);
     expect(search("zzzzqqq")).toEqual([]);
     expect(search("  ")).toEqual([]);
