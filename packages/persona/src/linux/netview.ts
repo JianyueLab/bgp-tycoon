@@ -2,8 +2,8 @@ import type { IpAddr, Route } from "@bgp-tycoon/net";
 
 /**
  * What the network-dependent commands (`ip`, `ping`, `traceroute`, `mtr`, `networkctl`, `birdc show`)
- * need to know about the computed network, seen from one device. The game builds it from `computeNet`;
- * tests stub it.
+ * need to know about the computed network, seen from one device. The game builds it with `netView`
+ * (`net-adapter.ts`) from `computeNet`; tests may stub it.
  */
 export interface NetView {
   /** This device's interfaces as the network sees them (topology interfaces, then `lo` if configured). */
@@ -25,22 +25,29 @@ export interface IfaceView {
   oper: boolean;
   mtu: number;
   addrs: { addr: IpAddr; len: number }[];
+  /** `52:54:00:xx:xx:xx`; the IPv6 link-local address derives from it. */
+  mac: string;
 }
 
 export interface SessionView {
   name: string;
   state: "Idle" | "Connect" | "Active" | "Established";
-  /** Reason or detail shown in `birdc show protocols` (e.g. "Bad peer AS"). */
+  /** Reason or detail shown in `birdc show protocols` (e.g. "Socket: Connection refused"); empty when Established. */
   info: string;
+  /** Neighbour's router id once Established. */
+  neighborId: number | null;
+  /** Route counts per negotiated family; empty unless Established. */
+  routes: { af: 4 | 6; imported: number; filtered: number; exported: number; preferred: number }[];
 }
 
 export interface OspfNeighborView {
   version: 2 | 3;
   routerId: number;
   iface: string;
-  /** Neighbour's interface address (v3: link address stand-in). */
+  /** Neighbour's interface address (v3: its link-local address). */
   addr: IpAddr;
-  state: "Full" | "Init" | "Down";
+  /** `ExStart`: the adjacency never forms (MTU mismatch). */
+  state: "Full" | "ExStart";
 }
 
 export interface TraceView {
@@ -49,8 +56,8 @@ export interface TraceView {
    * `unreachable`: the last hop answered "destination unreachable". `timeout`: packets vanish after the last hop.
    */
   outcome: "reached" | "noRoute" | "unreachable" | "timeout";
-  /** Answering routers in order, ending with `dst` when reached. Round-trip time from this device. */
-  hops: { addr: IpAddr; rttMs: number }[];
+  /** Routers in order, ending with `dst` when reached; `addr: null` for one that did not answer. Round-trip time from this device. */
+  hops: { addr: IpAddr | null; rttMs: number }[];
 }
 
 /** A device whose network has not been computed: nothing up, nothing routed. */
@@ -61,3 +68,16 @@ export const EMPTY_NET: NetView = {
   ospfNeighbors: () => [],
   trace: () => ({ outcome: "noRoute", hops: [] }),
 };
+
+/** QEMU-style MAC of a device's interface: device number and interface number (1-based, `lo` excluded). */
+export function macOf(devIndex: number, ifaceIndex: number): string {
+  const hex = (n: number) => (n & 0xff).toString(16).padStart(2, "0");
+  return `52:54:00:${hex(devIndex >> 8)}:${hex(devIndex)}:${hex(ifaceIndex)}`;
+}
+
+/** EUI-64 IPv6 link-local address of a MAC (`fe80::5054:ff:fe00:102`). */
+export function linkLocal(mac: string): bigint {
+  const b = mac.split(":").map((x) => Number.parseInt(x, 16));
+  const bytes = [b[0]! ^ 0x02, b[1]!, b[2]!, 0xff, 0xfe, b[3]!, b[4]!, b[5]!];
+  return (0xfe80n << 112n) | bytes.reduce((acc, x) => (acc << 8n) | BigInt(x), 0n);
+}

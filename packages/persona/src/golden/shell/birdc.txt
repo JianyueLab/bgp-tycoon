@@ -17,7 +17,16 @@ BIRD 2.15 ready.
 Name       Proto      Table      State  Since         Info
 upstream_b BGP        ---        start  00:00:00      Active        Socket: Connection refused
   BGP state:          Active
+    Neighbor address: 198.51.100.4
+    Neighbor AS:      64700
+    Local AS:         64512
     Last error:       Socket: Connection refused
+  Channel ipv4
+    State:          DOWN
+    Table:          master4
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  REJECT
 
 $ birdc show route
 BIRD 2.15 ready.
@@ -75,9 +84,6 @@ Table master4:
 	via 198.51.100.0 on eth1
 $ birdc show ospf neighbors
 BIRD 2.15 ready.
-ospf2:
-Router ID   	Pri	     State     	DTime	Interface  Router IP
-10.0.0.2    	  1	Full/PtP      	30.000	eth2       10.0.0.2
 $ birdc show ospf
 BIRD 2.15 ready.
 syntax error, unexpected END

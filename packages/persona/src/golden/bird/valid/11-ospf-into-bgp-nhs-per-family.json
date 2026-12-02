@@ -1,0 +1,61 @@
+{
+  "routerId": "10.255.0.1",
+  "protocols": [
+    "ospf1 OSPF v2",
+    "core BGP"
+  ],
+  "statics": [],
+  "ospf": [
+    {
+      "version": 2,
+      "areas": [
+        {
+          "id": "0.0.0.0",
+          "ifaces": [
+            "eth3 cost 10",
+            "lo cost 10 passive"
+          ]
+        }
+      ]
+    }
+  ],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "core",
+        "peer": "10.255.0.2 AS64512",
+        "source": "10.255.0.1",
+        "flags": [
+          "multihop"
+        ],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = ospf"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "nextHopSelf": true
+          },
+          {
+            "af": 6,
+            "import": "all",
+            "export": "all"
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [],
+  "originateOspf": true
+}

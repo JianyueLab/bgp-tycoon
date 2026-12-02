@@ -55,10 +55,16 @@ export function describeBird(c: BirdConfig): unknown {
         name: s.name,
         peer: `${formatIp(s.peer)} AS${s.peerAs}`,
         source: s.source === null ? null : formatIp(s.source),
-        flags: [s.multihop && "multihop", s.rrClient && "rr-client", s.nextHopSelf && "next-hop-self"].filter(Boolean),
-        families: s.families.map((f) => ({ af: f.af, import: describePolicy(f.import), export: describePolicy(f.export) })),
+        flags: [s.multihop && "multihop", s.rrClient && "rr-client"].filter(Boolean),
+        families: s.families.map((f) => ({
+          af: f.af,
+          import: describePolicy(f.import),
+          export: describePolicy(f.export),
+          ...(f.nextHopSelf ? { nextHopSelf: true } : {}),
+        })),
       })),
     },
     originate: c.originate.map(formatPrefix),
+    originateOspf: c.originateOspf,
   };
 }

@@ -2,7 +2,7 @@ import { afOf, formatIp } from "@bgp-tycoon/net";
 import { appliedNetworkFiles, birdConfigure, networkdReload } from "./apply.ts";
 import { BIRD_LOG, type Files } from "./fs.ts";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
-import type { IfaceView } from "./netview.ts";
+import { linkLocal, type IfaceView } from "./netview.ts";
 
 interface LinkRow {
   idx: number;
@@ -39,7 +39,8 @@ function table(header: string[], rows: string[][]): string[] {
 }
 
 function linkStatus(row: LinkRow, networkFile: string | undefined): string[] {
-  const addrs = [...(row.name === "lo" ? [{ addr: 0x7f000001, len: 8 }] : []), ...(row.view?.addrs ?? []), ...(row.name === "lo" ? [{ addr: 1n, len: 128 }] : [])].sort(
+  const ll = row.name !== "lo" && row.view?.oper ? [{ addr: linkLocal(row.view.mac), len: 64 }] : [];
+  const addrs = [...(row.name === "lo" ? [{ addr: 0x7f000001, len: 8 }] : []), ...(row.view?.addrs ?? []), ...(row.name === "lo" ? [{ addr: 1n, len: 128 }] : []), ...ll].sort(
     (a, b) => afOf(a.addr) - afOf(b.addr),
   );
   const out = [

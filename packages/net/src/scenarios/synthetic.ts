@@ -66,7 +66,7 @@ export function synthetic50(): Lab {
     lab.device(rem, 64600 + k);
     const border = k * 3;
     const sessions = lab.peer(`${up}:e0`, `r${border}:u${k}`, `198.51.100.${k * 2}/31`, `2001:db8:ffff::${(k * 2).toString(16)}/127`);
-    for (const s of sessions) s.families.push({ af: 6, import: all, export: all });
+    for (const s of sessions) s.families.push({ af: 6, import: all, export: all, nextHopSelf: false });
     // upstream link nets are passive in OSPF so reflected routes resolve their next hop
     lab.ospf(`r${border}:u${k}`, 2, 1, { passive: true });
     lab.ospf(`r${border}:u${k}`, 3, 1, { passive: true });
@@ -74,8 +74,8 @@ export function synthetic50(): Lab {
     // prefer lower-numbered upstreams a little
     for (const f of sessions[1].families) f.import = { kind: "rules", rules: [{ match: [], actions: [{ kind: "localPref", value: 150 - k }], terminal: "accept" }], default: "reject" };
     const [toRem, toUp] = lab.peer(`${up}:e1`, `${rem}:e0`, `10.${100 + k}.0.0/31`, `2001:db8:e${k}::/127`);
-    toRem.nextHopSelf = true;
-    for (const s of [toRem, toUp]) s.families.push({ af: 6, import: all, export: all });
+    for (const s of [toRem, toUp]) s.families.push({ af: 6, import: all, export: all, nextHopSelf: false });
+    Lab.nextHopSelf(true, toRem);
     lab.originate(up, `198.51.100.${k * 2}/31`);
     // the loopback sits in a more-specific only this remote announces
     lab.iface(`${rem}:lo`, `${16 + k * 16}.${k}.0.1/32`);
@@ -88,7 +88,7 @@ export function synthetic50(): Lab {
     const homes = j % 3 === 0 ? [j % B, (j + 1) % B] : [j % B];
     homes.forEach((h, idx) => {
       const sessions = lab.peer(`${c}:e${idx}`, `r${h}:k${j}`, `100.64.${j}.${idx * 2}/31`, `2001:db8:c${j.toString(16)}::${(idx * 2).toString(16)}/127`);
-      for (const s of sessions) s.families.push({ af: 6, import: all, export: all });
+      for (const s of sessions) s.families.push({ af: 6, import: all, export: all, nextHopSelf: false });
       for (const f of sessions[1].families) f.import = fromCustomer;
       lab.ospf(`r${h}:k${j}`, 2, 1, { passive: true });
       lab.ospf(`r${h}:k${j}`, 3, 1, { passive: true });

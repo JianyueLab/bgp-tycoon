@@ -103,9 +103,9 @@ export function stubNet(overrides: Partial<NetView> = {}): NetView {
   };
   return {
     ifaces: () => [
-      { name: "eth1", admin: true, oper: true, mtu: 1500, addrs: [cidr("198.51.100.1/31"), cidr("2001:db8:ffff::1/127")] },
-      { name: "eth2", admin: true, oper: false, mtu: 1500, addrs: [] },
-      { name: "lo", admin: true, oper: true, mtu: 65536, addrs: [cidr("203.0.113.1/32")] },
+      { name: "eth1", admin: true, oper: true, mtu: 1500, addrs: [cidr("198.51.100.1/31"), cidr("2001:db8:ffff::1/127")], mac: "52:54:00:00:01:01" },
+      { name: "eth2", admin: true, oper: false, mtu: 1500, addrs: [], mac: "52:54:00:00:01:02" },
+      { name: "lo", admin: true, oper: true, mtu: 65536, addrs: [cidr("203.0.113.1/32")], mac: "00:00:00:00:00:00" },
     ],
     routes: () => [
       route("198.51.100.0/31", "direct", "direct", { kind: "iface", iface: "eth1", via: null }, true),
@@ -131,8 +131,8 @@ export function stubNet(overrides: Partial<NetView> = {}): NetView {
       }),
     ],
     sessions: () => [
-      { name: "upstream_a", state: "Established", info: "" },
-      { name: "upstream_b", state: "Active", info: "Socket: Connection refused" },
+      { name: "upstream_a", state: "Established", info: "", neighborId: ip("100.64.0.1") as number, routes: [{ af: 4, imported: 1, filtered: 0, exported: 1, preferred: 1 }] },
+      { name: "upstream_b", state: "Active", info: "Socket: Connection refused", neighborId: null, routes: [] },
     ],
     ospfNeighbors: () => [{ version: 2, routerId: ip("10.0.0.2") as number, iface: "eth2", addr: ip("10.0.0.2"), state: "Full" }],
     trace: (dst) => traces[formatIp(dst)] ?? { outcome: "noRoute", hops: [] },

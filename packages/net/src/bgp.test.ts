@@ -130,7 +130,7 @@ describe("sessions", () => {
 
   test("families are the intersection of both sides", () => {
     const { lab, r1Side } = upstream();
-    r1Side.families.push({ af: 6, import: { kind: "all" }, export: { kind: "all" } });
+    r1Side.families.push({ af: 6, import: { kind: "all" }, export: { kind: "all" }, nextHopSelf: false });
     expect(sess(net(lab), "r1", "a").families.map((f) => f.af)).toEqual([4]);
   });
 
@@ -139,7 +139,7 @@ describe("sessions", () => {
     lab.device("r1", 64512);
     lab.device("a", 64600);
     const [aSide, r1Side] = lab.peer("a:eth1", "r1:eth1", "198.51.100.0/31", "2001:db8:ffff::/127");
-    for (const s of [aSide, r1Side]) s.families.push({ af: 6, import: { kind: "all" }, export: { kind: "all" } });
+    for (const s of [aSide, r1Side]) s.families.push({ af: 6, import: { kind: "all" }, export: { kind: "all" }, nextHopSelf: false });
     lab.announce("a", "2001:db8:200::/48");
     const n = net(lab);
     expect(sess(n, "r1", "a").families.map((f) => f.af)).toEqual([4, 6]);
@@ -270,8 +270,7 @@ describe("best path", () => {
     lab.peer("a:eth1", "r1:eth1", "198.51.100.0/31");
     lab.peer("b:eth1", "r2:eth1", "198.51.100.2/31");
     const [r1r2, r2r1] = lab.peer("r1:eth2", "r2:eth2", "10.0.0.0/31");
-    r1r2.nextHopSelf = true;
-    r2r1.nextHopSelf = true;
+    Lab.nextHopSelf(true, r1r2, r2r1);
     lab.announce("a", P);
     lab.announce("b", P);
     const n = net(lab);
@@ -355,9 +354,35 @@ describe("iBGP propagation", () => {
     const [r] = bgpRoutes(n, "r2");
     expect(r).toMatchObject({ best: false, nexthop: { kind: "unreachable" }, bgp: { igpMetric: null, nextHop: ip("198.51.100.0") } });
     expect(via(n, "r2")).toBeNull();
-    lab.cfg("r1").bgp!.sessions[1]!.nextHopSelf = true;
+    Lab.nextHopSelf(true, lab.cfg("r1").bgp!.sessions[1]!);
     n = net(lab);
     expect(bgpRoutes(n, "r2")[0]).toMatchObject({ best: true, nexthop: { kind: "iface", iface: "eth1", via: ip("10.0.0.0") }, bgp: { nextHop: ip("10.255.0.1"), igpMetric: 10 } });
+  });
+
+  test("next-hop-self is per family", () => {
+    // a (AS64600) – r1 – r2 (AS64512, iBGP over the r1–r2 link); a announces P and P6 over one dual-stack session
+    const lab = new Lab();
+    lab.device("a", 64600);
+    lab.device("r1", 64512);
+    lab.device("r2", 64512);
+    const both = (s: BgpSession, nhs4: boolean, nhs6: boolean) => {
+      s.families = [
+        { af: 4, import: { kind: "all" }, export: { kind: "all" }, nextHopSelf: nhs4 },
+        { af: 6, import: { kind: "all" }, export: { kind: "all" }, nextHopSelf: nhs6 },
+      ];
+    };
+    const [aR1, r1A] = lab.peer("a:eth1", "r1:eth1", "198.51.100.0/31", "2001:db8:ffff::/127");
+    both(aR1, false, false);
+    both(r1A, false, false);
+    const [r1R2, r2R1] = lab.peer("r1:eth2", "r2:eth1", "10.0.0.0/31", "fd00::/127");
+    both(r1R2, true, false);
+    both(r2R1, false, false);
+    lab.announce("a", P, "2001:db8:1::/48");
+    const n = net(lab);
+    expect(bgpRoutes(n, "r2")[0]).toMatchObject({ best: true, bgp: { nextHop: ip("10.0.0.0") } });
+    expect(bgpRoutes(n, "r2", "2001:db8:1::/48")[0]).toMatchObject({ best: false, nexthop: { kind: "unreachable" }, bgp: { nextHop: ip("2001:db8:ffff::") } });
+    both(r1R2, true, true);
+    expect(bgpRoutes(net(lab), "r2", "2001:db8:1::/48")[0]).toMatchObject({ best: true, bgp: { nextHop: ip("fd00::") } });
   });
 
   test("split horizon: iBGP routes are not passed to iBGP peers", () => {
@@ -384,6 +409,29 @@ describe("iBGP propagation", () => {
     expect(via(n, "r3")).toBe("r2");
     // r1 does not take its own route back
     expect(bgpRoutes(n, "r1").map((x) => x.proto)).toEqual(["a"]);
+  });
+});
+
+describe("OSPF routes offered to BGP", () => {
+  test("only with originateOspf, and the export policy still decides", () => {
+    // r2 advertises its loopback to r1 over OSPF; r1 exports OSPF routes to upstream a
+    const { lab, r1Side } = upstream();
+    lab.device("r2", 64512);
+    lab.p2p("r1:eth2", "r2:eth1", "10.0.0.0/31");
+    lab.ospf("r1:eth2", 2);
+    lab.ospf("r2:eth1", 2);
+    lab.iface("r2:lo", "10.255.0.2/32");
+    lab.ospf("r2:lo", 2, 0, { passive: true });
+    setExport(r1Side, rules({ match: [{ kind: "source", source: "ospf" }] }));
+    const atA = (n: NetState) => (n.rib.get("a") ?? []).filter((r) => r.source === "bgp").map((r) => formatPrefix(r.prefix));
+    expect(atA(net(lab))).toEqual([]);
+    lab.cfg("r1").originateOspf = true;
+    const n = net(lab);
+    // the connected r1–r2 net is a direct route on r1, so it is not offered
+    expect(atA(n)).toEqual(["10.255.0.2/32"]);
+    expect(bgpRoutes(n, "a", "10.255.0.2/32")[0]!.bgp).toMatchObject({ origin: "incomplete", asPath: [64512] });
+    setExport(r1Side, rules({ match: [{ kind: "source", source: "static" }] }));
+    expect(atA(net(lab))).toEqual(["203.0.113.0/24"]);
   });
 });
 

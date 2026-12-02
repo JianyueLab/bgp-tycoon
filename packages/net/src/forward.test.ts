@@ -64,8 +64,8 @@ function m1(withB: boolean) {
     lab.session("r1", `${up}v6`, formatIp(v6), asn);
     lab.originate(up, v4, `${formatIp(v6)}/127`);
     const [toRem, toUp] = lab.peer(`${up}:eth2`, `rem${up}:eth1`, `10.${i}.0.0/31`, `2001:db8:e${i}::/127`);
-    toRem.nextHopSelf = true;
-    for (const s of [toRem, toUp]) s.families.push({ af: 6, import: all, export: all });
+    for (const s of [toRem, toUp]) s.families.push({ af: 6, import: all, export: all, nextHopSelf: false });
+    Lab.nextHopSelf(true, toRem);
     lab.iface(`rem${up}:lo`, "192.0.2.1/32");
     lab.announce(`rem${up}`, ...aggregates);
   });

@@ -43,6 +43,7 @@ export interface BirdConfig {
   ospf: OspfInstance[];
   bgp: { localAs: number; sessions: BgpSession[] } | null;
   originate: Prefix[];
+  originateOspf: boolean;
   protocols: ProtocolInfo[];
 }
 
@@ -647,6 +648,8 @@ function compile(stmts: Stmt[], ctx: BirdContext): BirdConfig {
     ospf,
     bgp: localAs ? { localAs: localAs.as, sessions } : null,
     originate: [...originate.values()].sort(comparePrefix),
+    // OSPF routes are in BIRD's table, so BGP export filters see them.
+    originateOspf: ospf.length > 0,
     protocols,
   };
 }
@@ -686,6 +689,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
       // RFC 8212: eBGP without explicit filters imports and exports nothing.
       import: ch?.import ? c.policy(ch.import) : { kind: ebgp ? "none" : "all" },
       export: ch?.export ? c.policy(ch.export) : { kind: "none" },
+      nextHopSelf: ch?.nextHopSelf ?? false,
     });
   }
   return {
@@ -697,7 +701,6 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
       source,
       multihop: multihop ?? !ebgp,
       rrClient,
-      nextHopSelf: [...channels.values()].some((ch) => ch.nextHopSelf),
       families,
     },
   };
