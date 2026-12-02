@@ -200,7 +200,17 @@ export function App({
     const close = () => dispatch({ type: "close", id: w.id });
     switch (w.app) {
       case "terminal":
-        return <Terminal client={client} devices={view?.devices ?? []} fontSize={settings.fontSize} onEffect={onEffect} onClose={close} ssh={w.props.ssh} />;
+        return (
+          <Terminal
+            client={client}
+            devices={view?.devices ?? []}
+            fontSize={settings.fontSize}
+            onEffect={onEffect}
+            onClose={close}
+            ssh={w.props.ssh}
+            onSshUsed={() => dispatch({ type: "show", id: w.id, props: {} })}
+          />
+        );
       case "editor":
         return <Editor client={client} devId={w.props.devId ?? ""} path={w.props.path ?? ""} readOnly={w.props.readOnly === "1"} fontSize={settings.fontSize} onClose={close} />;
       case "mail":

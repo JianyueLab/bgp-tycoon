@@ -129,6 +129,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 /* Shared app chrome. */
 .app-col, .manual { display: flex; flex-direction: column; height: calc(100% + 12px); margin: -6px; }
 .app-toolbar, .app-tabs { display: flex; align-items: center; gap: 8px; padding: 2px 4px; background: var(--c-face); border-bottom: 2px solid var(--c-shadow); }
+.app-tabs > * { white-space: nowrap; flex: none; }
 .desktop .app-toolbar button, .desktop .app-tabs button, .desktop .actions button, .desktop .grid button, .desktop .rack-side button { background: var(--c-face); padding: 0 8px; cursor: pointer; }
 .desktop button:disabled { color: var(--c-shadow); cursor: default; }
 .desktop .app-tabs [role="tab"][aria-selected="true"] { border-color: var(--c-dark) var(--c-light) var(--c-light) var(--c-dark); font-weight: bold; }

@@ -79,7 +79,8 @@ test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual 
 });
 
 test("Map opens from the launcher; its device menu opens DCIM on the router, ssh in a Terminal and Monitor for the router", async () => {
-  render(<App client={directClient(testGame())} store={new MemorySaveStore()} />);
+  const store = new MemorySaveStore();
+  render(<App client={directClient(testGame())} store={store} autosaveDelayMs={0} />);
   await launch("Map");
   const map = ui().getByRole("dialog", { name: "Map" });
   const pick = async (item: string) => {
@@ -93,6 +94,12 @@ test("Map opens from the launcher; its device menu opens DCIM on the router, ssh
   await pick("ssh");
   const term = ui().getByRole("dialog", { name: "Terminal" });
   await waitFor(() => expect(within(term).getByRole("tab").textContent).toBe("r1.city1"));
+  // The ssh request is consumed: a saved layout reopens the Terminal without logging in again.
+  await waitFor(async () => {
+    const layout = (await store.get(AUTOSAVE))!.layout;
+    expect(layout).toContain('"app":"terminal"');
+    expect(layout).not.toContain('"ssh"');
+  });
   await pick("Monitor");
   const monitor = ui().getByRole("dialog", { name: "Monitor" });
   await waitFor(() => within(monitor).getByText("Device: r1"));
