@@ -1,3 +1,4 @@
+import { parsePrefix } from "@bgp-tycoon/net";
 import { STATE_VERSION, type GameState } from "./state.ts";
 
 /**
@@ -27,7 +28,7 @@ export function decodeState(data: string): GameState {
   if (typeof s.day !== "number" || typeof s.cash !== "number" || !s.world || !Array.isArray(s.mail) || !s.scenario || !Array.isArray(s.ledger)) {
     throw new Error("save is incomplete");
   }
-  if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance)) throw new Error("save is incomplete");
+  if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new Error("save is incomplete");
   const problem =
     worldProblem(s.world) ??
     (s.mail.every(isMail) ? null : "a mail message is malformed") ??
@@ -38,7 +39,9 @@ export function decodeState(data: string): GameState {
     (s.orders.every(isOrder) ? null : "an order is malformed") ??
     (s.maintenance.every(isMaintenance) ? null : "a maintenance window is malformed") ??
     monitorProblem(s.monitor) ??
-    financeProblem(s.finance);
+    financeProblem(s.finance) ??
+    registryProblem(s.registry) ??
+    businessProblem(s.business, s.finance);
   if (problem) throw new Error(`save is damaged: ${problem}`);
   return s as GameState;
 }
@@ -46,8 +49,15 @@ export function decodeState(data: string): GameState {
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
+const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract" };
+
 function isMail(m: unknown): boolean {
-  return isObject(m) && ["id", "thread", "from", "to", "subject", "body"].every((k) => typeof m[k] === "string") && typeof m.day === "number" && typeof m.read === "boolean";
+  if (!isObject(m) || !["id", "thread", "from", "to", "subject", "body"].every((k) => typeof m[k] === "string") || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
+  if (!("action" in m) || m.action === undefined) return true;
+  const a = m.action;
+  if (!isObject(a) || typeof a.kind !== "string" || !Object.hasOwn(MAIL_ACTIONS, a.kind)) return false;
+  const field = MAIL_ACTIONS[a.kind]!;
+  return Object.keys(a).length === 2 && typeof a[field] === "string";
 }
 
 function scenarioProblem(sc: unknown): string | null {
@@ -131,5 +141,94 @@ function financeProblem(f: Record<string, unknown>): string | null {
   if (!Array.isArray(f.bills) || !f.bills.every(isBill)) return "a finance bill is malformed";
   const over = f.gameOver;
   if (typeof f.belowZeroDays !== "number" || !(over === null || (isObject(over) && typeof over.day === "number" && typeof over.reason === "string"))) return "the finance state is malformed";
+  return null;
+}
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isPrefix = (v: unknown): boolean => typeof v === "string" && parsePrefix(v) !== null;
+const orNull = (v: unknown, f: (x: unknown) => boolean): boolean => v === null || f(v);
+const isStr = (v: unknown): boolean => typeof v === "string";
+const oneOf = (v: unknown, values: readonly unknown[]): boolean => values.includes(v);
+const listOf = (v: unknown, f: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(f);
+const isStream = (v: unknown): boolean => isObject(v) && isNum(v.state);
+
+function registryProblem(r: Record<string, unknown>): string | null {
+  if (!isNum(r.asn) || !isNum(r.nextApp) || !isStream(r.rng)) return "the registry state is malformed";
+  if (!listOf(r.allocations, (a) => isObject(a) && isPrefix(a.prefix) && isNum(a.day))) return "a registry allocation is malformed";
+  const isApp = (a: unknown) =>
+    isObject(a) &&
+    isStr(a.id) &&
+    oneOf(a.af, [4, 6]) &&
+    isStr(a.justification) &&
+    [a.len, a.submitted, a.dueDay].every(isNum) &&
+    oneOf(a.state, ["pending", "info", "approved"]) &&
+    orNull(a.prefix, isPrefix);
+  if (!listOf(r.applications, isApp)) return "a registry application is malformed";
+  if (!listOf(r.roas, (x) => isObject(x) && isPrefix(x.prefix) && isNum(x.maxLen) && isNum(x.asn) && isStr(x.holder))) return "a ROA is malformed";
+  if (!listOf(r.routes, (x) => isObject(x) && isPrefix(x.prefix) && isNum(x.origin) && isStr(x.holder))) return "an IRR route object is malformed";
+  if (!isObject(r.asSet) || !isStr(r.asSet.name) || !listOf(r.asSet.members, isNum)) return "the as-set is malformed";
+  return null;
+}
+
+const QUOTE_NUMBERS = ["portMbps", "commitMbps", "commitRate", "burstRate", "termMonths", "deliveryDays"] as const;
+const isQuote = (q: unknown): boolean => isObject(q) && QUOTE_NUMBERS.every((k) => isNum(q[k]));
+
+const isCustomer = (c: unknown): boolean =>
+  isObject(c) &&
+  isStr(c.id) &&
+  isStr(c.name) &&
+  oneOf(c.kind, ["hosting", "eyeball", "enterprise"]) &&
+  isNum(c.asn) &&
+  isPrefix(c.prefix4) &&
+  isPrefix(c.prefix6) &&
+  isNum(c.demandMbps) &&
+  [c.device, c.contract, c.link4, c.link6, c.peer4, c.peer6].every((v) => orNull(v, isStr)) &&
+  oneOf(c.state, ["prospect", "quoted", "signed", "provisioning", "live", "churned"]) &&
+  orNull(c.stage, (v) => oneOf(v, ["signed", "loaSent", "xcOrdered", "cabled", "configured", "live"])) &&
+  orNull(c.filtered, (v) => typeof v === "boolean") &&
+  orNull(c.misannounce, isPrefix) &&
+  isNum(c.reputationEffect);
+
+const isEnquiry = (e: unknown): boolean =>
+  isObject(e) &&
+  isStr(e.id) &&
+  isStr(e.customer) &&
+  [e.day, e.demandMbps, e.requestedDays, e.requestedTermMonths, e.dueDay].every(isNum) &&
+  oneOf(e.state, ["open", "quoted", "countered", "accepted", "declined", "expired"]) &&
+  orNull(e.quote, isQuote) &&
+  orNull(e.counter, isQuote) &&
+  (e.state !== "quoted" || e.quote !== null) &&
+  (e.state !== "countered" || e.counter !== null);
+
+const isServiceTicket = (t: unknown): boolean =>
+  isObject(t) &&
+  [t.id, t.subject, t.body].every(isStr) &&
+  oneOf(t.type, ["provisioning", "fault", "security"]) &&
+  oneOf(t.priority, ["low", "normal", "high"]) &&
+  oneOf(t.state, ["open", "waiting", "resolved"]) &&
+  orNull(t.customer, isStr) &&
+  isStrings(t.devices) &&
+  isNum(t.opened) &&
+  isNum(t.dueDay) &&
+  typeof t.breached === "boolean" &&
+  orNull(t.resolvedDay, isNum) &&
+  orNull(t.template, isStr) &&
+  listOf(t.options, (o) => isObject(o) && [o.id, o.label, o.hint].every(isStr) && typeof o.tried === "boolean") &&
+  orNull(t.waitUntil, isNum) &&
+  listOf(t.log, (l) => isObject(l) && isNum(l.day) && isStr(l.text));
+
+/** Business state, including its references to customers and finance contracts (the engine follows them unchecked). */
+function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>): string | null {
+  if (!isObject(b.rng) || !isStream(b.rng.business) || !isStream(b.rng.faults) || !isNum(b.reputation) || !isNum(b.securityMarks)) return "the business state is malformed";
+  if (!Number.isInteger(b.story) || (b.story as number) < 0 || (b.story as number) > 5) return "the M3 story step is malformed";
+  if (!listOf(b.customers, isCustomer)) return "a customer is malformed";
+  if (!listOf(b.enquiries, isEnquiry)) return "an enquiry is malformed";
+  if (!listOf(b.tickets, isServiceTicket)) return "a service ticket is malformed";
+  if (!listOf(b.supplierMaintenance, (m) => isObject(m) && isStr(m.upstream) && isNum(m.day))) return "a supplier maintenance window is malformed";
+  const customers = new Set((b.customers as { id: string }[]).map((c) => c.id));
+  const contracts = new Set((f.contracts as { id: string }[]).map((c) => c.id));
+  if ((b.customers as { contract: string | null }[]).some((c) => c.contract !== null && !contracts.has(c.contract))) return "a customer's contract is missing";
+  if ((b.enquiries as { customer: string }[]).some((e) => !customers.has(e.customer))) return "an enquiry's customer is missing";
+  if ((b.tickets as { customer: string | null }[]).some((t) => t.customer !== null && !customers.has(t.customer))) return "a ticket's customer is missing";
   return null;
 }

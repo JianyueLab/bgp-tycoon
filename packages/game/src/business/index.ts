@@ -1,0 +1,84 @@
+/** The business layer: customers, sales, provisioning, tickets, the generator and the M3 story (spec §8). */
+import type { Flow, NetState } from "@bgp-tycoon/net";
+import type { GameState } from "../state.ts";
+import { UPSTREAM_A, UPSTREAM_B } from "../world.ts";
+import { firstHost } from "./customers.ts";
+import { leaksCheck, leaksMorning } from "./leaks.ts";
+import { provisionCheck, provisioningMorning } from "./provisioning.ts";
+import { MARKET, salesMorning } from "./sales.ts";
+import { ticketsMorning } from "./tickets.ts";
+import type { BusinessState, Customer, Enquiry, ServiceTicket } from "./types.ts";
+
+export * from "./types.ts";
+export { customerOf, customerResources, deviceIdOf, xcIdOf } from "./customers.ts";
+export { acceptCounter, decide, marketRate, MARKET, quote, quoteScore, counterOf, penaltyFor, ACCEPT_SCORE, COUNTER_SCORE } from "./sales.ts";
+export { customerByContract, customerUp, FOREIGN, importFiltered, sendLoa } from "./provisioning.ts";
+export { misannounce, LEAK_DAYS } from "./leaks.ts";
+
+export function newBusiness(seed: number): BusinessState {
+  return {
+    rng: { business: { state: (seed ^ 0x42495a00) >>> 0 }, faults: { state: (seed ^ 0x46415500) >>> 0 } },
+    reputation: 0.5,
+    securityMarks: 0,
+    customers: [],
+    enquiries: [],
+    tickets: [],
+    supplierMaintenance: [],
+    story: 0,
+  };
+}
+
+/** Morning, before the physical state settles: customer answers, provisioning confirmations, leaks, SLA clocks. */
+export function businessMorning(s: GameState): void {
+  salesMorning(s);
+  provisioningMorning(s);
+  leaksMorning(s);
+  ticketsMorning(s);
+}
+
+/** After the network was recomputed: simulation-checked progress (provisioning, leak tickets). */
+export function businessCheck(s: GameState, net: NetState): void {
+  provisionCheck(s, net);
+  leaksCheck(s, net);
+}
+
+/** Share of a customer's demand that flows towards it (the rest flows from it to the Internet). */
+const INBOUND: Record<Customer["kind"], number> = { hosting: 0.2, eyeball: 0.8, enterprise: 0.5 };
+
+/**
+ * Today's customer traffic for Monitor: the remote Internet behind both upstreams sends to each connected
+ * customer, and each customer sends towards the Internet. A daily swing of ±15% around the demand keeps the
+ * 95th percentile honest. Flows without a route are dropped by the network core.
+ */
+export function customerFlows(s: GameState): Flow[] {
+  return s.business.customers.flatMap((c, i): Flow[] => {
+    if (c.device === null || c.state === "churned" || !s.world.ai.some((d) => d.id === c.device)) return [];
+    const swing = 0.85 + (0.3 * ((s.day * 37 + i * 11) % 13)) / 12;
+    const mbps = c.demandMbps * swing;
+    const inbound = mbps * INBOUND[c.kind];
+    return [
+      { src: UPSTREAM_A.remote, dst: firstHost(c.prefix4), mbps: inbound / 2 },
+      { src: UPSTREAM_B.remote, dst: firstHost(c.prefix4), mbps: inbound / 2 },
+      { src: c.device, dst: firstHost(UPSTREAM_A.specific4), mbps: mbps - inbound },
+    ];
+  });
+}
+
+/** What the desktop shows of the business: reputation, customers, enquiries and the market price table. */
+export interface BusinessView {
+  reputation: number;
+  securityMarks: number;
+  customers: Customer[];
+  enquiries: Enquiry[];
+  market: { maxCommitMbps: number | null; rate: number }[];
+}
+
+export function businessView(s: GameState): BusinessView {
+  const b = s.business;
+  return structuredClone({ reputation: b.reputation, securityMarks: b.securityMarks, customers: b.customers, enquiries: b.enquiries, market: MARKET.map((m) => ({ ...m })) });
+}
+
+/** Tickets as the Tickets app shows them, newest first. Options never say which one is right. */
+export function ticketsView(s: GameState): ServiceTicket[] {
+  return structuredClone([...s.business.tickets].reverse());
+}

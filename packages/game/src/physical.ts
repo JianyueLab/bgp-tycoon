@@ -79,12 +79,34 @@ export function connectUpstream(dc: DcState, u: UpstreamSpec): DcState {
   return { ...dc, crossConnects: [...dc.crossConnects, ...parts.crossConnects], cables: [...dc.cables, ...parts.cables] };
 }
 
-/** Far end of a link-state key part as a net link end; null for unmodelled providers. */
-function netEnd(part: string): LinkEnd | null {
-  const provider = PROVIDER_ENDS.get(part);
-  if (provider) return provider.end;
+/** A provider's port behind a cross-connect: its net end, port speed and latency. */
+interface ProviderPort {
+  end: LinkEnd;
+  mbps: number;
+  latencyUs: number;
+}
+
+/**
+ * The provider port behind a cross-connect `to`: an upstream, or a customer whose router is on the network
+ * (its contract's port speed); null for anything else.
+ */
+function providerPort(s: GameState, to: string): ProviderPort | null {
+  const upstream = PROVIDER_ENDS.get(to);
+  if (upstream) return { end: upstream.end, mbps: 1000, latencyUs: upstream.u.linkLatencyUs };
+  if (!to.startsWith("customer:")) return null;
+  const c = s.business.customers.find((x) => `customer:${x.id}` === to);
+  if (!c?.device || !s.world.topology.devices.some((d) => d.id === c.device)) return null;
+  const mbps = s.finance.contracts.find((k) => k.id === c.contract)?.portMbps ?? 1000;
+  return { end: { dev: c.device, iface: "eth1" }, mbps, latencyUs: 300 };
+}
+
+/** Far end of a link-state key part: a device port, or a provider port; null for unmodelled providers. */
+function netEnd(s: GameState, part: string): ProviderPort | { end: LinkEnd; mbps: null; latencyUs: null } | null {
+  const provider = providerPort(s, part);
+  if (provider) return provider;
+  if (part.startsWith("upstream:") || part.startsWith("customer:")) return null;
   const i = part.lastIndexOf(":");
-  return part.startsWith("upstream:") ? null : { dev: part.slice(0, i), iface: part.slice(i + 1) };
+  return { end: { dev: part.slice(0, i), iface: part.slice(i + 1) }, mbps: null, latencyUs: null };
 }
 
 /** Feeds under planned maintenance today. */
@@ -101,14 +123,14 @@ export function settlePhysical(s: GameState): PowerReport {
   const links: Link[] = [];
   for (const [key, st] of linkStates(dc, { powered: report.powered })) {
     const [p, q] = key.split("|") as [string, string];
-    const a = netEnd(p);
-    const b = netEnd(q);
-    if (!a || !b) continue;
+    const pe = netEnd(s, p);
+    const qe = netEnd(s, q);
+    if (!pe || !qe) continue;
     // The DC device is the `a` end (provider ends sort either way).
-    const [x, y] = dcIds.has(a.dev) ? [a, b] : [b, a];
-    const provider = PROVIDER_ENDS.get(p) ?? PROVIDER_ENDS.get(q);
+    const [x, y] = dcIds.has(pe.end.dev) ? [pe.end, qe.end] : [qe.end, pe.end];
+    const provider = pe.mbps === null ? qe : pe;
     const optic = dc.devices.find((d) => d.id === x.dev)?.ports.find((pt) => pt.name === x.iface)?.optic;
-    links.push({ a: x, b: y, mbps: provider ? 1000 : (optic ? OPTICS[optic].gbps : 10) * 1000, latencyUs: provider ? provider.u.linkLatencyUs : 5, up: st.up });
+    links.push({ a: x, b: y, mbps: provider.mbps ?? (optic ? OPTICS[optic].gbps : 10) * 1000, latencyUs: provider.latencyUs ?? 5, up: st.up });
   }
   const topo = s.world.topology;
   topo.links = [...links, ...topo.links.filter((l) => !dcIds.has(l.a.dev) && !dcIds.has(l.b.dev))];

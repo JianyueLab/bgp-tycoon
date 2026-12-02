@@ -76,10 +76,12 @@ export interface SampleInput {
   power: PowerReport;
   /** Player device ids. */
   devices: ReadonlySet<string>;
+  /** Demand beyond the upstreams' (customer traffic from the business layer). */
+  flows?: Flow[];
 }
 
-export function takeSample({ day, net, dc, power, devices }: SampleInput): Sample {
-  const traffic = routeFlows(net, demand());
+export function takeSample({ day, net, dc, power, devices, flows = [] }: SampleInput): Sample {
+  const traffic = routeFlows(net, [...demand(), ...flows]);
   const links: Record<string, LinkSample> = {};
   net.l2.topology.links.forEach((l, i) => {
     if (!devices.has(l.a.dev) && !devices.has(l.b.dev)) return;

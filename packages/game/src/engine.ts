@@ -11,6 +11,8 @@ import { emptyFinance, financeMorning, forecast, profitAndLoss, signTransit, typ
 import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerEntry, type Mail, type PlayerDevice } from "./state.ts";
 import { companyName, newWorld, PLAYER, synthetic, UPSTREAM_A } from "./world.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
+import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
+import type { Quote } from "./finance/index.ts";
 
 /** What the desktop renders (the desktop's `View`). */
 export interface GameView {
@@ -68,6 +70,16 @@ export interface GameEngine {
   /** Acknowledges a firing alert. */
   ackAlert(id: string): void;
   financeView(): FinanceView;
+  /** Business: reputation, customers, enquiries and the market price table. */
+  businessView(): BusinessView;
+  /** Quotes an open or countered enquiry; the customer answers by mail the next working day. */
+  quote(enquiryId: string, q: Quote): Enquiry;
+  /** Accepts a customer's counter-offer: the contract is signed at once. */
+  acceptCounter(enquiryId: string): Contract;
+  /** Mail action: sends a signed customer's LOA; the datacenter adds its cross-connect `xc-cust-<id>` to order in DCIM. */
+  sendLoa(contractId: string): void;
+  /** Service tickets, newest first. */
+  ticketsView(): ServiceTicket[];
 }
 
 /** What the Finance app shows. */
@@ -107,6 +119,7 @@ export function newState(seed: number): GameState {
     monitor: emptyMonitor(),
     registry: newRegistry({ asn: PLAYER.asn, prefixes: [PLAYER.prefix4, PLAYER.prefix6], seed }),
     finance: emptyFinance(),
+    business: newBusiness(seed),
   };
   regenerateFilters(state.world, state.registry);
   settlePhysical(state);
@@ -186,11 +199,13 @@ export function createGame(): GameEngine {
     morningPhysical(s);
     morning(s);
     registryMorning(s);
+    businessMorning(s);
     const power = settlePhysical(s);
     onPower(s, power);
     net = null;
     checkScenario(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)) });
+    businessCheck(s, network());
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), flows: customerFlows(s) });
     financeMorning(s);
     return fired.some((a) => a.severity === "critical");
   }
@@ -222,7 +237,10 @@ export function createGame(): GameEngine {
           check = true;
         } else if (e.kind === "trace") onTrace(s, devId, e.dst, e.reached);
       }
-      if (check) checkScenario(s, network());
+      if (check) {
+        checkScenario(s, network());
+        businessCheck(s, network());
+      }
       if (effects.some((e) => e.kind === "exit")) sessions.delete(`${devId}\0${sessionId}`);
       return { output: res.output, effects, prompt: prompt(host, session) };
     },
@@ -270,6 +288,7 @@ export function createGame(): GameEngine {
         net = null;
         checkScenario(s, network());
       }
+      businessCheck(s, network());
       return r;
     },
     catalogue,
@@ -281,5 +300,13 @@ export function createGame(): GameEngine {
       return structuredClone({ contracts, bills, ledger: s.ledger, pnl: profitAndLoss(s), forecast: forecast(s), belowZeroDays, gameOver });
     },
     order: (dc, lines) => structuredClone(placeOrder(current(), dc, lines)),
+    businessView: () => businessView(current()),
+    quote: (enquiryId, q) => structuredClone(quote(current(), enquiryId, q)),
+    acceptCounter: (enquiryId) => structuredClone(acceptCounter(current(), enquiryId)),
+    sendLoa(contractId) {
+      sendLoa(current(), contractId);
+      net = null;
+    },
+    ticketsView: () => ticketsView(current()),
   };
 }
