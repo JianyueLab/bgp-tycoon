@@ -1,9 +1,19 @@
 import { expect, test } from "bun:test";
-import { normalizeSettings, settingsStyle } from "./settings.ts";
+import { DEFAULT_SETTINGS, loadSettings, normalizeSettings, SETTINGS_KEY, settingsStyle, storeSettings } from "./settings.ts";
 
-test("settings clamp font and snap scale", () => {
-  expect(normalizeSettings({ scale: 3, fontSize: 99 })).toEqual({ scale: 1, fontSize: 24 });
-  expect(normalizeSettings({ scale: 1.5, fontSize: 2 })).toEqual({ scale: 1.5, fontSize: 10 });
+test("settings clamp font to 11–20 and snap scale", () => {
+  expect(normalizeSettings({ scale: 3, fontSize: 99 })).toEqual({ scale: 1, fontSize: 20 });
+  expect(normalizeSettings({ scale: 1.5, fontSize: 2 })).toEqual({ scale: 1.5, fontSize: 11 });
   expect(normalizeSettings({})).toEqual({ scale: 1, fontSize: 14 });
   expect(settingsStyle({ scale: 2, fontSize: 16 })).toEqual({ "--ui-scale": "2", "--ui-font": "16px" });
+});
+
+test("settings persist in key-value storage; bad data falls back to defaults", () => {
+  const map = new Map<string, string>();
+  const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v) };
+  expect(loadSettings(storage)).toEqual(DEFAULT_SETTINGS);
+  storeSettings(storage, { scale: 1.25, fontSize: 18 });
+  expect(loadSettings(storage)).toEqual({ scale: 1.25, fontSize: 18 });
+  map.set(SETTINGS_KEY, "{broken");
+  expect(loadSettings(storage)).toEqual(DEFAULT_SETTINGS);
 });

@@ -1,3 +1,7 @@
+import type { Client } from "./rpc.ts";
+import { normalizeSettings, type Settings } from "./settings.ts";
+import { parseLayout, serializeLayout, type WmState } from "./wm/state.ts";
+
 export interface SaveMeta {
   slot: string;
   savedAt: number;
@@ -8,6 +12,7 @@ export interface SaveRecord extends SaveMeta {
   data: string;
   /** Serialised window layout for this slot. */
   layout: string;
+  settings: Settings;
 }
 
 export interface SaveStore {
@@ -15,6 +20,20 @@ export interface SaveStore {
   get(slot: string): Promise<SaveRecord | null>;
   put(record: SaveRecord): Promise<void>;
   delete(slot: string): Promise<void>;
+}
+
+/** Writes the game, window layout and settings to `slot`. */
+export async function saveSlot(client: Client, store: SaveStore, slot: string, wm: WmState, settings: Settings, now = Date.now()): Promise<void> {
+  const [data, view] = await Promise.all([client.save(), client.view()]);
+  await store.put({ slot, savedAt: now, day: view.day, data, layout: serializeLayout(wm), settings });
+}
+
+/** Restores the game in the worker; returns the layout and settings to apply. */
+export async function loadSlot(client: Client, store: SaveStore, slot: string): Promise<{ layout: WmState; settings: Settings }> {
+  const rec = await store.get(slot);
+  if (!rec) throw new Error(`no save in slot ${slot}`);
+  await client.load(rec.data);
+  return { layout: parseLayout(rec.layout), settings: normalizeSettings(rec.settings ?? {}) };
 }
 
 const meta = ({ slot, savedAt, day }: SaveRecord): SaveMeta => ({ slot, savedAt, day });

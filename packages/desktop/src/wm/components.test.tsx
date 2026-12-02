@@ -4,9 +4,11 @@ import { App } from "../App.tsx";
 import { Settings } from "../apps/Settings.tsx";
 import { createClient, type Port } from "../rpc.ts";
 import type { View } from "../rpc.ts";
+import { MemorySaveStore } from "../save.ts";
 import { formatCash, MenuBar } from "./MenuBar.tsx";
 import { initialWm, wmReducer } from "./state.ts";
 import { Taskbar } from "./Taskbar.tsx";
+import { isCloseShortcut } from "./Window.tsx";
 
 const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [] };
 
@@ -37,11 +39,26 @@ test("settings shows current scale and font size", () => {
   expect(html).toContain('value="18"');
 });
 
-test("desktop applies settings as CSS variables and renders the layout", () => {
+test("desktop applies settings as CSS variables and renders windows as labelled dialogs with all resize handles", () => {
   const port: Port = { postMessage() {}, addEventListener() {} };
-  const layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
-  const html = renderToString(<App client={createClient(port)} initialLayout={layout} initialSettings={{ scale: 2, fontSize: 16 }} />);
+  let layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
+  layout = wmReducer(layout, { type: "open", app: "saves", title: "Saves" });
+  const html = renderToString(
+    <App client={createClient(port)} store={new MemorySaveStore()} initialLayout={layout} initialSettings={{ scale: 2, fontSize: 16 }} />,
+  );
   expect(html).toContain("--ui-scale:2");
   expect(html).toContain("--ui-font:16px");
-  expect(html).toContain('aria-label="Settings"');
+  expect(html).toContain('role="dialog" aria-label="Settings"');
+  expect(html).toContain('aria-label="slot name"');
+  expect(html).toMatch(/class="titlebar" tabindex="0"/i);
+  for (const edge of ["n", "e", "s", "w", "ne", "nw", "se", "sw"]) expect(html).toContain(`resize resize-${edge}"`);
+  expect(html).toContain(">Save<");
+  expect(html).toContain(">Load<");
+});
+
+test("Alt+W is the close shortcut", () => {
+  const k = { altKey: true, ctrlKey: false, metaKey: false, code: "KeyW" };
+  expect(isCloseShortcut(k)).toBe(true);
+  expect(isCloseShortcut({ ...k, altKey: false })).toBe(false);
+  expect(isCloseShortcut({ ...k, ctrlKey: true })).toBe(false);
 });

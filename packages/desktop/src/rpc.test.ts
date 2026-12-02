@@ -37,3 +37,18 @@ test("errors reject the call", async () => {
   await expect(client.load("not json")).rejects.toThrow();
   close();
 });
+
+test("a failing view push does not fail the call", async () => {
+  const ch = new MessageChannel();
+  const game = createStubGame();
+  let calls = 0;
+  const original = console.error;
+  console.error = () => {};
+  serve(ch.port1 as unknown as Port, { ...game, view: () => (calls++ > 0 ? game.view() : (() => { throw new Error("boom"); })()) });
+  const client = createClient(ch.port2 as unknown as Port);
+  expect((await client.endDay()).day).toBe(2);
+  expect((await client.view()).day).toBe(2);
+  console.error = original;
+  ch.port1.close();
+  ch.port2.close();
+});

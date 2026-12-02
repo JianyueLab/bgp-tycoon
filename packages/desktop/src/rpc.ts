@@ -100,13 +100,20 @@ export function serve(port: Port, impl: Impl): void {
   port.addEventListener("message", async (event) => {
     const msg = event.data;
     if (msg.kind !== "req") return;
+    let value: unknown;
     try {
       const fn = impl[msg.method] as (...a: unknown[]) => unknown;
-      const value = await fn.apply(impl, msg.args);
-      port.postMessage({ kind: "res", id: msg.id, ok: true, value });
-      if (MUTATING.includes(msg.method)) port.postMessage({ kind: "view", view: await impl.view() });
+      value = await fn.apply(impl, msg.args);
     } catch (e) {
       port.postMessage({ kind: "res", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    port.postMessage({ kind: "res", id: msg.id, ok: true, value });
+    if (!MUTATING.includes(msg.method)) return;
+    try {
+      port.postMessage({ kind: "view", view: await impl.view() });
+    } catch (e) {
+      console.error("view push failed", e);
     }
   });
 }
