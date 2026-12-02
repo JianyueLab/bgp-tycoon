@@ -10,3 +10,5 @@ export type { Alert, AlertRule, LinkSample, Sample, Severity } from "./monitor/m
 export { BANKRUPTCY_DAYS } from "./finance/index.ts";
 export type { Bill, BillLine, Contract, ForecastMonth, GameOver, Party, PnlMonth, Quote, SlaCredit } from "./finance/index.ts";
 export { MONTH_DAYS } from "./calendar.ts";
+export type { IxMember, IxView, RegistryFinanceApi, RegistryView, RouteObjectView, SupplierView } from "./api-registry-finance.ts";
+export type { Allocation, Application, ApplicationState, AsSet, Holder, Roa, RouteObject, RovStatus } from "./registry/index.ts";

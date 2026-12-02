@@ -23,4 +23,4 @@ Many networks drop invalid routes. Two consequences follow:
 
 ## In the game
 
-ROAs are created with your regional Internet registry (RIR). The `linux-bird` routers in the game do not validate routes themselves: `protocol rpki`, ROA tables and `roa_check` are not supported. See [Unsupported BIRD features](bird-unsupported.md#rpki).
+ROAs are created in the RIR portal in the [Browser](app-browser.md). Your upstreams and the IX route servers validate what you send them against the ROAs and drop invalid routes, so a wrong ROA takes your prefix off the Internet at once. The `linux-bird` routers in the game do not validate routes themselves: `protocol rpki`, ROA tables and `roa_check` are not supported. See [Unsupported BIRD features](bird-unsupported.md#rpki) and [RIR and IRR](registry.md).

@@ -1,7 +1,13 @@
 /** Typed request/response RPC between the desktop (main thread) and the simulation worker. */
-import type { Alert, CatalogueEntry, DcAction, DcActResult, DcView, MonitorView, Order, OrderLine, Sample } from "@bgp-tycoon/game";
+import type {
+  Alert, Allocation, Application, AsSet, Bill, BillLine, CatalogueEntry, Contract, DcAction, DcActResult, DcView, FinanceView, ForecastMonth, GameOver, IxMember, IxView, MonitorView, Order,
+  OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, SupplierView,
+} from "@bgp-tycoon/game";
 
-export type { Alert, CatalogueEntry, DcAction, DcActResult, DcView, MonitorView, Order, OrderLine, Sample };
+export type {
+  Alert, Allocation, Application, AsSet, Bill, BillLine, CatalogueEntry, Contract, DcAction, DcActResult, DcView, FinanceView, ForecastMonth, GameOver, IxMember, IxView, MonitorView, Order,
+  OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, SupplierView,
+};
 
 export interface DeviceView {
   id: string;
@@ -31,6 +37,8 @@ export interface View {
   devices: DeviceView[];
   /** Every message, in arrival order. */
   mail: MailView[];
+  /** Bankrupt: the day loop has stopped. */
+  gameOver: boolean;
 }
 
 export type Effect =
@@ -82,12 +90,31 @@ export interface GameApi {
   monitorView(): MonitorView;
   /** Acknowledges a firing alert. */
   ackAlert(id: string): void;
+  /** Finance: contracts, bills, ledger, monthly P&L, 3-month forecast and the bankruptcy count. */
+  financeView(): FinanceView;
+  /** Supplier portals: each upstream's transit price list and whether its port is cabled. */
+  suppliersView(): SupplierView[];
+  /** IX portal: the exchange, its route servers, members and port prices. */
+  ixView(): IxView;
+  /** RIR portal: allocations, applications, ROAs, IRR route objects (with RPKI state) and the as-set. */
+  registryView(): RegistryView;
+  /** Applies for a prefix (family, length, justification); the RIR answers by mail in 3–5 working days. Throws when refused. */
+  rirApply(af: 4 | 6, len: number, justification: string): Application;
+  /** Answers the RIR's request for more information, optionally asking for another length. */
+  rirReply(id: string, justification: string, len?: number): Application;
+  /** ROA and IRR changes rebuild the upstream and route server filters at once; each throws when refused. */
+  roaAdd(prefix: string, maxLen: number, asn: number): Roa;
+  roaRemove(prefix: string, maxLen: number, asn: number): void;
+  routeAdd(prefix: string, origin: number): RouteObject;
+  routeRemove(prefix: string, origin: number): void;
+  /** Replaces the members of the player's as-set. */
+  asSetSet(members: number[]): AsSet;
 }
 
 export type Method = keyof GameApi;
 
 /** Methods after which the worker pushes a fresh view. */
-export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert"];
+export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet"];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
 
@@ -110,7 +137,10 @@ export interface Port {
   addEventListener(type: "error" | "messageerror", listener: (event: Event) => void): void;
 }
 
-const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert"];
+const METHODS: readonly Method[] = [
+  "newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
+  "financeView", "suppliersView", "ixView", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
+];
 
 export function createClient(port: Port): Client {
   let nextId = 1;

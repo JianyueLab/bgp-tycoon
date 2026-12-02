@@ -11,6 +11,7 @@ import { emptyFinance, financeMorning, forecast, profitAndLoss, signTransit, typ
 import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerEntry, type Mail, type PlayerDevice } from "./state.ts";
 import { companyName, newWorld, PLAYER, synthetic, UPSTREAM_A } from "./world.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
+import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 
 /** What the desktop renders (the desktop's `View`). */
 export interface GameView {
@@ -41,7 +42,7 @@ export interface GameShellResult {
 }
 
 /** The simulation behind the desktop's worker RPC (implements the desktop's `GameApi`). */
-export interface GameEngine {
+export interface GameEngine extends RegistryFinanceApi {
   newGame(seed: number): GameView;
   load(data: string): GameView;
   save(): string;
@@ -281,5 +282,9 @@ export function createGame(): GameEngine {
       return structuredClone({ contracts, bills, ledger: s.ledger, pnl: profitAndLoss(s), forecast: forecast(s), belowZeroDays, gameOver });
     },
     order: (dc, lines) => structuredClone(placeOrder(current(), dc, lines)),
+    ...registryFinanceApi(current, () => {
+      net = null;
+      checkScenario(current(), network());
+    }),
   };
 }

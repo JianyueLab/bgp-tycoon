@@ -1,0 +1,31 @@
+---
+title: Browser
+section: Apps
+order: 10
+topics: browser, portal
+---
+The Browser opens the web portals of the companies you deal with. Type an address in the address bar and press Enter or click **Go**. **Back** returns to the page before, and **Home** shows your bookmarks.
+
+|Address|Site|
+|---|---|
+|`portal.rir.example`|your regional Internet registry (RIR): addresses, ROAs and IRR objects|
+|`portal.upstream-a.net`, `portal.upstream-b.net`|your transit suppliers' customer portals|
+|`my.city1-ix.net`|the City1-IX member portal|
+
+Each site has its own sections, listed under its header.
+
+## RIR portal
+
+- **Resources:** the address blocks you hold, with a warning when one has no route object or no ROA; your applications for more space and their state; a form to apply for an IPv4 or IPv6 block with a justification; and a reply form when the RIR asks for more information. See [RIR and IRR](registry.md#applying-for-addresses).
+- **ROAs:** create and remove the ROAs for your space. See [RPKI](rpki.md).
+- **IRR objects:** your `route` and `route6` objects, each with its RPKI state, and your as-set. Upstreams and the route servers build their prefix filters from these, so a change here takes effect on the network at once. See [RIR and IRR](registry.md#irr-objects).
+
+Objects your customers maintain are listed with the customer as maintainer. Only they can remove them.
+
+## Supplier portals
+
+Each transit supplier shows the state of your port, your contracts with it, its bills with their lines and 95th percentile, and its price list. New ports and commit changes go through the supplier's account manager, not the portal. See [Billing](billing.md).
+
+## IX portal
+
+The exchange's members with their AS numbers, peering policies and peering LAN addresses; its route servers; its port prices; and peering requests. You can read it before you have a port. See [Internet exchanges](ix.md).
