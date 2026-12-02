@@ -4,16 +4,17 @@ import { getChunks } from "@codemirror/merge";
 import { runScopeHandlers } from "@codemirror/view";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { createStubGame } from "../stub-game.ts";
-import { directClient } from "../test/util.ts";
+import { directClient, testGame } from "../test/util.ts";
 import { Editor, editorView } from "./Editor.tsx";
 import { languageFor } from "./editor/languages.ts";
 
 afterEach(cleanup);
 const ui = () => within(document.body);
 
-async function open(path: string, readOnly = false) {
-  const game = createStubGame();
+/** Opens `path` on r1 of a new game, after writing `files` to the device. */
+async function open(path: string, readOnly = false, files: Record<string, string> = {}) {
+  const game = testGame();
+  for (const [p, text] of Object.entries(files)) game.writeFile("r1", p, text);
   const client = directClient(game);
   let closed = false;
   const r = render(<Editor client={client} devId="r1" path={path} readOnly={readOnly} fontSize={16} onClose={() => (closed = true)} />);
@@ -28,9 +29,9 @@ async function open(path: string, readOnly = false) {
 
 test("opens the file from the device with its language and the settings font size", async () => {
   const { view, container } = await open("/etc/bird/bird.conf");
-  expect(view.state.doc.toString()).toBe(createStubGame().readFile("r1", "/etc/bird/bird.conf")!);
+  expect(view.state.doc.toString()).toBe(testGame().readFile("r1", "/etc/bird/bird.conf")!);
   expect(container.querySelector<HTMLElement>(".editor-host")!.style.fontSize).toBe("16px");
-  expect(ui().getByRole("status").textContent).toContain('"/etc/bird/bird.conf" 11L');
+  expect(ui().getByRole("status").textContent).toContain('"/etc/bird/bird.conf" 8L');
   expect(container.querySelector(".editor-flags")!.textContent).toBe("BIRD");
   // A missing file opens empty and is reported as new.
   cleanup();
@@ -96,18 +97,18 @@ test("read-only files cannot be edited or saved", async () => {
   expect((ui().getByText("Save") as HTMLButtonElement).disabled).toBe(true);
   await act(async () => void runScopeHandlers(view, new KeyboardEvent("keydown", { key: "s", ctrlKey: true }), "editor"));
   expect(ui().getByRole("status").textContent).toBe('"/var/log/bird.log" is read-only');
-  expect(game.readFile("r1", "/var/log/bird.log")).toBe("");
+  expect(game.readFile("r1", "/var/log/bird.log")).toBe("<INFO> Started\n");
 });
 
 test("languages by path, with highlighted BIRD and networkd tokens", async () => {
   expect(languageFor("/etc/bird/bird.conf")?.name).toBe("BIRD");
   expect(languageFor("/etc/systemd/network/10-eth1.network")?.name).toBe("networkd");
   expect(languageFor("/etc/hostname")).toBeNull();
-  const { container } = await open("/etc/bird/bird.conf");
+  const { container } = await open("/etc/bird/bird.conf", false, { "/etc/bird/bird.conf": "# upstream A\nprotocol bgp a {\n  neighbor 198.51.100.0 as 64600;\n}\n" });
   const tokens = (text: string) => [...container.querySelectorAll(".cm-line span")].filter((s) => s.textContent === text).map((s) => s.className);
   // basicSetup's default highlight style gives each token class its own generated class.
   const [kw] = tokens("protocol");
-  const [comment] = tokens("# /etc/bird/bird.conf");
+  const [comment] = tokens("# upstream A");
   const [addr] = tokens("198.51.100.0");
   expect(kw).toBeTruthy();
   expect(comment).toBeTruthy();

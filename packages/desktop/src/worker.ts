@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
+import { createGame } from "@bgp-tycoon/game";
 import { serve, type Port } from "./rpc.ts";
-import { createStubGame } from "./stub-game.ts";
 
-serve(self as unknown as Port, createStubGame());
+serve(self as unknown as Port, createGame());

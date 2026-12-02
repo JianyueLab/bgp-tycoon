@@ -60,6 +60,8 @@ export interface GameApi {
   readFile(devId: string, path: string): string | null;
   writeFile(devId: string, path: string, content: string): void;
   endDay(): View;
+  /** Ends up to `max` days, stopping after a morning that brought new mail. */
+  skipDays(max: number): View;
   view(): View;
   /** Marks one message read. */
   readMail(id: string): void;
@@ -68,7 +70,7 @@ export interface GameApi {
 export type Method = keyof GameApi;
 
 /** Methods after which the worker pushes a fresh view. */
-export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "readMail"];
+export const MUTATING: readonly Method[] = ["newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail"];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
 
@@ -89,7 +91,7 @@ export interface Port {
   addEventListener(type: "message", listener: (event: MessageEvent<Message>) => void): void;
 }
 
-const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "view", "readMail"];
+const METHODS: readonly Method[] = ["newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail"];
 
 export function createClient(port: Port): Client {
   let nextId = 1;

@@ -5,12 +5,15 @@ import { Saves } from "./apps/Saves.tsx";
 import { Settings } from "./apps/Settings.tsx";
 import { Terminal } from "./apps/Terminal.tsx";
 import type { Client, Effect, View } from "./rpc.ts";
-import { loadSlot, saveSlot, type SaveStore } from "./save.ts";
+import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
 import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S } from "./settings.ts";
 import { MenuBar, type MenuItem } from "./wm/MenuBar.tsx";
 import { initialWm, wmReducer, type Win, type WmAction, type WmState } from "./wm/state.ts";
 import { Taskbar } from "./wm/Taskbar.tsx";
 import { Window } from "./wm/Window.tsx";
+
+/** Most days one Skip days ends; it stops earlier on new mail. */
+export const SKIP_DAYS = 30;
 
 export function App({
   client,
@@ -18,12 +21,15 @@ export function App({
   initialLayout = initialWm,
   initialSettings = DEFAULT_SETTINGS,
   onSettingsChange,
+  autosaveDelayMs = 1000,
 }: {
   client: Client;
   store: SaveStore;
   initialLayout?: WmState;
   initialSettings?: S;
   onSettingsChange?: (s: S) => void;
+  /** Quiet time after a change before the autosave slot is written. */
+  autosaveDelayMs?: number;
 }) {
   const [wm, dispatch] = useReducer(wmReducer, initialLayout);
   const [view, setView] = useState<View | null>(null);
@@ -36,6 +42,13 @@ export function App({
     void client.view().then(setView);
     return off;
   }, [client]);
+
+  // Autosave shortly after the game, the layout or the settings change.
+  useEffect(() => {
+    if (!view) return;
+    const t = setTimeout(() => void saveSlot(client, store, AUTOSAVE, wm, settings).catch((e: unknown) => console.error("autosave failed", e)), autosaveDelayMs);
+    return () => clearTimeout(t);
+  }, [view, wm, settings, client, store, autosaveDelayMs]);
 
   /** Focuses the first window matching `match`, or opens a new one. */
   const focusOrOpen = (match: (w: Win) => boolean, open: Extract<WmAction, { type: "open" }>) => {
@@ -96,7 +109,7 @@ export function App({
 
   return (
     <div className="desktop" style={settingsStyle(settings) as CSSProperties}>
-      <MenuBar view={view} menu={menu} onEndDay={() => void client.endDay()} />
+      <MenuBar view={view} menu={menu} onEndDay={() => void client.endDay()} onSkipDays={() => void client.skipDays(SKIP_DAYS)} />
       <main className="workspace">
         {wm.windows.map((w, i) => (
           <Window key={w.id} win={w} z={i + 1} focused={w.id === wm.focused} dispatch={dispatch} scale={settings.scale}>

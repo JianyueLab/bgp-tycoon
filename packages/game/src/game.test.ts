@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import type { GameApi } from "../../desktop/src/rpc.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { COSTS, STARTING_CASH } from "./day.ts";
 import { createGame, newState, type GameEngine } from "./engine.ts";
@@ -27,11 +26,6 @@ function stepTwoDone(): GameEngine {
 }
 
 describe("new game", () => {
-  test("implements the desktop's GameApi", () => {
-    const api: GameApi = createGame();
-    expect(api.newGame(1).day).toBe(1);
-  });
-
   test("same seed, same world; another seed may rename the company", () => {
     expect(encodeState(newState(42))).toBe(encodeState(newState(42)));
     const names = new Set(Array.from({ length: 20 }, (_, i) => newState(i).company));

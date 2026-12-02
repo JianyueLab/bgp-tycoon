@@ -36,6 +36,23 @@ export async function loadSlot(client: Client, store: SaveStore, slot: string): 
   return { layout: parseLayout(rec.layout), settings: normalizeSettings(rec.settings ?? {}) };
 }
 
+/** Slot the desktop writes after every change and restores on start. */
+export const AUTOSAVE = "autosave";
+
+/**
+ * Starts the session: restores the autosave, or starts a new game with `seed` when there is none or it no longer loads.
+ * Returns the autosaved window layout, or null for a new game.
+ */
+export async function boot(client: Client, store: SaveStore, seed: number): Promise<WmState | null> {
+  try {
+    if (await store.get(AUTOSAVE)) return (await loadSlot(client, store, AUTOSAVE)).layout;
+  } catch (e) {
+    console.error("autosave not restored", e);
+  }
+  await client.newGame(seed);
+  return null;
+}
+
 const meta = ({ slot, savedAt, day }: SaveRecord): SaveMeta => ({ slot, savedAt, day });
 const bySlot = (a: SaveMeta, b: SaveMeta) => a.slot.localeCompare(b.slot);
 

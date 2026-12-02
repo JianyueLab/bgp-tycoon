@@ -1,5 +1,13 @@
+import { createGame } from "@bgp-tycoon/game";
 import type { Terminal } from "@xterm/xterm";
 import type { Client, GameApi, View } from "../rpc.ts";
+
+/** The real game after `newGame(seed)`; typed as the RPC surface, which the engine must implement. */
+export function testGame(seed = 1): GameApi {
+  const game: GameApi = createGame();
+  game.newGame(seed);
+  return game;
+}
 
 export type DirectClient = Client & { calls: { method: string; args: unknown[] }[] };
 

@@ -2,8 +2,7 @@ import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { Effect } from "../rpc.ts";
-import { createStubGame } from "../stub-game.ts";
-import { directClient } from "../test/util.ts";
+import { directClient, testGame } from "../test/util.ts";
 import { Terminal } from "./Terminal.tsx";
 
 afterEach(cleanup);
@@ -30,7 +29,7 @@ function rows(container: HTMLElement): string[] {
 }
 
 function setup(fontSize = 14) {
-  const game = createStubGame();
+  const game = testGame();
   const client = directClient(game);
   const effects: Effect[] = [];
   let closed = false;
@@ -45,9 +44,9 @@ test("tab opens on the workstation; ssh retitles it and shows the device prompt"
   await waitFor(() => expect(rows(container).at(-1)).toBe("noc@workstation:~$"));
   await type(container, "ssh r1.city1\r");
   await waitFor(() => expect(ui().getByRole("tab").textContent).toBe("r1.city1"));
-  await waitFor(() => expect(rows(container).at(-1)).toBe("root@r1:/#"));
+  await waitFor(() => expect(rows(container).at(-1)).toBe("root@r1:~#"));
   await type(container, "cat /etc/bi\t");
-  await waitFor(() => expect(rows(container).at(-1)).toBe("root@r1:/# cat /etc/bird/"));
+  await waitFor(() => expect(rows(container).at(-1)).toBe("root@r1:~# cat /etc/bird/"));
 });
 
 test("vi in a session reports the openEditor effect", async () => {

@@ -13,12 +13,13 @@ import { isCloseShortcut } from "./Window.tsx";
 const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [] };
 
 test("menu bar shows company, date, cash and alert light", () => {
-  const html = renderToString(<MenuBar view={view} menu={[{ label: "Console", onSelect: () => {} }]} onEndDay={() => {}} />);
+  const html = renderToString(<MenuBar view={view} menu={[{ label: "Console", onSelect: () => {} }]} onEndDay={() => {}} onSkipDays={() => {}} />);
   expect(html).toContain("Acme Net");
   expect(html).toContain("Day <!-- -->7");
   expect(html).toContain("-$1,234");
   expect(html).toContain("menubar-alert on");
   expect(html).toContain("Console");
+  expect(html).toContain("Skip days");
   expect(formatCash(100000)).toBe("$100,000");
 });
 

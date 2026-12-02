@@ -1,8 +1,15 @@
 import { expect, test } from "bun:test";
+import { createGame } from "@bgp-tycoon/game";
 import { createClient, serve, type Port } from "./rpc.ts";
-import { loadSlot, MemorySaveStore, saveSlot } from "./save.ts";
-import { createStubGame } from "./stub-game.ts";
+import { AUTOSAVE, boot, loadSlot, MemorySaveStore, saveSlot } from "./save.ts";
 import { initialWm, wmReducer } from "./wm/state.ts";
+
+function harness() {
+  const ch = new MessageChannel();
+  serve(ch.port1 as unknown as Port, createGame());
+  const client = createClient(ch.port2 as unknown as Port);
+  return { client, close: () => (ch.port1.close(), ch.port2.close()) };
+}
 
 const settings = { scale: 1, fontSize: 14 };
 
@@ -18,9 +25,7 @@ test("memory save store: put/get/list/delete", async () => {
 });
 
 test("save and load a slot: game, layout and settings", async () => {
-  const ch = new MessageChannel();
-  serve(ch.port1 as unknown as Port, createStubGame());
-  const client = createClient(ch.port2 as unknown as Port);
+  const { client, close } = harness();
   const store = new MemorySaveStore();
   const wm = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
   await client.newGame(1);
@@ -32,6 +37,33 @@ test("save and load a slot: game, layout and settings", async () => {
   expect((await client.view()).day).toBe(2);
   expect(restored).toEqual({ layout: wm, settings: { scale: 1.5, fontSize: 18 } });
   await expect(loadSlot(client, store, "missing")).rejects.toThrow("no save");
-  ch.port1.close();
-  ch.port2.close();
+  close();
+});
+
+test("boot: a new game without an autosave, the autosave and its layout when there is one", async () => {
+  const store = new MemorySaveStore();
+  const first = harness();
+  expect(await boot(first.client, store, 9)).toBeNull();
+  expect((await first.client.view()).day).toBe(1);
+  await first.client.endDay();
+  const wm = wmReducer(initialWm, { type: "open", app: "mail", title: "Mail" });
+  await saveSlot(first.client, store, AUTOSAVE, wm, settings);
+  first.close();
+
+  const second = harness();
+  expect(await boot(second.client, store, 10)).toEqual(wm);
+  expect((await second.client.view()).day).toBe(2);
+  second.close();
+});
+
+test("boot: an autosave that no longer loads starts a new game", async () => {
+  const store = new MemorySaveStore();
+  await store.put({ slot: AUTOSAVE, savedAt: 1, day: 4, data: "{not a save", layout: "{}", settings });
+  const { client, close } = harness();
+  const original = console.error;
+  console.error = () => {};
+  expect(await boot(client, store, 3)).toBeNull();
+  console.error = original;
+  expect((await client.view()).day).toBe(1);
+  close();
 });
