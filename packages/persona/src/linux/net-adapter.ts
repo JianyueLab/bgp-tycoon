@@ -1,0 +1,116 @@
+import { afOf, forward, sourceFor, type IpAddr, type NetState, type SessionInfo } from "@bgp-tycoon/net";
+import { linkLocal, macOf, type IfaceView, type NetView, type SessionView, type TraceView } from "./netview.ts";
+
+/** A router of the abstract Internet that traceroute shows before reaching a device. */
+export interface SyntheticHop {
+  v4: number;
+  v6: bigint;
+  /** One-way latency from the previous hop. */
+  latencyUs: number;
+}
+
+export interface NetViewOptions {
+  /** Per device id: routers shown (in order) just before the device, e.g. an upstream's path to its remote Internet. */
+  synthetic?: Readonly<Record<string, readonly SyntheticHop[]>>;
+}
+
+/** `birdc show protocols` detail for a session that is not Established. */
+export function sessionInfo(info: SessionInfo): string {
+  switch (info.code) {
+    case "established":
+      return "";
+    case "noSource":
+      return "Socket: Cannot assign requested address";
+    case "noRoute":
+      return "Socket: No route to host";
+    case "timeout":
+      return "Socket: Connection timed out";
+    case "refused":
+      return "Socket: Connection refused";
+    case "badPeerAs":
+      return info.side === "local" ? `Error: Bad peer AS: ${info.as}` : "Received: Bad peer AS";
+  }
+}
+
+/** Router processing time added per answering hop, so directly connected hops do not show 0 ms. */
+const PROCESSING_US = 40;
+
+/** `NetView` of device `dev` over a computed network. Methods are lazy; build a new view after recomputing. */
+export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): NetView {
+  const topology = net.l2.topology;
+  const macs = new Map<string, string>();
+  topology.devices.forEach((d, di) => d.ifaces.forEach((name, ii) => macs.set(`${d.id}\0${name}`, macOf(di + 1, ii + 1))));
+  const macFor = (d: string, iface: string): string => macs.get(`${d}\0${iface}`) ?? "00:00:00:00:00:00";
+  const latency = (link: number | null): number => (link === null ? 0 : topology.links[link]!.latencyUs);
+
+  /** One-way latency of the path a reply from `from` takes back to `src`, or null when it does not arrive. */
+  const returnUs = (from: string, src: IpAddr | null): number | null => {
+    if (src === null) return null;
+    if (from === dev) return 0;
+    const t = forward(net, from, src);
+    if (t.outcome !== "delivered" || t.hops[t.hops.length - 1]!.dev !== dev) return null;
+    return t.hops.reduce((sum, h) => sum + latency(h.link), 0);
+  };
+  const rtt = (us: number): number => Math.round(us) / 1000;
+
+  function trace(dst: IpAddr): TraceView {
+    const src = sourceFor(net, dev, dst);
+    const t = forward(net, dev, dst);
+    if (t.outcome === "delivered" && t.hops.length === 1) return { outcome: "reached", hops: [{ addr: dst, rttMs: rtt(PROCESSING_US) }] };
+    if (t.hops.length === 1) {
+      if (t.outcome === "hostUnreachable" && src !== null) return { outcome: "unreachable", hops: [{ addr: src, rttMs: rtt(3_000_000) }] };
+      return { outcome: "noRoute", hops: [] };
+    }
+    const hops: TraceView["hops"] = [];
+    // One-way latency to the previous answering point, and of the reply from there back to us.
+    let fwdUs = 0;
+    let prevBackUs = 0;
+    for (let i = 1; i < t.hops.length; i++) {
+      const h = t.hops[i]!;
+      const back = returnUs(h.dev, src);
+      // Synthetic routers sit in front of the device; replies retrace them.
+      let synthUs = 0;
+      for (const s of opts.synthetic?.[h.dev] ?? []) {
+        synthUs += s.latencyUs;
+        hops.push({ addr: back === null ? null : afOf(dst) === 4 ? s.v4 : s.v6, rttMs: rtt(fwdUs + synthUs + prevBackUs + synthUs + PROCESSING_US) });
+      }
+      fwdUs += synthUs + latency(t.hops[i - 1]!.link);
+      const last = i === t.hops.length - 1;
+      const addr = last && t.outcome === "delivered" ? dst : h.addr;
+      hops.push({ addr: back === null ? null : addr, rttMs: back === null ? 0 : rtt(fwdUs + back + synthUs + PROCESSING_US) });
+      prevBackUs = (back ?? 0) + synthUs;
+    }
+    const end = hops[hops.length - 1]!;
+    // A blackhole drops silently; a loop runs out of hops; a lost reply looks the same as a lost packet.
+    if (end.addr === null || t.outcome === "blackhole" || t.outcome === "ttlExceeded") {
+      if (t.outcome === "blackhole" || t.outcome === "delivered" || end.addr === null) hops.pop();
+      return { outcome: "timeout", hops };
+    }
+    return { outcome: t.outcome === "delivered" ? "reached" : "unreachable", hops };
+  }
+
+  return {
+    ifaces: (): IfaceView[] =>
+      (net.ifaceState.get(dev) ?? []).map((i) => ({ name: i.name, admin: i.admin, oper: i.oper, mtu: i.mtu, addrs: i.addrs, mac: macFor(dev, i.name) })),
+    routes: () => net.rib.get(dev) ?? [],
+    sessions: (): SessionView[] =>
+      net.sessions
+        .filter((s) => s.dev === dev)
+        .map((s) => ({
+          name: s.name,
+          state: s.state,
+          info: sessionInfo(s.info),
+          neighborId: s.peerRouterId,
+          routes: s.families.map((f) => ({ af: f.af, imported: f.imported, filtered: f.filtered, exported: f.exported, preferred: f.preferred })),
+        })),
+    ospfNeighbors: () =>
+      net.ospfNeighbors
+        .filter((n) => n.dev === dev)
+        .map((n) => {
+          const peer = net.ifaceState.get(dev)?.find((i) => i.name === n.iface)?.peer;
+          const addr = n.version === 3 && peer ? linkLocal(macFor(peer.dev, peer.iface)) : n.addr;
+          return { version: n.version, routerId: n.routerId, iface: n.iface, addr: addr ?? 0, state: n.state };
+        }),
+    trace,
+  };
+}

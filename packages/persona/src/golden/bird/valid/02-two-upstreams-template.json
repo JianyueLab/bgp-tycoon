@@ -1,0 +1,177 @@
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "device1 Device",
+    "static1 Static",
+    "static2 Static",
+    "upstream_a BGP",
+    "upstream_b BGP"
+  ],
+  "statics": [
+    "203.0.113.0/24 blackhole",
+    "2001:db8:100::/48 blackhole"
+  ],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [],
+                  "actions": [
+                    "bgp_local_pref = 100"
+                  ],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "net ~ [203.0.113.0/24{24,24}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                },
+                {
+                  "match": [
+                    "net ~ [2001:db8:100::/48{48,48}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          },
+          {
+            "af": 6,
+            "import": {
+              "rules": [
+                {
+                  "match": [],
+                  "actions": [
+                    "bgp_local_pref = 100"
+                  ],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "net ~ [203.0.113.0/24{24,24}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                },
+                {
+                  "match": [
+                    "net ~ [2001:db8:100::/48{48,48}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      },
+      {
+        "name": "upstream_b",
+        "peer": "198.51.100.2 AS64700",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [],
+                  "actions": [
+                    "bgp_local_pref = 200"
+                  ],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "net ~ [203.0.113.0/24{24,24}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                },
+                {
+                  "match": [
+                    "net ~ [2001:db8:100::/48{48,48}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          },
+          {
+            "af": 6,
+            "import": {
+              "rules": [
+                {
+                  "match": [],
+                  "actions": [
+                    "bgp_local_pref = 200"
+                  ],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "net ~ [203.0.113.0/24{24,24}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                },
+                {
+                  "match": [
+                    "net ~ [2001:db8:100::/48{48,48}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "203.0.113.0/24",
+    "2001:db8:100::/48"
+  ],
+  "originateOspf": false
+}

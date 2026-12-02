@@ -1,155 +1,131 @@
-# bgp-tycoon
+# BGP Tycoon
 
-Pixel-art network operator game in the browser. You run a young network, AS64512, at router level: rent racks,
-buy routers, order circuits and transit, peer at IXes, sign customers, and configure every router yourself in
-BIRD 2 syntax.
+**v3 is in progress.** v3 is a full rewrite: a pixel-art desktop OS in the browser where you
+SSH into a Linux + BIRD router, write systemd-networkd and `bird.conf` files, and run a small
+network business. Milestone M1 is on branch `v3/m1`.
 
-Spec: `specs/2026-12-01-bgp-tycoon-v2-design.md` in the JianyueLab workspace repo.
+## Running
 
-## Packages
+Requires Bun 1.4.5.
 
-- `packages/core`: dual-stack IP library (addresses, prefixes, longest-prefix match, address allocator) and the
-  shared world, route and config types. No dependencies, no game logic.
-- `packages/bird`: the BIRD 2 config dialect: `bird.conf` → `CompiledConfig` with BIRD-style diagnostics, plus the
-  filter interpreter. See `packages/bird/README.md`.
-- `packages/engine`: the router-level simulation: world generator, network computation, the day-by-day game
-  (state, actions, economy, events, score, saves) and the BIRD CLI formatters. See `packages/engine/README.md`.
-- `packages/web`: the browser game. Vite, Preact for the DOM, Canvas 2D for the map. The engine runs in a Web
-  Worker; the main thread only renders.
+```bash
+bun install
+bun run dev      # Vite dev server, then open the URL it prints
+bun run check    # type-check every package
+bun run test
+bun run build    # static site in packages/desktop/dist
+```
 
-## Commands
+The game is a static site with no server. The simulation runs in a Web Worker. Saves are kept in
+the browser's IndexedDB (in memory for the tab when the browser has none), and settings in
+`localStorage`.
 
-    bun install
-    bun run check   # tsc for every package
-    bun run test    # bun test with a 60 s per-test timeout
-    bun run build   # static build into packages/web/dist
+## What M1 contains
 
-## Play locally
+You run `r1.city1` for a small company: AS64512, `203.0.113.0/24` and `2001:db8:100::/48`.
+Story mail walks you through four jobs:
 
-    bun install
-    bun run dev
+1. **Upstream A.** Bring up BGP with Upstream A (AS64600, cabled on `eth1`) over IPv4 and IPv6,
+   and announce both prefixes.
+2. **Traceroute.** Prove you are on the Internet with `traceroute 192.0.2.1`.
+3. **Upstream B.** The next morning Upstream B (AS64700) is cabled on `eth2`. Bring up both
+   sessions and keep A running.
+4. **Prefer B.** Make outbound traffic leave through B by giving B's routes a higher
+   `bgp_local_pref` than A's.
 
-Open the URL Vite prints, usually `http://localhost:5173/`. The game needs a desktop browser window at least
-960 pixels wide. In development the store is on `window.__bgp` in the browser console.
+Each job ends when the network does what the mail asks; the game checks it after every
+`networkctl reload`, `birdc configure` and End day. You configure everything by hand, as on a
+real router:
 
-## Start screen
+- **systemd-networkd** files in `/etc/systemd/network/*.network`:
+  - `[Match] Name=`
+  - `[Network] Address=`
+  - `[Link] MTUBytes=` (or `MTU=`)
+  - `[Link] ActivationPolicy=`
 
-- **New game**: a seed (random by default, editable; the same seed gives the same world) and a difficulty.
-- **Saves**: the autosave and three slots. Each shows day, cash, score, difficulty, seed and when it was written.
-  Continue loads it; Export downloads it as a `.json` file; Import reads such a file into a slot; Delete asks
-  once more before it removes the save.
+  Apply them with `networkctl reload`.
+- **BIRD 2** in `/etc/bird/bird.conf`. Apply it with `birdc configure`. The supported subset:
+  - `router id` and `define`
+  - `protocol device`, `direct`, `kernel`, `static`, `ospf v2/v3` and `bgp`
+  - templates and channels
+  - filters and functions made of `if … then …`, with `net ~`, `bgp_path ~`, communities and
+    `source`, plus `bgp_local_pref`, `bgp_med`, prepend and community actions
 
-## Difficulty
+  A config outside the subset is refused with a BIRD-style error that says what is not
+  supported. A broken config is refused and the old one keeps running.
+- **Tools:** `ip [-4|-6] [-br] addr|link|route`, `ping`, `traceroute`, `mtr`, `networkctl`,
+  `systemctl status|reload`, `birdc show protocols [all]|route [for X] [all]|ospf neighbors|status`.
+  Also `ls`, `cat`, `cd`, `grep`, `head` and `tail` with pipes, `vi`, and `history`.
 
-| Difficulty | Configs |
-|---|---|
-| Easy | Every config change is written and applied for you; you watch and learn. |
-| Normal | Each new asset appends a commented config snippet to the router's draft (OSPF interface, iBGP, transit, peer or customer session with starter filters). Nothing applies until you uncomment, edit and apply it. |
-| Hard | Nothing is written for you. Events are 1.5 times as likely. |
+**The desktop:**
 
-## Orientation and Help
+- Windows can be dragged, resized, maximised, minimised and closed.
+- The menu bar shows the company, day and cash, and has New game, End day and Skip days. Skip days
+  ends up to 30 days and stops at new mail.
+- Apps: Terminal (tabs, history, Tab completion), Editor (BIRD and networkd highlighting, vim
+  mode, diff against the saved file), Mail, Saves and Settings (UI scale 100–200%, font size
+  11–20 px).
 
-**Orientation.** A quest card over the top right of the map walks a new player through nine steps: select your
-router, apply a config (Easy: open Config and read the generated one), order transit, get the transit session into
-the config (Easy: look at the generated one), see it Established with `show protocols`, look up a route with
-`show route for <ip>`, sign a customer, filter the customer (an import that is not `all`), and open Bills and Score.
-Each step says why it matters and has a Show me button that switches to the right view or tab and highlights the
-control. Steps complete by themselves when their condition holds and stay complete. The card collapses (▾) and hides
-(×). It is on for Easy and Normal and off for Hard; progress and the hidden flag are saved with the game.
+**Money:** every day costs $50 for the rack and $40 for transit from A, plus $55 for B once it is
+cabled.
 
-**Help** (top bar) opens the manual — interface, economy and billing with a worked commit and 95th-percentile
-example, the supported BIRD syntax, terminal commands, events and how to respond, and a glossary — and shows, hides,
-skips or resets the orientation. About 25 terms (local-pref, MED, commit, 95th percentile, route server, PNI, RPKI, …)
-are dotted-underlined in the UI; hover or focus one for a one-line explanation.
+**Saves:**
 
-## Keyboard and mouse
+- The game autosaves to the `autosave` slot about a second after any change. It reopens from
+  there on the next visit; a new game starts when there is no autosave. An autosave that no longer
+  loads is kept as `autosave-broken-<time>` and a banner says so.
+- New game asks first, then clears the autosave. Named slots are kept.
+- Save and Load keep named slots, each with the window layout and settings.
+
+## Keyboard
+
+**Windows**
 
 | Key | Action |
 |---|---|
-| Space | Pause or resume |
-| 1 / 2 / 3 | 1, 2 or 4 days per second |
-| Tab | World or My network map |
-| Escape | Close the open dialog |
-| Ctrl+Enter | Check the config in the editor |
-| ↑ / ↓ | Terminal history |
-| Ctrl+L | Clear the terminal |
+| Alt+W | Close the focused window |
+| Enter on a title bar | Maximise or restore |
+| Tab | Move between title bars and controls |
 
-Keys typed into the editor, the terminal or any input field are not game shortcuts. On the map, drag to pan,
-use the mouse wheel to zoom (1×, 2×, 3×) and click a router to select it.
+**Terminal** (`ssh r1.city1` from the workstation prompt; `exit` to return)
 
-## Screen
-
-**Top bar.** AS and name, day, cash (red when negative; hover for the monthly profit), score (mean of the last
-30 days), speed, the map toggle, the Build menu (with the number of open offers), Save, Help, and the latest alert.
-
-**Map.** World shows cities, datacenters, IXes, the faint backbones of the other networks and your network
-bright. My network shows only your routers, placed at their datacenters, and your links coloured by
-utilisation of their busier direction (links are full duplex; green below 70 %, amber below 90 %, red above;
-dashed red when down), with BGP sessions as dotted lines to their peers (red when down).
-
-**Router panel** (right). Hostname, model, datacenter and ports used. The interfaces table lists addresses
-(IPv4 and IPv6), what each port connects to and its load; the transit table shows each contract's terms
-("1 Gbps commit / 10G port"), today's load and the period's running 95th percentile; the circuits table lists the
-backbone circuits with speed and load. Both have Resize. The sessions table lists every BGP session with peer,
-state and info. Open config, Open terminal and Sell (asks first).
-
-**Build menu.** Rent rack, Buy router, Order circuit, Join IX, Order transit, Request peering and Offers. Each
-dialog shows the setup and monthly cost before you confirm; a refusal is shown in the dialog. Circuits and
-transit ports come in 1G, 10G, 25G, 40G, 100G and 400G, as far as the routers' ports allow. Order transit shows
-the port, the commit and its cost, the burst rate and the estimated bill; Order circuit and Order transit also list
-what you have, with Resize. **Resize** changes a circuit's speed, or a transit contract's port and commit, at once
-and without a setup fee. Offers are customers who want to buy from you: accept one onto a router of your choice,
-or decline it.
-
-**Save.** Writes the game, together with your unapplied editor drafts, to one of the three slots. The game also
-autosaves every 30 days, after every action and when the tab is hidden.
-
-## Bottom tabs
-
-**Config.** The selected router's `bird.conf` draft with highlighting, line numbers and diagnostic markers in
-the gutter. Check compiles the draft without applying it and lists diagnostics (click one to jump to its line).
-Apply compiles and applies it; on failure nothing changes. Revert reloads the draft. Diff vs applied shows a
-unified diff against the running config. History lists every applied version (day and note) with Diff and
-Rollback.
-
-**Terminal.** A read-only `birdc` on the selected router, prompt `bird@<hostname>>`. Keywords may be abbreviated
-(`sh ro for 1.1.1.1`); anything else answers `syntax error, unexpected …`.
-
-| Command | Shows |
+| Key | Action |
 |---|---|
-| `show protocols [all] [<name>]` | Every protocol with state and info; `all` adds neighbour, channels, filters and route counts |
-| `show route [all] [count] [for <ip>\|<prefix>] [<prefix>] [table master4\|master6] [protocol <name>]` | The routing table; `for` does a longest-prefix match, `all` adds `BGP.*` attributes |
-| `show ospf neighbors [<name>]` | OSPF neighbours; a down neighbour carries the mismatch reason |
-| `show ospf state [<name>]` | Routers of each OSPF area with distance and adjacency costs |
-| `show interfaces` | Interfaces with state and addresses |
-| `help` | The command list |
-| `clear` | Clears the terminal |
+| Tab | Complete commands and file paths; lists the choices when there is more than one |
+| Up / Down, Ctrl+P / Ctrl+N | History |
+| Left / Right, Ctrl+B / Ctrl+F, Alt+B / Alt+F | Move by character or by word |
+| Ctrl+A / Ctrl+E | Start / end of line |
+| Ctrl+U / Ctrl+K / Ctrl+W | Delete to start of line, to end of line, the previous word |
+| Ctrl+C | Abandon the line |
+| Ctrl+D | Log out of the device |
+| Ctrl+L | Clear the screen |
 
-**Log.** Everything that happened, newest first, coloured by kind. Events have a Why? button that explains what
-broke and the BIRD-level fix.
+**Editor** (opened by `vi FILE` in a device session)
 
-**Bills.** Last month's ledger itemised (rack, router, power, cross-connect, metro, long-haul, IX, transit commit
-and burst,
-customer), with income, expenses and profit, and a chart of the last 12 months of profit: green above the line,
-red below, the current month faded.
+| Key | Action |
+|---|---|
+| Ctrl+S / Cmd+S | Save the file to the device |
+| `:w`, `:wq`, `:x`, `:q`, `:q!` | Vim mode: save, save and close, close (`:q` refuses with unsaved changes), discard |
 
-**Score.** The five components of today's score with their weights: availability (customer traffic delivered),
-latency, stability (oscillating routes, session flaps), security (leaks and foreign origins you announce) and
-financial (profit or runway), and the daily total of the last 30 days.
+Saving only writes the file. Run `networkctl reload` or `birdc configure` in the terminal to
+apply it.
 
-## Rules in brief
+## Layout
 
-You start with $250,000, one rack and one router in your home city. Racks, routers (power), circuits, IX ports
-and transit bill monthly on day 30, 60, …; customers pay per Mbps delivered. Transit is a port with a commit: you
-pay the commit, plus the 95th percentile of the month's daily load above it at 1.25 × the commit rate (the
-busiest day of 30 is free). RPKI unlocks on day 365, or at the
-first hijack. After 60 consecutive days with negative cash you are bankrupt and the game ends. Events (fibre cuts,
-IX outages, route leaks, hijacks, DDoS) hit at random and last a few days.
+| Package | Purpose |
+|---|---|
+| `packages/net` | Vendor-neutral network core: addressing, OSPF, BGP, forwarding, traffic |
+| `packages/persona` | Device personalities: `linux-bird` (shell, networkd, BIRD compiler, birdc) |
+| `packages/game` | World, scenario, mail, day loop, saves |
+| `packages/desktop` | React desktop app (Vite) and the worker hosting the game |
 
-## Deploy
+## Earlier versions
 
-`Dockerfile` and `k8s/` are the unused v1 image and manifests; v2 Plan 7 replaces them with a static deploy.
+- `v1-archive` — the v1 simulation.
+- `v2-archive` — v2, the last state of `main` before the rewrite.
 
-## Licence
+Check one out with `git checkout v2-archive`.
 
-MIT. See `LICENSE`.
+## License
+
+MIT

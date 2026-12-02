@@ -1,0 +1,238 @@
+$ ip addr
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+    inet 203.0.113.1/32 scope global lo
+       valid_lft forever preferred_lft forever
+    inet6 2001:db8:100::1/128 scope global
+       valid_lft forever preferred_lft forever
+    inet6 ::1/128 scope host
+       valid_lft forever preferred_lft forever
+2: eth1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    link/ether 52:54:00:00:01:01 brd ff:ff:ff:ff:ff:ff
+    inet 198.51.100.1/31 scope global eth1
+       valid_lft forever preferred_lft forever
+    inet6 2001:db8:ffff::1/127 scope global
+       valid_lft forever preferred_lft forever
+    inet6 fe80::5054:ff:fe00:101/64 scope link
+       valid_lft forever preferred_lft forever
+3: eth2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    link/ether 52:54:00:00:01:02 brd ff:ff:ff:ff:ff:ff
+    inet 10.0.0.0/31 scope global eth2
+       valid_lft forever preferred_lft forever
+    inet6 fd00::/127 scope global
+       valid_lft forever preferred_lft forever
+    inet6 fe80::5054:ff:fe00:102/64 scope link
+       valid_lft forever preferred_lft forever
+4: eth3: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    link/ether 52:54:00:00:01:03 brd ff:ff:ff:ff:ff:ff
+    inet 198.51.100.3/31 scope global eth3
+       valid_lft forever preferred_lft forever
+    inet6 fe80::5054:ff:fe00:103/64 scope link
+       valid_lft forever preferred_lft forever
+$ ip -br addr
+lo               UNKNOWN        127.0.0.1/8 203.0.113.1/32 2001:db8:100::1/128 ::1/128
+eth1             UP             198.51.100.1/31 2001:db8:ffff::1/127 fe80::5054:ff:fe00:101/64
+eth2             UP             10.0.0.0/31 fd00::/127 fe80::5054:ff:fe00:102/64
+eth3             UP             198.51.100.3/31 fe80::5054:ff:fe00:103/64
+$ ip -brief link
+lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP>
+eth1             UP             52:54:00:00:01:01 <BROADCAST,MULTICAST,UP,LOWER_UP>
+eth2             UP             52:54:00:00:01:02 <BROADCAST,MULTICAST,UP,LOWER_UP>
+eth3             UP             52:54:00:00:01:03 <BROADCAST,MULTICAST,UP,LOWER_UP>
+$ ip route
+0.0.0.0/2 via 198.51.100.0 dev eth1 proto bird metric 32
+10.0.0.0/31 dev eth2 proto kernel scope link src 10.0.0.0
+10.255.0.2/32 via 10.0.0.1 dev eth2 proto bird metric 32
+64.0.0.0/2 via 198.51.100.0 dev eth1 proto bird metric 32
+192.0.2.0/24 via 198.51.100.0 dev eth1 proto bird metric 32
+198.51.100.0/31 dev eth1 proto kernel scope link src 198.51.100.1
+198.51.100.2/31 dev eth3 proto kernel scope link src 198.51.100.3
+blackhole 203.0.113.0/24 proto bird metric 32
+203.0.113.1/32 dev lo proto kernel scope link src 203.0.113.1
+$ ip -6 route
+2000::/4 via 2001:db8:ffff:: dev eth1 proto bird metric 32
+blackhole 2001:db8:100::/48 proto bird metric 32
+2001:db8:100::1/128 dev lo proto kernel metric 256 pref medium
+2001:db8:aaaa::/48 via 2001:db8:ffff:: dev eth1 proto bird metric 32
+2001:db8:ffff::/127 dev eth1 proto kernel metric 256 pref medium
+fd00::/127 dev eth2 proto kernel metric 256 pref medium
+fe80::/64 dev eth1 proto kernel metric 256 pref medium
+fe80::/64 dev eth2 proto kernel metric 256 pref medium
+fe80::/64 dev eth3 proto kernel metric 256 pref medium
+$ networkctl
+IDX LINK TYPE     OPERATIONAL SETUP
+  1 lo   loopback routable    configured
+  2 eth1 ether    routable    configured
+  3 eth2 ether    routable    configured
+  4 eth3 ether    routable    configured
+
+4 links listed.
+$ birdc show protocols
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+device1     Device     ---        up     00:00:00
+direct1     Direct     ---        up     00:00:00
+static1     Static     ---        up     00:00:00
+static6     Static     ---        up     00:00:00
+core        OSPF       ---        up     00:00:00      Running
+core6       OSPF       ---        up     00:00:00      Running
+upstream_a  BGP        ---        up     00:00:00      Established
+upstream_a6 BGP        ---        up     00:00:00      Established
+upstream_b  BGP        ---        start  00:00:00      Active        Received: Bad peer AS
+$ birdc show protocols all upstream_a
+BIRD 2.15 ready.
+Name       Proto      Table      State  Since         Info
+upstream_a BGP        ---        up     00:00:00      Established
+  BGP state:          Established
+    Neighbor address: 198.51.100.0
+    Neighbor AS:      64600
+    Local AS:         64512
+    Neighbor ID:      198.51.100.64
+  Channel ipv4
+    State:          UP
+    Table:          master4
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  (unnamed)
+    Routes:         4 imported, 1 exported, 4 preferred
+
+$ birdc show protocols all upstream_b
+BIRD 2.15 ready.
+Name       Proto      Table      State  Since         Info
+upstream_b BGP        ---        start  00:00:00      Active        Received: Bad peer AS
+  BGP state:          Active
+    Neighbor address: 198.51.100.2
+    Neighbor AS:      64700
+    Local AS:         64512
+    Last error:       Received: Bad peer AS
+  Channel ipv4
+    State:          DOWN
+    Table:          master4
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  REJECT
+
+$ birdc show route
+BIRD 2.15 ready.
+Table master4:
+0.0.0.0/2            unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+10.0.0.0/31          unicast [direct1 00:00:00] * (240)
+	dev eth2
+10.255.0.2/32        unicast [core 00:00:00] * (150/10)
+	via 10.0.0.1 on eth2
+64.0.0.0/2           unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+192.0.2.0/24         unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+198.51.100.0/31      unicast [direct1 00:00:00] * (240)
+	dev eth1
+                     unicast [upstream_a 00:00:00] (100) [AS64600?]
+	via 198.51.100.0 on eth1
+198.51.100.2/31      unicast [direct1 00:00:00] * (240)
+	dev eth3
+203.0.113.0/24       blackhole [static1 00:00:00] * (200)
+203.0.113.1/32       unicast [direct1 00:00:00] * (240)
+	dev lo
+
+Table master6:
+2000::/4             unicast [upstream_a6 00:00:00] * (100) [AS64600?]
+	via 2001:db8:ffff:: on eth1
+2001:db8:100::/48    blackhole [static1 00:00:00] * (200)
+2001:db8:100::1/128  unicast [direct1 00:00:00] * (240)
+	dev lo
+2001:db8:aaaa::/48   unicast [upstream_a6 00:00:00] * (100) [AS64600?]
+	via 2001:db8:ffff:: on eth1
+2001:db8:ffff::/127  unicast [direct1 00:00:00] * (240)
+	dev eth1
+                     unicast [upstream_a6 00:00:00] (100) [AS64600?]
+	via 2001:db8:ffff:: on eth1
+fd00::/127           unicast [direct1 00:00:00] * (240)
+	dev eth2
+$ birdc show route for 192.0.2.1 all
+BIRD 2.15 ready.
+Table master4:
+192.0.2.0/24         unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+	Type: BGP univ
+	BGP.origin: Incomplete
+	BGP.as_path: 64600
+	BGP.next_hop: 198.51.100.0
+	BGP.local_pref: 100
+$ birdc show route for 10.255.0.2 all
+BIRD 2.15 ready.
+Table master4:
+10.255.0.2/32        unicast [core 00:00:00] * (150/10)
+	via 10.0.0.1 on eth2
+	Type: OSPF univ
+	OSPF.metric1: 10
+	OSPF.router_id: 10.255.0.2
+$ birdc show ospf neighbors
+BIRD 2.15 ready.
+core:
+Router ID   	Pri	     State     	DTime	Interface  Router IP
+10.255.0.2  	  1	Full/PtP      	30.000	eth2       10.0.0.1
+core6:
+Router ID   	Pri	     State     	DTime	Interface  Router IP
+10.255.0.2  	  1	Full/PtP      	30.000	eth2       fe80::5054:ff:fe00:401
+$ birdc show ospf neighbors core6
+BIRD 2.15 ready.
+core6:
+Router ID   	Pri	     State     	DTime	Interface  Router IP
+10.255.0.2  	  1	Full/PtP      	30.000	eth2       fe80::5054:ff:fe00:401
+$ ping -c 2 192.0.2.1
+PING 192.0.2.1 (192.0.2.1) 56(84) bytes of data.
+64 bytes from 192.0.2.1: icmp_seq=1 ttl=61 time=13.1 ms
+64 bytes from 192.0.2.1: icmp_seq=2 ttl=61 time=13.7 ms
+
+--- 192.0.2.1 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1000ms
+rtt min/avg/max/mdev = 13.079/13.392/13.705/0.313 ms
+$ ping -c 1 10.255.0.2
+PING 10.255.0.2 (10.255.0.2) 56(84) bytes of data.
+64 bytes from 10.255.0.2: icmp_seq=1 ttl=64 time=0.142 ms
+
+--- 10.255.0.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.142/0.142/0.142/0.000 ms
+$ ping6 -c 1 2001:db8:aaaa::1
+PING 2001:db8:aaaa::1 (2001:db8:aaaa::1) 56 data bytes
+64 bytes from 2001:db8:aaaa::1: icmp_seq=1 ttl=61 time=13.1 ms
+
+--- 2001:db8:aaaa::1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 13.079/13.079/13.079/0.000 ms
+$ traceroute 192.0.2.1
+traceroute to 192.0.2.1 (192.0.2.1), 30 hops max, 60 byte packets
+ 1  198.51.100.0 (198.51.100.0)  1.052 ms  1.071 ms  1.064 ms
+ 2  100.64.1.1 (100.64.1.1)  5.075 ms  5.181 ms  5.282 ms
+ 3  100.64.2.1 (100.64.2.1)  11.283 ms  11.526 ms  11.360 ms
+ 4  192.0.2.1 (192.0.2.1)  13.705 ms  13.223 ms  13.588 ms
+@ {"kind":"trace","dst":"192.0.2.1","reached":true}
+$ traceroute6 2001:db8:aaaa::1
+traceroute to 2001:db8:aaaa::1 (2001:db8:aaaa::1), 30 hops max, 80 byte packets
+ 1  2001:db8:ffff:: (2001:db8:ffff::)  1.052 ms  1.071 ms  1.064 ms
+ 2  2001:db8:ffff:100::1 (2001:db8:ffff:100::1)  5.075 ms  5.181 ms  5.282 ms
+ 3  2001:db8:ffff:200::1 (2001:db8:ffff:200::1)  11.283 ms  11.526 ms  11.360 ms
+ 4  2001:db8:aaaa::1 (2001:db8:aaaa::1)  13.705 ms  13.223 ms  13.588 ms
+@ {"kind":"trace","dst":"2001:db8:aaaa::1","reached":true}
+$ traceroute -n -m 6 192.0.2.77
+traceroute to 192.0.2.77 (192.0.2.77), 6 hops max, 60 byte packets
+ 1  198.51.100.0  1.052 ms  1.071 ms  1.064 ms
+ 2  100.64.1.1  5.075 ms  5.181 ms  5.282 ms
+ 3  100.64.2.1  11.283 ms  11.526 ms  11.360 ms
+ 4  * * *
+ 5  * * *
+ 6  * * *
+@ {"kind":"trace","dst":"192.0.2.77","reached":false}
+$ ping -c 1 198.18.0.1
+ping: connect: Network is unreachable
+$ mtr -r 192.0.2.1
+HOST: r1.city1            Loss%   Snt   Last   Avg  Best  Wrst StDev
+  1.|-- 198.51.100.0       0.0%    10   1.1   1.1   1.0   1.1   0.0
+  2.|-- 100.64.1.1         0.0%    10   5.3   5.2   5.1   5.3   0.1
+  3.|-- 100.64.2.1         0.0%    10  11.5  11.4  11.1  11.7   0.2
+  4.|-- 192.0.2.1          0.0%    10  13.8  13.5  13.1  13.8   0.2
+@ {"kind":"trace","dst":"192.0.2.1","reached":true}

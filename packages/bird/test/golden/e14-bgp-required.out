@@ -1,7 +1,0 @@
-diagnostics:
-bird.conf:2:14 Local AS number must be set [error semantic]
-bird.conf:3:14 Neighbor must be configured [error semantic]
-bird.conf:4:14 Remote AS number must be set [error semantic]
-bird.conf:5:14 Only internal neighbor can be RR client [error semantic]
-bird.conf:6:14 At least one channel must be specified [error semantic]
-config: null

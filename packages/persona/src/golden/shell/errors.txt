@@ -1,0 +1,52 @@
+$ foo
+bash: foo: command not found
+$ rm -rf /
+bash: rm: not supported by the game
+$ echo hi > /etc/hostname
+bash: '>' is not supported by the game
+$ ls; pwd
+bash: ';' is not supported by the game
+$ echo "unterminated
+bash: syntax error: unexpected end of file
+$ ls |
+bash: syntax error near unexpected token `|'
+$ ls | sort
+bash: sort: only grep, head and tail can read a pipe in this game
+$ cat
+cat: reading from the terminal is not supported by the game
+$ grep
+Usage: grep [-ivEc] PATTERN [FILE]...
+$ head -x
+head: invalid option -- 'x'
+$ hostname newname
+hostname: setting the host name is not supported by the game; edit /etc/hostname
+$ ip addr add 10.0.0.1/24 dev eth2
+ip: changing the configuration at runtime is not supported by the game; edit /etc/systemd/network or /etc/bird/bird.conf
+$ ip foo
+Object "foo" is unknown, try "ip help".
+$ ip -x a
+Option "-x" is unknown, try "ip -help".
+$ ping
+ping: usage error: Destination address required
+$ ping example.com
+ping: example.com: Name or service not known (the game has no DNS; use an address)
+$ ping -4 2001:db8:ffff::
+ping: 2001:db8:ffff::: Address family for hostname not supported
+$ traceroute 1.2.3.4
+connect: Network is unreachable
+$ birdc
+birdc: interactive mode is not supported by the game; run birdc <command>, e.g. birdc show protocols
+$ birdc frobnicate
+BIRD 2.15 ready.
+syntax error, unexpected 'frobnicate'
+$ birdc show
+BIRD 2.15 ready.
+syntax error, unexpected END
+$ systemctl
+systemctl: listing units is not supported by the game; try systemctl status bird
+$ systemctl status nginx
+Unit nginx.service could not be found.
+$ networkctl up eth2
+networkctl up is not supported by the game; edit /etc/systemd/network and run networkctl reload
+$ networkctl status eth9
+Interface "eth9" not found.

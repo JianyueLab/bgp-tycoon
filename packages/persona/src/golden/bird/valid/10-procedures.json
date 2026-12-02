@@ -1,0 +1,77 @@
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "announce Static",
+    "customer BGP",
+    "lab BGP"
+  ],
+  "statics": [
+    "203.0.113.0/24 blackhole"
+  ],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "customer",
+        "peer": "198.51.100.0 AS64601",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [
+                    "!net ~ [203.0.113.0/24{24,24}]"
+                  ],
+                  "actions": [],
+                  "terminal": "reject"
+                },
+                {
+                  "match": [],
+                  "actions": [
+                    "community add (64512,100)",
+                    "bgp_local_pref = 300"
+                  ],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": "all"
+          }
+        ]
+      },
+      {
+        "name": "lab",
+        "peer": "198.51.100.2 AS64602",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "none",
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = static"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "203.0.113.0/24"
+  ],
+  "originateOspf": false
+}

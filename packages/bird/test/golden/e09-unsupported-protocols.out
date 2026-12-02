@@ -1,5 +1,0 @@
-diagnostics:
-bird.conf:2:10 protocol kernel is not supported by the game [error unsupported]
-bird.conf:5:10 protocol bfd is not supported by the game [error unsupported]
-bird.conf:6:10 template ospf is not supported by the game [error unsupported]
-config: null

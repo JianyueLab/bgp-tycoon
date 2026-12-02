@@ -1,0 +1,50 @@
+$ birdc configure
+BIRD 2.15 ready.
+Reading configuration from /etc/bird/bird.conf
+Reconfigured
+@ {"kind":"applied","what":"bird"}
+$ birdc conf check
+BIRD 2.15 ready.
+Reading configuration from /etc/bird/bird.conf
+Configuration OK
+$ birdc configure /tmp/x.conf
+BIRD 2.15 ready.
+configure <file>: not supported by the game
+$ birdc configure bogus
+BIRD 2.15 ready.
+syntax error, unexpected 'bogus'
+$ networkctl reload
+@ {"kind":"applied","what":"networkd"}
+$ systemctl reload bird
+@ {"kind":"applied","what":"bird"}
+$ systemctl restart systemd-networkd
+@ {"kind":"applied","what":"networkd"}
+$ ls /run/systemd/network /run/bird
+/run/systemd/network:
+05-lo.network  10-eth1.network
+
+/run/bird:
+bird.conf
+$ cat /var/log/bird.log
+<INFO> Started
+<INFO> Reconfiguring
+<INFO> Reconfigured
+<INFO> Reconfiguring
+<INFO> Reconfigured
+<INFO> Reconfiguring
+<INFO> Reconfigured
+$ systemctl status bird
+● bird.service - BIRD Internet Routing Daemon
+     Loaded: loaded (/lib/systemd/system/bird.service; enabled; preset: enabled)
+     Active: active (running)
+
+<INFO> Reconfigured
+<INFO> Reconfiguring
+<INFO> Reconfigured
+<INFO> Reconfiguring
+<INFO> Reconfigured
+$ networkctl status eth2
+● 3: eth2
+                 Type: ether
+                State: no-carrier (unmanaged)
+                  MTU: 1500

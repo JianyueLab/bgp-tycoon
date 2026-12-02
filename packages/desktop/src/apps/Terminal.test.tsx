@@ -1,0 +1,81 @@
+import "../test/dom.ts";
+import { afterEach, expect, test } from "bun:test";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import type { Effect } from "../rpc.ts";
+import { directClient, testGame } from "../test/util.ts";
+import { Terminal } from "./Terminal.tsx";
+
+afterEach(cleanup);
+/** Queries on document.body, bound lazily (testing-library's `screen` binds at import, before happy-dom). */
+const ui = () => within(document.body);
+
+/** Types into the visible pane's xterm the way the browser does: text as input events, keys as keydown. */
+async function type(container: HTMLElement, text: string) {
+  const ta = container.querySelector<HTMLTextAreaElement>(".term-pane:not([hidden]) textarea")!;
+  for (const part of text.split(/(\r|\t)/).filter(Boolean)) {
+    await act(async () => {
+      if (part === "\r") fireEvent.keyDown(ta, { key: "Enter", keyCode: 13 });
+      else if (part === "\t") fireEvent.keyDown(ta, { key: "Tab", keyCode: 9 });
+      else ta.dispatchEvent(new InputEvent("input", { data: part, inputType: "insertText", bubbles: true }));
+    });
+  }
+}
+
+/** Rendered rows of the visible pane (xterm DOM renderer). */
+function rows(container: HTMLElement): string[] {
+  const lines = [...container.querySelectorAll(".term-pane:not([hidden]) .xterm-rows > div")].map((r) => (r.textContent ?? "").replace(/\u00a0/g, " ").trimEnd());
+  while (lines.length && lines.at(-1) === "") lines.pop();
+  return lines;
+}
+
+function setup(fontSize = 14) {
+  const game = testGame();
+  const client = directClient(game);
+  const effects: Effect[] = [];
+  let closed = false;
+  const props = { client, devices: game.view().devices, onEffect: (e: Effect) => effects.push(e), onClose: () => (closed = true) };
+  const r = render(<Terminal {...props} fontSize={fontSize} />);
+  return { ...r, client, effects, closed: () => closed, setFont: (n: number) => r.rerender(<Terminal {...props} fontSize={n} />) };
+}
+
+test("tab opens on the workstation; ssh retitles it and shows the device prompt", async () => {
+  const { container } = setup();
+  expect(ui().getByRole("tab").textContent).toBe("workstation");
+  await waitFor(() => expect(rows(container).at(-1)).toBe("noc@workstation:~$"));
+  await type(container, "ssh r1.city1\r");
+  await waitFor(() => expect(ui().getByRole("tab").textContent).toBe("r1.city1"));
+  await waitFor(() => expect(rows(container).at(-1)).toBe("root@r1:~#"));
+  await type(container, "cat /etc/bi\t");
+  await waitFor(() => expect(rows(container).at(-1)).toBe("root@r1:~# cat /etc/bird/"));
+});
+
+test("vi in a session reports the openEditor effect", async () => {
+  const { container, effects } = setup();
+  await type(container, "ssh r1\rvi /etc/hostname\r");
+  await waitFor(() => expect(effects).toEqual([{ kind: "openEditor", devId: "r1", path: "/etc/hostname", readOnly: false }]));
+});
+
+test("tabs: new tab is independent, closing tabs, exit in the last tab closes the window", async () => {
+  const { container, closed } = setup();
+  await type(container, "ssh r1\r");
+  await waitFor(() => expect(ui().getByRole("tab").textContent).toBe("r1.city1"));
+  fireEvent.click(ui().getByLabelText("New tab"));
+  const tabs = ui().getAllByRole("tab");
+  expect(tabs.map((t) => t.textContent)).toEqual(["r1.city1", "workstation"]);
+  expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+  await waitFor(() => expect(rows(container).at(-1)).toBe("noc@workstation:~$"));
+  fireEvent.click(ui().getByLabelText("Close r1.city1"));
+  expect(ui().getAllByRole("tab").map((t) => t.textContent)).toEqual(["workstation"]);
+  expect(closed()).toBe(false);
+  await type(container, "exit\r");
+  await waitFor(() => expect(closed()).toBe(true));
+});
+
+test("font size follows the settings", async () => {
+  const { container, setFont } = setup(13);
+  const style = () => [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+  expect(container.querySelector(".xterm")).not.toBeNull();
+  expect(style()).toContain("font-size: 13px");
+  setFont(18);
+  await waitFor(() => expect(style()).toContain("font-size: 18px"));
+});

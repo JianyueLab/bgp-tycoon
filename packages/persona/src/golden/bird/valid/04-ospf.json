@@ -1,0 +1,49 @@
+{
+  "routerId": "10.255.0.1",
+  "protocols": [
+    "direct1 Direct",
+    "core OSPF v2",
+    "core6 OSPF v3"
+  ],
+  "statics": [],
+  "ospf": [
+    {
+      "version": 2,
+      "areas": [
+        {
+          "id": "0.0.0.0",
+          "ifaces": [
+            "eth3 cost 5",
+            "lo cost 10 passive"
+          ]
+        },
+        {
+          "id": "0.0.0.1",
+          "ifaces": [
+            "eth1 cost 100",
+            "eth2 cost 100"
+          ]
+        }
+      ]
+    },
+    {
+      "version": 3,
+      "areas": [
+        {
+          "id": "0.0.0.0",
+          "ifaces": [
+            "eth1 cost 7",
+            "eth3 cost 7",
+            "lo cost 10 passive"
+          ]
+        }
+      ]
+    }
+  ],
+  "bgp": null,
+  "originate": [
+    "203.0.113.1/32",
+    "2001:db8:100::1/128"
+  ],
+  "originateOspf": true
+}

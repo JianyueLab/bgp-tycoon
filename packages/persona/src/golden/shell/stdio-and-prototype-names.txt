@@ -1,0 +1,28 @@
+$ valueOf
+bash: valueOf: command not found
+$ hasOwnProperty
+bash: hasOwnProperty: command not found
+$ __proto__
+bash: __proto__: command not found
+$ constructor
+bash: constructor: command not found
+$ toString
+bash: toString: command not found
+$ systemctl status constructor
+Unit constructor.service could not be found.
+$ systemctl status toString.service
+Unit toString.service could not be found.
+$ cat /etc/hostname /nope | grep -c r1
+cat: /nope: No such file or directory
+1
+$ cat /nope | grep r1
+cat: /nope: No such file or directory
+$ ip foo | grep -c x
+Object "foo" is unknown, try "ip help".
+0
+$ ls /nope /etc | head -1
+ls: cannot access '/nope': No such file or directory
+/etc:
+$ grep r1 /nope /etc/hostname
+grep: /nope: No such file or directory
+/etc/hostname:r1.city1

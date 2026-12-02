@@ -1,0 +1,74 @@
+{
+  "routerId": "10.0.0.1",
+  "protocols": [
+    "device1 Device",
+    "direct1 Direct",
+    "static1 Static",
+    "bgp1 BGP",
+    "bgp2 BGP",
+    "ibgp_peer BGP"
+  ],
+  "statics": [
+    "203.0.113.0/24 blackhole"
+  ],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "bgp1",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "none",
+            "export": "none"
+          }
+        ]
+      },
+      {
+        "name": "bgp2",
+        "peer": "2001:db8:ffff:: AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "none",
+            "export": "none"
+          },
+          {
+            "af": 6,
+            "import": "none",
+            "export": "none"
+          }
+        ]
+      },
+      {
+        "name": "ibgp_peer",
+        "peer": "10.0.0.2 AS64512",
+        "source": null,
+        "flags": [
+          "multihop"
+        ],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": "none"
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "10.0.0.0/30",
+    "198.51.100.0/31",
+    "198.51.100.2/31",
+    "203.0.113.0/24",
+    "203.0.113.1/32"
+  ],
+  "originateOspf": false
+}

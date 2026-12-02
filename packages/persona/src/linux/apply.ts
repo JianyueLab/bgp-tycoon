@@ -1,0 +1,102 @@
+import type { RunningConfig } from "@bgp-tycoon/net";
+import { compileBird, type BirdConfig } from "./bird/compile.ts";
+import { appendLog, BIRD_CONF, BIRD_LOG, filesIn, NETWORKD_DIR, RUN_BIRD_CONF, RUN_NETWORKD_DIR, type Files } from "./fs.ts";
+import { hostnameOf, type Effect, type LinuxHost } from "./host.ts";
+import { compileNetworkd, formatNetworkdDiag } from "./networkd.ts";
+
+export const BIRD_VERSION = "2.15";
+export const BIRD_READY = `BIRD ${BIRD_VERSION} ready.`;
+
+const networkFiles = (fs: Files, dir: string): { path: string; text: string }[] => filesIn(fs, dir, ".network").map((path) => ({ path, text: fs[path]! }));
+
+/** Interface → the applied `.network` file configuring it (shown by `networkctl status`). */
+export function appliedNetworkFiles(host: LinuxHost): Record<string, string> {
+  const res = compileNetworkd(networkFiles(host.fs, RUN_NETWORKD_DIR), host.ifaces);
+  if (!res.ok) return {};
+  // Show the /etc path the snapshot came from.
+  return Object.fromEntries(Object.entries(res.files).map(([iface, path]) => [iface, `${NETWORKD_DIR}${path.slice(RUN_NETWORKD_DIR.length)}`]));
+}
+
+/**
+ * The running BIRD configuration: the `/run` snapshot compiled against the applied interfaces. A networkd reload can
+ * leave no IPv4 address for the default router id; BIRD keeps running with the id it has, and so does this.
+ */
+export function appliedBird(host: LinuxHost): BirdConfig | null {
+  const text = host.fs[RUN_BIRD_CONF];
+  if (text === undefined) return null;
+  const res = compileBird(text, { ifaces: host.ifaces, interfaces: host.applied?.interfaces ?? [], runningRouterId: host.applied?.routerId });
+  return res.ok ? res.config : null;
+}
+
+/**
+ * Running config for `interfaces` plus the BIRD snapshot under `/run`. The BIRD half is recompiled against the
+ * interfaces (router id default, `protocol direct` prefixes); if that fails the previous BIRD half is kept, as BIRD
+ * keeps running.
+ */
+function assemble(host: LinuxHost, interfaces: RunningConfig["interfaces"]): RunningConfig {
+  const prev = host.applied;
+  let bird: Omit<RunningConfig, "hostname" | "interfaces"> = {
+    routerId: prev?.routerId ?? 0,
+    statics: prev?.statics ?? [],
+    ospf: prev?.ospf ?? [],
+    bgp: prev?.bgp ?? null,
+    originate: prev?.originate ?? [],
+    originateOspf: prev?.originateOspf ?? false,
+  };
+  const text = host.fs[RUN_BIRD_CONF];
+  if (text !== undefined) {
+    const res = compileBird(text, { ifaces: host.ifaces, interfaces, runningRouterId: prev?.routerId });
+    if (res.ok) {
+      const { routerId, statics, ospf, bgp, originate, originateOspf } = res.config;
+      bird = { routerId, statics, ospf, bgp, originate, originateOspf };
+    }
+  } else {
+    const v4 = interfaces.flatMap((i) => i.addrs.map((a) => a.addr)).filter((a): a is number => typeof a === "number");
+    bird.routerId = v4.length > 0 ? Math.min(...v4) : 0;
+  }
+  return { hostname: hostnameOf(host.fs), interfaces, ...bird };
+}
+
+export interface ApplyResult {
+  ok: boolean;
+  out: string[];
+}
+
+/** `networkctl reload`: compile `/etc/systemd/network/*.network`; on success snapshot them and apply. */
+export function networkdReload(host: LinuxHost, effects: Effect[]): ApplyResult {
+  const files = networkFiles(host.fs, NETWORKD_DIR);
+  const res = compileNetworkd(files, host.ifaces);
+  if (!res.ok) {
+    return { ok: false, out: [...res.errors.map(formatNetworkdDiag), "Configuration not reloaded; the previous network configuration is still active."] };
+  }
+  for (const path of filesIn(host.fs, RUN_NETWORKD_DIR, ".network")) delete host.fs[path];
+  for (const f of files) host.fs[`${RUN_NETWORKD_DIR}/${f.path.slice(NETWORKD_DIR.length + 1)}`] = f.text;
+  host.applied = assemble(host, res.interfaces);
+  effects.push({ kind: "applied", what: "networkd" });
+  return { ok: true, out: [] };
+}
+
+/** `birdc configure [check]`: compile `/etc/bird/bird.conf`; on success snapshot and apply, otherwise keep the old one. */
+export function birdConfigure(host: LinuxHost, effects: Effect[], check: boolean): ApplyResult {
+  const out = [BIRD_READY, `Reading configuration from ${BIRD_CONF}`];
+  const text = host.fs[BIRD_CONF];
+  if (text === undefined) {
+    const msg = `Unable to open configuration file ${BIRD_CONF}: No such file or directory`;
+    appendLog(host.fs, BIRD_LOG, [`<ERR> ${msg}`]);
+    return { ok: false, out: [...out, msg] };
+  }
+  const res = compileBird(text, { ifaces: host.ifaces, interfaces: host.applied?.interfaces ?? [] });
+  if (!res.ok) {
+    const e = res.error;
+    const line = `${BIRD_CONF}:${e.line}:${e.col} ${e.message}`;
+    appendLog(host.fs, BIRD_LOG, [`<ERR> ${line}`]);
+    return { ok: false, out: [...out, line] };
+  }
+  if (check) return { ok: true, out: [...out, "Configuration OK"] };
+  host.fs[RUN_BIRD_CONF] = text;
+  // The interfaces stay as networkd last applied them; a host set up without a networkd snapshot keeps its own.
+  host.applied = assemble(host, host.applied?.interfaces ?? []);
+  appendLog(host.fs, BIRD_LOG, ["<INFO> Reconfiguring", "<INFO> Reconfigured"]);
+  effects.push({ kind: "applied", what: "bird" });
+  return { ok: true, out: [...out, "Reconfigured"] };
+}

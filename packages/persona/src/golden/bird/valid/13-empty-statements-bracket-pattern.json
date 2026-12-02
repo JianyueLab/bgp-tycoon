@@ -1,0 +1,53 @@
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "direct1 Direct",
+    "upstream_a BGP"
+  ],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [
+                    "net ~ [192.0.2.0/24{24,32}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = direct"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "198.51.100.2/31"
+  ],
+  "originateOspf": false
+}

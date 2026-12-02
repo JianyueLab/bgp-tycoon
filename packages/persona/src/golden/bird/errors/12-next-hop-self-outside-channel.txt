@@ -1,0 +1,1 @@
+6:3 [semantic] 'next hop self' is a channel option in BIRD 2; put it inside ipv4 { … } or ipv6 { … }

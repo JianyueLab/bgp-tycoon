@@ -1,3 +1,0 @@
-diagnostics:
-bird.conf:5:6 roa_check is locked: RPKI is not available yet [error locked]
-config: null

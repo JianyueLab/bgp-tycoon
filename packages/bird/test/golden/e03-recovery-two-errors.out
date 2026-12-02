@@ -1,4 +1,0 @@
-diagnostics:
-bird.conf:3:12 syntax error, unexpected ';' [error syntax]
-bird.conf:9:3 syntax error, unexpected 'reject' [error syntax]
-config: null

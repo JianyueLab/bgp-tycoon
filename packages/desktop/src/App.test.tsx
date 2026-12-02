@@ -1,0 +1,126 @@
+import "./test/dom.ts";
+import { afterEach, expect, test } from "bun:test";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { App, Fatal, SKIP_DAYS } from "./App.tsx";
+import { editorView } from "./apps/Editor.tsx";
+import { AUTOSAVE, MemorySaveStore, saveSlot } from "./save.ts";
+import { DEFAULT_SETTINGS } from "./settings.ts";
+import { initialWm, wmReducer } from "./wm/state.ts";
+import { directClient, testGame } from "./test/util.ts";
+
+afterEach(cleanup);
+const ui = () => within(document.body);
+
+test("menu bar shows the unread count; reading mail lowers it", async () => {
+  const game = testGame();
+  const client = directClient(game);
+  render(<App client={client} store={new MemorySaveStore()} />);
+  const mailItem = await waitFor(() => {
+    const item = ui().getByRole("menuitem", { name: /^Mail/ });
+    expect(item.querySelector(".menubar-badge")?.textContent).toBe("2");
+    return item;
+  });
+  await act(async () => fireEvent.click(mailItem));
+  const win = ui().getByRole("dialog", { name: "Mail" });
+  const upstream = within(win).getByText("Your transit port is ready (AS64600)");
+  await act(async () => fireEvent.click(upstream));
+  await waitFor(() => expect(mailItem.querySelector(".menubar-badge")?.textContent).toBe("1"));
+  expect(client.calls.filter((c) => c.method === "readMail").map((c) => c.args[0])).toEqual(["m2"]);
+  await act(async () => fireEvent.click(within(win).getByText(/^Welcome to /)));
+  await waitFor(() => expect(mailItem.querySelector(".menubar-badge")).toBeNull());
+  // The Mail menu focuses the open window instead of opening another.
+  await act(async () => fireEvent.click(mailItem));
+  expect(ui().getAllByRole("dialog", { name: "Mail" }).length).toBe(1);
+});
+
+test("vi in a terminal opens the editor on that file; a second vi does not open another", async () => {
+  const game = testGame();
+  render(<App client={directClient(game)} store={new MemorySaveStore()} />);
+  await act(async () => fireEvent.click(await waitFor(() => ui().getByRole("menuitem", { name: "Terminal" }))));
+  const term = ui().getByRole("dialog", { name: "Terminal" });
+  const ta = term.querySelector("textarea")!;
+  const run = (line: string) =>
+    act(async () => {
+      ta.dispatchEvent(new InputEvent("input", { data: line, inputType: "insertText", bubbles: true }));
+      fireEvent.keyDown(ta, { key: "Enter", keyCode: 13 });
+    });
+  await run("ssh r1.city1");
+  await run("vi /etc/bird/bird.conf");
+  const editor = await waitFor(() => ui().getByRole("dialog", { name: "/etc/bird/bird.conf — r1.city1" }));
+  const view = await waitFor(() => editorView(editor)!);
+  expect(view.state.doc.toString()).toBe(game.readFile("r1", "/etc/bird/bird.conf")!);
+  await run("vi /etc/bird/bird.conf");
+  await waitFor(() => expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Terminal", "/etc/bird/bird.conf — r1.city1"]));
+});
+
+test("End day and Skip days advance the game; the autosave slot follows", async () => {
+  const store = new MemorySaveStore();
+  render(<App client={directClient(testGame())} store={store} autosaveDelayMs={0} />);
+  const date = () => document.querySelector(".menubar-date")?.textContent;
+  await waitFor(() => expect(date()).toBe("Day 1"));
+  await act(async () => fireEvent.click(ui().getByRole("button", { name: "End day" })));
+  await waitFor(() => expect(date()).toBe("Day 2"));
+  // Nothing is scheduled before the session with Upstream A is up, so every skipped day runs.
+  await act(async () => fireEvent.click(ui().getByRole("button", { name: "Skip days" })));
+  await waitFor(() => expect(date()).toBe(`Day ${2 + SKIP_DAYS}`));
+  await waitFor(async () => expect((await store.get(AUTOSAVE))?.day).toBe(2 + SKIP_DAYS));
+});
+
+test("loading a slot reopens its windows on the loaded game, even where window ids match", async () => {
+  const game = testGame();
+  const client = directClient(game);
+  const store = new MemorySaveStore();
+  const path = "/etc/bird/bird.conf";
+  const layout = wmReducer(initialWm, { type: "open", app: "editor", title: `${path} — r1.city1`, props: { devId: "r1", path, readOnly: "" } });
+  const saved = game.readFile("r1", path)!;
+  await saveSlot(client, store, "old", layout, DEFAULT_SETTINGS);
+  game.writeFile("r1", path, "# changed after the save\n");
+  render(<App client={client} store={store} initialLayout={layout} />);
+  const editorText = () => editorView(ui().getByRole("dialog", { name: `${path} — r1.city1` }))?.state.doc.toString();
+  await waitFor(() => expect(editorText()).toBe("# changed after the save\n"));
+  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "Load" })));
+  const saves = ui().getByRole("dialog", { name: "Saves" });
+  await act(async () => fireEvent.click(await waitFor(() => within(saves).getByRole("button", { name: "Load" }))));
+  await waitFor(() => expect(editorText()).toBe(saved));
+});
+
+test("New game asks first, then clears the autosave and starts over on the inbox", async () => {
+  const game = testGame();
+  const client = directClient(game);
+  const store = new MemorySaveStore();
+  const layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
+  await saveSlot(client, store, AUTOSAVE, layout, DEFAULT_SETTINGS);
+  game.endDay();
+  let answer = false;
+  const asked: string[] = [];
+  render(
+    <App client={client} store={store} initialLayout={layout} autosaveDelayMs={60_000} confirm={(m) => (asked.push(m), answer)} newSeed={() => 5} />,
+  );
+  const date = () => document.querySelector(".menubar-date")?.textContent;
+  await waitFor(() => expect(date()).toBe("Day 2"));
+  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "New game" })));
+  expect(asked.length).toBe(1);
+  expect(date()).toBe("Day 2");
+  expect(await store.get(AUTOSAVE)).not.toBeNull();
+  answer = true;
+  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "New game" })));
+  await waitFor(() => expect(date()).toBe("Day 1"));
+  expect(await store.get(AUTOSAVE)).toBeNull();
+  expect(client.calls.filter((c) => c.method === "newGame").map((c) => c.args)).toEqual([[5]]);
+  expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Mail"]);
+});
+
+test("a start-up notice shows until dismissed", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialNotice="The autosave could not be restored." />);
+  expect(ui().getByRole("alert").textContent).toContain("The autosave could not be restored.");
+  await act(async () => fireEvent.click(within(ui().getByRole("alert")).getByRole("button", { name: "OK" })));
+  expect(ui().queryByRole("alert")).toBeNull();
+});
+
+test("the fatal screen names the error and offers a reload", async () => {
+  let reloads = 0;
+  render(<Fatal error={new Error("the game stopped: worker.ts failed to load")} onReload={() => reloads++} />);
+  expect(ui().getByRole("alert").textContent).toContain("the game stopped: worker.ts failed to load");
+  await act(async () => fireEvent.click(ui().getByRole("button", { name: "Reload" })));
+  expect(reloads).toBe(1);
+});
