@@ -12,8 +12,6 @@ export const speed = signal<Speed>(0);
 export const snapshot = signal<string | null>(null);
 /** The latest worker failure. `id` makes a repeated message a new value. */
 export const workerError = signal<{ id: number; text: string } | null>(null);
-export const selectedRouter = signal<number | null>(null);
-
 /** The router the panel, editor and terminal show. */
 export const selectedRouter = signal<number | null>(null);
 /** Editor drafts per router id, kept on the client (the engine has no draft action) and saved as `SaveRecord.ui`. */
