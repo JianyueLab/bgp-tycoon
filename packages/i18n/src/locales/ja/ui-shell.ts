@@ -88,5 +88,5 @@ export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "notice.autosaveBroken": "オートセーブを復元できなかったため（{reason}）、ニューゲームを開始しました。",
   "notice.autosaveKept": "オートセーブを復元できなかったため（{reason}）、ニューゲームを開始しました。古いオートセーブはスロット {slot} に残してあります。",
   "notice.joined": "{a}{b}",
-  "notice.noIndexedDb": "このブラウザーには IndexedDB がないため、セーブはこのタブを閉じるまでしか残りません。",
+  "notice.noIndexedDb": "このブラウザには IndexedDB がないため、セーブはこのタブを閉じるまでしか残りません。",
 };

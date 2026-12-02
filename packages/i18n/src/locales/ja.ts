@@ -45,7 +45,7 @@ city1 データセンターにある当社最初のルーター {host} の運用
 Upstream A（AS{upAsn}）はすでに {host} の {iface} に配線済みです。リンクアドレスが書かれた開通メールが
 受信トレイに届いているはずです。
 
-最初の仕事：Upstream A と IPv4・IPv6 の両方で BGP（経路交換プロトコル）を確立し、当社の二つのプレフィックスを広報してください。
+最初の仕事：Upstream A と IPv4・IPv6 の両方で BGP（経路交換プロトコル）を確立し、当社の 2 つのプレフィックスを広報してください。
 ターミナルを開いて "ssh {host}" を実行します。インターフェースの設定は /etc/systemd/network/*.network にあり
 （"networkctl reload" で適用）、BGP の設定は /etc/bird/bird.conf にあります（"birdc configure" で適用）。
 状況は "birdc show protocols" と "birdc show route" で確認できます。
@@ -66,7 +66,7 @@ Upstream {label} の transit（インターネット接続）ポートが、貴�
   弊社 AS：  AS{asn}
   貴社 AS：  AS{playerAsn}
 
-BGP セッションはアドレスファミリーごとに一つずつ張ってください。弊社は貴社から {prefix4} と {prefix6} を受け入れ、
+BGP セッションはアドレスファミリーごとに 1 つずつ張ってください。弊社は貴社から {prefix4} と {prefix6} を受け入れ、
 full table（全経路）をお送りします。
 
 Upstream {label} Provisioning`,
@@ -83,7 +83,7 @@ Dana`,
   "mail.tracerouteDone.subject": "Re: ようこそ — インターネットにつながりました",
   "mail.tracerouteDone.body": `traceroute が届きました。当社はインターネットにつながりました！
 
-上流が 1 社だけだと、一つの故障で障害になります。そこで 2 社目を発注しました。明日 Upstream B が {iface} に
+上流が 1 社だけだと、1 つの故障で障害になります。そこで 2 社目を発注しました。明日 Upstream B が {iface} に
 配線し、詳細をメールで送ってきます。
 
 Dana`,
@@ -92,7 +92,7 @@ Dana`,
 
 B と IPv4・IPv6 の両方でセッションを確立し、A もそのまま動かしておいてください。B のほうが 1 Mbps あたり安いので、
 B が生きている間は送信トラフィックを B から出したいと考えています。B からの経路に A からの経路より高い
-local preference を設定してください（import フィルターで bgp_local_pref を指定）。たとえば {probe} は B 経由で出るはずです。
+local preference を設定してください（インポートフィルターで bgp_local_pref を指定）。たとえば {probe} は B 経由で出るはずです。
 
 Dana`,
   "mail.finished.subject": "Re: 2 社目の上流：B を優先する",
@@ -115,7 +115,7 @@ optic、パッチパネル、電源についてはマニュアルにページが
 
 Dana`,
   "mail.r2Racked.subject": "Re: 2 台目のルーター：r2",
-  "mail.r2Racked.body": `r2 は搭載済み、二重給電で、r1 とのリンクも点灯しました。次は 2 台のルーターを一つのネットワークにします。
+  "mail.r2Racked.body": `r2 は搭載済み、二重給電で、r1 とのリンクも点灯しました。次は 2 台のルーターを 1 つのネットワークにします。
 
 - r2 にループバック（203.0.113.2/32、2001:db8:100::2/128）を設定し、r1–r2 リンクにアドレスを振ります（例：10.0.12.0/31）。
 - r1 と r2 の間で eth3 上に OSPF を動かし、ループバックは stub インターフェースにします。

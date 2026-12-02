@@ -5,7 +5,7 @@ export const m3Mail: { readonly [K in keyof typeof en]: string } = {
   "mail.m3.start.subject": "販売開始：最初の顧客",
   "mail.m3.start.body": `ルーター 2 台、上流 2 社、給電系統も二重化済み。transit（インターネット接続）を販売する準備が整いました。
 
-地元のホスティング会社が、もうすぐ引き合いを送ってきます。メールアプリから見積もりを出してください。項目はポート速度、commit（最低保証帯域）、commit と burst（超過分）の Mbps 単価、契約期間、納期です。相場は 100 Mbps 未満で 1 Mbps あたり約 {m100, money}、500 Mbps までで {m500, money}、1 Gbps までで {m1000, money} です。高すぎれば他社に流れ、安すぎれば transit の仕入れで赤字になります。
+地元のホスティング会社が、もうすぐ引き合いを送ってきます。メールアプリから見積もりを出してください。項目はポート速度、commit（最低契約帯域）、commit と burst（超過分）の Mbps 単価、契約期間、納期です。相場は 100 Mbps 未満で 1 Mbps あたり約 {m100, money}、500 Mbps までで {m500, money}、1 Gbps までで {m1000, money} です。高すぎれば他社に流れ、安すぎれば transit の仕入れで赤字になります。
 仕入れ値は Upstream A が {aCommit} Mbps の commit で 1 Mbps あたり {aRate, money}（超過分 {aBurst, money}）、Upstream B が {bRate, money}（超過分 {bBurst, money}）です。
 
 Dana`,
@@ -23,7 +23,7 @@ Dana`,
 3. 引き込まれたら、r1 の空きポート（eth4 が空いています）に optic を挿し、そのパネルポートへパッチします。
 4. 先方から ASN、プレフィックス、リンクアドレスがメールで届きます。RIR ポータルで先方の route object を確認し、
    上流が先方のプレフィックスを受け入れるよう、先方の ASN を自社の as-set {asSet} に追加します。その後 r1 に
-   先方のプレフィックスだけを受け入れる import フィルター付きでセッションを設定します。自社の経路を先方へ送り、
+   先方のプレフィックスだけを受け入れるインポートフィルター付きでセッションを設定します。自社の経路を先方へ送り、
    先方のプレフィックスを上流へ広報してください。
 
 Dana`,

@@ -15,7 +15,7 @@ export const businessMail: { readonly [K in keyof typeof en]: string } = {
   納期：              契約締結から {days} 営業日以内
   契約期間：          {months} か月
 
-見積もり（ポート速度、commit（最低保証帯域）、commit と burst（超過分）の Mbps 単価、契約期間、納期）をお送りいただけますでしょうか。
+見積もり（ポート速度、commit（最低契約帯域）、commit と burst（超過分）の Mbps 単価、契約期間、納期）をお送りいただけますでしょうか。
 {due} 日目までにご回答いただけますと幸いです。
 
 {name}`,
