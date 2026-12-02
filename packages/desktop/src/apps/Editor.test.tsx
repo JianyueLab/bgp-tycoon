@@ -1,7 +1,7 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { getChunks } from "@codemirror/merge";
-import { runScopeHandlers } from "@codemirror/view";
+import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { directClient, testGame } from "../test/util.ts";
@@ -114,4 +114,32 @@ test("languages by path, with highlighted BIRD and networkd tokens", async () =>
   expect(comment).toBeTruthy();
   expect(addr).toBeTruthy();
   expect(new Set([kw, comment, addr]).size).toBe(3);
+});
+
+/**
+ * Types `text` the way the browser does: characters go through the input handlers (closeBrackets among them) and
+ * newlines through the Enter key binding (insertNewlineAndIndent, which moves an auto-closed `}` to its own line).
+ */
+function typeInto(view: EditorView, text: string): void {
+  // happy-dom fires selectionchange synchronously while a focused view writes its DOM selection; unfocused, it does not.
+  view.contentDOM.blur();
+  for (const ch of text) {
+    if (ch === "\n") {
+      expect(runScopeHandlers(view, new KeyboardEvent("keydown", { key: "Enter" }), "editor")).toBe(true);
+      continue;
+    }
+    const { from, to } = view.state.selection.main;
+    const insert = () => view.state.update({ changes: { from, to, insert: ch }, selection: { anchor: from + 1 }, userEvent: "input.type" });
+    if (!view.state.facet(EditorView.inputHandler).some((h) => h(view, from, to, ch, insert))) view.dispatch(insert());
+  }
+}
+
+test("brackets are not auto-closed, so hand-typed blocks come out exactly as typed", async () => {
+  for (const path of ["/etc/bird/bird.conf", "/etc/systemd/network/10-eth1.network"]) {
+    const { view } = await open(path, false, { [path]: "" });
+    const text = path.endsWith(".conf") ? 'protocol static s4 {\nipv4;\nroute 203.0.113.0/24 blackhole;\n}\nfilter f { if net ~ [ 10.0.0.0/8+ ] then accept; }\n' : "[Match]\nName=eth1\n";
+    await act(async () => typeInto(view, text));
+    expect(view.state.doc.toString()).toBe(text);
+    cleanup();
+  }
 });

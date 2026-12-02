@@ -222,8 +222,17 @@ function ls(args: string[], ctx: CommandCtx): CommandOut {
 
 function cat(args: string[], ctx: CommandCtx): CommandOut {
   if (args.length === 0) return fail(["cat: reading from the terminal is not supported by the game"]);
-  const { sources, errors } = readFiles("cat", args, ctx);
-  return { out: sources.flatMap((s) => s.lines), err: errors, code: errors.length > 0 ? 1 : 0 };
+  const res: Required<CommandOut> = { out: [], err: [], code: 0, terminal: [] };
+  // File by file, so an error shows up between the contents around it.
+  for (const a of args) {
+    const { sources, errors } = readFiles("cat", [a], ctx);
+    const lines = sources.flatMap((s) => s.lines);
+    res.out.push(...lines);
+    res.err.push(...errors);
+    res.terminal.push(...lines, ...errors);
+  }
+  if (res.err.length > 0) res.code = 1;
+  return res;
 }
 
 function cd(args: string[], ctx: CommandCtx): CommandOut {
@@ -320,15 +329,14 @@ export function runShell(host: LinuxHost, session: ShellSession, line: string, n
   if (stages.some((s) => s.length === 0)) {
     return { output: tokens.length === 0 ? "" : "bash: syntax error near unexpected token `|'", effects: [] };
   }
-  let input: string[] | null = null;
-  const errors: string[] = [];
-  for (const [name, ...args] of stages) {
-    const res = runCommand(name!, args, ctx, input);
+  let errors: string[] = [];
+  let last: CommandOut = { out: [], err: [], code: 0 };
+  for (const [i, [name, ...args]] of stages.entries()) {
+    last = runCommand(name!, args, ctx, i === 0 ? null : last.out);
     // Standard error of every stage goes to the terminal; standard output feeds the next stage.
-    errors.push(...res.err);
-    input = res.out;
+    if (i < stages.length - 1) errors = [...errors, ...last.err];
   }
-  return { output: [...errors, ...(input ?? [])].join("\n"), effects: ctx.effects };
+  return { output: [...errors, ...(last.terminal ?? [...last.err, ...last.out])].join("\n"), effects: ctx.effects };
 }
 
 /** Bash prompt, e.g. `root@r1:~# `. */

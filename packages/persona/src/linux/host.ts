@@ -44,6 +44,11 @@ export interface CommandOut {
   /** Standard error: always goes to the terminal. */
   err: string[];
   code: number;
+  /**
+   * Both streams in the order the command wrote them, for a command that interleaves them (e.g. `cat a /nope b`).
+   * Shown when the command is the last in its pipeline; otherwise standard error comes before standard output.
+   */
+  terminal?: string[];
 }
 
 export type Command = (args: string[], ctx: CommandCtx) => CommandOut;

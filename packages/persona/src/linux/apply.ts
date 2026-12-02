@@ -17,11 +17,14 @@ export function appliedNetworkFiles(host: LinuxHost): Record<string, string> {
   return Object.fromEntries(Object.entries(res.files).map(([iface, path]) => [iface, `${NETWORKD_DIR}${path.slice(RUN_NETWORKD_DIR.length)}`]));
 }
 
-/** The applied (snapshotted) BIRD configuration, compiled against the applied interfaces. */
+/**
+ * The running BIRD configuration: the `/run` snapshot compiled against the applied interfaces. A networkd reload can
+ * leave no IPv4 address for the default router id; BIRD keeps running with the id it has, and so does this.
+ */
 export function appliedBird(host: LinuxHost): BirdConfig | null {
   const text = host.fs[RUN_BIRD_CONF];
   if (text === undefined) return null;
-  const res = compileBird(text, { ifaces: host.ifaces, interfaces: host.applied?.interfaces ?? [] });
+  const res = compileBird(text, { ifaces: host.ifaces, interfaces: host.applied?.interfaces ?? [], runningRouterId: host.applied?.routerId });
   return res.ok ? res.config : null;
 }
 
@@ -42,7 +45,7 @@ function assemble(host: LinuxHost, interfaces: RunningConfig["interfaces"]): Run
   };
   const text = host.fs[RUN_BIRD_CONF];
   if (text !== undefined) {
-    const res = compileBird(text, { ifaces: host.ifaces, interfaces });
+    const res = compileBird(text, { ifaces: host.ifaces, interfaces, runningRouterId: prev?.routerId });
     if (res.ok) {
       const { routerId, statics, ospf, bgp, originate, originateOspf } = res.config;
       bird = { routerId, statics, ospf, bgp, originate, originateOspf };

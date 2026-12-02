@@ -147,4 +147,20 @@ describe("birdc configure", () => {
     expect(describeInterfaces(host.applied.interfaces)).toEqual(["eth1 up mtu 1500 198.51.100.1/31"]);
     expect(host.applied.bgp?.sessions.map((s) => s.name)).toEqual(["upstream_a", "upstream_b"]);
   });
+
+  test("a networkd reload that leaves no IPv4 address keeps the running router id and birdc show working", () => {
+    const host = blank();
+    host.fs["/etc/bird/bird.conf"] = "protocol device {}\nprotocol direct { ipv4; ipv6; }\n";
+    const run = sh(host);
+    run("networkctl reload");
+    run("birdc configure");
+    const id = host.applied!.routerId;
+    host.fs["/etc/systemd/network/10-eth1.network"] = "[Match]\nName=eth1\n[Network]\nAddress=2001:db8:ffff::1/127\n";
+    run("networkctl reload");
+    expect(host.applied!.routerId).toBe(id);
+    expect(host.applied!.originate.map(formatPrefix)).toEqual(["2001:db8:ffff::/127"]);
+    expect(run("birdc show protocols").output.split("\n").slice(2).map((l) => l.split(/\s+/)[0])).toEqual(["device1", "direct1"]);
+    // A new configure has no address to take a router id from.
+    expect(run("birdc configure").output.split("\n").at(-1)).toBe("/etc/bird/bird.conf:1:1 Cannot determine router ID, please configure it manually");
+  });
 });

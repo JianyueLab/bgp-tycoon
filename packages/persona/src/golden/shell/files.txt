@@ -44,8 +44,8 @@ protocol bgp upstream_b {
   ipv4 { import all; export none; };
 }
 $ cat ../hostname /nope
-cat: /nope: No such file or directory
 r1.city1
+cat: /nope: No such file or directory
 $ cd ..
 $ cd systemd/network
 $ ls

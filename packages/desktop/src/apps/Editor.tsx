@@ -94,6 +94,9 @@ export function Editor({ client, devId, path, readOnly, fontSize, onClose }: Pro
                 ]),
               ),
               basicSetup,
+              // No auto-closed brackets: after Enter between `{}` the `}` sits on the next line, so typing the
+              // closing brace by hand (as every config is written) would leave an extra one.
+              Prec.highest(EditorState.languageData.of(() => [{ closeBrackets: { brackets: [] } }])),
               lang ? lang.language : [],
               EditorState.readOnly.of(readOnly),
               EditorView.updateListener.of((u) => {

@@ -27,6 +27,11 @@ export interface BirdContext {
   ifaces: string[];
   /** Applied interface configuration (from networkd): default router id and `protocol direct` prefixes. */
   interfaces: Interface[];
+  /**
+   * Router id BIRD already runs with, for a config without `router id` when no interface has an IPv4 address any
+   * more: the running daemon keeps its id, only a new configure needs one.
+   */
+  runningRouterId?: number | undefined;
 }
 
 export interface ProtocolInfo {
@@ -681,8 +686,9 @@ function compile(stmts: Stmt[], ctx: BirdContext): BirdConfig {
 
   if (routerId === null) {
     const v4 = ctx.interfaces.flatMap((i) => i.addrs.map((a) => a.addr)).filter((a): a is number => typeof a === "number" && a >>> 24 !== 127);
-    if (v4.length === 0) fail({ line: 1, col: 1 }, "Cannot determine router ID, please configure it manually");
-    routerId = Math.min(...v4);
+    if (v4.length > 0) routerId = Math.min(...v4);
+    else if (ctx.runningRouterId !== undefined) routerId = ctx.runningRouterId;
+    else routerId = fail({ line: 1, col: 1 }, "Cannot determine router ID, please configure it manually");
   }
   return {
     routerId,
