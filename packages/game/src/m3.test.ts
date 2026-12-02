@@ -53,12 +53,11 @@ describe("M3 story", () => {
     expect(reg.roas.filter((r) => r.asn === c.asn).map((r) => r.prefix)).toEqual([c.prefix4, c.prefix6]);
     player.configure();
     expect(g.businessView().customers[0]).toMatchObject({ state: "live", stage: "configured", filtered: true });
-    // 4. Billing has started; their prefixes are visible through upstream A (and B via r2, IPv4).
+    // 4. Billing has started; their prefixes are visible through upstream A, and through B via r2's iBGP.
     expect(story(g)).toBe(4);
     expect(subjects(g).slice(-2)).toEqual(["Re: Time to sell — Brightlane Hosting is live", "We are visible worldwide"]);
     const net = netOf(g);
-    expect(fromUs(net, "upa", c.prefix4)).toBe(true);
-    expect(fromUs(net, "upb", c.prefix4)).toBe(true);
+    for (const p of [c.prefix4, c.prefix6]) for (const up of ["upa", "upb"]) expect(fromUs(net, up, p)).toBe(true);
     const k = g.financeView().contracts.find((x) => x.id === c.contract)!;
     expect(k.live).toBe(g.view().day);
     g.endDay();
@@ -122,8 +121,9 @@ describe("M3 story", () => {
     const net = netOf(g);
     for (const c of live) {
       expect(net.sessions.filter((x) => ["r1", "r2"].includes(x.dev) && x.peerDev === c.device).map((x) => x.state)).toEqual(["Established", "Established"]);
-      // iBGP carries IPv4 only, so a customer on r2 reaches upstream A (on r1) in IPv4.
+      // iBGP carries both families, so a customer on r2 reaches upstream A (on r1) in IPv4 and IPv6.
       expect(fromUs(net, "upa", c.prefix4)).toBe(true);
+      expect(fromUs(net, "upa", c.prefix6)).toBe(true);
     }
     // Customers are invoiced; open play brought more than enquiries.
     const f = g.financeView();

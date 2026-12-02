@@ -60,7 +60,11 @@ const R3_ORDER = [
 const n = (c: Pick<Customer, "id">) => Number(c.id.slice(1));
 const net = (iface: string, v4: string, v6: string) => `[Match]\nName=${iface}\n\n[Network]\nAddress=${v4}\nAddress=${v6}\n`;
 
-/** A router's bird.conf: statics and the announce filter, its upstream, OSPF and iBGP with the others, its customers. */
+/**
+ * A router's bird.conf: statics and the announce filter, its upstream, OSPF and iBGP with the others, its customers.
+ * iBGP runs between the IPv4 loopbacks and carries both families; IPv6 next hops are the link addresses, which OSPFv3
+ * makes reachable.
+ */
 function birdConf(r: Router, routers: readonly Router[], announce: number[], mine: number[]): string {
   const ospf = [...(r.me === 3 ? [] : ['interface "eth3";']), ...(r.me === 3 || (r.me === 2 && routers.includes(R3)) ? ['interface "eth1";'] : [])];
   const up = r.me === 1 ? UPSTREAMS[0] : r.me === 2 ? UPSTREAMS[1] : null;
@@ -70,7 +74,7 @@ function birdConf(r: Router, routers: readonly Router[], announce: number[], min
   const upstream = up && addrs ? `${session(`upstream_${up.label.toLowerCase()}`, addrs.peer4, 4)}\n${session(`upstream_${up.label.toLowerCase()}6`, addrs.peer6, 6)}` : "";
   const ibgp = routers
     .filter((o) => o !== r)
-    .map((o) => `protocol bgp ibgp${o.me} { local as 64512; neighbor 203.0.113.${o.me} as 64512; source address 203.0.113.${r.me}; ipv4 { import all; export all; next hop self; }; }`)
+    .map((o) => `protocol bgp ibgp${o.me} { local as 64512; neighbor 203.0.113.${o.me} as 64512; source address 203.0.113.${r.me}; ipv4 { import all; export all; next hop self; }; ipv6 { import all; export all; next hop self; }; }`)
     .join("\n");
   return `router id 203.0.113.${r.me};
 protocol device {}
@@ -80,6 +84,7 @@ protocol static static6 { ipv6; route 2001:db8:100::/48 blackhole; }
 ${announceWith(announce)}
 ${upstream}
 protocol ospf v2 core { area 0 { ${ospf.join(" ")} interface "lo" { stub; }; }; }
+protocol ospf v3 core6 { ipv6; area 0 { ${ospf.join(" ")} interface "lo" { stub; }; }; }
 ${ibgp}
 ${mine.map((x) => customerBird(x)).join("")}`;
 }

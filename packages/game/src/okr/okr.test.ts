@@ -319,6 +319,12 @@ describe("quarters", () => {
     const badHistory = structuredClone(s);
     (badHistory.okr.history[0] as { grade: string }).grade = "E";
     expect(() => decodeState(encodeState(badHistory))).toThrow("a graded OKR quarter is malformed");
+    const short = structuredClone(s);
+    short.okr.current!.objectives.pop();
+    expect(() => decodeState(encodeState(short))).toThrow("the OKR quarter is malformed");
+    const longHistory = structuredClone(s);
+    longHistory.okr.history[0]!.results.push(longHistory.okr.history[0]!.results[0]!);
+    expect(() => decodeState(encodeState(longHistory))).toThrow("a graded OKR quarter is malformed");
   });
 
   test("okrView shows live progress and history", () => {

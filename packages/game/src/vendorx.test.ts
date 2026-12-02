@@ -145,11 +145,44 @@ describe("vendor-x in the game", () => {
     expect(h.readFile("r3", "/var/tmp/r3.set")).toContain("set protocols bgp group core neighbor 203.0.113.2");
   });
 
+  type Saved = { world: { devices: { id: string; persona: string; applied: unknown; vx?: { committed: string; history: string[] } }[] } };
+  const r3Of = (s: Saved) => s.world.devices.find((d) => d.id === "r3")!;
+
   test("a save with a broken vendor-x configuration is refused", () => {
     const g = r3Racked();
-    const s = JSON.parse(g.save()) as { world: { devices: { id: string; vx?: { committed: string } }[] } };
-    s.world.devices.find((d) => d.id === "r3")!.vx!.committed = "set protocols nonsense\n";
+    const s = JSON.parse(g.save()) as Saved;
+    r3Of(s).vx!.committed = "set protocols nonsense\n";
     expect(() => g.load(JSON.stringify(s))).toThrow(/r3: a vendor-x configuration does not read back/);
+  });
+
+  test("a save whose committed or earlier vendor-x configuration does not compile is refused", () => {
+    const g = r3Racked();
+    cli(g, "r3", R3_CONFIG);
+    const noPeerAs = "set protocols bgp group x type external\nset protocols bgp group x neighbor 192.0.2.9\n";
+    const s = JSON.parse(g.save()) as Saved;
+    r3Of(s).vx!.committed = noPeerAs;
+    expect(() => g.load(JSON.stringify(s))).toThrow("r3: a committed vendor-x configuration does not compile");
+    const t = JSON.parse(g.save()) as Saved;
+    r3Of(t).vx!.history = [noPeerAs];
+    expect(() => g.load(JSON.stringify(t))).toThrow("r3: a committed vendor-x configuration does not compile");
+  });
+
+  test("a vendor-x running config is rebuilt from the committed one on load", () => {
+    const g = r3Racked();
+    cli(g, "r3", R3_CONFIG);
+    const good = decodeState(g.save()).world.devices.find((d) => d.id === "r3")!.applied;
+    const s = JSON.parse(g.save()) as Saved;
+    r3Of(s).applied = { hostname: "evil" };
+    expect(decodeState(JSON.stringify(s)).world.devices.find((d) => d.id === "r3")!.applied).toEqual(good);
+    r3Of(s).applied = null;
+    expect(() => decodeState(JSON.stringify(s))).toThrow("device r3 has no running config");
+  });
+
+  test("vendor-x state on a linux-bird device is refused", () => {
+    const g = r3Racked();
+    const s = JSON.parse(g.save()) as Saved;
+    s.world.devices.find((d) => d.id === "r1")!.vx = { committed: "", history: [] };
+    expect(() => g.load(JSON.stringify(s))).toThrow("device r1 is not a vendor-x device but has vendor-x state");
   });
 });
 

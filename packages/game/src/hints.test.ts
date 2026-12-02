@@ -138,6 +138,9 @@ describe("story hints", () => {
     const t = newState(1);
     t.guided.revealed["upstream-a"] = 4 as 3;
     expect(() => decodeState(encodeState(t))).toThrow("a revealed hint is malformed");
+    const w = newState(1);
+    w.guided.level3 = 1.5;
+    expect(() => decodeState(encodeState(w))).toThrow("the guided mode state is malformed");
     const u = newState(1) as unknown as Record<string, unknown>;
     delete u.guided;
     expect(() => decodeState(encodeState(u as never))).toThrow("save is incomplete");

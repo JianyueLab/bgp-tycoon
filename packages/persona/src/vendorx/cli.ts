@@ -72,7 +72,10 @@ export function appliedVx(dev: Pick<VxDevice, "hostname" | "state">): RunningCon
   return res.config;
 }
 
-/** What is wrong with a saved `VxState`, or null: its shape, and whether every stored configuration reads back. */
+/**
+ * What is wrong with a saved `VxState`, or null: its shape, whether every stored configuration reads back, and whether
+ * the committed one and every earlier commit (`rollback N`, the morning rollback) compile.
+ */
 export function vxStateProblem(v: unknown): string | null {
   if (typeof v !== "object" || v === null) return "vendor-x state is missing";
   const s = v as Record<string, unknown>;
@@ -84,6 +87,8 @@ export function vxStateProblem(v: unknown): string | null {
   } catch {
     return "a vendor-x configuration does not read back";
   }
+  const commits = [s.committed as string, ...(s.history as string[])];
+  if (!commits.every((t) => compileTree(parseConfig(t), { hostname: "vx" }).ok)) return "a committed vendor-x configuration does not compile";
   return null;
 }
 

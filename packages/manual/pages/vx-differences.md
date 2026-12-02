@@ -52,6 +52,7 @@ set protocols bgp group upstream-a neighbor 198.51.100.0
 ## Where the game differs from real vendor-x
 
 - `commit confirmed N` counts working days of game time, not minutes. Confirm with `commit` by the end of the last day; otherwise it is rolled back the next morning.
+- A second `commit confirmed` before the first is confirmed sets a new deadline, and a rollback then goes back one commit only: to the configuration of the first, still unconfirmed, `commit confirmed`, not to the one before it. Run `commit` to confirm before you start another confirmed change.
 - A port without any `interfaces` statement is down. On real hardware an unconfigured port is administratively up.
 - Only logical unit 0 exists; VLANs, aggregated interfaces and other units are not supported.
 - Each neighbor carries only the family of its own address: an IPv4 neighbor carries IPv4 routes, an IPv6 neighbor IPv6. A group with `family` statements that leave out a neighbor's family gives that neighbor no routes.
