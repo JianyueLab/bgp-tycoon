@@ -1,5 +1,6 @@
 import { MONTH_DAYS } from "./balance.ts";
 import type { DayPhase } from "./day.ts";
+import { money } from "./infra.ts";
 import { addLog, book, type GameState } from "./state.ts";
 
 /**
@@ -25,7 +26,7 @@ export function runBilling(s: GameState): void {
   }
   s.revenueAccrued = [];
   const net = s.cash - before;
-  addLog(s, { kind: "money", text: `Monthly bill: ${net >= 0 ? "+" : "-"}$${(Math.abs(net) / 100).toFixed(2)} net.` });
+  addLog(s, { kind: "money", text: `Monthly bill: ${net >= 0 ? "+" : "-"}${money(Math.abs(net))} net.` });
 }
 
 /** Runs on bill days (`isBillDay`, inlined: `day.ts` imports this module, so a value import would be a cycle). */

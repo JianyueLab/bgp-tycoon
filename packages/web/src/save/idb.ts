@@ -13,8 +13,8 @@ export const SLOTS: readonly { id: string; name: string }[] = [
 /** What the slot list shows, without loading the save. `score` is the displayed operations score. */
 export interface SlotMeta { id: string; name: string; seed: string; difficulty: Difficulty; day: number; cash: number; score: number; savedAt: number }
 
-/** Client-only state saved with a game: editor drafts per router id (the engine has no draft action). */
-export interface SaveUi { drafts?: Record<number, string> }
+/** Client-only state saved with a game: editor drafts per router id (the engine has no draft action) and, on Normal, the engine draft each was last synced with. */
+export interface SaveUi { drafts?: Record<number, string>; bases?: Record<number, string> }
 
 /** A stored save: `save` is `serialize(state)`; `ui` is client state, absent in older records. */
 export interface SaveRecord { meta: SlotMeta; save: string; ui?: SaveUi }

@@ -32,6 +32,18 @@
   white-space: nowrap;
 }
 
+/* The buttons keep their size; the file name and the status give way (ellipsis) when the toolbar is narrow. */
+.cfg-toolbar button {
+  flex: none;
+}
+
+.cfg-file,
+.cfg-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .cfg-file {
   color: var(--c-white);
   margin-right: 8px;
@@ -43,8 +55,6 @@
 
 .cfg-status-error {
   color: var(--c-red);
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .cfg-status-info {
@@ -166,7 +176,7 @@
 .cfg-side {
   display: flex;
   flex-direction: column;
-  width: 360px;
+  width: 300px;
   min-height: 0;
   background: var(--c-night);
   border-left: 2px solid var(--c-greyDark);

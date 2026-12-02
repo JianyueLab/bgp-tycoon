@@ -109,7 +109,8 @@ export function Start() {
                 <tr data-slot={slot.id}>
                   <td>{slot.name}</td>
                   <td>{meta ? <SlotInfo meta={meta} /> : <span class="dim">Empty</span>}</td>
-                  <td class="slot-buttons">
+                  <td>
+                    <div class="slot-buttons">
                     {meta ? (
                       <>
                         <button type="button" onClick={() => continueSlot(slot.id)}>
@@ -148,6 +149,7 @@ export function Start() {
                         Delete
                       </button>
                     ) : null}
+                    </div>
                   </td>
                 </tr>
               );

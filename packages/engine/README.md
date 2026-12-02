@@ -379,7 +379,8 @@ bill days. The delivered share is 0 while the customer's session is down.
 **Offers** (`offers.ts`): on each bill day, `round(score / 250)` plus 0–3 extra offers from eyeball and hosting
 ASes with a router in a city where the player has one, at most one per AS. Each asks for 10–40% of the AS's
 current traffic, rounded up to 100 Mbps, with `default` or `full` routes, and expires after 30 days. A customer
-with a delivered share below 95% for 14 consecutive days churns.
+with a delivered share below 95% for 14 consecutive days churns; the first bad day of a streak logs a warning
+with the delivered share.
 
 **Bankruptcy**: cash below zero for 60 consecutive days ends the game. A truly idle game pays $2,322.90 a month
 (rack and power of the starting medium router): cash goes negative on day 3240 and the game ends on day 3300.

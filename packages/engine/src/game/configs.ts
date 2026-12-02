@@ -42,7 +42,7 @@ export function applyConfig(s: GameState, routerId: number, text: string, note =
   }
   install(s, r, text, note);
   s.drafts[r.id] = text;
-  addLog(s, { kind: "config", text: `${r.hostname}: configuration applied (${note})` });
+  addLog(s, { kind: "config", text: `${r.hostname}: configuration applied${note === "Applied" ? "" : ` (${note})`}` });
 }
 
 /** `rollbackConfig`: applies history entry `index` of the router again. */

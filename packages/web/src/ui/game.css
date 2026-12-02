@@ -231,6 +231,7 @@
 
 .ifaces th,
 .sessions th {
+  padding: 0 8px 0 0;
   text-align: left;
   font-weight: normal;
   color: var(--c-grey);
@@ -256,7 +257,10 @@
   white-space: nowrap;
 }
 
-.ifaces td:nth-child(3) {
+/* Hostnames and protocol names are long; they wrap so the tables stay inside the 360 px panel. */
+.ifaces td:nth-child(3),
+.sessions td:nth-child(-n + 2),
+.sessions td:nth-child(4) {
   overflow-wrap: anywhere;
 }
 
@@ -342,6 +346,10 @@
 
 .ledger td:last-child {
   text-align: right;
+  white-space: nowrap;
+}
+
+.ledger tbody td:nth-child(-n + 2) {
   white-space: nowrap;
 }
 

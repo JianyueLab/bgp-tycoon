@@ -185,19 +185,25 @@ export function churn(e: Engine): void {
   const stats = customerTrafficStats(e);
   const leaving: number[] = [];
   for (const c of s.customers) {
-    c.badDays = (stats.get(c.id)?.deliveredShare ?? 0) >= CHURN_SHARE ? 0 : c.badDays + 1;
+    const share = stats.get(c.id)?.deliveredShare ?? 0;
+    c.badDays = share >= CHURN_SHARE ? 0 : c.badDays + 1;
+    if (c.badDays === 1)
+      addLog(s, {
+        kind: "warning",
+        text: `AS${c.asn} gets ${Math.floor(share * 100)}% of its traffic delivered; it leaves after ${CHURN_DAYS} such days in a row.`,
+        explain: POOR_SERVICE,
+      });
     if (c.badDays >= CHURN_DAYS) leaving.push(c.id);
   }
   for (const id of leaving) {
     const c = s.customers.find((x) => x.id === id)!;
     syncConfigs(s, removeCustomer(s, id));
-    addLog(s, {
-      kind: "alert",
-      text: `AS${c.asn} cancelled its contract after ${CHURN_DAYS} days of poor service.`,
-      explain: "Customers leave when their BGP session is down or less than 95% of their traffic is delivered for two weeks. Check the session state, link capacity and your export filters towards them.",
-    });
+    addLog(s, { kind: "alert", text: `AS${c.asn} cancelled its contract after ${CHURN_DAYS} days of poor service.`, explain: POOR_SERVICE });
   }
 }
+
+const POOR_SERVICE =
+  "Customers leave when their BGP session is down or less than 95% of their traffic is delivered for two weeks. Check the session state, link capacity (a full transit or circuit drops the excess) and your export filters towards them.";
 
 /** Daily: score first (on today's network), then churn. */
 export const scorePhase: DayPhase = {

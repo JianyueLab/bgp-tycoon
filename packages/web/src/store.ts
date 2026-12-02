@@ -16,6 +16,8 @@ export const workerError = signal<{ id: number; text: string } | null>(null);
 export const selectedRouter = signal<number | null>(null);
 /** Editor drafts per router id, kept on the client (the engine has no draft action) and saved as `SaveRecord.ui`. */
 export const drafts = signal<Record<number, string>>({});
+/** Normal: per router id, the engine draft a client draft was last synced with (see `followEngineDraft`). */
+export const draftBases = signal<Record<number, string>>({});
 /** The save store: IndexedDB, or memory when the browser refuses it (private mode); null until opened. */
 export const saves = signal<SaveStore | null>(null);
 
@@ -23,12 +25,47 @@ export function setDraft(router: number, text: string): void {
   drafts.value = { ...drafts.peek(), [router]: text };
 }
 
+/**
+ * Normal: keeps a client draft in step with the engine's draft, where structural actions append commented snippets.
+ * Snippets appended since the last sync are appended to the client draft too; an untouched draft simply becomes
+ * the engine draft. When the engine draft was rewritten under an edited one, the player's text is left alone.
+ */
+export function followEngineDraft(router: number, engineDraft: string): void {
+  const mine = drafts.peek()[router];
+  const base = draftBases.peek()[router];
+  draftBases.value = { ...draftBases.peek(), [router]: engineDraft };
+  if (mine === undefined || mine === base) setDraft(router, engineDraft);
+  else if (base !== undefined && engineDraft.startsWith(base)) setDraft(router, mine + engineDraft.slice(base.length));
+}
+
 /** The client state to save with a snapshot. */
-export const uiState = (): SaveUi => ({ drafts: { ...drafts.peek() } });
+export const uiState = (): SaveUi => ({ drafts: { ...drafts.peek() }, bases: { ...draftBases.peek() } });
 
 /** Restores client state from a loaded save; missing fields reset. */
 export function restoreUi(ui: SaveUi | undefined): void {
   drafts.value = { ...ui?.drafts };
+  draftBases.value = { ...ui?.bases };
+  sameGame = false;
+}
+
+/** False between new/load and the first `world` of that game: router ids of the previous world mean nothing then. */
+let sameGame = false;
+
+/** Router ids shift when a router is sold; moves the per-router client state to the new ids by hostname. */
+function remapRouterIds(prev: World, next: World): void {
+  const ids = new Map(next.routers.map((r) => [r.hostname, r.id]));
+  const remap = <T>(rec: Record<number, T>): Record<number, T> => {
+    const out: Record<number, T> = {};
+    for (const [k, v] of Object.entries(rec)) {
+      const id = ids.get(prev.routers[Number(k)]?.hostname ?? "");
+      if (id !== undefined) out[id] = v;
+    }
+    return out;
+  };
+  drafts.value = remap(drafts.peek());
+  draftBases.value = remap(draftBases.peek());
+  const sel = selectedRouter.peek();
+  if (sel !== null) selectedRouter.value = ids.get(prev.routers[sel]?.hostname ?? "") ?? null;
 }
 
 /** The subset of `Worker` the client needs, so tests can pass a fake. */
@@ -66,6 +103,8 @@ function settle(reqId: number, value: unknown): void {
 export function onWorkerMessage(m: FromWorker): void {
   switch (m.type) {
     case "world":
+      if (sameGame && world.peek()) remapRouterIds(world.peek()!, m.world);
+      sameGame = true;
       world.value = m.world;
       return;
     case "view":

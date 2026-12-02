@@ -3,7 +3,7 @@ import type { JSX, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import type { Diagnostic } from "@bgp-tycoon/core";
 import type { DiffLine } from "@bgp-tycoon/engine";
 import type { ConfigInfo, ConfigRef } from "../../protocol.ts";
-import { act, drafts, query, selectedRouter, setDraft, view } from "../../store.ts";
+import { act, drafts, followEngineDraft, query, selectedRouter, setDraft, view } from "../../store.ts";
 import { highlight } from "./highlight.ts";
 import "./editor.css";
 
@@ -66,11 +66,12 @@ export function ConfigEditor(): JSX.Element {
   const pre = useRef<HTMLPreElement>(null);
   const gutter = useRef<HTMLDivElement>(null);
 
-  const refresh = async (r: number, seed: boolean) => {
+  const refresh = async (r: number) => {
     const got = await query({ kind: "config", router: r });
     if (selectedRouter.peek() !== r) return;
     setInfo(got);
-    if (got && seed && drafts.peek()[r] === undefined) setDraft(r, seedDraft(got, view.peek()?.difficulty));
+    // Normal: new assets append snippets to the engine draft; Easy: the engine rewrites the applied config.
+    if (got) followEngineDraft(r, seedDraft(got, view.peek()?.difficulty));
   };
 
   useEffect(() => {
@@ -78,13 +79,13 @@ export function ConfigEditor(): JSX.Element {
     setDiagnostics([]);
     setStatus(null);
     setDiff(null);
-    if (router !== null) void refresh(router, true);
+    if (router !== null) void refresh(router);
   }, [router]);
 
   // History and the applied text change with rollbacks, snippets and events; follow them.
   const netVersion = v?.netVersion;
   useEffect(() => {
-    if (router !== null && info) void refresh(router, false);
+    if (router !== null && info) void refresh(router);
   }, [netVersion]);
 
   if (router === null || hostname === undefined) return <div class="cfg cfg-empty">Select one of your routers to edit its config.</div>;
@@ -121,7 +122,7 @@ export function ConfigEditor(): JSX.Element {
         setDiagnostics(res.diagnostics);
         setStatus({ kind: "error", text: res.error });
       }
-      await refresh(router, false);
+      await refresh(router);
     });
 
   const rollback = (index: number) =>
@@ -136,7 +137,7 @@ export function ConfigEditor(): JSX.Element {
       if (entry) setDraft(router, entry.text);
       setDiagnostics([]);
       setStatus({ kind: "ok", text: `Rolled back to version ${index + 1}` });
-      await refresh(router, false);
+      await refresh(router);
     });
 
   const showDiff = (title: string, a: ConfigRef) =>

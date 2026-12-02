@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createGame, serialize } from "@bgp-tycoon/engine";
 import type { FromWorker, ToWorker } from "./protocol.ts";
 import { AUTOSAVE_ID, memoryStore } from "./save/idb.ts";
-import { act, connect, query, snapshot, startAutosave, workerError, type WorkerLike } from "./store.ts";
+import { act, connect, draftBases, drafts, followEngineDraft, newGame, query, selectedRouter, setDraft, snapshot, startAutosave, workerError, world, type WorkerLike } from "./store.ts";
 import { createHandler } from "./worker/handler.ts";
 
 /** A worker running the real handler in-process. */
@@ -46,5 +46,41 @@ describe("v2 store", () => {
     w.onmessage!({ data: { type: "error", message: "boom" } } as MessageEvent<FromWorker>);
     await expect(p).rejects.toThrow("Simulation error: boom");
     expect(workerError.value!.text).toBe("Simulation error: boom");
+  });
+
+  test("client drafts follow the engine draft: appended snippets join an edited draft", () => {
+    connect(fakeWorker());
+    newGame("follow", "normal");
+    followEngineDraft(1, "base\n");
+    expect(drafts.value[1]).toBe("base\n");
+    setDraft(1, "base\nmine\n");
+    followEngineDraft(1, "base\n# snippet\n");
+    expect(drafts.value[1]).toBe("base\nmine\n# snippet\n");
+    // Rewritten under an edited draft: the player's text stays.
+    followEngineDraft(1, "other\n");
+    expect(drafts.value[1]).toBe("base\nmine\n# snippet\n");
+    expect(draftBases.value[1]).toBe("other\n");
+    // An untouched draft takes the engine text as it is.
+    setDraft(1, "other\n");
+    followEngineDraft(1, "rewritten\n");
+    expect(drafts.value[1]).toBe("rewritten\n");
+  });
+
+  test("selling a router moves client drafts and the selection to the shifted router ids", async () => {
+    const w = fakeWorker();
+    connect(w);
+    newGame("remap", "normal");
+    const home = world.value!.routers.find((r) => r.asn === world.value!.playerAsn)!;
+    expect(await act({ type: "buyRouter", datacenter: home.datacenter, model: "small" })).toEqual({ ok: true });
+    expect(await act({ type: "buyRouter", datacenter: home.datacenter, model: "small" })).toEqual({ ok: true });
+    const mine = () => world.value!.routers.filter((r) => r.asn === world.value!.playerAsn);
+    const [a, b] = mine().filter((r) => r.id !== home.id).sort((x, y) => x.id - y.id);
+    setDraft(b!.id, "# b");
+    selectedRouter.value = b!.id;
+    expect(await act({ type: "sellRouter", router: a!.id })).toEqual({ ok: true });
+    const moved = world.value!.routers.find((r) => r.hostname === b!.hostname)!;
+    expect(moved.id).toBe(b!.id - 1);
+    expect(drafts.value).toEqual({ [moved.id]: "# b" });
+    expect(selectedRouter.value).toBe(moved.id);
   });
 });
