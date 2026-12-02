@@ -137,14 +137,14 @@ describe("forwarding", () => {
 });
 
 describe("traffic", () => {
-  function chain() {
-    // a --(100 Mbps)-- r1 --(1000 Mbps)-- c ; flows from a towards c's loopback and back
+  function chain(secondMbps = 1000) {
+    // a --(100 Mbps)-- r1 --(secondMbps)-- c ; flows from a towards c's loopback and back
     const lab = new Lab();
     lab.device("a");
     lab.device("r1");
     lab.device("c");
     lab.link("a:eth1", "r1:eth1", { mbps: 100 });
-    lab.link("r1:eth2", "c:eth1", { mbps: 1000 });
+    lab.link("r1:eth2", "c:eth1", { mbps: secondMbps });
     lab.iface("a:eth1", "10.0.0.0/31");
     lab.iface("r1:eth1", "10.0.0.1/31");
     lab.iface("r1:eth2", "10.0.1.0/31");
@@ -179,8 +179,28 @@ describe("traffic", () => {
       { src: "r1", dst: ip("192.0.2.1"), mbps: 10 },
     ]);
     expect(res.links[0]).toMatchObject({ aToB: 100, offeredAToB: 200, capacity: 100 });
-    expect(res.links[1]).toMatchObject({ aToB: 110, offeredAToB: 210 });
+    // the second link is offered what the first one let through
+    expect(res.links[1]).toMatchObject({ aToB: 110, offeredAToB: 110 });
     expect(res.flows.map((f) => f.delivered)).toEqual([75, 25, 10]);
+  });
+
+  test("an upstream bottleneck relieves a downstream link", () => {
+    // second link 110 Mbps: offered 210 raw, but only 100 + 10 after the first link
+    const res = routeFlows(chain(110), [
+      { src: "a", dst: ip("192.0.2.1"), mbps: 200 },
+      { src: "r1", dst: ip("192.0.2.1"), mbps: 10 },
+    ]);
+    expect(res.links[1]).toMatchObject({ aToB: 110, offeredAToB: 110, capacity: 110 });
+    expect(res.flows.map((f) => f.delivered)).toEqual([100, 10]);
+  });
+
+  test("a downstream bottleneck shares what arrives", () => {
+    const res = routeFlows(chain(60), [
+      { src: "a", dst: ip("192.0.2.1"), mbps: 200 },
+      { src: "r1", dst: ip("192.0.2.1"), mbps: 20 },
+    ]);
+    expect(res.links[1]).toMatchObject({ aToB: 60, offeredAToB: 120 });
+    expect(res.flows.map((f) => f.delivered)).toEqual([50, 10]);
   });
 
   test("dropped flows load links up to the drop point", () => {

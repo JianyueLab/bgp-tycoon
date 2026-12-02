@@ -42,7 +42,10 @@ interface Stub {
   area: number;
 }
 
-/** OSPF over all areas as one SPF graph (adjacencies only within an area); v2 carries IPv4, v3 IPv6. */
+/**
+ * OSPF; v2 carries IPv4, v3 IPv6. M1 limitation: all areas form one SPF graph (adjacencies only within an
+ * area) with no ABR or backbone rules; `inter` only labels prefixes from areas this router is not in.
+ */
 export function computeOspf(l2: L2): OspfResult {
   const neighbors: OspfNeighbor[] = [];
   const routes = new Map<string, Route[]>();

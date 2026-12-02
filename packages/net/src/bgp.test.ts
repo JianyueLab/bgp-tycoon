@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { bestPath, type PathCandidate } from "./bgp.ts";
 import type { Action, BgpSession, Match, Policy } from "./config.ts";
 import { computeNet, type NetState } from "./compute.ts";
 import { formatPrefix } from "./ip.ts";
-import type { Route } from "./route.ts";
+import type { Origin, Route } from "./route.ts";
 import { ip, Lab, pfx } from "./scenarios/lab.ts";
 
 const P = "192.0.2.0/24";
@@ -205,10 +206,9 @@ describe("best path", () => {
     expect(bgpRoutes(n, "r1").find((r) => r.proto === "a")!.bgp!.asPath).toEqual([64600, 64600, 64600]);
   });
 
-  test("lowest origin wins (OSPF-originated is incomplete)", () => {
+  test("originated routes carry ORIGIN incomplete, whatever their source", () => {
     const d = dual();
-    d.lab.cfg("a").routerId = ip("10.0.0.30") as number;
-    // b originates P from an OSPF route learned from b2
+    // b originates P from an OSPF route learned from b2; a from a static
     d.lab.device("b2", 64700);
     d.lab.p2p("b:eth9", "b2:eth1", "10.70.0.0/31");
     d.lab.iface("b2:lo", "192.0.2.1/24");
@@ -217,8 +217,27 @@ describe("best path", () => {
     d.lab.ospf("b2:lo", 2, 1, { passive: true });
     d.lab.cfg("b").statics = [];
     const n = net(d.lab);
-    expect(bgpRoutes(n, "r1").find((r) => r.proto === "b")!.bgp!.origin).toBe("incomplete");
-    expect(via(n, "r1")).toBe("a");
+    expect(bgpRoutes(n, "r1").map((r) => [r.proto, r.bgp!.origin])).toEqual([
+      ["a", "incomplete"],
+      ["b", "incomplete"],
+    ]);
+  });
+
+  test("lowest origin wins (bestPath)", () => {
+    const cand = (origin: Origin, peerRouterId: number): PathCandidate => ({
+      attrs: { asPath: [64600], origin, localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] },
+      ebgp: true,
+      igpMetric: 0,
+      peerRouterId,
+      peerAddr: peerRouterId,
+    });
+    const igp = cand("igp", 9);
+    const egp = cand("egp", 5);
+    const incomplete = cand("incomplete", 1);
+    expect(bestPath([incomplete, egp, igp], 64512)).toBe(igp);
+    expect(bestPath([incomplete, egp], 64512)).toBe(egp);
+    expect(bestPath([incomplete, { ...igp, igpMetric: null }], 64512)).toBe(incomplete);
+    expect(bestPath([], 64512)).toBeNull();
   });
 
   test("lower MED wins between routes from the same neighbour AS", () => {

@@ -82,15 +82,50 @@ interface Pair {
   afs: Af[];
 }
 
-interface Cand {
+/** What best path selection looks at. */
+export interface PathCandidate {
+  attrs: BgpAttrs;
+  /** Learned over eBGP. */
+  ebgp: boolean;
+  /** IGP metric to the next hop; `null` (unresolvable) is never selected. */
+  igpMetric: number | null;
+  peerRouterId: number;
+  peerAddr: IpAddr;
+}
+
+interface Cand extends PathCandidate {
   prefix: Prefix;
   key: string;
-  attrs: BgpAttrs;
   /** Set for routes originated on this device. */
   local: RouteSource | null;
   pair: Pair | null;
-  igpMetric: number | null;
   nexthop: NextHop;
+}
+
+/**
+ * RFC 4271 best path: highest local-pref, shortest AS path, lowest origin, lowest MED among routes from the
+ * same neighbour AS (missing MED = 0), eBGP over iBGP, lowest IGP metric, lowest router id (originator id
+ * when reflected), shortest cluster list, lowest peer address.
+ */
+export function bestPath<C extends PathCandidate>(cands: readonly C[], localAs: number): C | null {
+  let pool = cands.filter((c) => c.igpMetric !== null);
+  if (pool.length === 0) return null;
+  const keep = (score: (c: C) => number) => {
+    if (pool.length < 2) return;
+    const min = Math.min(...pool.map(score));
+    pool = pool.filter((c) => score(c) === min);
+  };
+  const neighborAs = (c: C) => c.attrs.asPath[0] ?? localAs;
+  keep((c) => -c.attrs.localPref);
+  keep((c) => c.attrs.asPath.length);
+  keep((c) => ORIGIN_RANK[c.attrs.origin]);
+  pool = pool.filter((c) => !pool.some((o) => neighborAs(o) === neighborAs(c) && (o.attrs.med ?? 0) < (c.attrs.med ?? 0)));
+  keep((c) => (c.ebgp ? 0 : 1));
+  keep((c) => c.igpMetric!);
+  keep((c) => c.attrs.originatorId ?? c.peerRouterId);
+  keep((c) => c.attrs.clusterList.length);
+  pool.sort((a, b) => compareIp(a.peerAddr, b.peerAddr));
+  return pool[0]!;
 }
 
 type Conn = { ok: true; peerDev: string; t: BgpSession; local: IpAddr; egress: string | null } | { ok: false; info: SessionInfo; local: IpAddr | null };
@@ -195,8 +230,9 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
       const key = prefixKey(prefix);
       const src = igpKeys.get(dev)!.get(key);
       if (!src || list.some((c) => c.key === key)) continue;
-      const attrs: BgpAttrs = { asPath: [], origin: src === "ospf" ? "incomplete" : "igp", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] };
-      list.push({ prefix, key, attrs, local: src, pair: null, igpMetric: 0, nexthop: { kind: "unreachable" } });
+      // BIRD marks routes from non-BGP protocols ORIGIN incomplete.
+      const attrs: BgpAttrs = { asPath: [], origin: "incomplete", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] };
+      list.push({ prefix, key, attrs, ebgp: false, peerRouterId: cfgOf(dev)!.routerId, peerAddr: 0, local: src, pair: null, igpMetric: 0, nexthop: { kind: "unreachable" } });
     }
     locals.set(dev, list);
   }
@@ -278,6 +314,9 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
             prefix: adv.prefix,
             key: adv.key,
             attrs,
+            ebgp: p.ebgp,
+            peerRouterId: routerId(p.peerDev),
+            peerAddr: p.s.peer,
             local: null,
             pair: p,
             igpMetric: resolved ? r!.metric : null,
@@ -288,28 +327,6 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
       filtered.push(rejected);
     }
     return { cands, filtered };
-  };
-
-  const neighborAs = (c: Cand, localAs: number) => c.attrs.asPath[0] ?? localAs;
-  const peerId = (c: Cand) => c.attrs.originatorId ?? routerId(c.pair!.peerDev);
-  const selectBest = (cands: Cand[], localAs: number): Cand | null => {
-    let pool = cands.filter((c) => c.igpMetric !== null);
-    if (pool.length === 0) return null;
-    const keep = (score: (c: Cand) => number) => {
-      if (pool.length < 2) return;
-      const min = Math.min(...pool.map(score));
-      pool = pool.filter((c) => score(c) === min);
-    };
-    keep((c) => -c.attrs.localPref);
-    keep((c) => c.attrs.asPath.length);
-    keep((c) => ORIGIN_RANK[c.attrs.origin]);
-    pool = pool.filter((c) => !pool.some((o) => neighborAs(o, localAs) === neighborAs(c, localAs) && (o.attrs.med ?? 0) < (c.attrs.med ?? 0)));
-    keep((c) => (c.pair!.ebgp ? 0 : 1));
-    keep((c) => c.igpMetric!);
-    keep(peerId);
-    keep((c) => c.attrs.clusterList.length);
-    pool.sort((a, b) => compareIp(a.pair!.s.peer, b.pair!.s.peer));
-    return pool[0]!;
   };
 
   const signature = (c: Cand): string =>
@@ -344,7 +361,7 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
       const prev = best.get(dev)!;
       const next = new Map<string, Cand>();
       for (const [key, list] of byKey) {
-        const b = selectBest(list, bgp.localAs);
+        const b = bestPath(list, bgp.localAs);
         if (b) next.set(key, b);
       }
       best.set(dev, next);
