@@ -6,7 +6,7 @@ export const monitor: { readonly [K in keyof typeof en]: string } = {
   "alert.detail.los": "LOS（{reason}）",
   "alert.detail.farEnd": "対向に何も接続されていない",
   "alert.detail.rx": "{rx} dBm",
-  "alert.detail.tripped": "ブレーカー断",
+  "alert.detail.tripped": "トリップ",
   "alert.detail.power": "{max} W 中 {w} W",
   "alert.detail.singleFed": "全 PSU が同一給電系統",
   "link.reason.no cable": "ケーブルなし",
