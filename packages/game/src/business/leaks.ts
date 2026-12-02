@@ -10,7 +10,7 @@ import type { GameState } from "../state.ts";
 import { UPSTREAM_A } from "../world.ts";
 import { customerOf, refreshCustomer } from "./customers.ts";
 import { customerFrom } from "./mails.ts";
-import { FOREIGN, importFiltered } from "./provisioning.ts";
+import { FOREIGN, unfilteredFamilies } from "./provisioning.ts";
 import { adjustReputation, openTicket, REPUTATION, resolveTicket, slaDue } from "./tickets.ts";
 import type { Customer } from "./types.ts";
 
@@ -20,12 +20,13 @@ export const LEAK_DAYS = 5;
 const NOC_A = `Upstream ${UPSTREAM_A.label} NOC <noc@upstream-${UPSTREAM_A.label.toLowerCase()}.example>`;
 
 /**
- * The customer's router starts announcing a foreign prefix. Happens only when the player's import policy would
- * accept it; returns whether it did.
+ * The customer's router starts announcing a foreign prefix, in a family the player's import policy would accept
+ * (IPv4 first); returns whether it did.
  */
 export function misannounce(s: GameState, c: Customer): boolean {
-  if (c.state !== "live" || c.misannounce !== null || importFiltered(s, c)) return false;
-  c.misannounce = FOREIGN[4];
+  const open = unfilteredFamilies(s, c);
+  if (c.state !== "live" || c.misannounce !== null || open.length === 0) return false;
+  c.misannounce = FOREIGN[open[0]!];
   refreshCustomer(s, c);
   s.business.securityMarks += 1;
   adjustReputation(s, c, REPUTATION.securityMark);

@@ -4,7 +4,7 @@
  * starts) → live (the customer confirms next morning). The import filter is checked by running the player's
  * import policy against a foreign prefix from the customer.
  */
-import { formatIp, parsePrefix, prefixEq, runPolicy, type NetState, type PolicyRoute } from "@bgp-tycoon/net";
+import { formatIp, parsePrefix, prefixEq, runPolicy, type Af, type NetState, type PolicyRoute } from "@bgp-tycoon/net";
 import { isWorkingDay } from "../calendar.ts";
 import { contractOf, startBilling } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
@@ -58,23 +58,29 @@ export function customerUp(s: GameState, net: NetState, c: Customer): boolean {
   );
 }
 
-/**
- * Whether every player session with the customer rejects a foreign prefix originated by the customer (both
- * families). False when there is no such session.
- */
-export function importFiltered(s: GameState, c: Customer): boolean {
-  if (!c.peer4 || !c.peer6) return false;
+/** The player's session families with the customer (both link addresses). */
+function customerFamilies(s: GameState, c: Customer) {
+  if (!c.peer4 || !c.peer6) return [];
   const peers = new Set([c.peer4, c.peer6]);
-  const families = s.world.devices.flatMap((d) => (d.applied?.bgp?.sessions ?? []).filter((x) => x.peerAs === c.asn && peers.has(formatIp(x.peer))).flatMap((x) => x.families));
-  if (families.length === 0) return false;
-  return families.every((f) => {
+  return s.world.devices.flatMap((d) => (d.applied?.bgp?.sessions ?? []).filter((x) => x.peerAs === c.asn && peers.has(formatIp(x.peer))).flatMap((x) => x.families));
+}
+
+/** Families in which some player session with the customer accepts a foreign prefix originated by the customer. */
+export function unfilteredFamilies(s: GameState, c: Customer): Af[] {
+  const open = customerFamilies(s, c).filter((f) => {
     const route: PolicyRoute = {
       prefix: parsePrefix(FOREIGN[f.af])!,
       source: "bgp",
       attrs: { asPath: [c.asn], origin: "igp", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] },
     };
-    return !runPolicy(f.import, route);
+    return runPolicy(f.import, route);
   });
+  return ([4, 6] as const).filter((af) => open.some((f) => f.af === af));
+}
+
+/** Whether every player session with the customer rejects a foreign prefix originated by the customer. False when there is no such session. */
+export function importFiltered(s: GameState, c: Customer): boolean {
+  return customerFamilies(s, c).length > 0 && unfilteredFamilies(s, c).length === 0;
 }
 
 /** Advances every customer's provisioning as far as the world allows (after config, cabling or morning changes). */

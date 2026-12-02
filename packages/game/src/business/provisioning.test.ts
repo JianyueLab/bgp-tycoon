@@ -168,6 +168,19 @@ describe("sales and provisioning", () => {
     expect(g.ticketsView()[0]).toMatchObject({ type: "provisioning", breached: true, state: "open" });
   });
 
+  test("a customer filtered in IPv4 only leaks an IPv6 prefix", () => {
+    const { g, enquiry } = withEnquiry();
+    toCabled(g, enquiry);
+    // The IPv4 session is filtered; the IPv6 one accepts everything.
+    const bird = birdA() + customerBird(1).replace(/import where net ~ \[ 2001:db8:c001::\/48 \]/, "import all");
+    applyConfig(g, "r1", { "/etc/systemd/network/40-eth4.network": customerNetwork(1, "eth4"), "/etc/bird/bird.conf": bird });
+    expect(customer(g).filtered).toBe(false);
+    expect(edit(g, (s) => misannounce(s, s.business.customers[0]!))).toBe(true);
+    expect(customer(g).misannounce).toBe("2001:db8:aaaa::/49");
+    expect(ribHas(netOf(g), "r1", "2001:db8:aaaa::/49", 65011)).toBe(true);
+    expect(g.ticketsView()[0]).toMatchObject({ type: "security", subject: "Route leak: AS65011 announces 2001:db8:aaaa::/49" });
+  });
+
   test("a mis-announcement gets in only without an import filter; filtering resolves the security ticket", () => {
     const filtered = withEnquiry();
     toCabled(filtered.g, filtered.enquiry);

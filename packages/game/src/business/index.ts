@@ -15,7 +15,7 @@ import type { BusinessState, Customer, Enquiry, ServiceTicket, StoryStep } from 
 export * from "./types.ts";
 export { customerOf, customerResources, deviceIdOf, xcIdOf } from "./customers.ts";
 export { acceptCounter, decide, marketRate, MARKET, quote, quoteScore, counterOf, penaltyFor, ACCEPT_SCORE, COUNTER_SCORE } from "./sales.ts";
-export { customerByContract, customerUp, FOREIGN, importFiltered, sendLoa } from "./provisioning.ts";
+export { customerByContract, customerUp, FOREIGN, importFiltered, sendLoa, unfilteredFamilies } from "./provisioning.ts";
 export { misannounce, LEAK_DAYS } from "./leaks.ts";
 export { FAULTS, FAULT_CHANCE, openFault, ticketAction, type FaultTemplate, type TicketActionResult } from "./faults.ts";
 export { generatorOn, renew, RENEWAL_NOTICE } from "./generator.ts";
