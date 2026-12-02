@@ -11,7 +11,8 @@ import { asTrafficMbps } from "./traffic.ts";
  * Customer offers (plan 5 decision 8). On each bill day expired offers are dropped and new ones generated: count =
  * round(score / 250) + 0–3 extra, from eyeball and hosting ASes with a router in a city where the player has one.
  * Each offer asks for `OFFER_SHARE_PERCENT` of the AS's current traffic volume (`asTrafficMbps`), rounded up to
- * 100 Mbps.
+ * 100 Mbps. A player with no customers and no open offer always gets at least one, so a new network is never
+ * left waiting for its first customer.
  */
 export const OFFER_KINDS: readonly AsKind[] = ["eyeball", "hosting"];
 /**
@@ -51,7 +52,8 @@ function candidates(s: GameState): { asn: number; city: number }[] {
 export function generateOffers(s: GameState, score: number): Offer[] {
   s.offers = s.offers.filter((o) => o.expires >= s.day);
   const r = gameRng(s, "offers");
-  const want = Math.round(score / 250) + extraOffers(r);
+  const drawn = Math.round(score / 250) + extraOffers(r);
+  const want = s.customers.length === 0 && s.offers.length === 0 ? Math.max(1, drawn) : drawn;
   const made: Offer[] = [];
   const used = new Set<number>();
   for (const c of shuffled(r, candidates(s))) {
