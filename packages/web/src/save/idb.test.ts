@@ -55,6 +55,16 @@ describe("export / import", () => {
     expect(importSave(JSON.stringify(file), "y").ui).toBeUndefined();
   });
 
+  test("import rebuilds orientation progress: valid step indexes and string flags only", () => {
+    const file = JSON.parse(exportSave({ meta: metaOf("x", "My net", save), save }));
+    file.ui = { orientation: { done: [0, 1, 1, 9, -1, 2.5, "3"], flags: ["select", 4, null, "select"], hidden: "yes", evil: 1 } };
+    expect(importSave(JSON.stringify(file), "y").ui).toEqual({ orientation: { done: [0, 1], flags: ["select"], hidden: false } });
+    file.ui = { orientation: { done: [8], flags: [], hidden: true } };
+    expect(importSave(JSON.stringify(file), "y").ui).toEqual({ orientation: { done: [8], flags: [], hidden: true } });
+    file.ui = { orientation: [1, 2] };
+    expect(importSave(JSON.stringify(file), "y").ui).toBeUndefined();
+  });
+
   test("rejects foreign or broken files", () => {
     expect(() => importSave("{}", "y")).toThrow(/not a bgp-tycoon save/);
     expect(() => importSave("nope", "y")).toThrow();

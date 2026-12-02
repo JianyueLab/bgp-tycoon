@@ -47,6 +47,21 @@ Open the URL Vite prints, usually `http://localhost:5173/`. The game needs a des
 | Normal | Each new asset appends a commented config snippet to the router's draft (OSPF interface, iBGP, transit, peer or customer session with starter filters). Nothing applies until you uncomment, edit and apply it. |
 | Hard | Nothing is written for you. Events are 1.5 times as likely. |
 
+## Orientation and Help
+
+**Orientation.** A quest card over the top right of the map walks a new player through nine steps: select your
+router, apply a config (Easy: open Config and read the generated one), order transit, get the transit session into
+the config (Easy: look at the generated one), see it Established with `show protocols`, look up a route with
+`show route for <ip>`, sign a customer, filter the customer (an import that is not `all`), and open Bills and Score.
+Each step says why it matters and has a Show me button that switches to the right view or tab and highlights the
+control. Steps complete by themselves when their condition holds and stay complete. The card collapses (▾) and hides
+(×). It is on for Easy and Normal and off for Hard; progress and the hidden flag are saved with the game.
+
+**Help** (top bar) opens the manual — interface, economy and billing with a worked commit and 95th-percentile
+example, the supported BIRD syntax, terminal commands, events and how to respond, and a glossary — and shows, hides,
+skips or resets the orientation. About 25 terms (local-pref, MED, commit, 95th percentile, route server, PNI, RPKI, …)
+are dotted-underlined in the UI; hover or focus one for a one-line explanation.
+
 ## Keyboard and mouse
 
 | Key | Action |
@@ -65,7 +80,7 @@ use the mouse wheel to zoom (1×, 2×, 3×) and click a router to select it.
 ## Screen
 
 **Top bar.** AS and name, day, cash (red when negative; hover for the monthly profit), score (mean of the last
-30 days), speed, the map toggle, the Build menu (with the number of open offers), Save, and the latest alert.
+30 days), speed, the map toggle, the Build menu (with the number of open offers), Save, Help, and the latest alert.
 
 **Map.** World shows cities, datacenters, IXes, the faint backbones of the other networks and your network
 bright. My network shows only your routers, placed at their datacenters, and your links coloured by

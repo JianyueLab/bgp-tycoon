@@ -180,7 +180,7 @@ describe("save game modal", () => {
     await click("Save here", slot2);
     const rec = (await store.saves.value!.get("slot2"))!;
     expect(rec.meta).toMatchObject({ id: "slot2", name: "Slot 2", seed: "save-modal", difficulty: "normal", day: 0 });
-    expect(rec.ui).toEqual({ drafts: { 7: "# draft" }, bases: {} });
+    expect(rec.ui).toEqual({ drafts: { 7: "# draft" }, bases: {}, orientation: { done: [], flags: [], hidden: false } });
     expect(root.textContent).toContain("Saved to Slot 2.");
     expect(button("Overwrite", slot2)).toBeTruthy();
   });

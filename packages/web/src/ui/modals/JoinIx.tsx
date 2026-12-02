@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { IX_PORT_MONTHLY } from "@bgp-tycoon/engine";
 import { world } from "../../store.ts";
 import { cityOf, ixQuote, playerRouters } from "../quote.ts";
+import { Term } from "../Term.tsx";
 import { Cost, Field, Modal } from "./Modal.tsx";
 
 const SPEEDS = Object.keys(IX_PORT_MONTHLY).map(Number);
@@ -23,7 +24,11 @@ export function JoinIx() {
   return (
     <Modal title="Join IX" action={ix && r ? { type: "joinIx", ix: ix.id, router: r.id, speedMbps: speed } : null} confirm="Join">
       {!ix ? <p class="error">No IX in a city where you have a router without a port on it.</p> : null}
-      <Field label="IX">
+      <p class="dim">
+        One port on the <Term id="ix" /> LAN reaches every member for <Term id="peering" />; a <Term id="route-server" /> passes on the routes of
+        all its clients over one session.
+      </p>
+      <Field label={<Term id="ix" />}>
         <select
           name="ix"
           value={ix?.id}

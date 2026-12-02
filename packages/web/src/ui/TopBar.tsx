@@ -2,6 +2,7 @@ import { money } from "../format.ts";
 import type { Speed } from "../protocol.ts";
 import { setSpeed, view, world } from "../store.ts";
 import { BuildMenu } from "./BuildMenu.tsx";
+import { HelpMenu } from "./Help.tsx";
 import { mapMode, modal, toggleMapMode } from "./uiState.ts";
 
 const SPEEDS: readonly { speed: Speed; label: string; title: string }[] = [
@@ -36,13 +37,14 @@ export function TopBar() {
           </button>
         ))}
       </span>
-      <button type="button" class="map-toggle" title="Toggle the map view (Tab)" onClick={toggleMapMode}>
+      <button type="button" class="map-toggle" title="Toggle the map view (Tab)" data-orient="map-toggle" onClick={toggleMapMode}>
         {mapMode.value === "world" ? "World" : "My network"}
       </button>
       <BuildMenu />
       <button type="button" class="save" onClick={() => (modal.value = "save")}>
         Save
       </button>
+      <HelpMenu />
       <span class="latest alert" title={alert?.explain}>
         {alert ? `Day ${alert.day}: ${alert.text}` : ""}
       </span>

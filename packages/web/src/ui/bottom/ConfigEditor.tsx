@@ -201,7 +201,7 @@ export function ConfigEditor(): JSX.Element {
           <button type="button" disabled={busy} onClick={check} title="Ctrl+Enter">
             Check
           </button>
-          <button type="button" disabled={busy || !dirty} onClick={apply}>
+          <button type="button" disabled={busy || !dirty} onClick={apply} data-orient="config-apply">
             Apply
           </button>
           <button type="button" disabled={busy || !info} onClick={revert}>
@@ -212,7 +212,7 @@ export function ConfigEditor(): JSX.Element {
           </button>
           {status && <span class={`cfg-status cfg-status-${status.kind}`}>{status.text}</span>}
         </div>
-        <div class="cfg-body">
+        <div class="cfg-body" data-orient="config-editor">
           <div ref={gutter} class="cfg-gutter-wrap">
             <Gutter lines={lineCount} diagnostics={diagnostics} />
           </div>

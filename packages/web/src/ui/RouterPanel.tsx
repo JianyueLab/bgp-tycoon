@@ -2,11 +2,12 @@ import { useState } from "preact/hooks";
 import { formatIp, type IfaceAddr, type Interface, type World } from "@bgp-tycoon/core";
 import { ROUTER_RESALE_PERCENT } from "@bgp-tycoon/engine";
 import type { View } from "../protocol.ts";
-import { selectedRouter, view, world } from "../store.ts";
+import { recordOrientation, selectedRouter, view, world } from "../store.ts";
 import { CircuitList, TransitList } from "./Contracts.tsx";
 import { submit } from "./modals/Modal.tsx";
 import { asByAsn, playerRouters } from "./quote.ts";
-import { bottomTab } from "./uiState.ts";
+import { Term } from "./Term.tsx";
+import { openTab } from "./uiState.ts";
 
 const addr = (a: IfaceAddr | null) => (a ? `${formatIp(a.addr)}/${a.len}` : "");
 
@@ -50,7 +51,13 @@ function RouterList({ w }: { w: World }) {
       <ul class="router-list">
         {playerRouters(w).map((r) => (
           <li>
-            <button type="button" onClick={() => (selectedRouter.value = r.id)}>
+            <button
+              type="button"
+              onClick={() => {
+                selectedRouter.value = r.id;
+                recordOrientation({ kind: "select" });
+              }}
+            >
               {r.hostname}
             </button>
           </li>
@@ -92,10 +99,10 @@ export function RouterPanel() {
         {rv ? ` · ports ${rv.portsUsed}/${rv.portsTotal}` : ""}
       </p>
       <div class="router-buttons">
-        <button type="button" onClick={() => (bottomTab.value = "config")}>
+        <button type="button" onClick={() => openTab("config")}>
           Open config
         </button>
-        <button type="button" onClick={() => (bottomTab.value = "terminal")}>
+        <button type="button" onClick={() => openTab("terminal")}>
           Open terminal
         </button>
         {confirmSell === r.id ? (
@@ -145,9 +152,11 @@ export function RouterPanel() {
       <CircuitList w={w} v={v} router={r.id} />
       <h3>Sessions</h3>
       {sessions.length === 0 ? (
-        <p class="dim">No BGP sessions configured.</p>
+        <p class="dim" data-orient="sessions">
+          No BGP sessions configured.
+        </p>
       ) : (
-        <table class="sessions">
+        <table class="sessions" data-orient="sessions">
           <thead>
             <tr>
               <th>Protocol</th>
@@ -163,7 +172,7 @@ export function RouterPanel() {
                 <td title={s.peerAsn === null ? "No router owns the neighbour address (an IX route server, or nobody)" : undefined}>
                   {s.ibgp && s.peerRouter !== null ? (w.routers[s.peerRouter]?.hostname ?? "") : s.peerAsn !== null ? `AS${s.peerAsn}` : "—"}
                 </td>
-                <td>{s.state}</td>
+                <td>{s.state === "Established" ? <Term id="established" /> : s.state}</td>
                 <td>{s.info}</td>
               </tr>
             ))}

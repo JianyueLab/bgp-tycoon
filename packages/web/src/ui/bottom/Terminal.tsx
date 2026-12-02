@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX, TargetedKeyboardEvent } from "preact";
-import { query, selectedRouter, view } from "../../store.ts";
+import { query, recordOrientation, selectedRouter, view } from "../../store.ts";
 import { keepKeys } from "./ConfigEditor.tsx";
 
 interface Entry { prompt: string; command: string; output: string }
@@ -52,6 +52,7 @@ export function Terminal(): JSX.Element {
     try {
       const text = await query({ kind: "terminal", router, command });
       setEntries((es) => [...es, { prompt, command, output: text ?? "Router unavailable" }]);
+      if (text !== null) recordOrientation({ kind: "terminal", command, output: text });
     } catch (err) {
       setEntries((es) => [...es, { prompt, command, output: err instanceof Error ? err.message : String(err) }]);
     } finally {
@@ -98,6 +99,7 @@ export function Terminal(): JSX.Element {
           <input
             ref={input}
             class="term-input"
+            data-orient="terminal-input"
             spellcheck={false}
             autocomplete="off"
             aria-label={`${hostname} terminal`}

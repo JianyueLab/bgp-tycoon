@@ -7,6 +7,7 @@ import { showProtocols } from "./show-protocols.ts";
 import { showRoute } from "./show-route.ts";
 
 export { diffLines, formatUnified, type DiffLine } from "./diff.ts";
+export { parseCommand, type Command } from "./parse.ts";
 
 /** `help` output: the commands, one per line, in BIRD's `?` style. */
 export const HELP = [

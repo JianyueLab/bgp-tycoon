@@ -3,6 +3,7 @@ import { percentile95, speedLabel, type TransitContract } from "@bgp-tycoon/engi
 import { mbps } from "../format.ts";
 import type { View } from "../protocol.ts";
 import { asByAsn } from "./quote.ts";
+import { Term } from "./Term.tsx";
 import { openResize } from "./uiState.ts";
 
 /** "1 Gbps commit / 10G port". */
@@ -19,10 +20,14 @@ export function TransitList({ w, v, router }: { w: World; v: View; router?: numb
     <table class="contracts transit">
       <thead>
         <tr>
-          <th>Transit</th>
+          <th>
+            <Term id="transit">Transit</Term>
+          </th>
           <th>Terms</th>
           <th>Load</th>
-          <th>95th so far</th>
+          <th>
+            <Term id="p95">95th</Term> so far
+          </th>
           <th />
         </tr>
       </thead>

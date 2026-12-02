@@ -1,4 +1,5 @@
 import { deserialize, GAME_VERSION, operationsScore, serialize, type Difficulty, type ScoreDay } from "@bgp-tycoon/engine";
+import { progressOf, type OrientationProgress } from "../orientation.ts";
 
 /** The slot the worker's periodic snapshots are written to. */
 export const AUTOSAVE_ID = "autosave";
@@ -13,8 +14,11 @@ export const SLOTS: readonly { id: string; name: string }[] = [
 /** What the slot list shows, without loading the save. `score` is the displayed operations score. */
 export interface SlotMeta { id: string; name: string; seed: string; difficulty: Difficulty; day: number; cash: number; score: number; savedAt: number }
 
-/** Client-only state saved with a game: editor drafts per router id (the engine has no draft action) and, on Normal, the engine draft each was last synced with. */
-export interface SaveUi { drafts?: Record<number, string>; bases?: Record<number, string> }
+/**
+ * Client-only state saved with a game: editor drafts per router id (the engine has no draft action), on Normal the
+ * engine draft each was last synced with, and the orientation quest's progress.
+ */
+export interface SaveUi { drafts?: Record<number, string>; bases?: Record<number, string>; orientation?: OrientationProgress }
 
 /** A stored save: `save` is `serialize(state)`; `ui` is client state, absent in older records. */
 export interface SaveRecord { meta: SlotMeta; save: string; ui?: SaveUi }
@@ -109,6 +113,7 @@ function uiOf(value: unknown): SaveUi | undefined {
   if (!value || typeof value !== "object") return undefined;
   const drafts = "drafts" in value ? textsOf(value.drafts) : undefined;
   const bases = "bases" in value ? textsOf(value.bases) : undefined;
-  if (!drafts && !bases) return undefined;
-  return { ...(drafts ? { drafts } : {}), ...(bases ? { bases } : {}) };
+  const orientation = "orientation" in value ? progressOf(value.orientation) : undefined;
+  if (!drafts && !bases && !orientation) return undefined;
+  return { ...(drafts ? { drafts } : {}), ...(bases ? { bases } : {}), ...(orientation ? { orientation } : {}) };
 }

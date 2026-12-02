@@ -447,3 +447,208 @@
   white-space: nowrap;
   color: var(--c-amber);
 }
+
+/* The map and the orientation card over its top right corner. */
+.map-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.quest {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  box-sizing: border-box;
+  width: 320px;
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  background: var(--c-night);
+  border: 2px solid var(--c-amber);
+  z-index: 5;
+}
+
+.quest header {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 4px 2px 8px;
+  border-bottom: 2px solid var(--c-greyDark);
+}
+
+.quest.collapsed header {
+  border-bottom: 0;
+}
+
+.quest h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  color: var(--c-amber);
+}
+
+.quest .icon {
+  min-width: 24px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+}
+
+.quest-body {
+  margin: 0;
+  padding: 6px 8px 8px 28px;
+}
+
+div.quest-body {
+  padding-left: 8px;
+}
+
+.quest-body p {
+  margin: 4px 0;
+}
+
+.quest-body li {
+  margin: 2px 0;
+}
+
+.quest-body li.done {
+  color: var(--c-green);
+}
+
+.quest-body li.todo {
+  color: var(--c-grey);
+}
+
+.quest-body li.current b {
+  color: var(--c-amber);
+}
+
+.quest-body .dim {
+  color: var(--c-grey);
+}
+
+/* Show me: a blinking outline on the targets. */
+.orient-hl {
+  outline: 2px solid var(--c-amber);
+  outline-offset: 2px;
+  animation: orient-blink 0.5s steps(1) infinite;
+}
+
+@keyframes orient-blink {
+  50% {
+    outline-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orient-hl {
+    animation: none;
+  }
+}
+
+/* The map fills its box: outline it inside, where nothing clips it. */
+.map.orient-hl {
+  outline-offset: -4px;
+}
+
+/* Glossary terms and their explanation box (`.term` is the terminal). */
+.gloss {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.gloss-tip {
+  position: fixed;
+  box-sizing: border-box;
+  max-width: 320px;
+  padding: 4px 8px;
+  color: var(--c-text);
+  background: var(--c-black);
+  border: 2px solid var(--c-cyan);
+  pointer-events: none;
+  z-index: 40;
+}
+
+.gloss-tip b {
+  color: var(--c-cyan);
+}
+
+.help-menu > button {
+  color: var(--c-cyan);
+}
+
+.help {
+  display: flex;
+  gap: 12px;
+  width: 860px;
+  max-width: calc(90vw - 40px);
+}
+
+.help-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+  width: 180px;
+}
+
+.help-nav button {
+  text-align: left;
+}
+
+.help-nav button.active {
+  color: var(--c-amber);
+  border-color: var(--c-amber);
+}
+
+.help-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.help-body h3 {
+  margin: 8px 0 4px;
+  font-size: 14px;
+  color: var(--c-amber);
+}
+
+.help-body h3:first-child {
+  margin-top: 0;
+}
+
+.help-body code {
+  color: var(--c-green);
+}
+
+.help-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+}
+
+.help-table th {
+  text-align: left;
+  color: var(--c-grey);
+}
+
+.help-table th,
+.help-table td {
+  padding: 2px 8px 2px 0;
+  vertical-align: top;
+  border-bottom: 2px solid var(--c-greyDark);
+}
+
+.help-example {
+  margin: 4px 0;
+}
+
+.help-glossary dt {
+  color: var(--c-cyan);
+}
+
+.help-glossary dd {
+  margin: 0 0 6px 16px;
+}

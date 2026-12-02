@@ -11,6 +11,7 @@ import type {
   LedgerEntry,
   LogEntry,
   Offer,
+  OrientationFacts,
   Peering,
   Rack,
   ScoreDay,
@@ -125,6 +126,8 @@ export interface View {
   months: MonthTotals[];
   /** Bumped whenever the network changes; panels showing routes re-query on it. */
   netVersion: number;
+  /** What the orientation quest checks in the state (`orientationFacts`). */
+  orientation: OrientationFacts;
 }
 
 export type FromWorker =

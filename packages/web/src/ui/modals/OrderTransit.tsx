@@ -3,6 +3,7 @@ import { CAPACITY_STEP_MBPS, speedLabel } from "@bgp-tycoon/engine";
 import { view, world } from "../../store.ts";
 import { TransitList } from "../Contracts.tsx";
 import { playerRouters, related, speedChoices, transitQuote } from "../quote.ts";
+import { Term } from "../Term.tsx";
 import { Field, Modal, TransitCost } from "./Modal.tsx";
 
 /** True for a commit the engine accepts on a port of `portMbps`. */
@@ -71,7 +72,13 @@ export function OrderTransit() {
           ))}
         </select>
       </Field>
-      <Field label="Commit (Mbps)">
+      <Field
+        label={
+          <>
+            <Term id="commit">Commit</Term> (Mbps)
+          </>
+        }
+      >
         <input name="commit" type="number" min={CAPACITY_STEP_MBPS} max={portMbps} step={CAPACITY_STEP_MBPS} value={commit} onInput={(e) => setCommit(Number(e.currentTarget.value))} />
       </Field>
       {!valid ? <CommitError portMbps={portMbps} /> : null}
