@@ -1,4 +1,5 @@
 import type { RunningConfig, Topology } from "@bgp-tycoon/net";
+import type { VxState } from "@bgp-tycoon/persona";
 import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
 import type { RegistryState } from "./registry/registry.ts";
 import type { MonitorState } from "./monitor/monitor.ts";
@@ -13,10 +14,12 @@ export const STATE_VERSION = 3;
 export interface PlayerDevice {
   id: string;
   hostname: string;
-  persona: "linux-bird";
+  persona: "linux-bird" | "vendor-x";
   fs: Record<string, string>;
-  /** Running config from the last successful apply (`networkctl reload`, `birdc configure`). */
+  /** Running config from the last successful apply (`networkctl reload`, `birdc configure`, vendor-x `commit`). */
   applied: RunningConfig | null;
+  /** M4 Task 3 (vendor-x): committed and candidate configuration, commit history; only on `vendor-x` devices. */
+  vx?: VxState;
 }
 
 /** A device the game configures and the player never sees: an upstream, its remote Internet, or an IX route server. */

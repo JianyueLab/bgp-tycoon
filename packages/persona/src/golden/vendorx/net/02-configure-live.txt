@@ -1,0 +1,105 @@
+$ configure
+# noc@r1> configure
+Entering configuration mode
+
+[edit]
+$ set protocols bgp group upstream-a import prefer-a
+# noc@r1# set protocols bgp group upstream-a import prefer-a
+
+[edit]
+$ set policy-options policy-statement prefer-a then local-preference 300
+# noc@r1# set policy-options policy-statement prefer-a then local-preference 300
+
+[edit]
+$ set policy-options policy-statement prefer-a then accept
+# noc@r1# set policy-options policy-statement prefer-a then accept
+
+[edit]
+$ show protocols bgp group upstream-a
+# noc@r1# show protocols bgp group upstream-a
+type external;
+peer-as 64600;
+import [ accept-all prefer-a ];
+export to-upstream;
+neighbor 198.51.100.0;
+neighbor 2001:db8:ffff::;
+
+[edit]
+$ commit
+# noc@r1# commit
+commit complete
+
+[edit]
+@ {"kind":"applied","what":"vendor-x"}
+$ run show route 192.0.2.0/24 exact
+# noc@r1# run show route 192.0.2.0/24 exact
+
+inet.0: 1 destinations, 1 routes (1 active, 0 holddown, 0 hidden)
++ = Active Route, - = Last Active, * = Both
+
+192.0.2.0/24       *[BGP/170] 00:00:00, localpref 100
+                      AS path: 64600 ?, validation-state: unverified
+                    > to 198.51.100.0 via xe-0/0/0.0
+
+[edit]
+$ delete protocols bgp group upstream-a import accept-all
+# noc@r1# delete protocols bgp group upstream-a import accept-all
+
+[edit]
+$ commit
+# noc@r1# commit
+commit complete
+
+[edit]
+@ {"kind":"applied","what":"vendor-x"}
+$ run show route 192.0.2.0/24 exact
+# noc@r1# run show route 192.0.2.0/24 exact
+
+inet.0: 1 destinations, 1 routes (1 active, 0 holddown, 0 hidden)
++ = Active Route, - = Last Active, * = Both
+
+192.0.2.0/24       *[BGP/170] 00:00:00, localpref 300
+                      AS path: 64600 ?, validation-state: unverified
+                    > to 198.51.100.0 via xe-0/0/0.0
+
+[edit]
+$ set interfaces xe-0/0/1 disable
+# noc@r1# set interfaces xe-0/0/1 disable
+
+[edit]
+$ commit
+# noc@r1# commit
+commit complete
+
+[edit]
+@ {"kind":"applied","what":"vendor-x"}
+$ run show ospf neighbor
+# noc@r1# run show ospf neighbor
+Address          Interface              State           ID               Pri  Dead
+
+[edit]
+$ run show interfaces terse xe-0/0/1
+# noc@r1# run show interfaces terse xe-0/0/1
+Interface               Admin Link Proto    Local                 Remote
+xe-0/0/1                down  down
+xe-0/0/1.0              down  down inet     10.0.0.0/31
+                                   inet6    fd00::/127
+
+[edit]
+$ rollback 1
+# noc@r1# rollback 1
+load complete
+
+[edit]
+$ commit
+# noc@r1# commit
+commit complete
+
+[edit]
+@ {"kind":"applied","what":"vendor-x"}
+$ run show ospf neighbor
+# noc@r1# run show ospf neighbor
+Address          Interface              State           ID               Pri  Dead
+10.0.0.1         xe-0/0/1.0             Full            10.255.0.2       128    35
+
+[edit]

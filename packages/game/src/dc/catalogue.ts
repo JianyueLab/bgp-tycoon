@@ -2,7 +2,9 @@
 
 export type PortType = "SFP+" | "QSFP28";
 export type Fibre = "SMF" | "MMF";
-export type ModelId = "r-small" | "r-medium";
+export type ModelId = "r-small" | "r-medium" | "vx-edge";
+/** Device personality (M4 plan decision 4): the model decides it. */
+export type Persona = "linux-bird" | "vendor-x";
 export type OpticId = "SFP+-10G-SR" | "SFP+-10G-LR" | "QSFP28-100G-SR4" | "QSFP28-100G-LR4";
 
 export interface PortSpec {
@@ -18,6 +20,7 @@ export interface DeviceModel {
   drawW: number;
   priceUsd: number;
   ports: PortSpec[];
+  persona: Persona;
 }
 
 export interface OpticSpec {
@@ -44,9 +47,12 @@ export interface CableSpec {
 
 const ports = (from: number, to: number, type: PortType): PortSpec[] =>
   Array.from({ length: to - from + 1 }, (_, i) => ({ name: `eth${from + i}`, type }));
+/** vendor-x names: `xe-0/0/N` for SFP+, `et-0/0/N` for QSFP28, numbered on from 0 across the front panel. */
+const vxPorts = (from: number, to: number, type: PortType): PortSpec[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => ({ name: `${type === "SFP+" ? "xe" : "et"}-0/0/${from + i}`, type }));
 
 export const DEVICE_MODELS: Readonly<Record<ModelId, DeviceModel>> = {
-  "r-small": { id: "r-small", name: "r-small router (1U, 8×SFP+)", heightU: 1, psus: 2, drawW: 180, priceUsd: 6000, ports: ports(1, 8, "SFP+") },
+  "r-small": { id: "r-small", name: "r-small router (1U, 8×SFP+)", heightU: 1, psus: 2, drawW: 180, priceUsd: 6000, ports: ports(1, 8, "SFP+"), persona: "linux-bird" },
   "r-medium": {
     id: "r-medium",
     name: "r-medium router (1U, 24×SFP+, 4×QSFP28)",
@@ -55,6 +61,17 @@ export const DEVICE_MODELS: Readonly<Record<ModelId, DeviceModel>> = {
     drawW: 350,
     priceUsd: 22000,
     ports: [...ports(1, 24, "SFP+"), ...ports(25, 28, "QSFP28")],
+    persona: "linux-bird",
+  },
+  "vx-edge": {
+    id: "vx-edge",
+    name: "vx-edge router (1U, 48×SFP+, 6×QSFP28, vendor-x)",
+    heightU: 1,
+    psus: 2,
+    drawW: 420,
+    priceUsd: 28000,
+    ports: [...vxPorts(0, 47, "SFP+"), ...vxPorts(48, 53, "QSFP28")],
+    persona: "vendor-x",
   },
 };
 

@@ -1,0 +1,4 @@
+line 2:
+[edit policy-options policy-statement p then]
+  'community set'
+    not supported by the game

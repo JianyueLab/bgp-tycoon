@@ -1,4 +1,4 @@
-import { formatIp, formatPrefix, type Action, type Interface, type Match, type Policy, type PrefixRange } from "@bgp-tycoon/net";
+import { formatIp, formatPrefix, type Action, type Interface, type Match, type Policy, type PrefixRange, type RunningConfig } from "@bgp-tycoon/net";
 import type { BirdConfig } from "../linux/bird/compile.ts";
 
 const range = (r: PrefixRange): string => `${formatPrefix(r.prefix)}{${r.ge},${r.le}}`;
@@ -41,9 +41,16 @@ export const describeInterfaces = (list: Interface[]): string[] =>
 
 /** Readable form of a compiled BIRD config for golden files. */
 export function describeBird(c: BirdConfig): unknown {
+  return { routerId: formatIp(c.routerId), protocols: c.protocols.map((p) => `${p.name} ${p.proto}${p.version ? ` v${p.version}` : ""}`), ...describeRouting(c) };
+}
+
+/** Readable form of a whole running config (vendor-x goldens). */
+export function describeRunning(c: RunningConfig): unknown {
+  return { hostname: c.hostname, routerId: formatIp(c.routerId), interfaces: describeInterfaces(c.interfaces), ...describeRouting(c) };
+}
+
+function describeRouting(c: Omit<RunningConfig, "hostname" | "interfaces" | "routerId">) {
   return {
-    routerId: formatIp(c.routerId),
-    protocols: c.protocols.map((p) => `${p.name} ${p.proto}${p.version ? ` v${p.version}` : ""}`),
     statics: c.statics.map((s) => `${formatPrefix(s.net)} ${s.via !== null ? `via ${formatIp(s.via)}` : s.blackhole ? "blackhole" : "unreachable"}`),
     ospf: c.ospf.map((o) => ({
       version: o.version,

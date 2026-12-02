@@ -1,0 +1,20 @@
+set routing-options autonomous-system 64512
+set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set policy-options community from-customer members 64512:100
+set policy-options community no-export-to-a members [ 64512:666 64600:0 ]
+set policy-options community blackhole members 65535:666
+set policy-options policy-statement customer-in term tag then community add from-customer
+set policy-options policy-statement customer-in term tag then community delete blackhole
+set policy-options policy-statement customer-in term tag then metric 50
+set policy-options policy-statement customer-in term tag then accept
+set policy-options policy-statement to-a term blocked from community no-export-to-a
+set policy-options policy-statement to-a term blocked then reject
+set policy-options policy-statement to-a term customers from community [ from-customer blackhole ]
+set policy-options policy-statement to-a term customers then as-path-prepend "64512 64512"
+set policy-options policy-statement to-a term customers then accept
+set policy-options policy-statement to-a then reject
+set protocols bgp group a type external
+set protocols bgp group a peer-as 64600
+set protocols bgp group a import customer-in
+set protocols bgp group a export to-a
+set protocols bgp group a neighbor 198.51.100.0

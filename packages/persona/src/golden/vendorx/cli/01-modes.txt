@@ -1,0 +1,76 @@
+$ show version
+# noc@r3> show version
+Hostname: r3
+Model: vx-edge
+vendor-x OS 23.4R1
+$ configure
+# noc@r3> configure
+Entering configuration mode
+
+[edit]
+$ edit protocols bgp group upstream-a
+# noc@r3# edit protocols bgp group upstream-a
+
+[edit protocols bgp group upstream-a]
+$ set type external
+# noc@r3# set type external
+
+[edit protocols bgp group upstream-a]
+$ up
+# noc@r3# up
+
+[edit protocols bgp]
+$ show
+# noc@r3# show
+group upstream-a {
+    type external;
+}
+
+[edit protocols bgp]
+$ up 5
+# noc@r3# up 5
+
+[edit]
+$ edit interfaces xe-0/0/0 unit 0
+# noc@r3# edit interfaces xe-0/0/0 unit 0
+
+[edit interfaces xe-0/0/0 unit 0]
+$ set family inet address 198.51.100.1/31
+# noc@r3# set family inet address 198.51.100.1/31
+
+[edit interfaces xe-0/0/0 unit 0]
+$ top
+# noc@r3# top
+
+[edit]
+$ show interfaces
+# noc@r3# show interfaces
+xe-0/0/0 {
+    unit 0 {
+        family inet {
+            address 198.51.100.1/31;
+        }
+    }
+}
+
+[edit]
+$ exit
+# noc@r3# exit
+The configuration has been changed but not committed
+Exiting configuration mode
+$ exit
+# noc@r3> exit
+@ {"kind":"exit"}
+$ configure
+# noc@r3> configure
+Entering configuration mode
+The configuration has been changed but not committed
+
+[edit]
+$ exit configuration-mode
+# noc@r3# exit configuration-mode
+The configuration has been changed but not committed
+Exiting configuration mode
+$ exit
+# noc@r3> exit
+@ {"kind":"exit"}

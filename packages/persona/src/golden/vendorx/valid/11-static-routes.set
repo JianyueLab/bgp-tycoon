@@ -1,0 +1,8 @@
+set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set interfaces xe-0/0/0 unit 0 family inet6 address 2001:db8:ffff::1/127
+set routing-options router-id 192.0.2.99
+set routing-options static route 0.0.0.0/0 next-hop 198.51.100.0
+set routing-options static route 192.0.2.128/25 reject
+set routing-options static route 203.0.113.0/24 next-hop 198.51.100.0
+set routing-options static route 203.0.113.0/24 discard
+set routing-options rib inet6.0 static route ::/0 next-hop 2001:db8:ffff::

@@ -1,0 +1,38 @@
+{
+  "hostname": "r3.city1",
+  "routerId": "203.0.113.1",
+  "interfaces": [
+    "xe-0/0/0 up mtu 1500 198.51.100.1/31",
+    "lo up mtu 65536 203.0.113.1/32"
+  ],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "peers-1",
+        "peer": "192.0.2.10 AS64800",
+        "source": "203.0.113.1",
+        "flags": [
+          "multihop"
+        ],
+        "families": []
+      },
+      {
+        "name": "peers-2",
+        "peer": "192.0.2.11 AS64801",
+        "source": "203.0.113.1",
+        "flags": [
+          "multihop"
+        ],
+        "families": []
+      }
+    ]
+  },
+  "originate": [
+    "198.51.100.0/31",
+    "203.0.113.1/32"
+  ],
+  "originateOspf": false
+}

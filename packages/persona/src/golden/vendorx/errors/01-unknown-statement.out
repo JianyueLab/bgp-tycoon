@@ -1,0 +1,4 @@
+line 2:
+[edit protocols bgp]
+  'grop'
+    syntax error, expecting <statement>

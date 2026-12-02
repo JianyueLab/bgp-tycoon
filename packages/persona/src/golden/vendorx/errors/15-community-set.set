@@ -1,0 +1,2 @@
+set policy-options community c members 64512:1
+set policy-options policy-statement p then community set c

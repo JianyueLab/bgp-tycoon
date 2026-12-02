@@ -4,6 +4,7 @@ import { parseCidr, type Interface } from "@bgp-tycoon/net";
 import { compileBird } from "./linux/bird/compile.ts";
 import { compileNetworkd } from "./linux/networkd.ts";
 import { COMMAND_NAMES } from "./linux/shell.ts";
+import { compileSet } from "./vendorx/compile.ts";
 
 const cidr = (s: string) => parseCidr(s)!;
 const IFACES = Array.from({ length: 8 }, (_, i) => `eth${i + 1}`);
@@ -26,6 +27,11 @@ describe("manual covers the shell", () => {
 });
 
 describe("manual config examples compile", () => {
+  test("the vendor-x reference has its pages, with vendorx examples on the configuration pages", () => {
+    const vx = pages.filter((p) => p.section === "vendor-x reference").map((p) => p.slug);
+    expect(vx).toEqual(["vx-cli", "vx-hierarchy", "vx-policy", "vx-show", "vx-differences"]);
+    for (const slug of ["vx-hierarchy", "vx-policy", "vx-differences"]) expect(pages.find((p) => p.slug === slug)!.code.some((c) => c.lang === "vendorx")).toBe(true);
+  });
   for (const p of pages) {
     for (const block of p.code.filter((c) => c.lang === "bird")) {
       test(`${p.slug}.md:${block.line} bird${block.args.length ? ` ${block.args.join(" ")}` : ""}`, () => {
@@ -45,6 +51,13 @@ describe("manual config examples compile", () => {
         if (block.args.includes("unsupported")) expect(res.ok ? "compiled" : res.errors[0]!.kind).toBe("unsupported");
         else if (block.args.includes("error")) expect(res.ok).toBe(false);
         else if (!res.ok) throw new Error(res.errors.map((e) => `${e.line}: ${e.message}`).join("\n"));
+      });
+    }
+    for (const block of p.code.filter((c) => c.lang === "vendorx")) {
+      test(`${p.slug}.md:${block.line} vendorx${block.args.length ? ` ${block.args.join(" ")}` : ""}`, () => {
+        const res = compileSet(block.text, { hostname: "r3.city1" });
+        if (block.args.includes("error")) expect(res.ok).toBe(false);
+        else if (!res.ok) throw new Error(res.errors.join("\n"));
       });
     }
   }

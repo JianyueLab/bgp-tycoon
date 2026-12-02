@@ -6,6 +6,7 @@ export const SECTIONS = [
   "Apps",
   "BIRD reference",
   "networkd reference",
+  "vendor-x reference",
   "Command reference",
   "Concepts",
   "Business",

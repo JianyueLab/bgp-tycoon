@@ -1,0 +1,10 @@
+# No router-id: the loopback's address. eBGP without policy: nothing in, nothing out. iBGP: all in, BGP routes out.
+set system host-name edge3
+set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set interfaces lo0 unit 0 family inet address 203.0.113.3/32
+set routing-options autonomous-system 64512
+set protocols bgp group upstream type external
+set protocols bgp group upstream peer-as 64600
+set protocols bgp group upstream neighbor 198.51.100.0
+set protocols bgp group core type internal
+set protocols bgp group core neighbor 203.0.113.1

@@ -23,4 +23,4 @@ Losses: multi-mode fibre 3.5 dB/km, single-mode fibre 0.4 dB/km, 0.5 dB per patc
 
 - Inside one datacenter: SR on multi-mode fibre.
 - Cross-connects to providers: whatever the provider asks for, usually LR on single-mode fibre.
-- 100G links: QSFP28 ports on an [r-medium](ds-r-medium.md).
+- 100G links: QSFP28 ports on an [r-medium](ds-r-medium.md) or a [vx-edge](ds-vx-edge.md).

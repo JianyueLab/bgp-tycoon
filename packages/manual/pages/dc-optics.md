@@ -8,8 +8,8 @@ An optic (transceiver) goes into a port and turns electrical signals into light.
 
 |Form factor|Speed|Ports|
 |---|---|---|
-|SFP+|10 Gbit/s|eth1 to eth8 on [r-small](ds-r-small.md); eth1 to eth24 on [r-medium](ds-r-medium.md)|
-|QSFP28|100 Gbit/s|eth25 to eth28 on r-medium|
+|SFP+|10 Gbit/s|eth1 to eth8 on [r-small](ds-r-small.md); eth1 to eth24 on [r-medium](ds-r-medium.md); xe-0/0/0 to xe-0/0/47 on [vx-edge](ds-vx-edge.md)|
+|QSFP28|100 Gbit/s|eth25 to eth28 on r-medium; et-0/0/48 to et-0/0/53 on vx-edge|
 
 An SFP+ optic only fits an SFP+ port, and a QSFP28 optic only fits a QSFP28 port.
 

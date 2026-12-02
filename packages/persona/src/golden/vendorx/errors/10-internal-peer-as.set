@@ -1,0 +1,4 @@
+set routing-options autonomous-system 64512
+set protocols bgp group core type internal
+set protocols bgp group core peer-as 64600
+set protocols bgp group core neighbor 203.0.113.1

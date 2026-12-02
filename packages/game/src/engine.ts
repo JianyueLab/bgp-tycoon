@@ -1,5 +1,6 @@
 import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
-import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, prompt, resolvePath, runShell, type LinuxHost, type ShellSession } from "@bgp-tycoon/persona";
+import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
+import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
 import { send, upstreamA, welcome } from "./mail.ts";
@@ -165,6 +166,8 @@ export function createGame(): GameEngine {
   let state: GameState | null = null;
   let net: NetState | null = null;
   let sessions = new Map<string, ShellSession>();
+  /** M4 Task 3: CLI sessions on vendor-x devices, keyed like `sessions`. */
+  let vxSessions = new Map<string, VxSession>();
   const hops = synthetic();
 
   const current = (): GameState => {
@@ -187,6 +190,12 @@ export function createGame(): GameEngine {
     if (!s) sessions.set(key, (s = newSession()));
     return s;
   };
+  const vxSessionOf = (devId: string, sessionId: string): VxSession => {
+    const key = `${devId}\0${sessionId}`;
+    let s = vxSessions.get(key);
+    if (!s) vxSessions.set(key, (s = newVxSession()));
+    return s;
+  };
   /** The computed network; recomputed after configs or cabling change. */
   const network = (): NetState => (net ??= computeWorld(current()));
   /** Switches to `s` only once its view and network have been built, so a bad save leaves the current game intact. */
@@ -196,6 +205,7 @@ export function createGame(): GameEngine {
     state = s;
     net = n;
     sessions = new Map();
+    vxSessions = new Map();
     return v;
   };
 
@@ -210,6 +220,7 @@ export function createGame(): GameEngine {
     closeDay(s);
     morningPhysical(s);
     morning(s);
+    vendorxMorning(s);
     registryMorning(s);
     businessMorning(s);
     const power = settlePhysical(s);
@@ -237,10 +248,23 @@ export function createGame(): GameEngine {
     shell(devId, sessionId, line) {
       const s = current();
       const device = deviceOf(devId);
-      const host = hostOf(device);
-      const session = sessionOf(devId, sessionId);
-      const res = runShell(host, session, line, netView(network(), devId, { synthetic: hops }));
-      device.applied = host.applied;
+      const view = netView(network(), devId, { synthetic: hops });
+      let res: ShellResult;
+      let promptText: () => string;
+      // The device's personality (M4 plan decision 4) decides who reads the line.
+      if (device.persona === "vendor-x") {
+        const dev = vxDevice(s, device);
+        const session = vxSessionOf(devId, sessionId);
+        res = runVx(dev, session, line, view, s.day);
+        device.applied = dev.applied;
+        promptText = () => vxPrompt(dev, session);
+      } else {
+        const host = hostOf(device);
+        const session = sessionOf(devId, sessionId);
+        res = runShell(host, session, line, view);
+        device.applied = host.applied;
+        promptText = () => prompt(host, session);
+      }
       const effects: GameEffect[] = [];
       let check = false;
       for (const e of res.effects) {
@@ -256,11 +280,16 @@ export function createGame(): GameEngine {
         checkScenario(s, network());
         businessCheck(s, network());
       }
-      if (effects.some((e) => e.kind === "exit")) sessions.delete(`${devId}\0${sessionId}`);
-      return { output: res.output, effects, prompt: prompt(host, session) };
+      if (effects.some((e) => e.kind === "exit")) {
+        sessions.delete(`${devId}\0${sessionId}`);
+        vxSessions.delete(`${devId}\0${sessionId}`);
+      }
+      return { output: res.output, effects, prompt: promptText() };
     },
     complete(devId, sessionId, line) {
-      const fs = deviceOf(devId).fs;
+      const device = deviceOf(devId);
+      if (device.persona === "vendor-x") return vxComplete(vxDevice(current(), device), vxSessionOf(devId, sessionId), line);
+      const fs = device.fs;
       const words = line.split(" ");
       const word = words[words.length - 1]!;
       if (words.length === 1) return COMMAND_NAMES.filter((c) => c.startsWith(word));

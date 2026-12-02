@@ -1,0 +1,200 @@
+$ configure
+# noc@r3> configure
+Entering configuration mode
+
+[edit]
+$ set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+# noc@r3# set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+
+[edit]
+$ set interfaces lo0 unit 0 family inet address 203.0.113.1/32
+# noc@r3# set interfaces lo0 unit 0 family inet address 203.0.113.1/32
+
+[edit]
+$ set routing-options autonomous-system 64512
+# noc@r3# set routing-options autonomous-system 64512
+
+[edit]
+$ set protocols bgp group a type external
+# noc@r3# set protocols bgp group a type external
+
+[edit]
+$ set protocols bgp group a peer-as 64600
+# noc@r3# set protocols bgp group a peer-as 64600
+
+[edit]
+$ set protocols bgp group a import [ one two ]
+# noc@r3# set protocols bgp group a import [ one two ]
+
+[edit]
+$ set protocols bgp group a import three
+# noc@r3# set protocols bgp group a import three
+
+[edit]
+$ set protocols bgp group a neighbor 198.51.100.0
+# noc@r3# set protocols bgp group a neighbor 198.51.100.0
+
+[edit]
+$ set policy-options policy-statement one then accept
+# noc@r3# set policy-options policy-statement one then accept
+
+[edit]
+$ set policy-options policy-statement two term t then reject
+# noc@r3# set policy-options policy-statement two term t then reject
+
+[edit]
+$ set policy-options policy-statement two term t then accept
+# noc@r3# set policy-options policy-statement two term t then accept
+
+[edit]
+$ show | display set
+# noc@r3# show | display set
+set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set interfaces lo0 unit 0 family inet address 203.0.113.1/32
+set routing-options autonomous-system 64512
+set protocols bgp group a type external
+set protocols bgp group a peer-as 64600
+set protocols bgp group a import [ one two three ]
+set protocols bgp group a neighbor 198.51.100.0
+set policy-options policy-statement one then accept
+set policy-options policy-statement two term t then accept
+
+[edit]
+$ delete protocols bgp group a import two
+# noc@r3# delete protocols bgp group a import two
+
+[edit]
+$ delete protocols bgp group a import nonexistent
+# noc@r3# delete protocols bgp group a import nonexistent
+warning: statement not found
+
+[edit]
+$ delete protocols bgp group a type
+# noc@r3# delete protocols bgp group a type
+
+[edit]
+$ set protocols bgp group a type internal
+# noc@r3# set protocols bgp group a type internal
+
+[edit]
+$ show protocols
+# noc@r3# show protocols
+bgp {
+    group a {
+        type internal;
+        peer-as 64600;
+        import [ one three ];
+        neighbor 198.51.100.0;
+    }
+}
+
+[edit]
+$ show | compare
+# noc@r3# show | compare
+[edit]
++   interfaces {
++       xe-0/0/0 {
++           unit 0 {
++               family inet {
++                   address 198.51.100.1/31;
++               }
++           }
++       }
++       lo0 {
++           unit 0 {
++               family inet {
++                   address 203.0.113.1/32;
++               }
++           }
++       }
++   }
++   routing-options {
++       autonomous-system 64512;
++   }
++   protocols {
++       bgp {
++           group a {
++               type internal;
++               peer-as 64600;
++               import [ one three ];
++               neighbor 198.51.100.0;
++           }
++       }
++   }
++   policy-options {
++       policy-statement one {
++           then {
++               accept;
++           }
++       }
++       policy-statement two {
++           term t {
++               then {
++                   accept;
++               }
++           }
++       }
++   }
+
+[edit]
+$ commit
+# noc@r3# commit
+[edit protocols bgp group a] 'peer-as 64600' must be the local AS 64512 in an internal group
+[edit protocols bgp group a] Policy error: Policy three referenced but not defined
+error: configuration check-out failed
+
+[edit]
+$ delete protocols bgp group a peer-as
+# noc@r3# delete protocols bgp group a peer-as
+
+[edit]
+$ set policy-options policy-statement three then reject
+# noc@r3# set policy-options policy-statement three then reject
+
+[edit]
+$ commit
+# noc@r3# commit
+commit complete
+
+[edit]
+@ {"kind":"applied","what":"vendor-x"}
+$ set protocols bgp group a type external
+# noc@r3# set protocols bgp group a type external
+
+[edit]
+$ delete interfaces lo0
+# noc@r3# delete interfaces lo0
+
+[edit]
+$ set policy-options policy-statement one then local-preference 200
+# noc@r3# set policy-options policy-statement one then local-preference 200
+
+[edit]
+$ show | compare
+# noc@r3# show | compare
+[edit interfaces]
+-   lo0 {
+-       unit 0 {
+-           family inet {
+-               address 203.0.113.1/32;
+-           }
+-       }
+-   }
+[edit protocols bgp group a]
+-   type internal;
++   type external;
+[edit policy-options policy-statement one then]
++   local-preference 200;
+
+[edit]
+$ show | compare | count
+# noc@r3# show | compare | count
+Count: 13 lines
+
+[edit]
+$ show policy-options | match accept
+# noc@r3# show policy-options | match accept
+        accept;
+            accept;
+
+[edit]

@@ -1,0 +1,7 @@
+set routing-options autonomous-system 64512
+set policy-options policy-statement out term own from prefix-list ours
+set policy-options policy-statement out term own then accept
+set protocols bgp group a type external
+set protocols bgp group a peer-as 64600
+set protocols bgp group a export out
+set protocols bgp group a neighbor 198.51.100.0
