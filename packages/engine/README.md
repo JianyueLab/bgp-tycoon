@@ -30,7 +30,7 @@ Spec: `specs/2026-12-01-bgp-tycoon-v2-design.md` §2–§4. Plans: `plans/2026-1
 |player|1|64512|home|1 (`br1.<city>.yournetwork`)|medium|
 |tier1|5|64600+|8 of 12, ≥2 tier 1 per city|one per city, two in its 2 most populous cities (10)|large|
 |tier2|12||home + 2–3|one per city (3–4)|medium|
-|eyeball|18||home, 14 of them + 1|one per city (1–2)|small|
+|eyeball|18||home, 14 of them + 1; at least one in the player's home city (the first eyeball moves there if none is)|one per city (1–2)|small|
 |content|10||home, 8 of them + 1|one per city (1–2)|small|
 |hosting|8||home, 6 of them + 1|one per city (1–2)|small|
 |bad|4||home|1|small|

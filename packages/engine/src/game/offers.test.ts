@@ -18,19 +18,16 @@ test("a fresh game gets at least one offer on its first bill day (6 seeds, every
   }
 });
 
-test("with no customers and no open offer even a zero score yields one offer when an eyeball or hosting AS is local", () => {
-  let guaranteed = 0;
-  for (let k = 0; k < 10; k++) {
+test("with no customers and no open offer even a zero score yields an offer, from a home-city eyeball if need be (100 seeds)", () => {
+  for (let k = 0; k < 100; k++) {
     const e = createEngine(`zero-score-${k}`, "normal");
     const w = e.state.world;
     const home = cityOf(w, playerRouters(w)[0]!);
-    const local = w.routers.some((r) => ["eyeball", "hosting"].includes(kindOf(w, r.asn)) && cityOf(w, r) === home);
-    // Seed 4 has none in the home city: nobody there could connect as a customer.
-    const made = generateOffers(e.state, 0).length;
-    expect(made >= 1).toBe(local);
-    if (local) guaranteed++;
+    expect(w.routers.some((r) => kindOf(w, r.asn) === "eyeball" && cityOf(w, r) === home)).toBe(true);
+    expect(w.routers.length).toBeGreaterThanOrEqual(155);
+    expect(w.routers.length).toBeLessThanOrEqual(167);
+    expect(generateOffers(e.state, 0).length).toBeGreaterThanOrEqual(1);
   }
-  expect(guaranteed).toBe(9);
   let none = 0;
   for (let k = 0; k < 10; k++) {
     const e = createEngine(`zero-score-${k}`, "normal");

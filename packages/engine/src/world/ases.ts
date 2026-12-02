@@ -83,7 +83,21 @@ function createPlans(r: RngState): AsPlan[] {
       plans.push({ as: as(asn++, name(kind), kind, policy), home: h, cities: cs });
     }
   }
+  ensureHomeEyeball(plans, home);
   return plans;
+}
+
+/**
+ * At least one eyeball AS has a router in the player's home city, so a new player always has a possible first customer.
+ * When none does, the first eyeball moves its home city there (same number of cities, so the same routers); no random
+ * draw, so worlds that already have one are unchanged.
+ */
+function ensureHomeEyeball(plans: AsPlan[], home: number): void {
+  const eyeballs = plans.filter((p) => p.as.kind === "eyeball");
+  if (eyeballs.some((p) => p.cities.includes(home))) return;
+  const p = eyeballs[0]!;
+  p.cities = p.cities.map((c) => (c === p.home ? home : c)).sort((a, b) => a - b);
+  p.home = home;
 }
 
 /** Keep every tier 1 in exactly TIER1_CITIES cities: move presences from crowded cities until each city has ≥2 tier 1. */
