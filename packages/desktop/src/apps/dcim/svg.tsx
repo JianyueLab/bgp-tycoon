@@ -112,7 +112,7 @@ export function FrontPanel({ dc, links, device, selection, onStartDrag, onSelect
             y={10 + row * (size + 14)}
             w={size}
             h={size - 4}
-            label={p.name.replace("eth", "")}
+            label={p.name.replace(/^\D*(?:\d+\/)*/, "")}
             name={`${device.id} ${p.name}`}
             state={state}
             optic={p.optic !== null}

@@ -13,8 +13,8 @@ export interface NetView {
   /** This device's BGP sessions by protocol name. */
   sessions(): SessionView[];
   ospfNeighbors(): OspfNeighborView[];
-  /** Forwarding path from this device towards `dst`. */
-  trace(dst: IpAddr): TraceView;
+  /** Forwarding path from this device towards `dst`; replies go to `src` (default: the egress interface's address). */
+  trace(dst: IpAddr, src?: IpAddr): TraceView;
 }
 
 export interface IfaceView {

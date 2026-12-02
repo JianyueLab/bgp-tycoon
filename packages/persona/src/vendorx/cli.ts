@@ -2,7 +2,7 @@
  * The vendor-x CLI (spec §9, M4 plan decisions 2–3): operational mode (`noc@r3>`), configuration mode (`noc@r3#`)
  * with a shared candidate configuration, `commit` / `commit check` / `commit confirmed N` / `rollback N`.
  */
-import { afOf, formatIp, parseIp, type RunningConfig } from "@bgp-tycoon/net";
+import { afOf, formatIp, parseIp, type IpAddr, type RunningConfig } from "@bgp-tycoon/net";
 import type { Effect, ShellResult } from "../linux/host.ts";
 import type { NetView } from "../linux/netview.ts";
 import { compileTree, formatCommitError } from "./compile.ts";
@@ -57,6 +57,21 @@ export function appliedVx(dev: Pick<VxDevice, "hostname" | "state">): RunningCon
   const res = compileTree(parseConfig(dev.state.committed), { hostname: dev.hostname });
   if (!res.ok) throw new Error(`committed vendor-x configuration does not compile: ${res.errors.map(formatCommitError).join("; ")}`);
   return res.config;
+}
+
+/** What is wrong with a saved `VxState`, or null: its shape, and whether every stored configuration reads back. */
+export function vxStateProblem(v: unknown): string | null {
+  if (typeof v !== "object" || v === null) return "vendor-x state is missing";
+  const s = v as Record<string, unknown>;
+  const texts = [s.committed, ...(s.candidate === null ? [] : [s.candidate]), ...(Array.isArray(s.history) ? s.history : [null])];
+  if (!texts.every((t) => typeof t === "string") || (s.confirmDeadline !== null && typeof s.confirmDeadline !== "number")) return "vendor-x state is malformed";
+  if (Array.isArray(s.history) && s.history.length > MAX_HISTORY) return "vendor-x commit history is too long";
+  try {
+    for (const t of texts) parseConfig(t as string);
+  } catch {
+    return "a vendor-x configuration does not read back";
+  }
+  return null;
 }
 
 /** Matches `word` against keywords by exact name or unambiguous prefix. */
@@ -135,8 +150,8 @@ const HELP_OP = [
   "show configuration   Committed configuration (| display set)",
   "show system commit   Commit history",
   "show version",
-  "ping ADDRESS [count N]",
-  "traceroute ADDRESS",
+  "ping ADDRESS [count N] [source ADDRESS]",
+  "traceroute ADDRESS [source ADDRESS]",
   "exit                 Log out",
 ];
 const HELP_CONF = [
@@ -189,12 +204,22 @@ function showOp(words: string[], pipes: string[][], ctx: Ctx): string[] {
   }
 }
 
-/** `ping ADDRESS [count N]` and `traceroute ADDRESS`, Junos style. */
+/** `ping ADDRESS [count N] [source ADDRESS]` and `traceroute ADDRESS [source ADDRESS]`, Junos style. */
 function probe(cmd: "ping" | "traceroute", words: string[], ctx: Ctx): string[] {
   const dst = words[1] === undefined ? null : parseIp(words[1]);
   if (dst === null) return marker(ctx, words, 1, "syntax error, expecting <host>.");
+  let count = 5;
+  let src: IpAddr | undefined;
+  for (let i = 2; i < words.length; i += 2) {
+    const opt = keyword(words[i], cmd === "ping" ? ["count", "source"] : ["source"]);
+    const arg = words[i + 1];
+    if (opt === "count" && arg !== undefined && /^\d+$/.test(arg)) count = Math.min(100, Math.max(1, Number(arg)));
+    else if (opt === "source" && arg !== undefined && parseIp(arg) !== null) src = parseIp(arg)!;
+    else return marker(ctx, words, opt === null ? i : i + 1, "syntax error.");
+  }
+  if (src !== undefined && !ctx.net.ifaces().some((f) => f.addrs.some((a) => a.addr === src))) return [`${cmd}: bind: Can't assign requested address`];
   const d = formatIp(dst);
-  const tr = ctx.net.trace(dst);
+  const tr = ctx.net.trace(dst, src);
   if (cmd === "traceroute") {
     ctx.effects.push({ kind: "trace", dst, reached: tr.outcome === "reached" });
     if (tr.outcome === "noRoute") return [`traceroute: sendto: No route to host`];
@@ -207,8 +232,7 @@ function probe(cmd: "ping" | "traceroute", words: string[], ctx: Ctx): string[] 
     if (tr.outcome === "timeout") out.push(`${String(tr.hops.length + 1).padStart(2)}  * * *`);
     return out;
   }
-  const countAt = words.indexOf("count");
-  const count = countAt === -1 ? 5 : Math.min(100, Math.max(1, Number(words[countAt + 1]) || 5));
+  // Without `count` the game sends 5 (there is no Ctrl-C).
   const out = [`PING ${d} (${d}): 56 data bytes`];
   const last = tr.hops.at(-1);
   const reached = tr.outcome === "reached" && last !== undefined;

@@ -158,3 +158,18 @@ PING 10.99.99.99 (10.99.99.99): 56 data bytes
 
 --- 10.99.99.99 ping statistics ---
 5 packets transmitted, 0 packets received, 100% packet loss
+$ traceroute 192.0.2.1 source 203.0.113.1
+# noc@r1> traceroute 192.0.2.1 source 203.0.113.1
+traceroute to 192.0.2.1 (192.0.2.1), 30 hops max, 52 byte packets
+ 1  198.51.100.0 (198.51.100.0)  1.040 ms  1.061 ms  1.082 ms
+ 2  100.64.1.1 (100.64.1.1)  5.040 ms  5.141 ms  5.242 ms
+ 3  100.64.2.1 (100.64.2.1)  11.040 ms  11.261 ms  11.482 ms
+ 4  192.0.2.1 (192.0.2.1)  13.040 ms  13.301 ms  13.562 ms
+@ {"kind":"trace","dst":"192.0.2.1","reached":true}
+$ ping 192.0.2.1 source 10.9.9.9
+# noc@r1> ping 192.0.2.1 source 10.9.9.9
+ping: bind: Can't assign requested address
+$ ping 192.0.2.1 bogus 1
+# noc@r1> ping 192.0.2.1 bogus 1
+                       ^
+syntax error.

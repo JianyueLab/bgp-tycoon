@@ -1,4 +1,5 @@
 import { parseCidr, parseIp, parsePrefix } from "@bgp-tycoon/net";
+import { vxStateProblem } from "@bgp-tycoon/persona";
 import { STATE_VERSION, type GameState } from "./state.ts";
 import { FAULTS } from "./business/faults.ts";
 import { quoteProblem, type Quote } from "./finance/contracts.ts";
@@ -92,7 +93,12 @@ function worldProblem(w: unknown): string | null {
   if (!topo.links.every((l) => isObject(l) && end(l.a) && end(l.b) && typeof l.up === "boolean")) return "a topology link is malformed";
   if (!Array.isArray(w.devices) || w.devices.length === 0) return "no player devices";
   for (const d of w.devices) {
-    if (!isObject(d) || typeof d.id !== "string" || typeof d.hostname !== "string" || d.persona !== "linux-bird") return "a player device is malformed";
+    if (!isObject(d) || typeof d.id !== "string" || typeof d.hostname !== "string" || (d.persona !== "linux-bird" && d.persona !== "vendor-x")) return "a player device is malformed";
+    // M4 Task 3 (vendor-x): the device's committed and candidate configurations must read back.
+    if (d.persona === "vendor-x") {
+      const problem = vxStateProblem(d.vx);
+      if (problem) return `device ${d.id}: ${problem}`;
+    }
     if (!isObject(d.fs) || !Object.values(d.fs).every((t) => typeof t === "string")) return `device ${d.id} has a malformed file system`;
     if (d.applied !== null && !isObject(d.applied)) return `device ${d.id} has a malformed running config`;
   }
@@ -181,7 +187,7 @@ const isCustomer = (c: unknown): boolean =>
   typeof c.id === "string" &&
   /^c\d+$/.test(c.id) &&
   isStr(c.name) &&
-  oneOf(c.kind, ["hosting", "eyeball", "enterprise"]) &&
+  oneOf(c.kind, ["hosting", "eyeball", "enterprise", "enterprise-vx"]) &&
   isNum(c.asn) &&
   isPrefix(c.prefix4) &&
   isPrefix(c.prefix6) &&

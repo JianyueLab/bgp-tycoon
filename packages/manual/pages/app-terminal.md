@@ -27,6 +27,8 @@ See [ssh](cmd-ssh.md).
 
 After `ssh` you are root on the router, in a bash-like shell. The prompt shows the short host name and the working directory, for example `root@r1:~#`. `exit` or `logout` returns to the workstation. The [command reference](cmd-shell.md) lists every command.
 
+A [vx-edge](ds-vx-edge.md) has no shell: `ssh` opens its [vendor-x CLI](vx-cli.md), with the prompt `noc@r3>` (`noc@r3#` in configuration mode). `exit` from operational mode returns to the workstation.
+
 ## Line editing
 
 - Up and Down arrows walk through the command history of the session.

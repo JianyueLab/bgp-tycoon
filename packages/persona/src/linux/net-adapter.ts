@@ -53,8 +53,8 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
   };
   const rtt = (us: number): number => Math.round(us) / 1000;
 
-  function trace(dst: IpAddr): TraceView {
-    const src = sourceFor(net, dev, dst);
+  function trace(dst: IpAddr, from?: IpAddr): TraceView {
+    const src = from ?? sourceFor(net, dev, dst);
     const t = forward(net, dev, dst);
     if (t.outcome === "delivered" && t.hops.length === 1) return { outcome: "reached", hops: [{ addr: dst, rttMs: rtt(PROCESSING_US) }] };
     if (t.hops.length === 1) {

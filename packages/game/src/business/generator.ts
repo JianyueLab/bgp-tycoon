@@ -32,7 +32,7 @@ const MAX_OPEN_ENQUIRIES = 3;
 export const LEAK_CHANCE = 1;
 
 const KINDS: readonly CustomerKind[] = ["hosting", "eyeball", "enterprise"];
-const DEMAND: Record<CustomerKind, [number, number]> = { hosting: [100, 400], eyeball: [200, 500], enterprise: [50, 150] };
+const DEMAND: Record<CustomerKind, [number, number]> = { hosting: [100, 400], eyeball: [200, 500], enterprise: [50, 150], "enterprise-vx": [50, 150] };
 const IX_MEMBERS = ["Kestrel CDN", "Openmoor Video", "Gullwing Games", "Thistle Search", "Brackwater Mobile", "Puffin Social"];
 
 /** Whether open play's generator runs: once the M3 story's first customer is live. */
@@ -97,13 +97,21 @@ function applySupplierMaintenance(s: GameState): void {
   }
 }
 
+/**
+ * The kind of a new prospect from its drawn kind: the first enterprise runs vendor-x (M4 plan decision 5). The draw
+ * itself is unchanged, so the business stream does not shift.
+ */
+export function enquiryKind(s: GameState, drawn: CustomerKind): CustomerKind {
+  return drawn === "enterprise" && !s.business.customers.some((c) => c.kind === "enterprise-vx") ? "enterprise-vx" : drawn;
+}
+
 function events(s: GameState): void {
   const b = s.business;
   const rand = streamRand(b.rng.business);
   // Draw a fixed number of values every working day so one event does not shift the others.
   const [enq, kindR, demandR, daysR, termR, nameR, maintR, upR, ixR, ixPick, dcR] = Array.from({ length: 11 }, rand);
   if (enq! < 0.2 * (0.5 + b.reputation) && b.enquiries.filter((e) => e.state === "open" || e.state === "countered" || e.state === "quoted").length < MAX_OPEN_ENQUIRIES) {
-    const kind = KINDS[Math.floor(kindR! * KINDS.length)]!;
+    const kind = enquiryKind(s, KINDS[Math.floor(kindR! * KINDS.length)]!);
     const [lo, hi] = DEMAND[kind];
     const demand = Math.round((lo + demandR! * (hi - lo)) / 50) * 50;
     openEnquiry(s, newCustomer(s, kind, demand, nameR!), { requestedDays: 10 + Math.floor(daysR! * 11), requestedTermMonths: termR! < 0.6 ? 12 : 24 });
@@ -146,7 +154,9 @@ function customerEvents(s: GameState): void {
     const [faultR, pick, leakR] = [rand(), rand(), rand()];
     const open = s.business.tickets.some((t) => t.customer === c.id && t.type === "fault" && t.state !== "resolved");
     if (!open && faultR < FAULT_CHANCE[c.kind] / WORKING_DAYS) {
-      const fit = Object.values(FAULTS).filter((f) => f.kinds.includes(c.kind) && (f.applies?.(s, c) ?? true));
+      // The vendor-x enterprise has the same faults as any enterprise.
+      const kind = c.kind === "enterprise-vx" ? "enterprise" : c.kind;
+      const fit = Object.values(FAULTS).filter((f) => f.kinds.includes(kind) && (f.applies?.(s, c) ?? true));
       openFault(s, c, fit[Math.floor(pick * fit.length)]!.id);
     }
     if (c.filtered === false && leakR < LEAK_CHANCE / WORKING_DAYS) misannounce(s, c);

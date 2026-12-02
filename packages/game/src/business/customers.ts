@@ -1,15 +1,24 @@
-/** Customers and their generated `linux-bird`-equivalent AI routers on the network core (M3 plan decision 1). */
-import { formatIp, parseCidr, parseIp, parsePrefix, type IpAddr, type Policy, type Prefix, type RunningConfig } from "@bgp-tycoon/net";
+/**
+ * Customers and their generated AI routers on the network core (M3 plan decision 1): `linux-bird`-equivalent
+ * running configs, except the `enterprise-vx` customer, whose router runs a vendor-x configuration (M4 decision 5).
+ */
+import { afOf, formatIp, parseCidr, parseIp, parsePrefix, type IpAddr, type Policy, type Prefix, type RunningConfig } from "@bgp-tycoon/net";
+import { compileSet } from "@bgp-tycoon/persona";
 import { addRoa, addRoute, regenerateFilters } from "../registry/index.ts";
 import type { AiDevice, GameState } from "../state.ts";
 import { PLAYER } from "../world.ts";
 import type { Customer, CustomerKind } from "./types.ts";
 
+const ENTERPRISES = ["Orchard Logistics", "Pemberton & Hale", "Granary Insurance", "Wexley Engineering", "Northmoor University", "Ashgrove Clinics"];
 const NAMES: Record<CustomerKind, readonly string[]> = {
   hosting: ["Brightlane Hosting", "Ferncloud Servers", "Quayside Hosting", "Rookery Cloud", "Saltmarsh Hosting", "Ironbark Hosting"],
   eyeball: ["Larkspur Broadband", "Millpond Fibre", "Hollowway Broadband", "Tidewater Fibre", "Elmstead Broadband", "Copperfield Fibre"],
-  enterprise: ["Orchard Logistics", "Pemberton & Hale", "Granary Insurance", "Wexley Engineering", "Northmoor University", "Ashgrove Clinics"],
+  enterprise: ENTERPRISES,
+  "enterprise-vx": ENTERPRISES,
 };
+
+/** The customer router's port to the player: `xe-0/0/0` on the vendor-x router, `eth1` otherwise. */
+export const customerPort = (c: Pick<Customer, "kind">): string => (c.kind === "enterprise-vx" ? "xe-0/0/0" : "eth1");
 
 /** Customer `n` (1-based): ASN, provider-independent space and the link nets the player assigns. */
 export function customerResources(n: number) {
@@ -79,15 +88,53 @@ export const firstHost = (p: string): IpAddr => {
 const OWN_ROUTES: Policy = { kind: "rules", rules: [{ match: [{ kind: "source", source: "static" }], actions: [], terminal: "accept" }], default: "reject" };
 const ALL: Policy = { kind: "all" };
 
+const hostnameOf = (c: Customer): string => `border1.${c.name.toLowerCase().replace(/[^a-z]+/g, "-")}`;
+
+/**
+ * The vendor-x customer's router configuration as set commands: what its provisioning mail shows (without a
+ * mis-announcement) and what its router runs. `up: false` disables its port (churn).
+ */
+export function customerVxSnippet(c: Customer, up = true): string {
+  const r = customerResources(Number(c.id.slice(1)));
+  const route = (p: string) => (afOf(pfx(p).addr) === 4 ? `set routing-options static route ${p} discard` : `set routing-options rib inet6.0 static route ${p} discard`);
+  return [
+    `set system host-name ${hostnameOf(c)}`,
+    `set interfaces xe-0/0/0 unit 0 family inet address ${r.peer4}/31`,
+    `set interfaces xe-0/0/0 unit 0 family inet6 address ${r.peer6}/127`,
+    ...(up ? [] : ["set interfaces xe-0/0/0 disable"]),
+    `set interfaces lo0 unit 0 family inet address ${formatIp(firstHost(c.prefix4))}/32`,
+    `set interfaces lo0 unit 0 family inet6 address ${formatIp(firstHost(c.prefix6))}/128`,
+    `set routing-options router-id ${r.peer4}`,
+    `set routing-options autonomous-system ${c.asn}`,
+    ...[c.prefix4, c.prefix6, ...(c.misannounce ? [c.misannounce] : [])].map(route),
+    "set policy-options policy-statement from-transit then accept",
+    "set policy-options policy-statement to-transit term own from protocol static",
+    "set policy-options policy-statement to-transit term own then accept",
+    "set policy-options policy-statement to-transit then reject",
+    "set protocols bgp group transit type external",
+    `set protocols bgp group transit peer-as ${PLAYER.asn}`,
+    "set protocols bgp group transit import from-transit",
+    "set protocols bgp group transit export to-transit",
+    `set protocols bgp group transit neighbor ${formatIp(pfx(r.link4).addr)}`,
+    `set protocols bgp group transit neighbor ${formatIp(pfx(r.link6).addr)}`,
+    "",
+  ].join("\n");
+}
+
 /** The customer router's running config: its prefixes (plus a mis-announced one), one session per family to the player. */
 export function customerConfig(c: Customer, up = true): RunningConfig {
+  if (c.kind === "enterprise-vx") {
+    const res = compileSet(customerVxSnippet(c, up), { hostname: hostnameOf(c) });
+    if (!res.ok) throw new Error(`customer ${c.id} vendor-x config: ${res.errors.join("; ")}`);
+    return res.config;
+  }
   const n = Number(c.id.slice(1));
   const r = customerResources(n);
   const nets = [c.prefix4, c.prefix6, ...(c.misannounce ? [c.misannounce] : [])].map(pfx);
   const ours4 = pfx(r.link4).addr;
   const ours6 = pfx(r.link6).addr;
   return {
-    hostname: `border1.${c.name.toLowerCase().replace(/[^a-z]+/g, "-")}`,
+    hostname: hostnameOf(c),
     routerId: ip(r.peer4) as number,
     interfaces: [
       { name: "eth1", up, mtu: 1500, addrs: [parseCidr(`${r.peer4}/31`)!, parseCidr(`${r.peer6}/127`)!] },
@@ -130,7 +177,7 @@ export function generateCustomerDevice(s: GameState, c: Customer): void {
   c.peer6 = r.peer6;
   if (!s.world.ai.some((d) => d.id === c.device)) {
     s.world.ai.push({ id: c.device, role: "customer", config: customerConfig(c) });
-    s.world.topology.devices.push({ id: c.device, asn: c.asn, ifaces: ["eth1"] });
+    s.world.topology.devices.push({ id: c.device, asn: c.asn, ifaces: [customerPort(c)] });
   }
   for (const prefix of [c.prefix4, c.prefix6]) {
     addRoute(s.registry, { prefix, origin: c.asn, holder: c.id });
