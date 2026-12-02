@@ -85,7 +85,7 @@ protocol bgp upstream_a6 {
 
 `blackhole` 路由是一个常用技巧。它把整个聚合前缀放进路由表，让 BGP 可以导出它，同时丢弃发往你尚未使用的那部分地址空间的流量。指向真实主机的更具体路由仍然优先。
 
-导出过滤器很重要。没有它，BIRD 不会向 eBGP 邻居导出任何路由（[RFC 8212](bird-bgp.md#import-and-export-defaults)）。而用 `export all` 的话，你会把从服务商学到的所有路由再宣告回互联网，从而成为别人的 transit。只导出你自己的前缀。
+export 过滤器很重要。没有它，BIRD 不会向 eBGP 邻居导出任何路由（[RFC 8212](bird-bgp.md#import-and-export-defaults)）。而用 `export all` 的话，你会把从服务商学到的所有路由再宣告回互联网，从而成为别人的 transit。只导出你自己的前缀。
 
 ## 4. 应用并检查 {#4-apply-and-check}
 
@@ -103,7 +103,7 @@ root@r1:~# traceroute 192.0.2.1
 
 ## 5. 第二个上游 {#5-a-second-upstream}
 
-在 `eth2` 上接入第二个服务商后，再添加两个会话。要让出向流量优先走某个服务商，可以在导入过滤器中提高其路由的 local-pref：
+在 `eth2` 上接入第二个服务商后，再添加两个会话。要让出向流量优先走某个服务商，可以在 import 过滤器中提高其路由的 local-pref：
 
 ```bird
 router id 10.255.0.1;

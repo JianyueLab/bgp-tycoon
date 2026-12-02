@@ -27,7 +27,7 @@ topics: rir, irr, route-object, as-set
 |`route`、`route6`|该前缀由该 AS 起源|
 |`as-set`|这些 AS 号位于该网络之后，通常是它的客户|
 
-你的上游和 IX route server 根据 IRR 数据为你的会话生成导入过滤器。对每个 `route` 或 `route6` 对象，当 AS path 以其起源 AS 结尾、且该起源是你的 AS 或你 as-set 的成员时，它们接受这个确切的前缀。其他一律丢弃：
+你的上游和 IX route server 根据 IRR 数据为你的会话生成 import 过滤器。对每个 `route` 或 `route6` 对象，当 AS path 以其起源 AS 结尾、且该起源是你的 AS 或你 as-set 的成员时，它们接受这个确切的前缀。其他一律丢弃：
 
 - 没有 route object 的前缀；
 - 比 route object 更具体的前缀；

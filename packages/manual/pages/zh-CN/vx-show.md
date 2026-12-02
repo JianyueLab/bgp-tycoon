@@ -66,7 +66,7 @@ xe-0/0/0.0              up    up   inet     198.51.100.1/31
                                    inet6    2001:db8:ffff::1/127
 ```
 
-Admin 是配置中的状态（`disable` 会让它变为 `down`）；Link 表示该端口与远端一个 up 的接口之间是否有正常的链路。一直 `down` 的链路属于 DCIM 的问题：光模块、布线、电源。参见[布线](dc-cabling.md)。
+Admin 是配置中的状态（`disable` 会让它变为 `down`）；Link 表示该端口与远端一个 up 的接口之间是否有正常的链路。一直 `down` 的链路属于 DCIM 的问题：optic（光模块）、布线、电源。参见[布线](dc-cabling.md)。
 
 ## show configuration 与 show system commit {#show-configuration-and-show-system-commit}
 

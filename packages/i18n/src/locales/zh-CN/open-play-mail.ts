@@ -26,7 +26,7 @@ export const openPlayMail = {
   "mail.peering.subject": "来自 {name} 的 peering 请求",
   "mail.peering.body": `您好：
 
-{name} 已加入 City1 IX，希望与 {company} 建立 peering（对等互联）。我们采用开放的 peering 政策，
+{name} 已加入 City1 IX，希望与 {company} 建立 peering（对等互联）。我们采用开放的 peering 策略，
 也接入了 route server。详情请见 IX 门户。
 
 {name} Peering`,

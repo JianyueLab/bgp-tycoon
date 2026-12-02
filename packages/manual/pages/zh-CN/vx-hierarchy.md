@@ -76,7 +76,7 @@ set protocols ospf3 area 0 interface xe-0/0/2 metric 10
 |---|---|
 |`area ID interface IF`|在该区域的此接口上运行 OSPF|
 |`… metric N`|接口开销。默认 1（`lo0` 上为 0）|
-|`… passive`|通告接口子网但不建立邻接|
+|`… passive`|宣告接口子网但不建立邻接|
 
 BIRD 的默认开销是 10。vx-edge 与 linux-bird 路由器共处一个网络时，在 vx-edge 上设置 `metric 10`（或在 BIRD 中设置 `cost`），让两边对路径的判断一致。参见 [OSPF](ospf.md)。
 

@@ -29,7 +29,7 @@ Dana`,
   "mail.m3.live.subject": "回复：开始卖了 — {name} 已上线",
   "mail.m3.live.body": `{name} 的会话已建立，开始计费：他们的第一张发票会在下个月第一天发出。{shown, select, yes {通过我们的上游也能看到他们的前缀了。} other {但我们的上游还没有收到他们的前缀：检查我们的 as-set 是否包含 AS{asn}，以及 r1 是否向上游宣告了 {prefix4} 和 {prefix6}。}}
 
-从现在起，询价、续约、故障和通知会源源不断地到来：请留意 邮件和工单。
+从现在起，询价、续约、故障和通知会源源不断地到来：请留意邮件和工单。
 
 Dana`,
   "mail.m3.visible.subject": "我们已在全球可见",

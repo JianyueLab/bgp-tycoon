@@ -20,7 +20,7 @@ OSPF（开放最短路径优先）是一种内部网关协议（IGP）：它在�
 
 ## Stub 接口 {#stub-interfaces}
 
-stub（被动）接口会通告其前缀，但不建立邻居。loopback 总是 stub。朝向其他公司的接口也应设为 stub，或者干脆不加入 OSPF：你绝不希望与服务商或客户建立 OSPF 邻居。
+stub（被动）接口会宣告其前缀，但不建立邻居。loopback 总是 stub。朝向其他公司的接口也应设为 stub，或者干脆不加入 OSPF：你绝不希望与服务商或客户建立 OSPF 邻居。
 
 ## OSPF 版本 {#ospf-versions}
 

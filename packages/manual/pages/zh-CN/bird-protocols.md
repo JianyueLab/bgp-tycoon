@@ -103,11 +103,11 @@ protocol ospf v3 core6 {
 - `area` 接受数字（`0`）或点分形式的 id（`0.0.0.0`）。
 - `interface` 接受一个或多个模式，可选地附带一个块：
   - `cost N;` 链路开销，默认 10。OSPF 优先选择总开销最低的路径。
-  - `stub;` 或 `stub yes;` 通告该接口的前缀，但不在其上建立邻居。除非写明 `stub no;`，`lo` 默认是 stub。
+  - `stub;` 或 `stub yes;` 宣告该接口的前缀，但不在其上建立邻居。除非写明 `stub no;`，`lo` 默认是 stub。
   - `type`、`hello`、`dead`、`retransmit`、`wait`、`priority` 及其他计时器选项会被接受但忽略。
 - 已被更早的模式或 area 匹配的接口保留其第一次匹配。
-- 导入过滤器只能是 `all`，导出过滤器只能是 `none`：不支持把其他路由重分发进 OSPF。用 OSPF 承载 loopback 和链路前缀，其余一切用 BGP。
+- import 过滤器只能是 `all`，export 过滤器只能是 `none`：不支持把其他路由重分发进 OSPF。用 OSPF 承载 loopback 和链路前缀，其余一切用 BGP。
 
-OSPF 路由位于 BIRD 的路由表中，所以 BGP 导出过滤器可以用 `source = RTS_OSPF` 选中它们。
+OSPF 路由位于 BIRD 的路由表中，所以 BGP export 过滤器可以用 `source = RTS_OSPF` 选中它们。
 
 不支持：认证、BFD、`neighbors` 列表、虚链路、stub 和 NSSA 区域、`stubnet`、`networks` 和 `external` 块。

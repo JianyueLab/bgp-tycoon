@@ -23,7 +23,7 @@ Changes (add, del, set, ...) are not supported; edit the configuration files.
 |标志|含义|
 |---|---|
 |`UP,LOWER_UP`|管理状态为 up，且链路有载波|
-|`NO-CARRIER,…,UP`|管理状态为 up 但没有载波：物理问题，例如缺少线缆或光模块|
+|`NO-CARRIER,…,UP`|管理状态为 up 但没有载波：物理问题，例如缺少线缆或 optic（光模块）|
 |没有 `UP`|管理状态为 down（`ActivationPolicy=down`），或未被 networkd 配置|
 
 ## ip addr {#ip-addr}

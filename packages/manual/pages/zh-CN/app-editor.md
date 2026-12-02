@@ -16,6 +16,10 @@ topics: editor
 
 `/etc/bird` 下的文件按 BIRD 配置高亮。`.network` 文件按 INI 风格的 networkd 文件高亮。vendor-x 路由器上的文件（位于 `/var/tmp`，或任何以 `.set` 结尾的文件）按 vendor-x 配置高亮：命令、语句、接口名和地址。其他文件为纯文本。
 
+## 缩进 {#indentation}
+
+Tab 会在光标处插入两个空格，这也是本手册所有示例使用的缩进。选中多行时，Tab 会把它们全部缩进一级，Shift+Tab 则减少一级缩进。如果想让键盘焦点离开编辑器，先按 Esc，再按 Tab。
+
 ## Vim 模式 {#vim-mode}
 
 勾选 **Vim** 即可使用 Vim 键位。在 Vim 模式下：

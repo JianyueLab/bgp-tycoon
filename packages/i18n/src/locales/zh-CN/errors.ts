@@ -56,7 +56,7 @@ export const errors = {
   "error.contract.noCustomer": "没有客户合同 {contract}",
   "error.contract.none": "没有合同 {id}",
   "error.contract.penalty": "违约金不能为负",
-  "error.contract.credit": "抵扣金额必须为正",
+  "error.contract.credit": "补偿金额必须为正数",
   "error.loa.sent": "{name} 的 LOA 已经发送过了",
   "error.renew.supplier": "{contract} 是供应商合同",
   "error.renew.ended": "{contract} 已结束",

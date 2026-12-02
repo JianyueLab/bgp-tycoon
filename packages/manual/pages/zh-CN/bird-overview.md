@@ -27,7 +27,7 @@ Reading configuration from /etc/bird/bird.conf
 |---|---|---|
 |`router id A.B.C.D;`|路由器在 OSPF 和 BGP 中的身份|下文|
 |`define NAME = value;`|具名常量|[过滤器](bird-filters.md#constants)|
-|`filter NAME { … }`|导入或导出过滤器|[过滤器](bird-filters.md)|
+|`filter NAME { … }`|import 或 export 过滤器|[过滤器](bird-filters.md)|
 |`function NAME() { … }`|可复用的过滤器片段|[过滤器](bird-filters.md#functions)|
 |`protocol TYPE [NAME] { … }`|一个路由协议实例|[协议](bird-protocols.md)、[BGP](bird-bgp.md)|
 |`template TYPE NAME { … }`|共用的协议设置|[BGP](bird-bgp.md#templates)|

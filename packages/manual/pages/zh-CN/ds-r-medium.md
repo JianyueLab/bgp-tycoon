@@ -19,7 +19,7 @@ topics: r-medium
 
 ## 说明 {#notes}
 
-- 不含光模块。SFP+ 端口使用 SFP+ 光模块，QSFP28 端口使用 QSFP28 光模块：参见[光模块](ds-optics.md)。
+- 不含 optic（光模块）。SFP+ 端口使用 SFP+ optic，QSFP28 端口使用 QSFP28 optic：参见 [Optic](ds-optics.md)。
 - 两个 PSU 都接上时，路由器从每路供电各取 175 W。一路故障时，另一路提供全部 350 W。
 - 路由器之间的链路，以及需要超过 10 Gbit/s 的服务商链路，请使用 QSFP28 端口。
 - 配置：地址用 [networkd](networkd.md)，路由用 [BIRD](bird-overview.md)。

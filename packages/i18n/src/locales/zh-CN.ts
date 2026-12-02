@@ -59,7 +59,7 @@ Dana`,
 您在上游 {label} 的 transit（上游互联网接入）端口已在您的 {iface} 上开通。BGP 参数如下：
 
             IPv4               IPv6
-  互联网段  {link4} {link6}
+  链路网段  {link4} {link6}
   您方      {you4} {you6}
   我方      {us4} {us6}
 
