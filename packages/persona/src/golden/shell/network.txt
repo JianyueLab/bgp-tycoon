@@ -98,6 +98,7 @@ IDX LINK TYPE     OPERATIONAL SETUP
 3 links listed.
 $ networkctl status eth1 lo
 ● 1: lo
+         Network File: /etc/systemd/network/05-lo.network
                  Type: loopback
                 State: routable (configured)
                   MTU: 65536
@@ -106,6 +107,7 @@ $ networkctl status eth1 lo
                        ::1/128
 
 ● 2: eth1
+         Network File: /etc/systemd/network/10-eth1.network
                  Type: ether
                 State: routable (configured)
                   MTU: 1500
@@ -117,3 +119,5 @@ $ systemctl status bird
      Active: active (running)
 
 <INFO> Started
+<INFO> Reconfiguring
+<INFO> Reconfigured

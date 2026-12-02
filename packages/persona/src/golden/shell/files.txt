@@ -22,6 +22,8 @@ router id 203.0.113.1;
 
 protocol device {}
 
+protocol direct { ipv4; ipv6; interface "eth*", "lo"; }
+
 protocol static {
   ipv4;
   route 203.0.113.0/24 blackhole;
@@ -34,6 +36,12 @@ protocol bgp upstream_a {
     import all;
     export where source = RTS_STATIC;
   };
+}
+
+protocol bgp upstream_b {
+  local as 64512;
+  neighbor 198.51.100.4 as 64700;
+  ipv4 { import all; export none; };
 }
 $ cat ../hostname /nope
 r1.city1
@@ -58,7 +66,7 @@ $ head -n 1 10-eth1.network 05-lo.network
 ==> 05-lo.network <==
 [Match]
 $ tail -1 /var/log/bird.log
-<INFO> Started
+<INFO> Reconfigured
 $ cd /etc/hostname
 bash: cd: /etc/hostname: Not a directory
 $ cd /nowhere

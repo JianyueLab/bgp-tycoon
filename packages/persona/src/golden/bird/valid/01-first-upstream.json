@@ -1,0 +1,73 @@
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "device1 Device",
+    "static_bgp Static",
+    "static_bgp6 Static",
+    "upstream_a BGP",
+    "upstream_a6 BGP"
+  ],
+  "statics": [
+    "203.0.113.0/24 blackhole",
+    "2001:db8:100::/48 blackhole"
+  ],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": "198.51.100.1",
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = static",
+                    "net ~ [203.0.113.0/24{24,24}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      },
+      {
+        "name": "upstream_a6",
+        "peer": "2001:db8:ffff:: AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 6,
+            "import": "all",
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = static"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "203.0.113.0/24",
+    "2001:db8:100::/48"
+  ]
+}

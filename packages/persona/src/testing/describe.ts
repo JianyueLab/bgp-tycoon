@@ -1,0 +1,64 @@
+import { formatIp, formatPrefix, type Action, type Interface, type Match, type Policy, type PrefixRange } from "@bgp-tycoon/net";
+import type { BirdConfig } from "../linux/bird/compile.ts";
+
+const range = (r: PrefixRange): string => `${formatPrefix(r.prefix)}{${r.ge},${r.le}}`;
+
+function match(m: Match): string {
+  switch (m.kind) {
+    case "prefix":
+      return `${m.negate ? "!" : ""}net ~ [${m.set.map(range).join(", ")}]`;
+    case "asPath":
+      return `${m.negate ? "!" : ""}bgp_path ~ [= ${m.pattern.map((t) => (t.kind === "asn" ? t.asn : t.kind === "any" ? "*" : "?")).join(" ")} =]`;
+    case "community":
+      return `${m.negate ? "!" : ""}bgp_community ~ [${m.values.map(([a, b]) => `(${a},${b})`).join(", ")}]`;
+    case "source":
+      return `source = ${m.source}`;
+  }
+}
+
+function action(a: Action): string {
+  switch (a.kind) {
+    case "localPref":
+      return `bgp_local_pref = ${a.value}`;
+    case "med":
+      return `bgp_med = ${a.value}`;
+    case "prepend":
+      return `prepend ${a.asn} x${a.count}`;
+    case "communityAdd":
+      return `community add (${a.value[0]},${a.value[1]})`;
+    case "communityDelete":
+      return `community delete (${a.value[0]},${a.value[1]})`;
+  }
+}
+
+export function describePolicy(p: Policy): unknown {
+  if (p.kind !== "rules") return p.kind;
+  return { rules: p.rules.map((r) => ({ match: r.match.map(match), actions: r.actions.map(action), terminal: r.terminal })), default: p.default };
+}
+
+export const describeInterfaces = (list: Interface[]): string[] =>
+  list.map((i) => `${i.name} ${i.up ? "up" : "down"} mtu ${i.mtu}${i.addrs.map((a) => ` ${formatIp(a.addr)}/${a.len}`).join("")}`);
+
+/** Readable form of a compiled BIRD config for golden files. */
+export function describeBird(c: BirdConfig): unknown {
+  return {
+    routerId: formatIp(c.routerId),
+    protocols: c.protocols.map((p) => `${p.name} ${p.proto}${p.version ? ` v${p.version}` : ""}`),
+    statics: c.statics.map((s) => `${formatPrefix(s.net)} ${s.via !== null ? `via ${formatIp(s.via)}` : s.blackhole ? "blackhole" : "unreachable"}`),
+    ospf: c.ospf.map((o) => ({
+      version: o.version,
+      areas: o.areas.map((a) => ({ id: formatIp(a.id), ifaces: a.ifaces.map((i) => `${i.name} cost ${i.cost}${i.passive ? " passive" : ""}`) })),
+    })),
+    bgp: c.bgp && {
+      localAs: c.bgp.localAs,
+      sessions: c.bgp.sessions.map((s) => ({
+        name: s.name,
+        peer: `${formatIp(s.peer)} AS${s.peerAs}`,
+        source: s.source === null ? null : formatIp(s.source),
+        flags: [s.multihop && "multihop", s.rrClient && "rr-client", s.nextHopSelf && "next-hop-self"].filter(Boolean),
+        families: s.families.map((f) => ({ af: f.af, import: describePolicy(f.import), export: describePolicy(f.export) })),
+      })),
+    },
+    originate: c.originate.map(formatPrefix),
+  };
+}

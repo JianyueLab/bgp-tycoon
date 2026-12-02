@@ -1,4 +1,5 @@
 import { afOf, formatIp } from "@bgp-tycoon/net";
+import { appliedNetworkFiles, birdConfigure, networkdReload } from "./apply.ts";
 import { BIRD_LOG, type Files } from "./fs.ts";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import type { IfaceView } from "./netview.ts";
@@ -37,12 +38,13 @@ function table(header: string[], rows: string[][]): string[] {
   return [fmt(header), ...rows.map(fmt)];
 }
 
-function linkStatus(row: LinkRow): string[] {
+function linkStatus(row: LinkRow, networkFile: string | undefined): string[] {
   const addrs = [...(row.name === "lo" ? [{ addr: 0x7f000001, len: 8 }] : []), ...(row.view?.addrs ?? []), ...(row.name === "lo" ? [{ addr: 1n, len: 128 }] : [])].sort(
     (a, b) => afOf(a.addr) - afOf(b.addr),
   );
   const out = [
     `● ${row.idx}: ${row.name}`,
+    ...(networkFile ? [`         Network File: ${networkFile}`] : []),
     `                 Type: ${row.type}`,
     `                State: ${row.oper} (${row.setup})`,
     `                  MTU: ${row.name === "lo" ? 65536 : (row.view?.mtu ?? 1500)}`,
@@ -51,7 +53,7 @@ function linkStatus(row: LinkRow): string[] {
   return out;
 }
 
-/** `networkctl [list]`, `networkctl status [IFACE…]`. */
+/** `networkctl [list]`, `networkctl status [IFACE…]`, `networkctl reload`. */
 export function networkctl(args: string[], ctx: CommandCtx): CommandOut {
   const [verb = "list", ...rest] = args;
   const rows = linkRows(ctx);
@@ -70,7 +72,12 @@ export function networkctl(args: string[], ctx: CommandCtx): CommandOut {
     const missing = rest.find((n) => !rows.some((r) => r.name === n));
     if (missing) return fail([`Interface "${missing}" not found.`]);
     const shown = rest.length > 0 ? rows.filter((r) => rest.includes(r.name)) : rows;
-    return ok(shown.flatMap((r, i) => [...(i > 0 ? [""] : []), ...linkStatus(r)]));
+    const files = appliedNetworkFiles(ctx.host);
+    return ok(shown.flatMap((r, i) => [...(i > 0 ? [""] : []), ...linkStatus(r, files[r.name])]));
+  }
+  if (verb === "reload") {
+    const res = networkdReload(ctx.host, ctx.effects);
+    return { out: res.out, code: res.ok ? 0 : 1 };
   }
   if (["up", "down", "renew", "reconfigure", "forcerenew", "delete", "edit", "cat"].includes(verb)) {
     return fail([`networkctl ${verb} is not supported by the game; edit /etc/systemd/network and run networkctl reload`]);
@@ -102,5 +109,17 @@ export function systemctl(args: string[], ctx: CommandCtx): CommandOut {
   const unit = unitArg.replace(/\.service$/, "");
   if (!UNITS[unit]) return fail([`Unit ${unit}.service could not be found.`]);
   if (verb === "status") return ok(unitStatus(ctx.host.fs, unit));
-  return fail([`systemctl ${verb} is not supported by the game`]);
+  if (verb === "reload" || verb === "restart" || verb === "reload-or-restart" || verb === "try-restart") {
+    if (unit === "systemd-networkd") {
+      const res = networkdReload(ctx.host, ctx.effects);
+      return { out: res.out, code: res.ok ? 0 : 1 };
+    }
+    const res = birdConfigure(ctx.host, ctx.effects, false);
+    if (res.ok) return ok();
+    return fail([
+      `Job for bird.service failed because the control process exited with error code.`,
+      `See "systemctl status bird.service" for details.`,
+    ]);
+  }
+  return fail([`systemctl ${verb}: not supported by the game`]);
 }

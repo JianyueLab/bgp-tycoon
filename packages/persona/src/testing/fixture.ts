@@ -1,4 +1,5 @@
 import { formatIp, parseCidr, parseIp, parsePrefix, PREFERENCE, type IpAddr, type Route, type RouteSource } from "@bgp-tycoon/net";
+import { birdConfigure, networkdReload } from "../linux/apply.ts";
 import type { LinuxHost } from "../linux/host.ts";
 import type { NetView, TraceView } from "../linux/netview.ts";
 
@@ -39,6 +40,8 @@ export const BIRD_CONF = `router id 203.0.113.1;
 
 protocol device {}
 
+protocol direct { ipv4; ipv6; interface "eth*", "lo"; }
+
 protocol static {
   ipv4;
   route 203.0.113.0/24 blackhole;
@@ -52,11 +55,17 @@ protocol bgp upstream_a {
     export where source = RTS_STATIC;
   };
 }
+
+protocol bgp upstream_b {
+  local as 64512;
+  neighbor 198.51.100.4 as 64700;
+  ipv4 { import all; export none; };
+}
 `;
 
-/** r1.city1 after the player configured eth1, lo and BIRD (applied config set by the caller when needed). */
+/** r1.city1 after the player configured eth1, lo and BIRD and applied them with networkctl reload and birdc configure. */
 export function fixtureHost(): LinuxHost {
-  return {
+  const host: LinuxHost = {
     ifaces: ["eth1", "eth2"],
     fs: {
       "/etc/hostname": "r1.city1\n",
@@ -66,19 +75,10 @@ export function fixtureHost(): LinuxHost {
       "/var/log/bird.log": "<INFO> Started\n",
       "/root/notes.txt": "upstream A: 198.51.100.0 AS64600\nupstream B: pending\n",
     },
-    applied: {
-      hostname: "r1.city1",
-      routerId: ip("203.0.113.1") as number,
-      interfaces: [
-        { name: "lo", up: true, mtu: 65536, addrs: [cidr("203.0.113.1/32")] },
-        { name: "eth1", up: true, mtu: 1500, addrs: [cidr("198.51.100.1/31"), cidr("2001:db8:ffff::1/127")] },
-      ],
-      statics: [],
-      ospf: [],
-      bgp: null,
-      originate: [],
-    },
+    applied: null,
   };
+  if (!networkdReload(host, []).ok || !birdConfigure(host, [], false).ok) throw new Error("fixture config does not apply");
+  return host;
 }
 
 function route(prefix: string, source: RouteSource, proto: string, nexthop: Route["nexthop"], best: boolean, extra: Partial<Route> = {}): Route {

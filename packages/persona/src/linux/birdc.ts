@@ -1,8 +1,8 @@
 import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, prefixCovers, prefixEq, prefixOf, prefixKey, type Prefix, type Route } from "@bgp-tycoon/net";
+import { appliedBird, BIRD_READY as READY, BIRD_VERSION, birdConfigure } from "./apply.ts";
+import type { ProtocolInfo } from "./bird/compile.ts";
 import { fail, hostnameOf, ok, type CommandCtx, type CommandOut } from "./host.ts";
 
-export const BIRD_VERSION = "2.15";
-const READY = `BIRD ${BIRD_VERSION} ready.`;
 const SINCE = "00:00:00";
 
 /** Matches `word` against keywords by unambiguous prefix, as the BIRD CLI does. */
@@ -24,13 +24,14 @@ interface ProtoRow {
   info: string;
 }
 
+/** Protocols of the applied configuration; BGP state comes from the network. */
 function protocolRows(ctx: CommandCtx): ProtoRow[] {
-  return ctx.net.sessions().map((s) => ({
-    name: s.name,
-    proto: "BGP",
-    state: s.state === "Established" ? "up" : "start",
-    info: s.info === "" ? s.state : `${s.state.padEnd(14)}${s.info}`,
-  }));
+  const sessions = new Map(ctx.net.sessions().map((s) => [s.name, s]));
+  return (appliedBird(ctx.host)?.protocols ?? []).map((p) => {
+    if (p.proto !== "BGP") return { name: p.name, proto: p.proto, state: "up", info: p.proto === "OSPF" ? "Running" : "" };
+    const s = sessions.get(p.name) ?? { state: "Idle", info: "" };
+    return { name: p.name, proto: p.proto, state: s.state === "Established" ? "up" : "start", info: s.info === "" ? s.state : `${s.state.padEnd(14)}${s.info}` };
+  });
 }
 
 function showProtocols(ctx: CommandCtx, all: boolean, name: string | undefined): CommandOut {
@@ -40,7 +41,7 @@ function showProtocols(ctx: CommandCtx, all: boolean, name: string | undefined):
   for (const r of rows) {
     out.push(line(r));
     if (all && r.proto === "BGP") {
-      const s = ctx.net.sessions().find((x) => x.name === r.name)!;
+      const s = ctx.net.sessions().find((x) => x.name === r.name) ?? { state: "Idle", info: "" };
       out.push(`  BGP state:          ${s.state}`);
       if (s.info !== "") out.push(`    Last error:       ${s.info}`);
       out.push("");
@@ -49,11 +50,11 @@ function showProtocols(ctx: CommandCtx, all: boolean, name: string | undefined):
   return ok(out);
 }
 
-function routeLines(r: Route, first: boolean, all: boolean): string[] {
+function routeLines(r: Route, proto: string, first: boolean, all: boolean): string[] {
   const nh = r.nexthop;
   const type = nh.kind === "iface" ? "unicast" : nh.kind;
   const path = r.bgp ? ` [AS${r.bgp.asPath.length > 0 ? r.bgp.asPath[r.bgp.asPath.length - 1] : ""}${r.bgp.origin === "igp" ? "i" : r.bgp.origin === "egp" ? "e" : "?"}]` : "";
-  const head = `${(first ? formatPrefix(r.prefix) : "").padEnd(20)} ${type} [${r.proto} ${SINCE}]${r.best ? " *" : ""} (${r.pref}${r.ospf ? `/${r.metric}` : ""})${path}`;
+  const head = `${(first ? formatPrefix(r.prefix) : "").padEnd(20)} ${type} [${proto} ${SINCE}]${r.best ? " *" : ""} (${r.pref}${r.ospf ? `/${r.metric}` : ""})${path}`;
   const out = [head];
   if (nh.kind === "iface") out.push(nh.via === null ? `\tdev ${nh.iface}` : `\tvia ${formatIp(nh.via)} on ${nh.iface}`);
   if (all) {
@@ -90,21 +91,32 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
       if (proto === null) return syntaxError(undefined);
     } else return syntaxError(words[i]);
   }
-  let routes = ctx.net.routes().filter((r) => proto === null || r.proto === proto);
+  // BIRD's table holds only routes of configured protocols, named after them.
+  const protos: ProtocolInfo[] = appliedBird(ctx.host)?.protocols ?? [];
+  const nameOf = (r: Route): string | null => {
+    if (r.source === "bgp") return r.proto;
+    const want = r.source === "direct" ? "Direct" : r.source === "static" ? "Static" : "OSPF";
+    return protos.find((p) => p.proto === want && (want !== "OSPF" || r.ospf?.version === p.version))?.name ?? null;
+  };
+  let routes = ctx.net.routes().flatMap((r) => {
+    const name = nameOf(r);
+    return name !== null && (proto === null || name === proto) ? [{ r, name }] : [];
+  });
   if (forWhat !== null) {
+    const q = forWhat;
     // Longest route prefix covering the queried address or prefix.
-    const target = routes.filter((r) => prefixCovers(r.prefix, forWhat)).sort((a, b) => b.prefix.len - a.prefix.len)[0]?.prefix ?? null;
-    routes = target ? routes.filter((r) => prefixEq(r.prefix, target)) : [];
+    const target = routes.filter(({ r }) => prefixCovers(r.prefix, q)).sort((a, b) => b.r.prefix.len - a.r.prefix.len)[0]?.r.prefix ?? null;
+    routes = target ? routes.filter(({ r }) => prefixEq(r.prefix, target)) : [];
   }
   const out = [READY];
   for (const af of [4, 6] as const) {
-    const list = routes.filter((r) => afOf(r.prefix.addr) === af).sort((a, b) => comparePrefix(a.prefix, b.prefix) || Number(b.best) - Number(a.best));
+    const list = routes.filter(({ r }) => afOf(r.prefix.addr) === af).sort((a, b) => comparePrefix(a.r.prefix, b.r.prefix) || Number(b.r.best) - Number(a.r.best));
     if (list.length === 0) continue;
     out.push(`Table master${af}:`);
     let prev: string | null = null;
-    for (const r of list) {
+    for (const { r, name } of list) {
       const key = prefixKey(r.prefix);
-      out.push(...routeLines(r, key !== prev, all));
+      out.push(...routeLines(r, name, key !== prev, all));
       prev = key;
     }
     out.push("");
@@ -129,6 +141,14 @@ function showOspfNeighbors(ctx: CommandCtx): CommandOut {
 export function birdc(args: string[], ctx: CommandCtx): CommandOut {
   if (args.length === 0) return fail(["birdc: interactive mode is not supported by the game; run birdc <command>, e.g. birdc show protocols"]);
   const top = keyword(args[0], ["show", "configure"]);
+  if (top === "configure") {
+    const opt = args[1] === undefined ? null : keyword(args[1], ["check", "soft"]);
+    if (args[1] !== undefined && opt === null) {
+      return args[1].startsWith('"') || args[1].includes("/") ? fail([READY, "configure <file>: not supported by the game"]) : syntaxError(args[1]);
+    }
+    const res = birdConfigure(ctx.host, ctx.effects, opt === "check");
+    return { out: res.out, code: res.ok ? 0 : 1 };
+  }
   if (top !== "show") return syntaxError(args[0]);
   const what = keyword(args[1], ["protocols", "route", "ospf", "status"]);
   if (what === "status") {
