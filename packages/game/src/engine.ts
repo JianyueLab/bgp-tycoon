@@ -8,7 +8,8 @@ import { catalogue, dcAct, dcView, initialDc, morningPhysical, placeOrder, settl
 import type { DcAction } from "./dc/index.ts";
 import { ackAlert, emptyMonitor, monitorDay, type Alert, type Sample } from "./monitor/monitor.ts";
 import { STATE_VERSION, type OrderLine, type Order, type GameState, type Mail, type PlayerDevice } from "./state.ts";
-import { companyName, newWorld, synthetic } from "./world.ts";
+import { companyName, newWorld, PLAYER, synthetic } from "./world.ts";
+import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
 
 /** What the desktop renders (the desktop's `View`). */
 export interface GameView {
@@ -88,7 +89,9 @@ export function newState(seed: number): GameState {
     orders: [],
     maintenance: [],
     monitor: emptyMonitor(),
+    registry: newRegistry({ asn: PLAYER.asn, prefixes: [PLAYER.prefix4, PLAYER.prefix6], seed }),
   };
+  regenerateFilters(state.world, state.registry);
   settlePhysical(state);
   send(state, welcome(state));
   send(state, upstreamA());
@@ -162,6 +165,7 @@ export function createGame(): GameEngine {
     closeDay(s);
     morningPhysical(s);
     morning(s);
+    registryMorning(s);
     const power = settlePhysical(s);
     onPower(s, power);
     net = null;

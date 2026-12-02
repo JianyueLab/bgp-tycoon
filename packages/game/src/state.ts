@@ -1,5 +1,6 @@
 import type { RunningConfig, Topology } from "@bgp-tycoon/net";
 import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
+import type { RegistryState } from "./registry/registry.ts";
 import type { MonitorState } from "./monitor/monitor.ts";
 
 /** Bumped when the saved shape changes; `load` refuses other versions. */
@@ -15,10 +16,10 @@ export interface PlayerDevice {
   applied: RunningConfig | null;
 }
 
-/** A device the game configures and the player never sees: an upstream or its remote Internet. */
+/** A device the game configures and the player never sees: an upstream, its remote Internet, or an IX route server. */
 export interface AiDevice {
   id: string;
-  role: "upstream" | "remote";
+  role: "upstream" | "remote" | "routeserver";
   config: RunningConfig;
 }
 
@@ -82,6 +83,8 @@ export interface GameState {
   /** Planned PDU maintenance: the feed is down for that day. */
   maintenance: Maintenance[];
   monitor: MonitorState;
+  /** M3 Task 1: RIR allocations and applications, ROAs, IRR objects. */
+  registry: RegistryState;
 }
 
 export interface OrderLine {
