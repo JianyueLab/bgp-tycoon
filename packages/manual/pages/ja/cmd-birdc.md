@@ -1,0 +1,54 @@
+---
+title: birdc
+section: Command reference
+order: 10
+topics: birdc
+---
+`birdc` は、動作中の BIRD にコマンドを 1 つ送り、応答を表示します。対話モードはサポートされていないため、常にコマンドを同じ行で指定してください。
+
+```help birdc
+Usage: birdc COMMAND
+  show protocols [all] [NAME]        protocol states; all adds BGP details
+  show route [all] [for ADDRESS|PREFIX] [protocol NAME]
+                                     routes in BIRD's table; all adds attributes
+  show ospf neighbors [NAME]         OSPF neighbours
+  show status                        version and router id
+  configure [check]                  apply /etc/bird/bird.conf (check: only test it)
+  help                               this summary
+Words can be shortened while they stay unambiguous: birdc s p, birdc sh ro all.
+```
+
+## show protocols {#show-protocols}
+
+```text
+root@r1:~# birdc show protocols
+BIRD 2.15 ready.
+Name       Proto      Table      State  Since         Info
+device1    Device     ---        up     00:00:00
+static1    Static     ---        up     00:00:00
+upstream_a BGP        ---        up     00:00:00      Established
+```
+
+BGP の場合、Info 列にはセッションの状態と、アップしていないときはその理由が表示されます。[BGP](bgp.md#session-states) を参照してください。`show protocols all NAME` では、ネイバーのアドレスと AS、ネイバーのルーター ID、最後のエラー、チャネルごとのフィルターと経路数が加わります。
+
+## show route {#show-route}
+
+BIRD の経路をテーブル（`master4`、`master6`）ごとに一覧表示します。プレフィックスの最適経路には `*` が付きます。括弧内はプロトコル、preference、BGP の場合は発信元 AS と origin コード（`i` IGP、`e` EGP、`?` incomplete）です。
+
+- `for ADDRESS` は、そのアドレスを含む最長のプレフィックス、つまりルーターが実際に使う経路を表示します。
+- `protocol NAME` は一覧を 1 つのプロトコルに絞ります。
+- `all` は属性を加えます: `BGP.as_path`、`BGP.next_hop`、`BGP.local_pref`、`BGP.med`、`BGP.community`、OSPF のメトリック。
+
+## show ospf neighbors {#show-ospf-neighbors}
+
+各 OSPF ネイバーを、ルーター ID、状態（隣接関係が確立していれば `Full`）、インターフェース、アドレスとともに一覧表示します。
+
+## configure {#configure}
+
+`birdc configure` は `/etc/bird/bird.conf` を読み込みます。成功すると `Reconfigured` と表示します。エラーがあれば行と列を含むメッセージを表示し、古い設定を維持します。`configure check` はファイルのテストだけを行います。`configure soft` は `configure` と同じです。別のファイルの読み込み（`configure "file"`）はサポートされていません。
+
+```text
+root@r1:~# birdc configure check
+root@r1:~# birdc show route for 192.0.2.1 all
+root@r1:~# birdc show protocols all upstream_a
+```

@@ -1,0 +1,38 @@
+---
+title: grep、head、tail
+section: Command reference
+order: 2
+topics: grep, head, tail, pipe
+---
+この 3 つのコマンドは、ファイル、またはパイプで前にあるコマンドの出力を読み込みます。
+
+```help grep
+Usage: grep [-ivEc] PATTERN [FILE]...
+Print lines containing PATTERN.
+  -i  ignore case
+  -v  print lines that do not match
+  -E  PATTERN is a regular expression
+  -c  print the number of matching lines
+```
+
+```help head
+Usage: head [-n N] [FILE]...
+Print the first N lines (default 10). -N is short for -n N.
+```
+
+```help tail
+Usage: tail [-n N] [FILE]...
+Print the last N lines (default 10). -N is short for -n N.
+```
+
+`-E` がなければ、`grep` はパターンをプレーンテキストとして探します。複数のファイルを指定すると、各行の先頭にファイル名が付きます。一致するものがなければ、`grep` は終了ステータス 1 で終了します。
+
+## 例 {#examples}
+
+```text
+root@r1:~# birdc show route | grep 203.0.113
+root@r1:~# grep -i error /var/log/bird.log
+root@r1:~# birdc show protocols | grep -v Established
+root@r1:~# tail -n 5 /var/log/bird.log
+root@r1:~# birdc show route all | head -20
+```
