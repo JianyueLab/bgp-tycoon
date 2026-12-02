@@ -1,6 +1,7 @@
 import type { RunningConfig, Topology } from "@bgp-tycoon/net";
 import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
 import type { MonitorState } from "./monitor/monitor.ts";
+import type { FinanceState } from "./finance/index.ts";
 
 /** Bumped when the saved shape changes; `load` refuses other versions. */
 export const STATE_VERSION = 2;
@@ -46,6 +47,10 @@ export interface LedgerEntry {
   day: number;
   label: string;
   amount: number;
+  /** Set on bill and invoice entries: the bill id, so the P&L counts it in its service month (M3 Task 2). */
+  bill?: string;
+  /** Capital (opening capital, injections): not revenue in the P&L (M3 Task 2). */
+  capital?: boolean;
 }
 
 /**
@@ -82,6 +87,8 @@ export interface GameState {
   /** Planned PDU maintenance: the feed is down for that day. */
   maintenance: Maintenance[];
   monitor: MonitorState;
+  /** M3 Task 2 (finance): contracts, bills, bankruptcy count and game-over flag. */
+  finance: FinanceState;
 }
 
 export interface OrderLine {

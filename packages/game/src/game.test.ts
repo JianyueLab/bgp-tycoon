@@ -218,20 +218,44 @@ describe("M1 story through the shell", () => {
 });
 
 describe("day loop", () => {
-  test("costs per day: rack and A, then B once cabled", () => {
+  test("rack rent per day; transit billed on the first day of the month: A from day 1, B from the day it is cabled", () => {
     const g = createGame();
     g.newGame(1);
-    expect(g.endDay()).toMatchObject({ day: 2, cash: STARTING_CASH - COSTS.rack - COSTS.transitA });
-    const s = decodeState(g.save());
-    expect(s.ledger.slice(1)).toEqual([
-      { day: 1, label: "Rack rent, city1", amount: -50 },
-      { day: 1, label: "Transit, Upstream A", amount: -40 },
-    ]);
+    expect(g.endDay()).toMatchObject({ day: 2, cash: STARTING_CASH - COSTS.rack });
+    expect(decodeState(g.save()).ledger.slice(1)).toEqual([{ day: 1, label: "Rack rent, city1", amount: -50 }]);
     const h = stepTwoDone();
     sh(h, "traceroute 192.0.2.1");
     h.endDay();
+    expect(h.financeView().contracts.map((c) => [c.counterparty, c.live])).toEqual([
+      ["Upstream A", 1],
+      ["Upstream B", 2],
+    ]);
+    while (h.view().day < 28) h.endDay();
     const cash = h.view().cash;
-    expect(h.endDay().cash).toBe(cash - COSTS.rack - COSTS.transitA - COSTS.transitB);
+    const transit = 1110 + 1475;
+    expect(h.financeView().forecast[0]!.cash).toBe(cash - COSTS.rack - transit);
+    h.endDay();
+    const f = h.financeView();
+    // A carries about 300 Mbps in, within its commit (300 × $3.70); B carries nothing yet and bills 27 of 28 days of 300 × $5.10.
+    expect(f.bills.map((b) => [b.counterparty, b.from, b.to, b.p95, b.total])).toEqual([
+      ["Upstream A", 1, 28, 300, 1110],
+      ["Upstream B", 2, 28, 0, 1475],
+    ]);
+    expect(h.view().cash).toBe(cash - COSTS.rack - transit);
+    expect(f.pnl[0]).toEqual({ month: 1, revenue: 0, costs: 28 * COSTS.rack + transit, net: -(28 * COSTS.rack + transit) });
+  });
+
+  test("bankruptcy ends the game: the day loop stops", () => {
+    const g = createGame();
+    g.newGame(1);
+    const s = decodeState(g.save());
+    s.cash = -1_000_000;
+    g.load(encodeState(s));
+    expect(g.skipDays(40)).toMatchObject({ day: 31, gameOver: true });
+    expect(g.view().mail.at(-1)!.subject).toBe("We are bankrupt");
+    expect(g.endDay().day).toBe(31);
+    expect(g.skipDays(5).day).toBe(31);
+    expect(g.financeView().gameOver).toEqual({ day: 31, reason: "Cash below zero for 30 consecutive days" });
   });
 
   test("skipDays stops on new mail", () => {
