@@ -29,7 +29,7 @@ test("the Apps menu shows the unread count; reading mail lowers it", async () =>
   });
   await act(async () => fireEvent.click(apps));
   const menu = ui().getByRole("menu", { name: "Apps" });
-  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Finance", "Tickets", "Catalogue", "Manual", "Settings"]);
+  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "Tickets", "Catalogue", "Manual", "Settings"]);
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });
@@ -76,6 +76,31 @@ test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual 
   // The alert light opens (or focuses) Monitor.
   await act(async () => fireEvent.click(ui().getByRole("button", { name: "ok" })));
   expect(ui().getAllByRole("dialog").at(-1)!.getAttribute("aria-label")).toBe("Monitor");
+});
+
+test("Map opens from the launcher; its device menu opens DCIM on the router, ssh in a Terminal and Monitor for the router", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} />);
+  await launch("Map");
+  const map = ui().getByRole("dialog", { name: "Map" });
+  const pick = async (item: string) => {
+    const r1 = await waitFor(() => within(map).getByRole("button", { name: "r1.city1" }));
+    await act(async () => fireEvent.click(r1));
+    await act(async () => fireEvent.click(within(map).getByRole("menuitem", { name: item })));
+  };
+  await pick("DCIM");
+  const dcim = ui().getByRole("dialog", { name: "DCIM" });
+  await waitFor(() => within(dcim).getByRole("group", { name: "r1 front panel" }));
+  await pick("ssh");
+  const term = ui().getByRole("dialog", { name: "Terminal" });
+  await waitFor(() => expect(within(term).getByRole("tab").textContent).toBe("r1.city1"));
+  await pick("Monitor");
+  const monitor = ui().getByRole("dialog", { name: "Monitor" });
+  await waitFor(() => within(monitor).getByText("Device: r1"));
+  expect(within(monitor).getByRole("tab", { name: "Traffic" }).getAttribute("aria-selected")).toBe("true");
+  await act(async () => fireEvent.click(within(monitor).getByRole("button", { name: "All devices" })));
+  expect(within(monitor).queryByText("Device: r1")).toBeNull();
+  await act(async () => fireEvent.click(within(map).getByRole("button", { name: "Help" })));
+  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Map");
 });
 
 test("Browser and Finance open from the launcher; their Help buttons open their manual pages", async () => {

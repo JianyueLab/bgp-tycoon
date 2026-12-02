@@ -61,7 +61,7 @@ const SEVERITY: Record<AlertRule, Severity> = {
 };
 
 /** Daily demand: the remote Internet sends to the player's prefix, the player sends towards each remote. */
-function demand(): Flow[] {
+export function demand(): Flow[] {
   const to = parseIp(PLAYER.prefix4.replace("0/24", "1"))!;
   return UPSTREAMS.flatMap((u) => [
     { src: u.remote, dst: to, mbps: 300 },

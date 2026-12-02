@@ -19,8 +19,9 @@ function LinkBadge({ link }: { link: DcLink | null }) {
 /**
  * DCIM app: floor plan → rack elevation → device front panel, an inventory to drag devices from, a
  * details pane for the clicked port, PSU or panel port, the connection table and remote hands tickets.
+ * `focus` (the Map's DCIM action) opens that device's front panel; a new `nav` opens it again.
  */
-export function Dcim({ client, view, onHelp }: { client: Pick<Client, "dcView" | "dcAct">; view: unknown; onHelp: (slug: string, anchor?: string) => void }) {
+export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client, "dcView" | "dcAct">; view: unknown; onHelp: (slug: string, anchor?: string) => void; focus?: string | undefined; nav?: string | undefined }) {
   const { data, error, reload } = useLoad(() => client.dcView(), view);
   const [site, setSite] = useState<string | null>(null);
   const [at, setAt] = useState<{ rack: string | null; dev: string | null }>({ rack: null, dev: null });
@@ -31,6 +32,16 @@ export function Dcim({ client, view, onHelp }: { client: Pick<Client, "dcView" |
   const [query, setQuery] = useState("");
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
   const drag = useRef<{ payload: DragPayload; sx: number; sy: number; moved: boolean } | null>(null);
+  const [focused, setFocused] = useState<string | undefined>(undefined);
+  if (data && focus && nav !== focused) {
+    setFocused(nav);
+    const d = data.dc.devices.find((x) => x.id === focus);
+    const rack = data.dc.racks.find((r) => r.id === d?.rack);
+    if (rack) {
+      setSite(rack.dc);
+      setAt({ rack: rack.id, dev: focus });
+    }
+  }
 
   if (!data) return <p className={error ? "app-status error" : "muted"}>{error ?? "Loading…"}</p>;
   const dc: DcState = data.dc;

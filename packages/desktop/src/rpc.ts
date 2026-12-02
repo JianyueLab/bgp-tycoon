@@ -4,6 +4,7 @@ import type {
   IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
   TicketActionResult,
   OkrView,
+  MapDevice, MapLink, MapSession, MapSite, MapView,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -11,6 +12,7 @@ export type {
   IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
   TicketActionResult,
   OkrView,
+  MapDevice, MapLink, MapSession, MapSite, MapView,
 };
 
 export interface DeviceView {
@@ -131,6 +133,8 @@ export interface GameApi {
   renew(contractId: string): Contract;
   /** OKR app: this quarter's objectives with live progress, and graded quarters. */
   okrView(): OkrView;
+  /** Map: sites, devices, links with today's load, player BGP sessions and AS relations. */
+  mapView(): MapView;
 }
 
 export type Method = keyof GameApi;
@@ -168,6 +172,7 @@ const METHODS: readonly Method[] = [
   "financeView", "suppliersView", "ixView", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
   "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "ticketAction", "renew",
   "okrView",
+  "mapView",
 ];
 
 export function createClient(port: Port): Client {
