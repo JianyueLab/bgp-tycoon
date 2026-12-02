@@ -236,6 +236,8 @@ describe("M3 story", () => {
     const f = g.financeView();
     expect(f.bills.filter((x) => x.party === "customer").length).toBeGreaterThanOrEqual(2);
     expect(f.pnl.at(-2)!.revenue).toBeGreaterThan(0);
+    // With customers at market prices the month after open play starts makes money.
+    expect(f.pnl.at(-2)!.net).toBeGreaterThan(0);
     const tickets = g.ticketsView();
     expect(tickets.filter((t) => t.type === "provisioning").every((t) => t.state === "resolved" || t.dueDay >= g.view().day - 1)).toBe(true);
     expect(tickets.filter((t) => t.type === "fault" && t.opened < g.view().day - 10).every((t) => t.state === "resolved")).toBe(true);

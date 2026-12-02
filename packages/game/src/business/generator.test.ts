@@ -4,11 +4,11 @@ import { encodeState } from "../codec.ts";
 import { newState } from "../engine.ts";
 import { signContract, startBilling, type Quote } from "../finance/contracts.ts";
 import type { GameState } from "../state.ts";
-import { UPSTREAM_B } from "../world.ts";
-import { deviceIdOf, generateCustomerDevice, newCustomer } from "./customers.ts";
+import { UPSTREAM_A, UPSTREAM_B } from "../world.ts";
+import { deviceIdOf, firstHost, generateCustomerDevice, newCustomer } from "./customers.ts";
 import { FAULTS, openFault, ticketAction } from "./faults.ts";
 import { RENEWAL_NOTICE, renew, YEAR_DAYS } from "./generator.ts";
-import { businessMorning } from "./index.ts";
+import { businessMorning, customerFlows } from "./index.ts";
 import { openTicket } from "./tickets.ts";
 
 const Q: Quote = { portMbps: 1000, commitMbps: 200, commitRate: 5, burstRate: 7, termMonths: 2, deliveryDays: 10 };
@@ -222,4 +222,15 @@ test("a breached fault ticket credits the customer; a breached security ticket d
   morning(s, 3);
   expect(sec.breached).toBe(true);
   expect(k.credits.length).toBe(1);
+});
+
+test("customer outbound traffic alternates between the upstreams' networks", () => {
+  const { s } = live();
+  const c2 = newCustomer(s, "eyeball", 300, 0);
+  generateCustomerDevice(s, c2);
+  const out = customerFlows(s).filter((f) => f.src.startsWith("cust-")).map((f) => [f.src, f.dst]);
+  expect(out).toEqual([
+    ["cust-c1", firstHost(UPSTREAM_A.specific4)],
+    ["cust-c2", firstHost(UPSTREAM_B.specific4)],
+  ]);
 });

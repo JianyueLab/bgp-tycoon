@@ -120,10 +120,10 @@ export function contractStatus(c: Contract, day: number): "pending" | "live" | "
   return c.live === null ? "pending" : "live";
 }
 
-/** Transit price lists of M1's upstreams (formerly $40 and $55 a day). Each port carries about 300 Mbps in. */
+/** Transit price lists of M1's upstreams: 600 Mbps commits, so a few customers fit before bursting. */
 export const TRANSIT: Record<UpstreamSpec["label"], Quote> = {
-  A: { portMbps: 1000, commitMbps: 300, commitRate: 3.7, burstRate: 5, termMonths: 12, deliveryDays: 0 },
-  B: { portMbps: 1000, commitMbps: 300, commitRate: 5.1, burstRate: 7, termMonths: 12, deliveryDays: 0 },
+  A: { portMbps: 1000, commitMbps: 600, commitRate: 1.85, burstRate: 2.5, termMonths: 12, deliveryDays: 0 },
+  B: { portMbps: 1000, commitMbps: 600, commitRate: 2.55, burstRate: 3.5, termMonths: 12, deliveryDays: 0 },
 };
 
 /** Signs upstream `u`'s transit contract and starts billing: called when the upstream is cabled. */

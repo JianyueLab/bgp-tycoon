@@ -36,7 +36,7 @@ export function storyMorning(s: GameState): void {
 A local hosting company is about to send us an enquiry. Quote it from the Mail app: port speed, commit, commit
 and burst price per Mbps, term and delivery time. The market pays about $8 per Mbps below 100 Mbps, $6 up to
 500 Mbps and $4.50 up to 1 Gbps; quote too high and they go elsewhere, too low and we lose money on transit.
-Upstream A costs us $3.70 per Mbps.
+Upstream A costs us $1.85 per Mbps on a 600 Mbps commit ($2.50 above it), Upstream B $2.55 ($3.50 above).
 
 Dana`,
     });

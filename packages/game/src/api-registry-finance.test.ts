@@ -105,8 +105,8 @@ describe("supplier API", () => {
   test("suppliersView: price lists, portal addresses and cabling", () => {
     const sv = game().suppliersView();
     expect(sv.map((s) => [s.name, s.asn, s.site, s.quote.commitMbps, s.quote.commitRate, s.cabled])).toEqual([
-      ["Upstream A", 64600, "portal.upstream-a.net", 300, 3.7, true],
-      ["Upstream B", 64700, "portal.upstream-b.net", 300, 5.1, false],
+      ["Upstream A", 64600, "portal.upstream-a.net", 600, 1.85, true],
+      ["Upstream B", 64700, "portal.upstream-b.net", 600, 2.55, false],
     ]);
   });
 

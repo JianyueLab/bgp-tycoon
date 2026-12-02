@@ -57,8 +57,9 @@ const INBOUND: Record<Customer["kind"], number> = { hosting: 0.2, eyeball: 0.8, 
 
 /**
  * Today's customer traffic for Monitor: the remote Internet behind both upstreams sends to each connected
- * customer, and each customer sends towards the Internet. A daily swing of ±15% around the demand keeps the
- * 95th percentile honest. Flows without a route are dropped by the network core.
+ * customer, and each customer sends towards the Internet: even-indexed customers towards Upstream A's network,
+ * odd-indexed ones towards B's, so outbound traffic spreads over both. A daily swing of ±15% around the demand
+ * keeps the 95th percentile honest. Flows without a route are dropped by the network core.
  */
 export function customerFlows(s: GameState): Flow[] {
   return s.business.customers.flatMap((c, i): Flow[] => {
@@ -66,10 +67,11 @@ export function customerFlows(s: GameState): Flow[] {
     const swing = 0.85 + (0.3 * ((s.day * 37 + i * 11) % 13)) / 12;
     const mbps = c.demandMbps * swing;
     const inbound = mbps * INBOUND[c.kind];
+    const out = i % 2 === 0 ? UPSTREAM_A : UPSTREAM_B;
     return [
       { src: UPSTREAM_A.remote, dst: firstHost(c.prefix4), mbps: inbound / 2 },
       { src: UPSTREAM_B.remote, dst: firstHost(c.prefix4), mbps: inbound / 2 },
-      { src: c.device, dst: firstHost(UPSTREAM_A.specific4), mbps: mbps - inbound },
+      { src: c.device, dst: firstHost(out.specific4), mbps: mbps - inbound },
     ];
   });
 }

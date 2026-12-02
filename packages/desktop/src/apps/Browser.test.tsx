@@ -122,10 +122,10 @@ test("supplier portal: port state, price list, and after a month its bill", asyn
   render(<Browser client={directClient(game)} view={game.view()} url="https://portal.upstream-a.net/" />);
   const site = await waitFor(() => ui().getByRole("article", { name: "Upstream A (AS64600)" }));
   await waitFor(() => expect(site.textContent).toContain("1000 Mbps, in service"));
-  expect(site.textContent).toContain("C-1: 300 Mbps commit, term ends day 336");
+  expect(site.textContent).toContain("C-1: 600 Mbps commit, term ends day 336");
   expect(site.textContent).toContain("B-1, $1,110, 95th 0 Mbps");
   await section("Price list");
-  expect(rows("Upstream A price list").map((r) => r.textContent)).toContain("Commit rate$3.70 per Mbps per month");
+  expect(rows("Upstream A price list").map((r) => r.textContent)).toContain("Commit rate$1.85 per Mbps per month");
   expect(rows("Upstream A price list").at(-1)!.textContent).toBe("Monthly commit charge$1,110");
   await section("Bills");
   expect(rows("Upstream A bills").map((r) => r.firstElementChild!.textContent)).toEqual(["B-1"]);

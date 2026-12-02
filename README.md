@@ -171,7 +171,7 @@ The day after M2 ends, the CTO's mail starts the M3 story:
 
 **Money:** contracts are billed monthly (28-day months starting on a Monday): commit × rate plus
 burst above the commit at the 95th percentile of Monitor's daily samples, pro-rated for part
-months. Upstream A costs $3.70 per Mbps on a 300 Mbps commit with $5 burst, B $5.10 with $7 burst;
+months. Upstream A costs $1.85 per Mbps on a 600 Mbps commit with $2.50 burst, B $2.55 with $3.50 burst;
 rack rent is paid daily. Late customer deliveries cost a penalty per working day. After 30
 consecutive mornings below zero the company is bankrupt and a game-over screen offers a new game or
 a save.

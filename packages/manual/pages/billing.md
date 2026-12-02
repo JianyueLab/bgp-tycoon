@@ -20,7 +20,7 @@ You pay your suppliers' bills and your customers pay your invoices on the day th
 
 ## Example
 
-Upstream A's contract is a 300 Mbps commit at $3.70 per Mbps with burst at $5. If your 95th percentile on that link is 340 Mbps for a full month, the bill is 300 × $3.70 = $1,110 for the commit plus 40 × $5 = $200 for the burst: $1,310.
+Upstream A's contract is a 600 Mbps commit at $1.85 per Mbps with burst at $2.50. If your 95th percentile on that link is 640 Mbps for a full month, the bill is 600 × $1.85 = $1,110 for the commit plus 40 × $2.50 = $100 for the burst: $1,210.
 
 ## Customer contracts
 

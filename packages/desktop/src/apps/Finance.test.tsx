@@ -31,7 +31,7 @@ test("with the real game: P&L, the first month's supplier bills with their lines
   expect(bill.textContent).toContain("Bill from Upstream A — B-1");
   expect(bill.querySelector("tr.total")!.textContent).toBe("Total$1,110");
   fireEvent.click(ui().getByRole("tab", { name: "Contracts" }));
-  expect(rows("Contracts")[0]!.textContent).toBe("C-1supplierUpstream A1000 Mbps300 Mbps$3.70/Mbps$5/Mbps0 Mbps12 mo, days 1–336live since day 1");
+  expect(rows("Contracts")[0]!.textContent).toBe("C-1supplierUpstream A1000 Mbps600 Mbps$1.85/Mbps$2.50/Mbps0 Mbps12 mo, days 1–336live since day 1");
   fireEvent.click(ui().getByRole("tab", { name: "Forecast" }));
   expect(rows("Forecast").map((r) => r.firstElementChild!.textContent)).toEqual(["Month 2 (days 29–56)", "Month 3 (days 57–84)", "Month 4 (days 85–112)"]);
   fireEvent.click(ui().getByRole("tab", { name: "Ledger" }));
