@@ -1,0 +1,30 @@
+/** One-line explanations for the terms the UI underlines (`Term`). */
+export const GLOSSARY = {
+  "local-pref": { label: "local-pref", text: "BGP local preference: the highest wins inside your AS. Customers 200, peers 100, providers 50." },
+  med: { label: "MED", text: "Multi-exit discriminator: a hint to a neighbour AS about which of your links to prefer; lower wins." },
+  "as-path": { label: "AS path", text: "The ASes a route passed through, nearest first; shorter paths win and loops are rejected." },
+  commit: { label: "commit", text: "The transit bandwidth you pay for every month whether you use it or not." },
+  p95: { label: "95th percentile", text: "The month's daily loads sorted, the busiest day of 30 dropped, the next one billed." },
+  burst: { label: "burst", text: "Traffic above the commit, billed on the 95th percentile at 1.25 times the commit rate." },
+  rr: { label: "RR", text: "Route reflector: an iBGP router that passes routes on to its clients, so not every router needs a session to every other." },
+  ibgp: { label: "iBGP", text: "BGP between routers of the same AS, usually loopback to loopback; carries outside routes across your network." },
+  ebgp: { label: "eBGP", text: "BGP with another AS over a directly connected link: transit, peers and customers." },
+  "next-hop-self": { label: "next hop self", text: "Rewrites the next hop of routes sent over iBGP to this router's own address, which OSPF can reach." },
+  roa: { label: "ROA", text: "Route origin authorisation: a signed record of which AS may originate a prefix, and how long it may be." },
+  rpki: { label: "RPKI", text: "The system of ROAs; roa_check() marks routes from the wrong origin AS as invalid so you can reject them." },
+  established: { label: "Established", text: "The BGP session is up and the two routers are exchanging routes." },
+  ospf: { label: "OSPF", text: "The interior routing protocol: makes your routers' loopbacks reachable over your own circuits." },
+  cost: { label: "cost", text: "OSPF interface cost; the path with the lowest total cost wins. Here one per 100 µs of latency." },
+  ix: { label: "IX", text: "Internet exchange: a shared LAN in a datacenter where many networks connect with one port and peer." },
+  "route-server": { label: "route server", text: "A router at an IX that collects and passes on routes, so one session reaches many peers." },
+  transit: { label: "transit", text: "Paid access to the whole Internet from a provider, which carries your routes to everyone." },
+  peering: { label: "peering", text: "Two networks exchange their own and their customers' routes for free, usually at an IX." },
+  pni: { label: "PNI", text: "Private network interconnect: a dedicated circuit between two networks instead of the IX LAN." },
+  prefix: { label: "prefix", text: "A block of addresses such as 10.0.0.0/16; the longest matching prefix decides where a packet goes." },
+  filter: { label: "filter", text: "BIRD code run on every route imported or exported: accept, reject or change its attributes." },
+  community: { label: "community", text: "A tag (ASN, value) carried with a route; filters use it to tell customer routes from others." },
+  origin: { label: "origin", text: "The AS at the end of the AS path, which announced the prefix; also the BGP origin attribute (IGP, EGP, incomplete)." },
+  fib: { label: "FIB", text: "Forwarding table: the best route of each prefix, which packets actually follow." },
+} as const satisfies Record<string, { label: string; text: string }>;
+
+export type TermId = keyof typeof GLOSSARY;

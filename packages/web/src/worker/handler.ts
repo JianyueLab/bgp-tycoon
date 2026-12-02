@@ -13,6 +13,7 @@ import {
   monthlyProfit,
   netOf,
   operationsScore,
+  orientationFacts,
   ROUTER_MODELS,
   runCommand,
   serialize,
@@ -127,6 +128,7 @@ export function buildView(e: Engine, speed: Speed): View {
     bills: billsOf(s.ledger, s.day),
     months: monthTotals(s.ledger, s.day),
     netVersion: s.netVersion,
+    orientation: orientationFacts(e),
   });
 }
 

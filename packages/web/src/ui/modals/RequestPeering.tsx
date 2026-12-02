@@ -3,6 +3,7 @@ import type { As, World } from "@bgp-tycoon/core";
 import { PEERING_MIN_CUSTOMERS } from "@bgp-tycoon/engine";
 import { view, world } from "../../store.ts";
 import { playerRouters, pniQuote, related, sharedIxes, type Quote } from "../quote.ts";
+import { Term } from "../Term.tsx";
 import { Cost, Field, Modal } from "./Modal.tsx";
 
 /** One way to reach a peer: over a shared IX (no extra cost) or a private interconnect from a player router. */
@@ -55,7 +56,13 @@ export function RequestPeering() {
       )}
       {peer && via ? (
         <>
-          <Field label="Via">
+          <Field
+            label={
+              <>
+                Via (<Term id="ix" /> or <Term id="pni" />)
+              </>
+            }
+          >
             <select name="via" value={via.key} onChange={(e) => setVia(e.currentTarget.value)}>
               {peer.vias.map((x) => (
                 <option value={x.key}>{x.label}</option>

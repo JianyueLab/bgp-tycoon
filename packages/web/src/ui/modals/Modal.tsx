@@ -4,6 +4,7 @@ import { speedLabel, type Action } from "@bgp-tycoon/engine";
 import { mbps, money, rate } from "../../format.ts";
 import { act } from "../../store.ts";
 import type { Quote, TransitQuote } from "../quote.ts";
+import { Term } from "../Term.tsx";
 import { modal } from "../uiState.ts";
 
 /** Sends `action`; resolves to the refusal text, or null when it applied. */
@@ -35,8 +36,8 @@ export function TransitCost({ quote, portMbps, commitMbps, p95Mbps }: { quote: T
         <span class="dim"> · the commit plus the {quote.kind} circuit ({money(quote.circuitMonthly)})</span>
       </p>
       <p class="transit-terms">
-        Port <b>{speedLabel(portMbps)}</b> · Commit <b>{mbps(commitMbps)}</b> at {rate(quote.commitRate)}/Mbps = <b>{money(quote.commitCents)}</b>/month · Burst{" "}
-        <b>{rate(quote.burstRate)}/Mbps</b> on the 95th percentile above the commit
+        Port <b>{speedLabel(portMbps)}</b> · <Term id="commit">Commit</Term> <b>{mbps(commitMbps)}</b> at {rate(quote.commitRate)}/Mbps = <b>{money(quote.commitCents)}</b>/month ·{" "}
+        <Term id="burst">Burst</Term> <b>{rate(quote.burstRate)}/Mbps</b> on the <Term id="p95" /> above the commit
       </p>
       <p class="transit-estimate">
         Estimated monthly bill at a 95th percentile of {mbps(Math.round(p95Mbps))}: <b>{money(quote.estimate)}</b>
@@ -45,7 +46,7 @@ export function TransitCost({ quote, portMbps, commitMbps, p95Mbps }: { quote: T
   );
 }
 
-export function Field({ label, children }: { label: string; children: ComponentChildren }) {
+export function Field({ label, children }: { label: ComponentChildren; children: ComponentChildren }) {
   return (
     <label class="field">
       <span>{label}</span>

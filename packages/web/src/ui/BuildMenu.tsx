@@ -1,5 +1,4 @@
 import type { FunctionComponent } from "preact";
-import { useState } from "preact/hooks";
 import { view } from "../store.ts";
 import { BuyRouter } from "./modals/BuyRouter.tsx";
 import { JoinIx } from "./modals/JoinIx.tsx";
@@ -9,7 +8,7 @@ import { OrderTransit } from "./modals/OrderTransit.tsx";
 import { RentRack } from "./modals/RentRack.tsx";
 import { RequestPeering } from "./modals/RequestPeering.tsx";
 import { Resize } from "./modals/Resize.tsx";
-import { modal, resizeTarget, type ModalId } from "./uiState.ts";
+import { modal, openMenu, resizeTarget, type ModalId } from "./uiState.ts";
 
 const ENTRIES: readonly { id: ModalId; label: string; body: FunctionComponent }[] = [
   { id: "rack", label: "Rent rack", body: RentRack },
@@ -22,11 +21,11 @@ const ENTRIES: readonly { id: ModalId; label: string; body: FunctionComponent }[
 ];
 
 export function BuildMenu() {
-  const [open, setOpen] = useState(false);
+  const open = openMenu.value === "build";
   const offers = view.value?.offers.length ?? 0;
   return (
     <div class="build-menu">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" aria-expanded={open} data-orient="build" onClick={() => (openMenu.value = open ? null : "build")}>
         Build ▾{offers > 0 ? <span class="badge">{offers}</span> : null}
       </button>
       {open ? (
@@ -36,8 +35,9 @@ export function BuildMenu() {
               <button
                 type="button"
                 role="menuitem"
+                data-orient={`build-${e.id}`}
                 onClick={() => {
-                  setOpen(false);
+                  openMenu.value = null;
                   modal.value = e.id;
                 }}
               >

@@ -15,7 +15,7 @@ import {
 } from "../camera.ts";
 import { drawTerrain, generateTerrain } from "../render/terrain.ts";
 import { drawFrame, routerAt } from "../render/map.ts";
-import { selectedRouter, view, world } from "../store.ts";
+import { recordOrientation, selectedRouter, view, world } from "../store.ts";
 import { mapMode } from "./uiState.ts";
 
 /** Pointer travel (CSS px) below which a press counts as a click, not a drag. */
@@ -118,7 +118,9 @@ export function MapView() {
       const p = local(e);
       const m = screenToMap(camera, p.x, p.y);
       const id = routerAt(wv, m.x, m.y);
-      if (id !== null) selectedRouter.value = id;
+      if (id === null) return;
+      selectedRouter.value = id;
+      if (wv.routers[id]?.asn === wv.playerAsn) recordOrientation({ kind: "select" });
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -147,7 +149,7 @@ export function MapView() {
   }, [seed]);
 
   return (
-    <div class="map" ref={wrapRef}>
+    <div class="map" ref={wrapRef} data-orient="map">
       <canvas ref={canvasRef} />
     </div>
   );

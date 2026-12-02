@@ -23,4 +23,5 @@ export { deserialize, serialize } from "./game/serialize.ts";
 export { customerTrafficStats, trafficOf, type CustomerTraffic, type GameFlow, type GameTraffic } from "./game/traffic.ts";
 export { monthlyProfit, operationsScore, SCORE_WEIGHTS } from "./game/score.ts";
 export { DIFFICULTY_FACTOR, EVENT_TABLE } from "./game/events.ts";
-export { diffLines, formatUnified, runCommand, type DiffLine } from "./cli/index.ts";
+export { orientationFacts, type OrientationFacts, type OrientationSession } from "./game/orientation.ts";
+export { diffLines, formatUnified, HELP, parseCommand, runCommand, type Command, type DiffLine } from "./cli/index.ts";

@@ -29,9 +29,9 @@ body {
   background: var(--c-night);
   border-bottom: 2px solid var(--c-greyDark);
   white-space: nowrap;
-  /* Visible and above the map: the build menu drops down over it. */
+  /* Visible and above the map and the orientation card: the drop-down menus open over them. */
   position: relative;
-  z-index: 5;
+  z-index: 10;
 }
 
 .topbar .id {

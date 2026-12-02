@@ -1,6 +1,7 @@
-import { effect, signal } from "@preact/signals";
+import { batch, effect, signal } from "@preact/signals";
 import type { World } from "@bgp-tycoon/core";
 import type { Action, Difficulty } from "@bgp-tycoon/engine";
+import { advance, initialProgress, recordEvent, type OrientationEvent, type OrientationProgress } from "./orientation.ts";
 import type { ActionResult, FromWorker, Query, QueryResults, Speed, ToWorker, View } from "./protocol.ts";
 import { autosave, metaOf, type SaveStore, type SaveUi } from "./save/idb.ts";
 
@@ -20,6 +21,8 @@ export const drafts = signal<Record<number, string>>({});
 export const draftBases = signal<Record<number, string>>({});
 /** The save store: IndexedDB, or memory when the browser refuses it (private mode); null until opened. */
 export const saves = signal<SaveStore | null>(null);
+/** The orientation quest's progress, saved as `SaveRecord.ui`; null until the first view of a game without one. */
+export const orientation = signal<OrientationProgress | null>(null);
 
 export function setDraft(router: number, text: string): void {
   drafts.value = { ...drafts.peek(), [router]: text };
@@ -38,13 +41,26 @@ export function followEngineDraft(router: number, engineDraft: string): void {
   else if (base !== undefined && engineDraft.startsWith(base)) setDraft(router, mine + engineDraft.slice(base.length));
 }
 
-/** The client state to save with a snapshot. */
-export const uiState = (): SaveUi => ({ drafts: { ...drafts.peek() }, bases: { ...draftBases.peek() } });
+/** Counts a UI action toward the current orientation step, then completes whatever now holds. */
+export function recordOrientation(event: OrientationEvent): void {
+  const p = orientation.peek();
+  const v = view.peek();
+  if (!p || !v) return;
+  const next = recordEvent(p, event);
+  if (next !== p) orientation.value = advance(next, v.orientation, v.difficulty);
+}
 
-/** Restores client state from a loaded save; missing fields reset. */
+/** The client state to save with a snapshot. */
+export const uiState = (): SaveUi => {
+  const o = orientation.peek();
+  return { drafts: { ...drafts.peek() }, bases: { ...draftBases.peek() }, ...(o ? { orientation: structuredClone(o) } : {}) };
+};
+
+/** Restores client state from a loaded save; missing fields reset (orientation starts from the difficulty's default). */
 export function restoreUi(ui: SaveUi | undefined): void {
   drafts.value = { ...ui?.drafts };
   draftBases.value = { ...ui?.bases };
+  orientation.value = ui?.orientation ? structuredClone(ui.orientation) : null;
   sameGame = false;
 }
 
@@ -113,10 +129,15 @@ export function onWorkerMessage(m: FromWorker): void {
       sameGame = true;
       world.value = m.world;
       return;
-    case "view":
-      view.value = m.view;
-      speed.value = m.view.speed;
+    case "view": {
+      const progress = orientation.peek() ?? initialProgress(m.view.difficulty);
+      batch(() => {
+        view.value = m.view;
+        speed.value = m.view.speed;
+        orientation.value = advance(progress, m.view.orientation, m.view.difficulty);
+      });
       return;
+    }
     case "actionResult": {
       const { type: _t, reqId, ...result } = m;
       settle(reqId, result);
