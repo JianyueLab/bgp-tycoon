@@ -4,6 +4,7 @@ import { decodeState, encodeState } from "../codec.ts";
 import type { DcAction, End } from "../dc/index.ts";
 import { createGame, type GameEngine } from "../engine.ts";
 import type { Quote } from "../finance/contracts.ts";
+import type { GameState } from "../state.ts";
 import { registryAct } from "../registry/index.ts";
 import { birdA, ETH1_NETWORK, LO_NETWORK } from "../testing.ts";
 import { misannounce } from "./leaks.ts";
@@ -242,5 +243,40 @@ describe("sales and provisioning", () => {
     const r = decodeState(data);
     r.registry.routes.push({ prefix: "nope", origin: 1, holder: "self" });
     expect(() => decodeState(encodeState(r))).toThrow("an IRR route object is malformed");
+  });
+});
+
+describe("damaged business saves are refused", () => {
+  const { g, enquiry } = withEnquiry();
+  toCabled(g, enquiry);
+  const data = g.save();
+  const refuse = (message: string, damage: (s: GameState) => void) => {
+    const s = decodeState(data);
+    damage(s);
+    expect(() => decodeState(encodeState(s))).toThrow(message);
+  };
+  const c = (s: GameState) => s.business.customers[0]!;
+
+  test("a quote the engine would refuse", () =>
+    refuse("an enquiry is malformed", (s) => {
+      s.business.enquiries[0]!.quote = { ...s.business.enquiries[0]!.quote!, commitRate: -1 };
+    }));
+  test("a customer id not of the form c<n>", () => refuse("a customer is malformed", (s) => void (c(s).id = "x1")));
+  test("a stage without a contract", () =>
+    refuse("a customer is malformed", (s) => {
+      s.business.customers.push({ ...c(s), id: "c2", contract: null, stage: "signed" });
+    }));
+  test("a contract owned by two customers", () => refuse("a customer contract has no single customer", (s) => void s.business.customers.push({ ...c(s), id: "c2" })));
+  test("a customer contract owned by nobody", () =>
+    refuse("a customer contract has no single customer", (s) => {
+      Object.assign(c(s), { contract: null, stage: null });
+    }));
+  test("a fault ticket without a customer", () =>
+    refuse("a service ticket is malformed", (s) => {
+      s.business.tickets.push({ ...s.business.tickets[0]!, id: "T-9", type: "fault", customer: null });
+    }));
+  test("link and peer addresses that do not parse", () => {
+    refuse("a customer is malformed", (s) => void (c(s).link4 = "10.255.1.0"));
+    refuse("a customer is malformed", (s) => void (c(s).peer6 = "fd00::zz"));
   });
 });

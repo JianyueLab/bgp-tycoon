@@ -1,6 +1,7 @@
-import { parsePrefix } from "@bgp-tycoon/net";
+import { parseCidr, parseIp, parsePrefix } from "@bgp-tycoon/net";
 import { STATE_VERSION, type GameState } from "./state.ts";
 import { FAULTS } from "./business/faults.ts";
+import { quoteProblem, type Quote } from "./finance/contracts.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -172,20 +173,26 @@ function registryProblem(r: Record<string, unknown>): string | null {
 }
 
 const QUOTE_NUMBERS = ["portMbps", "commitMbps", "commitRate", "burstRate", "termMonths", "deliveryDays"] as const;
-const isQuote = (q: unknown): boolean => isObject(q) && QUOTE_NUMBERS.every((k) => isNum(q[k]));
+/** A quote the engine would accept: every number present and `quoteProblem` finds nothing. */
+const isQuote = (q: unknown): boolean => isObject(q) && QUOTE_NUMBERS.every((k) => isNum(q[k])) && quoteProblem(q as unknown as Quote) === null;
 
 const isCustomer = (c: unknown): boolean =>
   isObject(c) &&
-  isStr(c.id) &&
+  typeof c.id === "string" &&
+  /^c\d+$/.test(c.id) &&
   isStr(c.name) &&
   oneOf(c.kind, ["hosting", "eyeball", "enterprise"]) &&
   isNum(c.asn) &&
   isPrefix(c.prefix4) &&
   isPrefix(c.prefix6) &&
   isNum(c.demandMbps) &&
-  [c.device, c.contract, c.link4, c.link6, c.peer4, c.peer6].every((v) => orNull(v, isStr)) &&
+  [c.device, c.contract].every((v) => orNull(v, isStr)) &&
+  [c.link4, c.link6].every((v) => orNull(v, (x) => typeof x === "string" && parseCidr(x) !== null)) &&
+  [c.peer4, c.peer6].every((v) => orNull(v, (x) => typeof x === "string" && parseIp(x) !== null)) &&
   oneOf(c.state, ["prospect", "quoted", "signed", "provisioning", "live", "churned"]) &&
   orNull(c.stage, (v) => oneOf(v, ["signed", "loaSent", "xcOrdered", "cabled", "configured", "live"])) &&
+  // A customer in provisioning has signed.
+  (c.stage === null || c.contract !== null) &&
   orNull(c.filtered, (v) => typeof v === "boolean") &&
   orNull(c.misannounce, isPrefix) &&
   isNum(c.reputationEffect);
@@ -208,6 +215,8 @@ const isServiceTicket = (t: unknown): boolean =>
   oneOf(t.priority, ["low", "normal", "high"]) &&
   oneOf(t.state, ["open", "waiting", "resolved"]) &&
   orNull(t.customer, isStr) &&
+  // Fault and security tickets are about a customer; the engine follows the reference.
+  (t.type === "provisioning" || t.customer !== null) &&
   isStrings(t.devices) &&
   isNum(t.opened) &&
   isNum(t.dueDay) &&
@@ -228,7 +237,11 @@ function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>)
   if (!listOf(b.supplierMaintenance, (m) => isObject(m) && isStr(m.upstream) && isNum(m.day))) return "a supplier maintenance window is malformed";
   const customers = new Set((b.customers as { id: string }[]).map((c) => c.id));
   const contracts = new Set((f.contracts as { id: string }[]).map((c) => c.id));
-  if ((b.customers as { contract: string | null }[]).some((c) => c.contract !== null && !contracts.has(c.contract))) return "a customer's contract is missing";
+  const owners = (b.customers as { contract: string | null }[]).flatMap((c) => (c.contract === null ? [] : [c.contract]));
+  if (owners.some((k) => !contracts.has(k))) return "a customer's contract is missing";
+  // Each customer contract belongs to exactly one customer.
+  const customerContracts = (f.contracts as { id: string; party: string }[]).filter((k) => k.party === "customer").map((k) => k.id);
+  if (new Set(owners).size !== owners.length || customerContracts.some((k) => !owners.includes(k)) || owners.some((k) => !customerContracts.includes(k))) return "a customer contract has no single customer";
   if ((b.enquiries as { customer: string }[]).some((e) => !customers.has(e.customer))) return "an enquiry's customer is missing";
   if ((b.tickets as { customer: string | null }[]).some((t) => t.customer !== null && !customers.has(t.customer))) return "a ticket's customer is missing";
   if (b.storyCustomer !== null && !customers.has(b.storyCustomer as string)) return "the M3 story's customer is missing";
