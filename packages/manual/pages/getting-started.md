@@ -1,0 +1,36 @@
+---
+title: Getting started
+section: Getting started
+order: 1
+topics: intro, desktop
+---
+You run a small network operator. You own one autonomous system, a block of IPv4 and IPv6 addresses, and routers in a datacenter. Your job is to connect the network to the Internet, keep it up, and grow it without running out of money.
+
+The game looks like a desktop computer. Everything you do happens in apps on that desktop: you read mail, log in to routers from the [Terminal](app-terminal.md), edit configuration files in the [Editor](app-editor.md), and look after the physical side in [DCIM](app-dcim.md).
+
+## The desktop
+
+The menu bar at the top shows your company name, the game day, your cash, and the alert light. The light is green when all is clear and red when an alert is firing; open [Monitor](app-monitor.md) to see why.
+
+The menu opens apps: Terminal, Mail, DCIM, Monitor, Catalogue, Manual and Settings, plus New game, Save and Load. Open windows appear in the taskbar at the bottom.
+
+Windows can be dragged by their title bar, resized from the edges, maximised, minimised to the taskbar and closed. Alt+W closes the focused window. You can open several Terminal windows at once. The window layout is saved with your game.
+
+## The working day
+
+Time only moves when you end the day.
+
+1. In the morning, new mail arrives and overnight results settle: deliveries, finished remote hands jobs, alerts and costs.
+2. During the day you act freely. Typing commands, editing files and placing cables take no game time. Some things take working days: deliveries, remote hands and work done by other companies.
+3. **End day** in the menu bar simulates the rest of the day: traffic, costs and events. Then the next morning starts.
+4. **Skip days** ends days until something new happens, such as new mail. A critical alert also stops it.
+
+## Money
+
+Cash goes down every day for rack rent and for each transit port you use. Buying devices, optics, cables and remote hands costs money at the time you order. Keep an eye on the cash figure in the menu bar. See [Transit](transit.md) for how network services are priced.
+
+## What to do first
+
+Read your mail. The first messages tell you what is already in place and what the company wants from you next. When you need to configure a router, the [first upstream walkthrough](first-upstream.md) shows the usual steps, and [Adding a second router](second-router.md) covers the physical work that comes later.
+
+Every command in a router shell has a manual page. Type `man <topic>` in a router shell, for example `man birdc`, or run a command with `--help` for a short summary. The [Manual app](app-manual.md) shows the same pages with search and links.

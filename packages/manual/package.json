@@ -1,0 +1,9 @@
+{
+  "name": "@bgp-tycoon/manual",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "gen": "bun src/gen.ts" },
+  "devDependencies": { "@bgp-tycoon/net": "workspace:*", "@bgp-tycoon/persona": "workspace:*" }
+}

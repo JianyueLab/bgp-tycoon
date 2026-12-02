@@ -1,0 +1,33 @@
+---
+title: Remote hands
+section: Datacenter
+order: 4
+topics: remote-hands
+---
+In a datacenter where you have no staff, the datacenter's own technicians do physical work for you. Each job is a remote hands ticket.
+
+## Ordering
+
+Make the change in [DCIM](app-dcim.md) as you would locally. In a remote datacenter, DCIM turns it into a ticket instead of doing it at once. A ticket is one action:
+
+|Action|Example|
+|---|---|
+|install|rack a delivered device in U 20|
+|insert optic|put an `SFP+-10G-LR` in r2 eth3|
+|cable|patch r2 eth3 to panel 1 port 4|
+|uncable|remove the cable from r2 eth3|
+|power|move r2 PSU 2 to feed B|
+|cross-connect|move the upstream cross-connect to another panel port|
+
+Each job costs $150 and is done in 1 to 2 working days. Working days are Monday to Friday; day 1 of the game is a Monday. A mail tells you when the job is done.
+
+## Mistakes
+
+Technicians make mistakes about one time in ten: the cable goes to the port next to the right one, or the wrong PSU is moved. The completion mail says the job is done either way. Always check the result:
+
+- `ip link` and `networkctl` on the router: is the link up?
+- `birdc show protocols`: did the session come up?
+- the connection table in DCIM: does the cable go where you asked?
+- received power in Monitor: is there light on the port?
+
+If something is wrong, order a correction. It is a new job and costs another $150. See [Finding a wrong cable](dc-cabling.md#finding-a-wrong-cable).

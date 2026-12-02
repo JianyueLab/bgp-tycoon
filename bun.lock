@@ -44,6 +44,14 @@
         "@bgp-tycoon/persona": "workspace:*",
       },
     },
+    "packages/manual": {
+      "name": "@bgp-tycoon/manual",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@bgp-tycoon/net": "workspace:*",
+        "@bgp-tycoon/persona": "workspace:*",
+      },
+    },
     "packages/net": {
       "name": "@bgp-tycoon/net",
       "version": "0.0.0",
@@ -66,6 +74,8 @@
     "@bgp-tycoon/desktop": ["@bgp-tycoon/desktop@workspace:packages/desktop"],
 
     "@bgp-tycoon/game": ["@bgp-tycoon/game@workspace:packages/game"],
+
+    "@bgp-tycoon/manual": ["@bgp-tycoon/manual@workspace:packages/manual"],
 
     "@bgp-tycoon/net": ["@bgp-tycoon/net@workspace:packages/net"],
 

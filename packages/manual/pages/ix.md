@@ -1,0 +1,19 @@
+---
+title: Internet exchanges and peering
+section: Concepts
+order: 5
+topics: ix, peering
+---
+Transit costs money for every megabit. Peering is cheaper: two networks exchange traffic for each other's own customers, usually for free.
+
+## Peering
+
+In a peering session each side exports only its own routes and its customers' routes, never routes from its providers or other peers. Each side receives a small part of the Internet: the peer's own network. Everything else still goes through transit. Give peer routes a higher local preference than transit routes, so traffic to the peer takes the cheap path.
+
+## Internet exchanges
+
+An Internet exchange (IX) is a shared switch in a datacenter. Each member connects one port to it and gets an address in the exchange's peering network. Over that one port a member can peer with any other member, with no new cables. You pay for the port.
+
+Most IXs run route servers. A route server collects routes from every member and passes them on, so a single BGP session (or two, for redundancy) gives you routes from every member that uses it. Route servers do not insert their own AS into the path.
+
+Filter what you receive at an IX carefully: only accept the prefixes a member is entitled to announce, and never accept a default route or your own prefixes.
