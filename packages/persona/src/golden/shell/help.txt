@@ -51,6 +51,8 @@ Commands:
   cat <file>             print a file
   vi <file>              edit a file
   echo <text>            print text
+  cp, mv, rm [-r] <path> copy, move or remove files
+  touch, mkdir, rmdir    create a file or directory, remove an empty directory
   hostname               show the host name (/etc/hostname)
   ip addr|link|route     show interfaces and the kernel routing table
   ping <address>         send ICMP echo requests

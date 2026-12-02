@@ -1,7 +1,10 @@
 $ foo
 bash: foo: command not found
 $ rm -rf /
-bash: rm: not supported by the game
+rm: it is dangerous to operate recursively on '/'
+rm: use --no-preserve-root to override this failsafe
+$ chmod 600 /etc/hostname
+bash: chmod: not supported by the game
 $ echo hi > /etc/hostname
 bash: '>' is not supported by the game
 $ ls; pwd

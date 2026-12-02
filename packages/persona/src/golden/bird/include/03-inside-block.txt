@@ -1,0 +1,40 @@
+included: /etc/bird/defines.conf /etc/bird/common/ibgp1.conf
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "upstream_a BGP"
+  ],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "net ~ [203.0.113.0/24{24,24}]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [],
+  "originateOspf": false
+}

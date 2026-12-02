@@ -12,9 +12,9 @@ A `linux-bird` router gives you a bash-like root shell. It runs one command line
 - `#` at the start of a word begins a comment.
 - `|` sends one command's output to the next. Only [grep, head and tail](cmd-filters.md) read a pipe.
 - Redirection (`>`, `<`), `;`, `&`, `&&`, `||`, backquotes and `$( )` are not supported.
-- Commands real Linux has but the game leaves out, such as `rm`, `cp`, `mv`, `sudo`, `ssh`, `curl`, `tcpdump`, `ifconfig`, `netstat`, `ss`, `dig` and `vtysh`, print `not supported by the game`. Unknown commands print `command not found`.
+- Commands real Linux has but the game leaves out, such as `chmod`, `ln`, `sudo`, `ssh`, `curl`, `tcpdump`, `ifconfig`, `netstat`, `ss`, `dig` and `vtysh`, print `not supported by the game`. Unknown commands print `command not found`.
 
-The file system holds what the router needs: `/etc/hostname`, `/etc/systemd/network/`, `/etc/bird/bird.conf`, `/var/log/bird.log`, and `/run`, where the last applied configuration is kept. Your home directory is `/root`. To create a file, open it with `vi` and save it.
+The file system holds what the router needs: `/etc/hostname`, `/etc/systemd/network/`, `/etc/bird/bird.conf`, `/var/log/bird.log`, and `/run`, where the last applied configuration is kept. Your home directory is `/root`. To create a file, open it with `vi` and save it. `touch`, `mkdir`, `rmdir`, `rm`, `cp` and `mv` manage files and directories: see [File commands](cmd-files.md).
 
 ## Commands
 

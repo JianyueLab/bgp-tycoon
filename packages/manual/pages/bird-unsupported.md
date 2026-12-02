@@ -14,7 +14,7 @@ protocol rpki {
 
 ## Top level
 
-ROA tables (`roa4`, `roa6`), other routing tables (`ipv4 table`, `ipv6 table`), `attribute`, `include`, `eval`, `hostname`, `mrtdump`, `graceful restart`, `cli`, `threads`, MPLS, VPN and flowspec tables, and `router id from`.
+ROA tables (`roa4`, `roa6`), other routing tables (`ipv4 table`, `ipv6 table`), `attribute`, `eval`, `hostname`, `mrtdump`, `graceful restart`, `cli`, `threads`, MPLS, VPN and flowspec tables, `router id from`, and `[ ]` character classes in `include` patterns.
 
 ## Protocols
 
