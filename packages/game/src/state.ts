@@ -6,9 +6,10 @@ import type { MonitorState } from "./monitor/monitor.ts";
 import type { FinanceState } from "./finance/index.ts";
 import type { BusinessState } from "./business/types.ts";
 import type { OkrState } from "./okr/types.ts";
+import type { GuidedState } from "./hints.ts";
 
 /** Bumped when the saved shape changes; `load` refuses other versions. */
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
@@ -48,6 +49,8 @@ export interface Mail {
   read: boolean;
   /** A button the Mail app shows on this message (M3). */
   action?: MailAction;
+  /** Story step whose guided-mode hint the Mail app offers on this message (M4 Task 5). */
+  hint?: string;
 }
 
 /** What a mail's action button does; each maps to one engine method. */
@@ -111,6 +114,8 @@ export interface GameState {
   business: BusinessState;
   /** M4 Task 1 (OKRs): the quarter in progress and graded history. */
   okr: OkrState;
+  /** M4 Task 5: guided mode and the hint levels revealed. */
+  guided: GuidedState;
 }
 
 export interface OrderLine {

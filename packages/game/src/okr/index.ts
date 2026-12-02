@@ -115,6 +115,8 @@ export interface OkrView {
   history: GradedQuarter[];
   /** First day of the next quarter, when grading happens. */
   nextQuarterDay: number;
+  /** Level-3 hints revealed in this game, the onboarding quarter included (M4 Task 5). */
+  level3Total: number;
 }
 
 export function okrView(s: GameState, net: NetState): OkrView {
@@ -123,5 +125,6 @@ export function okrView(s: GameState, net: NetState): OkrView {
     current: q && { quarter: q.quarter, start: q.start, end: q.end, results: currentResults(s, net)!, level3Hints: q.level3Hints },
     history: s.okr.history,
     nextQuarterDay: quarterStart(quarterOf(s.day) + 1),
+    level3Total: s.guided.level3,
   });
 }

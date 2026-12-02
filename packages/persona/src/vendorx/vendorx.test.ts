@@ -18,7 +18,7 @@ const commandsOf = (path: string) =>
     .split("\n")
     .filter((l) => l.startsWith("$ "))
     .map((l) => l.slice(2));
-const newDevice = (): VxDevice => ({ hostname: "r3.city1", model: "vx-edge", state: newVxState(), applied: null });
+const newDevice = (): VxDevice => ({ hostname: "r3.city1", model: "vx-edge", state: newVxState(), applied: null, fs: {} });
 
 describe("vendor-x valid configs → running config", () => {
   const files = goldenFiles(join(DIR, "valid"), ".set");
@@ -125,6 +125,29 @@ describe("vendor-x candidate and commits", () => {
     run(dev, ["configure", "commit"], 7);
     expect(vxMorning(dev, 8)).toBe(false);
     expect(dev.applied?.routerId).toBe(0xc0000201);
+  });
+
+  test("file edit opens the Editor; load set applies a file all or nothing; save writes set commands", () => {
+    const dev = newDevice();
+    const session = newVxSession();
+    const res = runVx(dev, session, "file edit r3.set", EMPTY_NET, 1);
+    expect(res.effects).toEqual([{ kind: "openEditor", path: "/var/tmp/r3.set", readOnly: false }]);
+    expect(run(dev, ["file edit /etc/passwd", "file show nope.set", "file copy a b"], 1, session)).toEqual(["error: files live in /var/tmp/", "error: could not resolve file: nope.set", "'file copy' is not supported by the game"]);
+    dev.fs["/var/tmp/r3.set"] = "# r3 base\nset routing-options autonomous-system 64512\nset routing-options router-id 203.0.113.3\n\ndelete routing-options router-id\n";
+    expect(run(dev, ["file list", "file show r3.set"], 1, session)).toEqual(["/var/tmp/:\nr3.set", dev.fs["/var/tmp/r3.set"]!.trimEnd()]);
+    expect(run(dev, ["configure", "load set r3.set"], 1, session)[1]).toBe("load complete\n\n[edit]");
+    expect(dev.state.candidate).toBe("set routing-options autonomous-system 64512\n");
+    dev.fs["/var/tmp/bad.set"] = "set routing-options router-id 192.0.2.9\nset protocols bgp group x tpye internal\n";
+    expect(run(dev, ["load set bad.set"], 1, session)[0]).toBe("bad.set:2:\n[edit protocols bgp group x]\n  'tpye'\n    syntax error, expecting <statement>\nerror: load failed\n\n[edit]");
+    expect(dev.state.candidate).toBe("set routing-options autonomous-system 64512\n");
+    dev.fs["/var/tmp/show.set"] = "show configuration\n";
+    expect(run(dev, ["load set show.set", "load set terminal", "load merge x"], 1, session).map((o) => o.split("\n")[0])).toEqual([
+      "show.set:1: expected a set or delete command",
+      "'load set terminal' is not supported by the game; use file edit FILE, then load set FILE",
+      "'load merge' is not supported by the game; use load set FILE",
+    ]);
+    expect(run(dev, ["save backup.set"], 1, session)[0]).toBe("Wrote 1 lines of configuration to 'backup.set'\n\n[edit]");
+    expect(dev.fs["/var/tmp/backup.set"]).toBe("set routing-options autonomous-system 64512\n");
   });
 
   test("history keeps the last 20 commits; rollback loads one into the candidate", () => {

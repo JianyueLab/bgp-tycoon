@@ -9,7 +9,7 @@ import type { GameState, PlayerDevice } from "./state.ts";
  */
 export function vxDevice(s: GameState, d: PlayerDevice): VxDevice {
   if (!d.vx) throw new Error(`${d.id} is not a vendor-x device`);
-  return { hostname: d.hostname, model: s.dc.devices.find((x) => x.id === d.id)?.model ?? "vx-edge", state: d.vx, applied: d.applied };
+  return { hostname: d.hostname, model: s.dc.devices.find((x) => x.id === d.id)?.model ?? "vx-edge", state: d.vx, applied: d.applied, fs: d.fs };
 }
 
 /** Morning: rolls back each `commit confirmed` that was not confirmed by its last day, and says so by mail. */

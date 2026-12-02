@@ -7,5 +7,5 @@ export { appliedBird, birdConfigure, networkdReload, type ApplyResult } from "./
 export { compileBird, type BirdConfig, type BirdContext, type BirdResult, type ProtocolInfo } from "./linux/bird/compile.ts";
 export type { Diagnostic } from "./linux/bird/lexer.ts";
 export { compileNetworkd, formatNetworkdDiag, type NetworkdDiag, type NetworkdResult } from "./linux/networkd.ts";
-export { appliedVx, MAX_HISTORY, newVxSession, newVxState, runVx, vxComplete, vxMorning, vxPrompt, vxStateProblem, type VxDevice, type VxSession, type VxState } from "./vendorx/cli.ts";
+export { appliedVx, MAX_HISTORY, newVxSession, newVxState, runVx, VX_FILE_DIR, vxComplete, vxFilePath, vxMorning, vxPrompt, vxStateProblem, type VxDevice, type VxSession, type VxState } from "./vendorx/cli.ts";
 export { compileSet, compileVx, formatCommitError, type CommitError, type VxContext, type VxResult } from "./vendorx/compile.ts";

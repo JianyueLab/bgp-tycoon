@@ -133,6 +133,18 @@ describe("vendor-x in the game", () => {
     expect(g.complete("r3", "t", "set prot")).toEqual(["protocols"]);
   });
 
+  test("configuring r3 through the Editor: file edit, write, load set, commit", () => {
+    const g = r3Racked();
+    expect(g.shell("r3", "t", "file edit r3.set").effects).toEqual([{ kind: "openEditor", devId: "r3", path: "/var/tmp/r3.set", readOnly: false }]);
+    expect(() => g.writeFile("r3", "/etc/bird/bird.conf", "x")).toThrow("read-only or no such directory");
+    g.writeFile("r3", "/var/tmp/r3.set", R3_CONFIG.filter((l) => l.startsWith("set ")).join("\n").replace("set type internal", "set protocols bgp group core type internal").replace("set local-address", "set protocols bgp group core local-address").replaceAll("set neighbor", "set protocols bgp group core neighbor"));
+    cli(g, "r3", ["configure", "load set r3.set", "commit and-quit"]);
+    expect(g.shell("r3", "t", "show bgp summary").output).toContain("203.0.113.1");
+    const h = createGame();
+    h.load(g.save());
+    expect(h.readFile("r3", "/var/tmp/r3.set")).toContain("set protocols bgp group core neighbor 203.0.113.2");
+  });
+
   test("a save with a broken vendor-x configuration is refused", () => {
     const g = r3Racked();
     const s = JSON.parse(g.save()) as { world: { devices: { id: string; vx?: { committed: string } }[] } };

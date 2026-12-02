@@ -1,8 +1,10 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { HINT_IDS, newState, storyHint } from "@bgp-tycoon/game";
+import { page, resolveLink } from "@bgp-tycoon/manual";
 import type { MailView } from "../rpc.ts";
-import { Mail, reflow, threads } from "./Mail.tsx";
+import { Mail, MailHint, reflow, threads } from "./Mail.tsx";
 
 afterEach(cleanup);
 const ui = () => within(document.body);
@@ -77,4 +79,32 @@ test("list marks unread threads; opening a thread shows it and marks its unread 
   const articles = container.querySelectorAll(".mail-message");
   expect([...articles].map((a) => a.querySelector("pre")!.textContent)).toEqual(["body a1", "body a2"]);
   expect(articles[0]!.textContent).toContain("From: Sender a1 <a1@example>");
+});
+
+test("every story hint's manual link resolves to a page and heading", () => {
+  const s = newState(1);
+  const bad = HINT_IDS.flatMap((id) =>
+    storyHint(s, id).manual.filter((href) => {
+      const to = resolveLink(href);
+      const p = to && page(to.slug);
+      return !p || (to.anchor !== null && !p.headings.some((h) => h.id === to.anchor));
+    }),
+  );
+  expect(bad).toEqual([]);
+});
+
+test("MailHint shows the revealed levels and offers the next one", () => {
+  const reveals: number[] = [];
+  const opened: string[] = [];
+  const { rerender } = render(<MailHint hint={{ id: "x", level: 0 }} onReveal={() => reveals.push(1)} onManual={(h) => opened.push(h)} />);
+  fireEvent.click(ui().getByRole("button", { name: "Hint: approach" }));
+  expect(reveals).toHaveLength(1);
+  rerender(<MailHint hint={{ id: "x", level: 2, approach: "Do it.", manual: ["ospf.md#stub-interfaces"] }} onReveal={() => reveals.push(1)} onManual={(h) => opened.push(h)} />);
+  expect(ui().getByText("Do it.")).toBeTruthy();
+  fireEvent.click(ui().getByRole("button", { name: "OSPF › Stub interfaces" }));
+  expect(opened).toEqual(["ospf.md#stub-interfaces"]);
+  expect(ui().getByRole("button", { name: "Hint: reference configuration" })).toBeTruthy();
+  rerender(<MailHint hint={{ id: "x", level: 3, approach: "Do it.", manual: [], snippet: "router id 1.2.3.4;" }} onReveal={() => {}} onManual={() => {}} />);
+  expect(ui().getByLabelText("Reference configuration").textContent).toBe("router id 1.2.3.4;");
+  expect(ui().queryByRole("button", { name: /^Hint:/ })).toBeNull();
 });

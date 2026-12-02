@@ -131,7 +131,7 @@ export function vxLabNetwork(): { lab: Lab; dev: VxDevice; view(): NetView } {
   const lab = labAround(["xe-0/0/0", "xe-0/0/1", "xe-0/0/2"]);
   const res = compileSet(VX_NET_CONFIG, { hostname: "r1.city1" });
   if (!res.ok) throw new Error(`r1 config does not compile: ${res.errors.join("\n")}`);
-  const dev: VxDevice = { hostname: "r1.city1", model: "vx-edge", state: { ...newVxState(), committed: res.stored }, applied: res.config };
+  const dev: VxDevice = { hostname: "r1.city1", model: "vx-edge", state: { ...newVxState(), committed: res.stored }, applied: res.config, fs: {} };
   return {
     lab,
     dev,

@@ -1,5 +1,5 @@
 import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
-import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
+import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
@@ -17,6 +17,10 @@ import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketAction, ticketsView, type BusinessView, type Enquiry, type ServiceTicket, type TicketActionResult } from "./business/index.ts";
 import type { Quote } from "./finance/index.ts";
 import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
+import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
+
+/** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
+export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
 
 /** What the desktop renders (the desktop's `View`). */
 export interface GameView {
@@ -27,9 +31,11 @@ export interface GameView {
   unreadMail: number;
   devices: { id: string; hostname: string }[];
   /** Every message, in arrival order. */
-  mail: Mail[];
+  mail: MailItem[];
   /** Bankrupt: the day loop has stopped. */
   gameOver: boolean;
+  /** Guided mode: story mail offers hints (M4 Task 5). */
+  guided: boolean;
 }
 
 export type GameEffect =
@@ -92,6 +98,10 @@ export interface GameEngine extends RegistryFinanceApi {
   okrView(): OkrView;
   /** M4 map: sites, devices, links with today's load, player BGP sessions and AS relations. */
   mapView(): MapView;
+  /** M4 Task 5: reveals the next level of a story message's hint (guided mode); returns that level. */
+  revealHint(mailId: string): HintLevel;
+  /** M4 Task 5: turns guided mode on or off. */
+  setGuided(on: boolean): void;
 }
 
 /** What the Finance app shows. */
@@ -133,6 +143,7 @@ export function newState(seed: number): GameState {
     finance: emptyFinance(),
     business: newBusiness(seed),
     okr: emptyOkr(seed),
+    guided: newGuided(),
   };
   regenerateFilters(state.world, state.registry);
   settlePhysical(state);
@@ -149,9 +160,14 @@ function viewOf(s: GameState): GameView {
     cash: s.cash,
     alert: s.monitor.alerts.some((a) => a.state === "firing"),
     gameOver: s.finance.gameOver !== null,
+    guided: s.guided.on,
     unreadMail: s.mail.filter((m) => !m.read).length,
     devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
-    mail: s.mail.map((m) => ({ ...m })),
+    mail: s.mail.map((m) => {
+      const { hint: _, ...rest } = m;
+      const hint = s.guided.on ? hintView(s, m) : undefined;
+      return hint ? { ...rest, hint } : rest;
+    }),
   };
 }
 
@@ -304,9 +320,11 @@ export function createGame(): GameEngine {
     },
     readFile: (devId, path) => deviceOf(devId).fs[path] ?? null,
     writeFile(devId, path, content) {
-      const fs = deviceOf(devId).fs;
-      if (!isWritable(fs, path)) throw new Error(`${path}: read-only or no such directory`);
-      fs[path] = content;
+      const device = deviceOf(devId);
+      // vendor-x devices keep files in /var/tmp only (`file edit`, `save`, `load set`).
+      const ok = device.persona === "vendor-x" ? vxFilePath(path) === path : isWritable(device.fs, path);
+      if (!ok) throw new Error(`${path}: read-only or no such directory`);
+      device.fs[path] = content;
     },
     endDay,
     skipDays(max) {
@@ -361,5 +379,9 @@ export function createGame(): GameEngine {
     renew: (contractId) => structuredClone(renew(current(), contractId)),
     okrView: () => okrView(current(), network()),
     mapView: () => mapView(current(), network()),
+    revealHint: (mailId) => revealHint(current(), mailId),
+    setGuided(on) {
+      current().guided.on = on;
+    },
   };
 }

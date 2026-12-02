@@ -116,6 +116,23 @@ test("languages by path, with highlighted BIRD and networkd tokens", async () =>
   expect(new Set([kw, comment, addr]).size).toBe(3);
 });
 
+test("vendor-x files in /var/tmp get vendor-x highlighting", async () => {
+  expect(languageFor("/var/tmp/r3.set")?.name).toBe("vendor-x");
+  expect(languageFor("/var/tmp/notes")?.name).toBe("vendor-x");
+  const text = "# r3\nset interfaces xe-0/0/0 unit 0 family inet address 10.0.13.1/31\nset policy-options policy-statement out term 1 then accept\n";
+  const client = { readFile: async () => text, writeFile: async () => {} };
+  const r = render(<Editor client={client} devId="r3" path="/var/tmp/r3.set" readOnly={false} fontSize={14} onClose={() => {}} />);
+  await waitFor(() => expect(editorView(r.container)?.state.doc.toString()).toBe(text));
+  const cls = (t: string) => [...r.container.querySelectorAll(".cm-line span")].find((s) => s.textContent === t)?.className;
+  const classes = await waitFor(() => {
+    const c = ["set", "interfaces", "xe-0/0/0", "10.0.13.1/31", "# r3"].map(cls);
+    expect(c.every(Boolean)).toBe(true);
+    return c;
+  });
+  expect(new Set(classes).size).toBe(5);
+  expect(cls("accept")).toBe(cls("set"));
+});
+
 /**
  * Types `text` the way the browser does: characters go through the input handlers (closeBrackets among them) and
  * newlines through the Enter key binding (insertNewlineAndIndent, which moves an auto-closed `}` to its own line).

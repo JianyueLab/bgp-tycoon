@@ -17,6 +17,7 @@ $ ?
 Possible completions:
   configure
   exit
+  file
   help
   ping
   quit
@@ -146,7 +147,7 @@ $ edit protocols bgp group x type
 [edit]
 $ load merge terminal
 # noc@r3# load merge terminal
-'load' is not supported by the game
+'load merge' is not supported by the game; use load set FILE
 
 [edit]
 $ frobnicate

@@ -4,6 +4,7 @@ import { STATE_VERSION, type GameState } from "./state.ts";
 import { FAULTS } from "./business/faults.ts";
 import { quoteProblem, type Quote } from "./finance/contracts.ts";
 import { TEMPLATE_BY_ID } from "./okr/templates.ts";
+import { HINT_IDS } from "./hints.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -33,7 +34,7 @@ export function decodeState(data: string): GameState {
     throw new Error("save is incomplete");
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new Error("save is incomplete");
-  if (!isObject(s.okr)) throw new Error("save is incomplete");
+  if (!isObject(s.okr) || !isObject(s.guided)) throw new Error("save is incomplete");
   const problem =
     worldProblem(s.world) ??
     (s.mail.every(isMail) ? null : "a mail message is malformed") ??
@@ -47,7 +48,8 @@ export function decodeState(data: string): GameState {
     financeProblem(s.finance) ??
     registryProblem(s.registry) ??
     businessProblem(s.business, s.finance) ??
-    okrProblem(s.okr);
+    okrProblem(s.okr) ??
+    guidedProblem(s.guided);
   if (problem) throw new Error(`save is damaged: ${problem}`);
   return s as GameState;
 }
@@ -59,6 +61,7 @@ const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: 
 
 function isMail(m: unknown): boolean {
   if (!isObject(m) || !["id", "thread", "from", "to", "subject", "body"].every((k) => typeof m[k] === "string") || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
+  if ("hint" in m && m.hint !== undefined && !(typeof m.hint === "string" && HINT_IDS.includes(m.hint))) return false;
   if (!("action" in m) || m.action === undefined) return true;
   const a = m.action;
   if (!isObject(a) || typeof a.kind !== "string" || !Object.hasOwn(MAIL_ACTIONS, a.kind)) return false;
@@ -275,5 +278,13 @@ function okrProblem(o: Record<string, unknown>): string | null {
     oneOf(h.grade, ["A", "B", "C", "D"]) &&
     listOf(h.results, (r) => isOkrResult(r) && isObject(r) && isNum(r.value) && isNum(r.goal) && typeof r.done === "boolean");
   if (!listOf(o.history, graded)) return "a graded OKR quarter is malformed";
+  return null;
+}
+
+/** M4 Task 5: guided mode, the hint level revealed per story step, and the level-3 count. */
+function guidedProblem(g: Record<string, unknown>): string | null {
+  const revealed = g.revealed;
+  if (typeof g.on !== "boolean" || !isNum(g.level3) || g.level3 < 0 || !isObject(revealed)) return "the guided mode state is malformed";
+  if (!Object.entries(revealed).every(([id, level]) => HINT_IDS.includes(id) && oneOf(level, [1, 2, 3]))) return "a revealed hint is malformed";
   return null;
 }

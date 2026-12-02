@@ -344,3 +344,29 @@ svg text.small, svg .small { font-size: 10px; }
 .map-menu-title { display: flex; flex-direction: column; padding: 0 2px 4px; border-bottom: 1px solid var(--c-shadow); }
 .map-menu p { margin: 2px; max-width: 220px; }
 .desktop .map-menu [role="menuitem"] { background: var(--c-face); text-align: left; padding: 0 8px; cursor: pointer; }
+
+/* M4 Task 5: guided-mode hints in Mail, the Help menu's check marks, the desktop tour, the OKR app. */
+.mail-hint { margin-top: 8px; padding: 4px 8px; background: #ffffe0; border: 2px solid var(--c-dark); }
+.mail-hint p { margin: 4px 0; }
+.mail-hint-links { margin: 4px 0; padding-left: 18px; }
+.mail-message pre.mail-hint-snippet { margin: 4px 0; padding: 4px 6px; background: var(--c-light); border: 1px solid var(--c-shadow); white-space: pre; overflow-x: auto; font-family: var(--font-pixel); }
+.menubar-check { display: inline-block; width: 1.2em; }
+.tour { position: fixed; inset: 0; z-index: 20000; pointer-events: none; }
+.tour-ring { position: fixed; border: 3px solid #ffff00; box-shadow: 0 0 0 2px var(--c-dark); pointer-events: none; }
+.tour-bubble { position: fixed; padding: 6px 8px; background: #ffffe0; box-shadow: 3px 3px 0 var(--c-dark); pointer-events: auto; }
+.tour-bubble p { margin: 4px 0 8px; }
+.tour-title { font-weight: bold; }
+.tour-actions { display: flex; gap: 6px; }
+.okr h3 { margin: 6px 0 4px; }
+.okr-list { list-style: none; margin: 4px 0; padding: 0; }
+.okr-item { display: grid; grid-template-columns: 1.4em 1fr 120px 7em; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px dotted var(--c-shadow); }
+.okr-item.done .okr-title { color: var(--c-ok); }
+.okr-check { text-align: center; font-weight: bold; }
+.okr-bar { height: 10px; border: 2px solid var(--c-dark); background: var(--c-light); }
+.okr-bar > span { display: block; height: 100%; background: var(--c-title); }
+.okr-item.done .okr-bar > span { background: var(--c-ok); }
+.okr-value { text-align: right; }
+.okr-grade { font-weight: bold; }
+.okr-grade.grade-A, .okr-grade.grade-B { color: var(--c-ok); }
+.okr-grade.grade-D { color: var(--c-alert); }
+.okr-results { white-space: normal !important; }

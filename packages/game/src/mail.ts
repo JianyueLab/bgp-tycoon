@@ -16,6 +16,7 @@ export function send(state: GameState, draft: MailDraft): Mail {
 
 export const welcome = (s: GameState): MailDraft => ({
   thread: "welcome",
+  hint: "upstream-a",
   from: cto(s),
   subject: `Welcome to ${s.company}`,
   body: `Welcome aboard!
@@ -69,6 +70,7 @@ export const upstreamB = (): MailDraft => provisioning(UPSTREAM_B);
 
 export const tracerouteAsk = (s: GameState): MailDraft => ({
   thread: "welcome",
+  hint: "traceroute",
   from: cto(s),
   subject: "Re: Welcome — sessions are up",
   body: `Nice work: Upstream A shows both sessions Established and they are receiving our prefixes.
@@ -96,6 +98,7 @@ Dana`,
 
 export const secondUpstream = (s: GameState): MailDraft => ({
   thread: "redundancy",
+  hint: "prefer-b",
   from: cto(s),
   subject: "Second upstream: prefer B",
   body: `Upstream B (AS${UPSTREAM_B.asn}) is cabled to ${UPSTREAM_B.playerIface} now; their provisioning mail has the addresses.
@@ -123,6 +126,7 @@ const DC_NOC = "City1 Datacenter <noc@dc.city1.example>";
 
 export const secondRouter = (s: GameState): MailDraft => ({
   thread: "r2",
+  hint: "r2-order",
   from: cto(s),
   subject: "A second router: r2",
   body: `Everything still runs through one box. Let's add a second router, r2, in another rack of the same datacenter.
@@ -140,6 +144,7 @@ Dana`,
 
 export const r2Racked = (s: GameState): MailDraft => ({
   thread: "r2",
+  hint: "r2-core",
   from: cto(s),
   subject: "Re: A second router: r2",
   body: `r2 is racked, dual-fed, and the link to r1 is lit. Now make the two routers one network:
@@ -156,6 +161,7 @@ Dana`,
 
 export const moveB = (s: GameState, dueDay: number): MailDraft => ({
   thread: "r2",
+  hint: "move-b",
   from: cto(s),
   subject: "Re: A second router: r2 — move Upstream B",
   body: `OSPF and iBGP are up. Last step: Upstream B should land on r2, so losing r1 does not take both upstreams.
@@ -169,6 +175,7 @@ Dana`,
 
 export const maintenanceNotice = (day: number): MailDraft => ({
   thread: "pdu-maintenance",
+  hint: "maintenance",
   from: DC_NOC,
   subject: `Planned maintenance: PDU feed A, day ${day}`,
   body: `Hello,

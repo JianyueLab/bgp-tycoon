@@ -10,7 +10,7 @@ import { initialWm, wmReducer } from "./state.ts";
 import { Taskbar } from "./Taskbar.tsx";
 import { isCloseShortcut } from "./Window.tsx";
 
-const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false };
+const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true };
 
 test("menu bar shows company, date, cash and alert light", () => {
   const html = renderToString(<MenuBar view={view} menu={[{ label: "Console", onSelect: () => {} }]} onEndDay={() => {}} onSkipDays={() => {}} />);
@@ -35,7 +35,7 @@ test("taskbar lists windows in open order, marks focus and minimised", () => {
 });
 
 test("settings shows current scale and font size", () => {
-  const html = renderToString(<Settings settings={{ scale: 1.5, fontSize: 18 }} onChange={() => {}} />);
+  const html = renderToString(<Settings settings={{ scale: 1.5, fontSize: 18, tourDone: true }} onChange={() => {}} />);
   expect(html).toContain('value="1.5" selected=""');
   expect(html).toContain('value="18"');
 });
@@ -45,7 +45,7 @@ test("desktop applies settings as CSS variables and renders windows as labelled 
   let layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
   layout = wmReducer(layout, { type: "open", app: "saves", title: "Saves" });
   const html = renderToString(
-    <App client={createClient(port)} store={new MemorySaveStore()} initialLayout={layout} initialSettings={{ scale: 2, fontSize: 16 }} />,
+    <App client={createClient(port)} store={new MemorySaveStore()} initialLayout={layout} initialSettings={{ scale: 2, fontSize: 16, tourDone: true }} />,
   );
   expect(html).toContain("--ui-scale:2");
   expect(html).toContain("--ui-font:16px");

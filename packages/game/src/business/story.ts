@@ -29,6 +29,7 @@ export function storyMorning(s: GameState): void {
     b.story = 1;
     send(s, {
       thread: "m3",
+      hint: "m3-quote",
       from: cto(s),
       subject: "Time to sell: our first customer",
       body: `Two routers, two upstreams, both feeds: we are ready to sell transit.
@@ -48,7 +49,7 @@ Dana`,
     const c = customerOf(s, b.storyCustomer);
     if (c.state !== "churned") return;
     b.story = 1;
-    send(s, { thread: "m3", from: cto(s), subject: `Re: Time to sell: ${c.name} went elsewhere`, body: `We lost ${c.name}. Another hosting company has asked for a quote; let's get this one.\n\nDana` });
+    send(s, { thread: "m3", hint: "m3-quote", from: cto(s), subject: `Re: Time to sell: ${c.name} went elsewhere`, body: `We lost ${c.name}. Another hosting company has asked for a quote; let's get this one.\n\nDana` });
     storyEnquiry(s);
   }
 }
@@ -68,6 +69,7 @@ export function storyCheck(s: GameState, net: NetState): void {
     b.story = 2;
     send(s, {
       thread: "m3",
+      hint: "m3-deliver",
       from: cto(s),
       subject: `Re: Time to sell — ${c.name} signed`,
       body: `${c.name} signed. Now deliver before the due day, or we pay a penalty for every working day late:
@@ -90,6 +92,7 @@ Dana`,
     const shown = visible(s, net, c);
     send(s, {
       thread: "m3",
+      ...(!shown && { hint: "m3-visible" }),
       from: cto(s),
       subject: `Re: Time to sell — ${c.name} is live`,
       body: `${c.name}'s sessions are up and billing has started: their first invoice goes out on the first day of next

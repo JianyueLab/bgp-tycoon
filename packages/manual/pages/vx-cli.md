@@ -4,7 +4,7 @@ section: vendor-x reference
 order: 1
 topics: vendor-x, vx, junos, configure, commit-confirmed, rollback
 ---
-`vendor-x` is the second device personality, a command line in the style of Junos. The [vx-edge](ds-vx-edge.md) runs it. You reach it like any router: `ssh r3` from a [Terminal](app-terminal.md) tab. There is no shell and no files: you change the configuration with commands, and it takes effect when you commit it.
+`vendor-x` is the second device personality, a command line in the style of Junos. The [vx-edge](ds-vx-edge.md) runs it. You reach it like any router: `ssh r3` from a [Terminal](app-terminal.md) tab. There is no shell: you change the configuration with commands, and it takes effect when you commit it. Files in `/var/tmp` let you write a configuration in the [Editor](app-editor.md) and load it; see [Files](#files).
 
 ## Modes
 
@@ -39,6 +39,8 @@ noc@r3#
 |`show version`|Host name, model and software|
 |`ping ADDRESS [count N] [source ADDRESS]`|Five pings unless `count` says otherwise|
 |`traceroute ADDRESS [source ADDRESS]`|The path to an address|
+|`file list`, `file show FILE`|Files in `/var/tmp`|
+|`file edit FILE`|Open a file in `/var/tmp` in the Editor (a new file when it does not exist)|
 |`help`|A short list of commands|
 |`exit`, `quit`|Log out|
 
@@ -66,6 +68,8 @@ unknown command.
 |`commit confirmed [N]`|Apply it, and roll it back unless confirmed within N working days|
 |`commit and-quit`|Commit and leave configuration mode|
 |`rollback [N]`|Load an earlier configuration into the candidate|
+|`load set FILE`|Apply the `set` and `delete` commands in a file to the candidate|
+|`save FILE`|Write the candidate to a file as `set` commands|
 |`run COMMAND`|Run an operational command, e.g. `run show bgp summary`|
 |`exit`|Back to the top, or out of configuration mode from the top; `exit configuration-mode` leaves at once|
 
@@ -127,3 +131,25 @@ noc@r3# set protocols bgp grop upstream-a
 ```
 
 Real vendor-x statements that the game does not model, such as `protocols isis` or `firewall`, say `not supported by the game`. See [differences from linux-bird](vx-differences.md).
+
+## Files
+
+Each vendor-x router has a `/var/tmp` directory for configuration files. A file name without a `/` means a file there; files elsewhere are refused.
+
+- `file edit r3.set` opens the file in the [Editor](app-editor.md), with vendor-x highlighting. Save it there with Ctrl+S.
+- `load set r3.set` (configuration mode) reads the file line by line. Each line is a `set` or `delete` command, from the top of the hierarchy; blank lines and lines starting with `#` are skipped. If any line is wrong, nothing is loaded and the error names the line. Then look at the result with `show | compare` and `commit` it.
+- `save r3.set` writes the candidate to the file as `set` commands: a starting point for the next edit.
+- `file show r3.set` prints a file, and `file list` lists them.
+
+```text
+noc@r3> file edit r3.set
+noc@r3> configure
+Entering configuration mode
+
+[edit]
+noc@r3# load set r3.set
+load complete
+
+[edit]
+noc@r3# show | compare
+```

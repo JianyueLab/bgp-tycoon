@@ -35,6 +35,19 @@ export interface VxDevice {
   state: VxState;
   /** Running config of the committed configuration. */
   applied: RunningConfig | null;
+  /** Device files: `file edit`, `save` and `load set` use `/var/tmp/` (M4 Task 5). */
+  fs: Record<string, string>;
+}
+
+/** Where `file edit`, `save` and `load set` keep files; a bare file name lives here. */
+export const VX_FILE_DIR = "/var/tmp/";
+
+/** A file argument as its path in `/var/tmp/` (no subdirectories), or null. */
+export function vxFilePath(name: string | undefined): string | null {
+  if (name === undefined) return null;
+  const path = name.startsWith("/") ? name : VX_FILE_DIR + name;
+  const base = path.slice(VX_FILE_DIR.length);
+  return path.startsWith(VX_FILE_DIR) && base !== "" && !base.includes("/") ? path : null;
 }
 
 export interface VxSession {
@@ -136,10 +149,10 @@ function showTree(t: TNode | undefined, pipes: string[][], prefix: string[]): st
 }
 
 const OP_SHOW = ["bgp", "configuration", "interfaces", "ospf", "ospf3", "route", "system", "version"] as const;
-const OP_COMMANDS = ["configure", "exit", "help", "ping", "quit", "show", "traceroute"] as const;
-const OP_UNSUPPORTED = new Set("request clear restart monitor file start set test op ssh telnet mtrace".split(" "));
-const CONF_COMMANDS = ["commit", "delete", "edit", "exit", "help", "quit", "rollback", "run", "set", "show", "top", "up"] as const;
-const CONF_UNSUPPORTED = new Set("activate deactivate annotate copy rename insert load save replace protect unprotect wildcard status".split(" "));
+const OP_COMMANDS = ["configure", "exit", "file", "help", "ping", "quit", "show", "traceroute"] as const;
+const OP_UNSUPPORTED = new Set("request clear restart monitor start set test op ssh telnet mtrace".split(" "));
+const CONF_COMMANDS = ["commit", "delete", "edit", "exit", "help", "load", "quit", "rollback", "run", "save", "set", "show", "top", "up"] as const;
+const CONF_UNSUPPORTED = new Set("activate deactivate annotate copy rename insert replace protect unprotect wildcard status".split(" "));
 
 const HELP_OP = [
   "configure            Enter configuration mode",
@@ -152,6 +165,7 @@ const HELP_OP = [
   "show version",
   "ping ADDRESS [count N] [source ADDRESS]",
   "traceroute ADDRESS [source ADDRESS]",
+  "file list|show|edit  Files in /var/tmp; file edit FILE opens the Editor",
   "exit                 Log out",
 ];
 const HELP_CONF = [
@@ -161,6 +175,8 @@ const HELP_CONF = [
   "show [| compare | display set]",
   "commit [check | confirmed N | and-quit]",
   "rollback [N]         Load a previous configuration into the candidate",
+  "load set FILE        Apply the set and delete commands in a file to the candidate",
+  "save FILE            Write the candidate to a file as set commands",
   "run COMMAND          Run an operational command",
   "exit                 Leave configuration mode",
 ];
@@ -245,6 +261,49 @@ function probe(cmd: "ping" | "traceroute", words: string[], ctx: Ctx): string[] 
   return out;
 }
 
+/** `file list`, `file show FILE`, `file edit FILE` (the game's Editor stands in for `start shell` and vi). */
+function fileOp(words: string[], ctx: Ctx): string[] {
+  const sub = keyword(words[1], ["list", "show", "edit"]);
+  const fs = ctx.dev.fs;
+  if (sub === null) return words[1] === undefined ? marker(ctx, words, 1, "syntax error, expecting <command>.") : [`'file ${words[1]}' is not supported by the game`];
+  if (sub === "list") return [`${VX_FILE_DIR}:`, ...Object.keys(fs).filter((p) => vxFilePath(p) === p).sort().map((p) => p.slice(VX_FILE_DIR.length))];
+  const path = vxFilePath(words[2]);
+  if (path === null) return words[2] === undefined ? marker(ctx, words, 2, "syntax error, expecting <filename>.") : [`error: files live in ${VX_FILE_DIR}`];
+  if (sub === "edit") {
+    ctx.effects.push({ kind: "openEditor", path, readOnly: false });
+    return [];
+  }
+  const text = fs[path];
+  return text === undefined ? [`error: could not resolve file: ${words[2]}`] : text.replace(/\n$/, "").split("\n");
+}
+
+/** `load set FILE`: the file's `set` and `delete` lines (from the top of the hierarchy) applied to the candidate, all or nothing. */
+function loadSet(words: string[], ctx: Ctx, edited: (t: TNode) => void): string[] {
+  const how = keyword(words[1], ["set", "merge", "override", "replace", "update", "patch"]);
+  if (how === null) return marker(ctx, words, 1, "syntax error, expecting <command>.");
+  if (how !== "set") return [`'load ${how}' is not supported by the game; use load set FILE`];
+  if (words[2] === "terminal") return ["'load set terminal' is not supported by the game; use file edit FILE, then load set FILE"];
+  const path = vxFilePath(words[2]);
+  if (path === null) return words[2] === undefined ? marker(ctx, words, 2, "syntax error, expecting <filename>.") : [`error: files live in ${VX_FILE_DIR}`];
+  const text = ctx.dev.fs[path];
+  if (text === undefined) return [`error: could not resolve file: ${words[2]}`];
+  const tree = parseConfig(candidateText(ctx.dev.state));
+  for (const [n, line] of text.split("\n").entries()) {
+    const trimmed = line.trim();
+    if (trimmed === "" || trimmed.startsWith("#")) continue;
+    const t = tokenize(trimmed);
+    const cmd = typeof t === "string" || t.pipes.length ? null : (keyword(t.words[0], ["set", "delete"]) as "set" | "delete" | null);
+    if (cmd === null || typeof t === "string") return [`${words[2]}:${n + 1}: expected a set or delete command`, "error: load failed"];
+    const w = walk(t.words.slice(1), cmd);
+    if ("message" in w) return [`${words[2]}:${n + 1}:`, ...formatCliError(w), "error: load failed"];
+    if (cmd === "set") setPath(tree, w.steps);
+    else if (w.steps.length === 0) tree.kids = [];
+    else deletePath(tree, w.steps);
+  }
+  edited(tree);
+  return ["load complete"];
+}
+
 function operational(words: string[], pipes: string[][], ctx: Ctx): string[] {
   const cmd = keyword(words[0], OP_COMMANDS);
   switch (cmd) {
@@ -256,6 +315,8 @@ function operational(words: string[], pipes: string[][], ctx: Ctx): string[] {
     }
     case "show":
       return pipeOut(showOp(words, pipes, ctx), pipes);
+    case "file":
+      return pipeOut(fileOp(words, ctx), pipes);
     case "ping":
     case "traceroute":
       return pipeOut(probe(cmd, words, ctx), pipes);
@@ -322,6 +383,15 @@ function configuration(words: string[], pipes: string[][], ctx: Ctx): string[] {
       return operational(words.slice(1), pipes, { ...ctx, col: ctx.col + 4, session: { ...session, mode: "operational" } });
     case "commit":
       return commit(words, ctx);
+    case "load":
+      return loadSet(words, ctx, edited);
+    case "save": {
+      const path = vxFilePath(words[1]);
+      if (path === null) return words[1] === undefined ? marker(ctx, words, 1, "syntax error, expecting <filename>.") : [`error: files live in ${VX_FILE_DIR}`];
+      const lines = setLines(parseConfig(candidateText(s)));
+      ctx.dev.fs[path] = lines.map((l) => `${l}\n`).join("");
+      return [`Wrote ${lines.length} lines of configuration to '${words[1]}'`];
+    }
     case "rollback": {
       const n = words[1] === undefined ? 0 : Number(words[1]);
       if (!Number.isInteger(n) || n < 0 || n > MAX_HISTORY) return marker(ctx, words, 1, "syntax error, expecting <number>.");

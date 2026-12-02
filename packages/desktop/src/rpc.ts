@@ -5,6 +5,7 @@ import type {
   TicketActionResult,
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
+  HintLevel, HintView,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -13,6 +14,7 @@ export type {
   TicketActionResult,
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
+  HintLevel, HintView,
 };
 
 export interface DeviceView {
@@ -33,6 +35,8 @@ export interface MailView {
   read: boolean;
   /** The message's action button (quote form, accept counter-offer, send LOA, open ticket, renew). */
   action?: MailAction;
+  /** Story mail in guided mode: the hint levels revealed so far. */
+  hint?: HintView;
 }
 
 /** What the desktop renders; pushed by the worker after every change. */
@@ -47,6 +51,8 @@ export interface View {
   mail: MailView[];
   /** Bankrupt: the day loop has stopped. */
   gameOver: boolean;
+  /** Guided mode: story mail offers hints. */
+  guided: boolean;
 }
 
 export type Effect =
@@ -135,6 +141,10 @@ export interface GameApi {
   okrView(): OkrView;
   /** Map: sites, devices, links with today's load, player BGP sessions and AS relations. */
   mapView(): MapView;
+  /** Reveals the next level of a story message's hint (guided mode); returns that level. */
+  revealHint(mailId: string): HintLevel;
+  /** Turns guided mode on or off. */
+  setGuided(on: boolean): void;
 }
 
 export type Method = keyof GameApi;
@@ -144,6 +154,7 @@ export const MUTATING: readonly Method[] = [
   "newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert",
   "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
   "quote", "acceptCounter", "sendLoa", "ticketAction", "renew",
+  "revealHint", "setGuided",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -173,6 +184,7 @@ const METHODS: readonly Method[] = [
   "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "ticketAction", "renew",
   "okrView",
   "mapView",
+  "revealHint", "setGuided",
 ];
 
 export function createClient(port: Port): Client {
