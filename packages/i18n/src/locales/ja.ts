@@ -46,7 +46,7 @@ Upstream A（AS{upAsn}）はすでに {host} の {iface} に配線済みです�
 受信トレイに届いているはずです。
 
 最初の仕事：Upstream A と IPv4・IPv6 の両方で BGP（経路交換プロトコル）を確立し、当社の二つのプレフィックスを広報してください。
-Terminal を開いて "ssh {host}" を実行します。インターフェースの設定は /etc/systemd/network/*.network にあり
+ターミナルを開いて "ssh {host}" を実行します。インターフェースの設定は /etc/systemd/network/*.network にあり
 （"networkctl reload" で適用）、BGP の設定は /etc/bird/bird.conf にあります（"birdc configure" で適用）。
 状況は "birdc show protocols" と "birdc show route" で確認できます。
 
@@ -105,7 +105,7 @@ Dana`,
   "mail.secondRouter.subject": "2 台目のルーター：r2",
   "mail.secondRouter.body": `今はまだすべてが 1 台の機器を通っています。同じデータセンターの別ラックに、2 台目のルーター r2 を追加しましょう。
 
-1. Catalogue から注文します：r-small を 1 台、SFP+-10G-LR の optic（r1–r2 リンクの両端に 1 個ずつと、
+1. カタログから注文します：r-small を 1 台、SFP+-10G-LR の optic（r1–r2 リンクの両端に 1 個ずつと、
    のちに Upstream B を移す r2 の eth2 用に 1 個）、シングルモードのパッチケーブルを数本。
 2. 納品されたら（3 営業日）DCIM を開き、Rack 2 に "r2" として搭載します。PSU の一方を PDU A から、
    もう一方を PDU B から給電し、optic を挿して、パッチパネル（Rack 1 の p1、Rack 2 の p2）経由で
@@ -122,7 +122,7 @@ Dana`,
 - ループバック間で iBGP（AS{asn}）を張ります。"source address" はローカルのループバックにし、
   互いの上流に到達できるよう "next hop self" を指定します。
 
-Terminal から "ssh r2.city1" でログインできます。"birdc show ospf neighbors" と "birdc show protocols" で確認してください。
+ターミナルから "ssh r2.city1" でログインできます。"birdc show ospf neighbors" と "birdc show protocols" で確認してください。
 
 Dana`,
   "mail.moveB.subject": "Re: 2 台目のルーター：r2 — Upstream B の移設",

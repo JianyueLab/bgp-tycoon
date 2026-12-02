@@ -5,7 +5,7 @@ export const m3Mail: { readonly [K in keyof typeof en]: string } = {
   "mail.m3.start.subject": "販売開始：最初の顧客",
   "mail.m3.start.body": `ルーター 2 台、上流 2 社、給電系統も二重化済み。transit（インターネット接続）を販売する準備が整いました。
 
-地元のホスティング会社が、もうすぐ引き合いを送ってきます。Mail アプリから見積もりを出してください。項目はポート速度、commit（最低保証帯域）、commit と burst（超過分）の Mbps 単価、契約期間、納期です。相場は 100 Mbps 未満で 1 Mbps あたり約 {m100, money}、500 Mbps までで {m500, money}、1 Gbps までで {m1000, money} です。高すぎれば他社に流れ、安すぎれば transit の仕入れで赤字になります。
+地元のホスティング会社が、もうすぐ引き合いを送ってきます。メールアプリから見積もりを出してください。項目はポート速度、commit（最低保証帯域）、commit と burst（超過分）の Mbps 単価、契約期間、納期です。相場は 100 Mbps 未満で 1 Mbps あたり約 {m100, money}、500 Mbps までで {m500, money}、1 Gbps までで {m1000, money} です。高すぎれば他社に流れ、安すぎれば transit の仕入れで赤字になります。
 仕入れ値は Upstream A が {aCommit} Mbps の commit で 1 Mbps あたり {aRate, money}（超過分 {aBurst, money}）、Upstream B が {bRate, money}（超過分 {bBurst, money}）です。
 
 Dana`,
@@ -30,7 +30,7 @@ Dana`,
   "mail.m3.live.subject": "Re: 販売開始 — {name} が開通",
   "mail.m3.live.body": `{name} のセッションが確立し、課金が始まりました。最初の請求書は来月 1 日に発行されます。{shown, select, yes {先方のプレフィックスは上流経由でも見えています。} other {ただ、上流にはまだ先方のプレフィックスが届いていません。自社の as-set に AS{asn} が含まれているか、r1 が {prefix4} と {prefix6} を上流へ広報しているかを確認してください。}}
 
-これからは引き合い、契約更新、障害、各種通知が次々と届きます。Mail と Tickets に注意しておいてください。
+これからは引き合い、契約更新、障害、各種通知が次々と届きます。メールとチケットに注意しておいてください。
 
 Dana`,
   "mail.m3.visible.subject": "世界中から見えるようになりました",
@@ -38,7 +38,7 @@ Dana`,
 
 {name}`,
   "mail.m3.invoice.subject": "最初の請求書：{bill}",
-  "mail.m3.invoice.body": `{name} に {month} か月目の請求書 {bill} を送りました。金額は {total, money} です（{commit} Mbps の commit に対し 95th percentile は {p95} Mbps）。詳細、P&L、現金の見通しは Finance で確認できます。
+  "mail.m3.invoice.body": `{name} に {month} か月目の請求書 {bill} を送りました。金額は {total, money} です（{commit} Mbps の commit に対し 95th percentile は {p95} Mbps）。詳細、P&L、現金の見通しは財務で確認できます。
 
 販売 → 開通 → 請求のサイクルが回り始めました。この調子でいきましょう。
 
