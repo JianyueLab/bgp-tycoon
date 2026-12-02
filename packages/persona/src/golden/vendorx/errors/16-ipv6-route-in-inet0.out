@@ -1,0 +1,4 @@
+line 1:
+[edit routing-options static]
+  '2001:db8:100::/48'
+    syntax error, expecting <ipv4-prefix>

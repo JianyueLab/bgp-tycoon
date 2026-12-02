@@ -22,7 +22,7 @@ export type Effect =
   | { kind: "clear" }
   | { kind: "exit" }
   /** `host.applied` changed; recompute the network. */
-  | { kind: "applied"; what: "networkd" | "bird" }
+  | { kind: "applied"; what: "networkd" | "bird" | "vendor-x" }
   | { kind: "trace"; dst: IpAddr; reached: boolean }
   /** `man`: show `text` in the terminal pager. */
   | { kind: "pager"; title: string; text: string };

@@ -1,0 +1,4 @@
+line 1:
+[edit interfaces xe-0/0/0 unit 0 family inet]
+  '198.51.100.300/31'
+    syntax error, expecting <ipv4-prefix>

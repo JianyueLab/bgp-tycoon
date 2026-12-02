@@ -1,0 +1,46 @@
+{
+  "hostname": "r3.city1",
+  "routerId": "203.0.113.3",
+  "interfaces": [
+    "xe-0/0/2 up mtu 1500 10.0.13.1/31 fd00:13::1/127",
+    "xe-0/0/3 up mtu 1500 10.0.23.1/31",
+    "lo up mtu 65536 203.0.113.3/32 2001:db8:100::3/128"
+  ],
+  "statics": [],
+  "ospf": [
+    {
+      "version": 2,
+      "areas": [
+        {
+          "id": "0.0.0.0",
+          "ifaces": [
+            "xe-0/0/2 cost 1",
+            "xe-0/0/3 cost 20",
+            "lo cost 0 passive"
+          ]
+        }
+      ]
+    },
+    {
+      "version": 3,
+      "areas": [
+        {
+          "id": "0.0.0.0",
+          "ifaces": [
+            "xe-0/0/2 cost 1",
+            "lo cost 0 passive"
+          ]
+        }
+      ]
+    }
+  ],
+  "bgp": null,
+  "originate": [
+    "10.0.13.0/31",
+    "10.0.23.0/31",
+    "203.0.113.3/32",
+    "2001:db8:100::3/128",
+    "fd00:13::/127"
+  ],
+  "originateOspf": true
+}

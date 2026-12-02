@@ -1,0 +1,94 @@
+{
+  "hostname": "r3.city1",
+  "routerId": "203.0.113.1",
+  "interfaces": [
+    "lo up mtu 65536 203.0.113.1/32"
+  ],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "clients-1",
+        "peer": "203.0.113.2 AS64512",
+        "source": "203.0.113.1",
+        "flags": [
+          "rr-client"
+        ],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = bgp"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      },
+      {
+        "name": "clients-2",
+        "peer": "203.0.113.3 AS64512",
+        "source": "203.0.113.1",
+        "flags": [
+          "rr-client"
+        ],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = bgp"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      },
+      {
+        "name": "mesh-1",
+        "peer": "203.0.113.9 AS64512",
+        "source": "203.0.113.1",
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "source = bgp"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "203.0.113.1/32"
+  ],
+  "originateOspf": false
+}

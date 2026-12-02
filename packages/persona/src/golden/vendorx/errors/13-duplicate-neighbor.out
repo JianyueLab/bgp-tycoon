@@ -1,0 +1,1 @@
+[edit protocols bgp group b] neighbor 198.51.100.0 is already configured in group a

@@ -1,0 +1,3 @@
+set protocols bgp group a type external
+set protocols bgp group a peer-as 64600
+set protocols bgp group a neighbor 198.51.100.0

@@ -1,0 +1,176 @@
+$ shwo version
+# noc@r3> shwo version
+        ^
+unknown command.
+$ show bgp nonsense
+# noc@r3> show bgp nonsense
+                 ^
+syntax error, expecting <command>.
+$ request system reboot
+# noc@r3> request system reboot
+'request' is not supported by the game
+$ show interfaces
+# noc@r3> show interfaces
+'show interfaces' without 'terse' is not supported by the game; use show interfaces terse
+$ ?
+# noc@r3> ?
+Possible completions:
+  configure
+  exit
+  help
+  ping
+  quit
+  show
+  traceroute
+$ show ?
+# noc@r3> show ?
+Possible completions:
+  bgp
+  configuration
+  interfaces
+  ospf
+  ospf3
+  route
+  system
+  version
+$ configure
+# noc@r3> configure
+Entering configuration mode
+
+[edit]
+$ set
+# noc@r3# set
+            ^
+syntax error, expecting <statement>.
+
+[edit]
+$ set protocols bgp grop x
+# noc@r3# set protocols bgp grop x
+[edit protocols bgp]
+  'grop'
+    syntax error, expecting <statement>
+
+[edit]
+$ set protocols isis
+# noc@r3# set protocols isis
+[edit protocols]
+  'isis'
+    not supported by the game
+
+[edit]
+$ set protocols bgp group x family mpls unicast
+# noc@r3# set protocols bgp group x family mpls unicast
+[edit protocols bgp group x]
+  'mpls'
+    syntax error, expecting <family>
+
+[edit]
+$ set interfaces xe-0/0/0 unit 3
+# noc@r3# set interfaces xe-0/0/0 unit 3
+[edit interfaces xe-0/0/0]
+  'unit 3'
+    not supported by the game
+
+[edit]
+$ set interfaces eth1 unit 0
+# noc@r3# set interfaces eth1 unit 0
+[edit interfaces]
+  'eth1'
+    syntax error, expecting <statement> or <interface-name>
+
+[edit]
+$ set protocols bgp group x type ?
+# noc@r3# set protocols bgp group x type ?
+Possible completions:
+  internal
+  external
+
+[edit]
+$ set protocols bgp group x ?
+# noc@r3# set protocols bgp group x ?
+Possible completions:
+  type                 Type of peer group
+  description          Text description
+  peer-as              Autonomous system number of the peer
+  local-address        Address of the local end of the session
+  import               Import policy chain
+  export               Export policy chain
+  multihop             eBGP peer is not directly connected
+  cluster              Act as a route reflector for this group (cluster id)
+  family               Protocol family
+  neighbor             Configure a neighbor
+
+[edit]
+$ set protocols b?
+# noc@r3# set protocols b?
+Possible completions:
+  bgp                  BGP
+
+[edit]
+$ set interfaces ?
+# noc@r3# set interfaces ?
+Possible completions:
+  <interface-name>     Interface name
+
+[edit]
+$ set policy-options policy-statement p term t from route-filter 10.0.0.0/8 ?
+# noc@r3# set policy-options policy-statement p term t from route-filter 10.0.0.0/8 ?
+Possible completions:
+  exact
+  longer
+  orlonger
+  upto
+  prefix-length-range
+
+[edit]
+$ set policy-options policy-statement p term t from route-filter 10.0.0.0/8 upto 24
+# noc@r3# set policy-options policy-statement p term t from route-filter 10.0.0.0/8 upto 24
+[edit policy-options policy-statement p term t from]
+  'upto'
+    syntax error, expecting <match-type>
+
+[edit]
+$ set policy-options as-path bad "64600 [0-9]+"
+# noc@r3# set policy-options as-path bad "64600 [0-9]+"
+[edit policy-options]
+  '64600 [0-9]+'
+    syntax error, expecting <regular-expression>
+
+[edit]
+$ edit protocols bgp group x type
+# noc@r3# edit protocols bgp group x type
+[edit protocols bgp group x]
+  'type'
+    syntax error, expecting <type>
+
+[edit]
+$ load merge terminal
+# noc@r3# load merge terminal
+'load' is not supported by the game
+
+[edit]
+$ frobnicate
+# noc@r3# frobnicate
+        ^
+unknown command.
+
+[edit]
+$ run show version
+# noc@r3# run show version
+Hostname: r3
+Model: vx-edge
+vendor-x OS 23.4R1
+
+[edit]
+$ run frobnicate
+# noc@r3# run frobnicate
+            ^
+unknown command.
+
+[edit]
+$ prot
+# noc@r3# prot
+        ^
+unknown command.
+
+[edit]

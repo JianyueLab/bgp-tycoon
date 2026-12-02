@@ -1,0 +1,16 @@
+# Policy chains, a neighbor's own export replacing the group's, multihop, and a family the neighbor lacks.
+set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set interfaces lo0 unit 0 family inet address 203.0.113.1/32
+set routing-options autonomous-system 64512
+set policy-options policy-statement mark then local-preference 120
+set policy-options policy-statement take then accept
+set policy-options policy-statement deny then reject
+set protocols bgp group peers type external
+set protocols bgp group peers multihop
+set protocols bgp group peers local-address 203.0.113.1
+set protocols bgp group peers import [ mark take ]
+set protocols bgp group peers export deny
+set protocols bgp group peers family inet6 unicast
+set protocols bgp group peers neighbor 192.0.2.10 peer-as 64800
+set protocols bgp group peers neighbor 192.0.2.11 peer-as 64801
+set protocols bgp group peers neighbor 192.0.2.11 export take

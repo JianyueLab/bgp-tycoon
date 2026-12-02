@@ -1,0 +1,7 @@
+set routing-options autonomous-system 64512
+set policy-options policy-statement p term t from community tagged
+set policy-options policy-statement p term t then accept
+set protocols bgp group a type external
+set protocols bgp group a peer-as 64600
+set protocols bgp group a import p
+set protocols bgp group a neighbor 198.51.100.0

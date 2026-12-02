@@ -1,0 +1,2 @@
+set routing-options autonomous-system 64512
+set protocols bgp grop upstream
