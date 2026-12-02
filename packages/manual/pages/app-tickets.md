@@ -36,7 +36,7 @@ A provisioning ticket is due on the contract's delivery day. A ticket past its S
 
 ## Faults
 
-A fault ticket describes a symptom, such as evening packet loss, an unreachable network or a session that keeps flapping, and lists two to four ways to handle it. Exactly one of them is right. Each has a hint: where to look in the [Terminal](app-terminal.md) or [Monitor](app-monitor.md) to tell whether it is the right one. Checking is up to you.
+A fault ticket describes a symptom, such as evening packet loss, an unreachable network or a session that keeps flapping, and lists two to four ways to handle it. Exactly one of them is right. Each has a hint: how to reason about the symptom and where you would look, in the [Terminal](app-terminal.md), [Monitor](app-monitor.md) or a portal, or what to ask the customer. The fault happens on the customer's side of the story; your own network does not change, so the hints are about method rather than what your graphs will show today.
 
 - **Do this** on the right option resolves the ticket and the customer thanks you.
 - A wrong option puts the ticket in **Waiting** for one or two working days, until the customer reports that it is still broken. The SLA keeps running while you wait.

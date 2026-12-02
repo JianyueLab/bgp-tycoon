@@ -234,3 +234,8 @@ test("customer outbound traffic alternates between the upstreams' networks", () 
     ["cust-c2", firstHost(UPSTREAM_B.specific4)],
   ]);
 });
+
+test("fault hints say where to look, not what the network shows (templates do not change the network)", () => {
+  const claims = /replies stop|is close to|spikes|far from full|are tiny|near its capacity|Established for days|points at an upstream/;
+  for (const f of Object.values(FAULTS)) for (const o of f.options) expect(`${f.id}/${o.id}: ${o.hint}`).not.toMatch(claims);
+});
