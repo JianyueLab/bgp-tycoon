@@ -126,4 +126,10 @@ describe("serialize", () => {
     const text = serialize(createGame(SEED, "hard")).replace(`"version":${GAME_VERSION}`, `"version":${GAME_VERSION + 1}`);
     expect(() => deserialize(text)).toThrow(/version/);
   });
+
+  test("rejects saves from before full-duplex links and 95th-percentile transit (version 1)", () => {
+    expect(GAME_VERSION).toBe(2);
+    const text = serialize(createGame(SEED, "hard")).replace(`"version":${GAME_VERSION}`, `"version":1`);
+    expect(() => deserialize(text)).toThrow("save version 1 is not supported (expected 2)");
+  });
 });

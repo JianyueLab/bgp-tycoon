@@ -1,9 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import type { Action } from "@bgp-tycoon/engine";
-import { money } from "../../format.ts";
+import { speedLabel, type Action } from "@bgp-tycoon/engine";
+import { mbps, money, rate } from "../../format.ts";
 import { act } from "../../store.ts";
-import type { Quote } from "../quote.ts";
+import type { Quote, TransitQuote } from "../quote.ts";
 import { modal } from "../uiState.ts";
 
 /** Sends `action`; resolves to the refusal text, or null when it applied. */
@@ -23,6 +23,25 @@ export function Cost({ quote, note }: { quote: Quote; note?: string }) {
       Setup <b>{money(quote.setup)}</b> · Monthly <b>{money(quote.monthly)}</b>
       {note ? <span class="dim"> · {note}</span> : null}
     </p>
+  );
+}
+
+/** Transit terms: port, commit and its cost, the burst rate, setup and monthly (commit plus circuit), and the bill estimated at a 95th percentile. */
+export function TransitCost({ quote, portMbps, commitMbps, p95Mbps }: { quote: TransitQuote; portMbps: number; commitMbps: number; p95Mbps: number }) {
+  return (
+    <>
+      <p class="cost">
+        Setup <b>{money(quote.setup)}</b> · Monthly <b>{money(quote.monthly)}</b>
+        <span class="dim"> · the commit plus the {quote.kind} circuit ({money(quote.circuitMonthly)})</span>
+      </p>
+      <p class="transit-terms">
+        Port <b>{speedLabel(portMbps)}</b> · Commit <b>{mbps(commitMbps)}</b> at {rate(quote.commitRate)}/Mbps = <b>{money(quote.commitCents)}</b>/month · Burst{" "}
+        <b>{rate(quote.burstRate)}/Mbps</b> on the 95th percentile above the commit
+      </p>
+      <p class="transit-estimate">
+        Estimated monthly bill at a 95th percentile of {mbps(Math.round(p95Mbps))}: <b>{money(quote.estimate)}</b>
+      </p>
+    </>
   );
 }
 

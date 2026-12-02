@@ -30,7 +30,7 @@ function scriptedYear(): { e: Engine; days: DayTiming[]; upDays: number } {
   const w = () => e.state.world;
   const city = cityOf(w(), home(e));
   const tier1 = w().ases.find((a) => a.kind === "tier1" && w().routers.some((r) => r.asn === a.asn && cityOf(w(), r) === city))!;
-  applyAction(e, { type: "orderTransit", provider: tier1.asn, router: home(e).id, mbps: 10_000 });
+  applyAction(e, { type: "orderTransit", provider: tier1.asn, router: home(e).id, portMbps: 10_000, commitMbps: 3000 });
   applyAction(e, { type: "joinIx", ix: w().ixes.find((x) => x.city === city)!.id, router: home(e).id, speedMbps: 10_000 });
   const days: DayTiming[] = [];
   let accepted = 0;

@@ -114,53 +114,72 @@ describe("forwarding", () => {
 });
 
 describe("traffic", () => {
-  test("each traversed link carries the flow's Mbps; latency is the sum of link latencies", () => {
+  test("each traversed link carries the flow's Mbps in its direction; latency is the sum of link latencies", () => {
     const { net } = line();
     const t = routeFlows(net, [{ src: 0, dst: parseIp("10.0.0.3"), mbps: 100 }]);
-    expect(t.linkLoads).toEqual([100, 100, 0]);
+    expect(t.linkLoads).toEqual([{ ab: 100, ba: 0 }, { ab: 100, ba: 0 }, { ab: 0, ba: 0 }]);
     expect(t.flows[0]).toMatchObject({ outcome: "delivered", offeredMbps: 100, deliveredMbps: 100 });
     expect(t.flows[0]!.latencyMs).toBeCloseTo(1.5, 9);
   });
 
-  test("capacity limits delivery; delivered + dropped = offered", () => {
+  test("full duplex: one direction saturated and the other idle loses nothing the other way", () => {
     const { net } = line();
     const t = routeFlows(net, [
+      { src: 0, dst: parseIp("10.0.0.3"), mbps: 1000 },
+      { src: 2, dst: parseIp("10.0.0.1"), mbps: 600 },
+    ]);
+    expect(t.linkLoads[0]).toEqual({ ab: 1000, ba: 600 });
+    expect(t.flows.map((f) => f.deliveredMbps)).toEqual([1000, 600]);
+    expect(t.droppedMbps).toBe(0);
+  });
+
+  test("capacity limits delivery per direction; delivered + dropped = offered", () => {
+    const { net } = line();
+    const t = routeFlows(net, [
+      { src: 0, dst: parseIp("10.0.0.3"), mbps: 800 },
       { src: 0, dst: parseIp("10.0.0.3"), mbps: 800 },
       { src: 2, dst: parseIp("10.0.0.1"), mbps: 800 },
       { src: 0, dst: parseIp("203.0.113.1"), mbps: 50 },
     ]);
-    expect(t.linkLoads[0]).toBe(1600);
-    expect(t.flows.map((f) => f.deliveredMbps)).toEqual([500, 500, 0]);
-    expect(t.flows[2]!.outcome).toBe("no-route");
-    expect([t.offeredMbps, t.deliveredMbps, t.droppedMbps]).toEqual([1650, 1000, 650]);
+    expect(t.linkLoads[0]).toEqual({ ab: 1600, ba: 800 });
+    expect(t.flows.map((f) => f.deliveredMbps)).toEqual([500, 500, 800, 0]);
+    expect(t.flows[3]!.outcome).toBe("no-route");
+    expect([t.offeredMbps, t.deliveredMbps, t.droppedMbps]).toEqual([2450, 1800, 650]);
   });
 
-  test("dropped flows load the links they crossed; a loop loads each link once", () => {
+  test("dropped flows load the links they crossed; a loop loads each link direction once", () => {
+    const zero = { ab: 0, ba: 0 };
     const partial = routeFlows(line().net, [{ src: 0, dst: parseIp("192.0.2.1"), mbps: 100 }]);
-    expect([partial.flows[0]!.outcome, partial.linkLoads]).toEqual(["no-route", [100, 0, 0]]);
+    expect([partial.flows[0]!.outcome, partial.linkLoads]).toEqual(["no-route", [{ ab: 100, ba: 0 }, zero, zero]]);
     const loop = routeFlows(line(true).net, [{ src: 0, dst: parseIp("192.0.2.1"), mbps: 100 }]);
-    expect([loop.flows[0]!.outcome, loop.linkLoads, loop.droppedMbps]).toEqual(["loop", [100, 0, 0], 100]);
+    expect([loop.flows[0]!.outcome, loop.linkLoads, loop.droppedMbps]).toEqual(["loop", [{ ab: 100, ba: 100 }, zero, zero], 100]);
   });
 
-  test("congestion above 70% adds 2 ms per 10 points", () => {
+  test("congestion above 70% adds 2 ms per 10 points, in the flow's direction only", () => {
     const { net } = line();
-    const t = routeFlows(net, [{ src: 0, dst: parseIp("10.0.0.3"), mbps: 800 }]);
-    // Link 0 is at 80% of 1000 Mbps: +2 ms on top of 0.5 + 1 ms.
+    const t = routeFlows(net, [{ src: 0, dst: parseIp("10.0.0.3"), mbps: 800 }, { src: 2, dst: parseIp("10.0.0.1"), mbps: 100 }]);
+    // Link 0 is at 80% of 1000 Mbps a→b: +2 ms on top of 0.5 + 1 ms. The way back is at 10%: no queueing.
     expect(t.flows[0]!.latencyMs).toBeCloseTo(3.5, 9);
     expect(t.flows[0]!.deliveredMbps).toBe(800);
+    expect(t.flows[1]!.latencyMs).toBeCloseTo(1.5, 9);
   });
 
-  test("IX ports are loaded on both sides of a crossing", () => {
+  test("IX ports are loaded out on the sender and in on the receiver", () => {
     const w = miniWorld({
       routers: [{ name: "a", asn: 65001, lo4: "10.0.0.1" }, { name: "b", asn: 65002, lo4: "10.0.0.2" }],
       ixes: [{ name: "IX", lan4: "198.18.0.0/24", lan6: "fd99::/64", members: [{ port: "a:eth0", v4: "198.18.0.10", v6: "fd99::10" }, { port: "b:eth0", v4: "198.18.0.20", v6: "fd99::20" }] }],
     });
-    const net = computeNetwork(w, compileAll(w, { a: "protocol static { ipv4; route 10.0.0.2/32 via 198.18.0.20; }" }));
-    const t = routeFlows(net, [{ src: 0, dst: parseIp("10.0.0.2"), mbps: 9000 }]);
+    const net = computeNetwork(w, compileAll(w, {
+      a: "protocol static { ipv4; route 10.0.0.2/32 via 198.18.0.20; }",
+      b: "protocol static { ipv4; route 10.0.0.1/32 via 198.18.0.10; }",
+    }));
+    const t = routeFlows(net, [{ src: 0, dst: parseIp("10.0.0.2"), mbps: 9000 }, { src: 1, dst: parseIp("10.0.0.1"), mbps: 5000 }]);
     expect(t.portLoads).toEqual([
-      { ix: 0, router: 0, iface: "eth0", mbps: 9000, capacityMbps: 10_000 },
-      { ix: 0, router: 1, iface: "eth0", mbps: 9000, capacityMbps: 10_000 },
+      { ix: 0, router: 0, iface: "eth0", inMbps: 5000, outMbps: 9000, capacityMbps: 10_000 },
+      { ix: 0, router: 1, iface: "eth0", inMbps: 9000, outMbps: 5000, capacityMbps: 10_000 },
     ]);
     expect(t.flows[0]!.latencyMs).toBeCloseTo(0.05 + 4, 9);
+    expect(t.flows[1]!.latencyMs).toBeCloseTo(0.05, 9);
+    expect(t.droppedMbps).toBe(0);
   });
 });

@@ -15,3 +15,8 @@ export function mbps(n: number): string {
 export function percent(permille: number): string {
   return `${(permille / 10).toFixed(1)}%`;
 }
+
+/** A per-Mbps rate in cents to dollars and cents: `$0.75`. */
+export function rate(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}

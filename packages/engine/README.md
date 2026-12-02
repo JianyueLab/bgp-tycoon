@@ -238,7 +238,7 @@ ports. Same inputs give a deep-equal result (routers by id, sessions by router a
 |BGP|`bgp.ts`|Per family and prefix, a worklist of speakers (routers and IX route servers) until no Adj-RIB-In changes; 64 rounds at most.|
 |Tables, FIB|`fib.ts`|Per prefix the route of highest preference (direct 240, static 200, OSPF 150, BGP 100; ties keep the earlier protocol). The FIB holds every selected usable route plus connected networks as the kernel knows them.|
 |Forwarding|`forward.ts`|Delivered at a router holding the address; else LPM and on to the layer-2 neighbour holding the next hop. Outcomes `delivered`, `no-route`, `blackhole`, `loop` (TTL 64), `down`.|
-|Traffic|`traffic.ts`|Flows → loads per link and IX port (both directions summed), delivered share = worst capacity/load on the path, latency = link latencies (+50 µs per IX crossing) + 2 ms per 10 points of utilisation above 70%. Dropped flows (no route, blackhole, loop, down) still load every link and port they crossed before the drop, as real packets do; a looping flow loads each link or port once.|
+|Traffic|`traffic.ts`|Flows → loads per direction (links are full duplex): `linkLoads[id] = { ab, ba }` (from end `a` to `b` and back), IX ports `inMbps`/`outMbps` (the sender's out, the receiver's in). A segment's utilisation is the load in the direction the flow travels over capacity; delivered share = worst capacity/load on the path, latency = link latencies (+50 µs per IX crossing) + 2 ms per 10 points of utilisation above 70%. `busierMbps` gives a link's busier direction (what the map, the router panel and transit billing use). Dropped flows (no route, blackhole, loop, down) still load every link and port they crossed before the drop, as real packets do; a looping flow loads each link direction or port side once.|
 
 ### Session state
 
@@ -317,7 +317,8 @@ no end state except bankruptcy. Plan: `plans/2026-12-01-bgp-tycoon-v2-05-game.md
 `GameState` (`state.ts`) is plain data: the world (player routers and links live in it, AS 64512), racks,
 owned routers, circuits, transit contracts, IX ports, peerings, customers, open offers, per-router config
 drafts and history, events, the ledger, the score history, the log, named RNG streams and `netVersion`.
-`serialize`/`deserialize` (`serialize.ts`, `GAME_VERSION = 1`) write it as JSON with addresses as text, so a
+`serialize`/`deserialize` (`serialize.ts`, `GAME_VERSION = 2`; version 1 saves, from before full-duplex links and
+95th-percentile transit, are rejected) write it as JSON with addresses as text, so a
 saved game survives `JSON.parse(JSON.stringify())`.
 
 An `Engine` (`engine.ts`) wraps the state with caches that are never saved: compiled configs by text, the
@@ -325,11 +326,12 @@ An `Engine` (`engine.ts`) wraps the state with caches that are never saved: comp
 changes configs, links or `ixDown` bumps `netVersion`; nothing else recomputes the network.
 
     const e = createEngine(seed, "easy");
-    applyAction(e, { type: "orderTransit", provider, router, mbps: 10_000 }); // throws ActionError
-    step(e);                                                                  // one day
+    applyAction(e, { type: "orderTransit", provider, router, portMbps: 10_000, commitMbps: 3000 }); // throws ActionError
+    step(e); // one day
 
-`step` (`day.ts`) runs, in order: RPKI unlock (day 365) → events expire and start → on bill days (30, 60, …)
-new offers, then bills and booked revenue → traffic and daily revenue accrual → score and churn → bankruptcy.
+`step` (`day.ts`) runs, in order: RPKI unlock (day 365) → events expire and start → transit samples → on bill days
+(30, 60, …) new offers, then bills and booked revenue → traffic and daily revenue accrual → score and churn →
+bankruptcy.
 `applyAction` runs on a copy of the state, so a rejected action leaves the state byte-identical; structural
 actions then regenerate counterpart AI configs and the player's configs per difficulty (`syncConfigs`).
 
@@ -339,16 +341,20 @@ actions then regenerate counterpart AI configs and the player's configs per diff
 |---|---|
 |`rentRack { datacenter }` / `releaseRack`|A rack holds up to 4 routers.|
 |`buyRouter { datacenter, model }` / `sellRouter`|Needs a rack with space; selling refunds 50%.|
-|`orderCircuit { a, b, mbps }` / `cancelCircuit`|Cross-connect, metro or long haul between two player routers, by location.|
+|`orderCircuit { a, b, mbps }` / `cancelCircuit`|Cross-connect, metro or long haul between two player routers, by location, at a speed of `PORT_SPEEDS_MBPS`.|
+|`resizeCircuit { circuit, mbps }`|A backbone circuit (link id) up or down, at once, no setup fee; the next bill charges the new monthly price. Interfaces keep their names.|
 |`joinIx { ix, router, speedMbps }` / `leaveIx`|10G or 100G port; a router elsewhere in the IX city pays a metro hop. Adds the route-server session.|
-|`orderTransit { provider, router, mbps }` / `cancelTransit`|Tier 1 or 2 with a router in the city; adds a link and a `p2c` relation and regenerates the provider's config.|
+|`orderTransit { provider, router, portMbps, commitMbps }` / `cancelTransit`|Tier 1 or 2 with a router in the city; a port of `PORT_SPEEDS_MBPS` (the link capacity) and a commit in 100 Mbps steps up to the port. Adds a link and a `p2c` relation and regenerates the provider's config.|
+|`resizeTransit { provider, portMbps?, commitMbps? }`|Changes the port, the commit or both, at once, no setup fee. The period's commit is billed pro rata by days; a new port re-sizes the link and the circuit price.|
 |`requestPeering { asn, via: { ix } \| { pni } }` / `cancelPeering`|Accepted by policy: open always, selective with ≥3 customers, restrictive with ≥10. PNI is a 10G circuit.|
 |`acceptOffer { offer, router }` / `declineOffer`|Wires the customer: link, `p2c` relation, regenerated customer config.|
 |`applyConfig { router, text }` / `rollbackConfig { router, index }`|Compiles with BIRD 2 (`roa_check` locked until RPKI unlocks); errors throw with diagnostics; history keeps 50 per router.|
 
-Interfaces on player routers are created on demand from the model's 10G and 100G ports; running out is an
-`ActionError`. Player infrastructure and customer links take addresses from the player's first `/24` and
-`/48`, transit links from the provider's range, IX ports from the LAN.
+Interfaces on player routers are created on demand from the model's ports: 10G ports run services up to 10G,
+fast ports (`ports100g`) any service up to the model's `fastPortMbps` (100G; 400G on the large model). A service
+up to 10G takes a 10G port, or a fast port once those are used; a faster one needs a fast port. An interface's
+`speedMbps` is the service speed. Running out is an `ActionError`. Player infrastructure and customer links take
+addresses from the player's first `/24` and `/48`, transit links from the provider's range, IX ports from the LAN.
 
 ### Balance
 
@@ -361,11 +367,21 @@ Money is in cents (`balance.ts`); recurring prices are per month, billed in full
 |Router|small $8,000 · medium $40,000 · large $180,000 (one-off; the starting router is free)|
 |Power|$0.225/kWh × model draw (150 / 450 / 1,500 W) × 720 h|
 |Cross-connect|$500 setup + $300|
-|Metro circuit|$1,000 setup + $2,250 per started 10G|
-|Long-haul circuit|$18 per km per started 10G|
+|Metro circuit|$1,000 setup + $2,250 per 10G unit|
+|Long-haul circuit|$18 per km per 10G unit|
 |IX port|10G $800 · 100G $3,500|
-|Transit|tier 1 $0.60/Mbps, tier 2 $1.00/Mbps on a commit of 30% of the ordered capacity|
+|Transit|commit × commit rate (tier 1 $0.60/Mbps, tier 2 $1.00/Mbps) + max(0, 95th percentile − commit) × burst rate (1.25 × commit rate); no port fee beyond the circuit|
 |Customers|each offer carries its own price, $1.50–$4.00/Mbps|
+
+Speeds (`PORT_SPEEDS_MBPS`): 1G, 10G, 25G, 40G, 100G, 400G. A 10G unit is a started 10G from 10G up and a
+fraction below (1G is a tenth).
+
+**Transit billing** (`billing.ts`): every day the transit link's load in its busier direction (at most the port)
+is sampled. On a bill day the samples of the period are sorted descending, the top `floor(n × 5%)` dropped
+and the next one is the 95th percentile: with 30 samples one spike day is free. The commit is billed pro rata by
+days at each commit of the period (a contract ordered mid-period pays a full month, like every other asset); the
+burst compares the 95th percentile with that day-weighted commit. Ledger lines: `Transit commit` and
+`Transit burst (95th: N Mbps)`.
 
 **Traffic** (`traffic.ts`): every content and hosting AS sends to every eyeball AS. Per-AS volumes are drawn
 once (2–12 Gbps; hosting a quarter) and grow 2% per month; 30% of each flow is IPv6. A customer adds its

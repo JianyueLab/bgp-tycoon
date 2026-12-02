@@ -102,7 +102,7 @@ describe("router panel", () => {
     const home = w.routers[playerIds()[0]!]!;
     const city = w.datacenters[home.datacenter]!.city;
     const provider = w.ases.find((x) => (x.kind === "tier1" || x.kind === "tier2") && w.routers.some((r) => r.asn === x.asn && w.datacenters[r.datacenter]!.city === city))!;
-    await act({ type: "orderTransit", provider: provider.asn, router: home.id, mbps: 1000 });
+    await act({ type: "orderTransit", provider: provider.asn, router: home.id, portMbps: 1000, commitMbps: 500 });
     store.selectedRouter.value = home.id;
     render(<RouterPanel />, root);
     await flush();
@@ -111,6 +111,34 @@ describe("router panel", () => {
     expect(rows[0]!.textContent).toContain(`AS${provider.asn}`);
     const views = store.view.value!.sessions.filter((x) => x.router === home.id);
     expect(rows[0]!.textContent).toContain(views[0]!.state);
+  });
+
+  test("transit and circuit rows: terms, load, the running 95th percentile, and Resize opens the modal", async () => {
+    const w = engine().state.world;
+    const home = w.routers[playerIds()[0]!]!;
+    const city = w.datacenters[home.datacenter]!.city;
+    const provider = w.ases.find((x) => (x.kind === "tier1" || x.kind === "tier2") && w.routers.some((r) => r.asn === x.asn && w.datacenters[r.datacenter]!.city === city))!;
+    await act({ type: "orderTransit", provider: provider.asn, router: home.id, portMbps: 10_000, commitMbps: 1000 });
+    await act({ type: "buyRouter", datacenter: home.datacenter, model: "small" });
+    await act({ type: "orderCircuit", a: home.id, b: playerIds()[1]!, mbps: 1000 });
+    // Thirty days of samples with one spike: the spike is not the 95th percentile.
+    engine().state.contracts[0]!.samples = [...new Array<number>(29).fill(1200), 9000];
+    store.setSpeed(0);
+    store.selectedRouter.value = home.id;
+    render(<Layout />, root);
+    await flush();
+    const transit = root.querySelector(".router-panel table.transit tbody tr")!.textContent!;
+    expect(transit).toContain(`AS${provider.asn}`);
+    expect(transit).toContain("1 Gbps commit / 10G port");
+    expect(transit).toContain("1.2 Gbps");
+    const circuit = root.querySelector(".router-panel table.circuits tbody tr")!.textContent!;
+    expect(circuit).toContain("1G");
+    const resize = [...root.querySelectorAll(".router-panel table.transit button")].find((b) => b.textContent === "Resize") as HTMLButtonElement;
+    resize.click();
+    await flush();
+    expect(modal.value).toBe("resize");
+    expect(root.querySelector('[role="dialog"]')!.getAttribute("aria-label")).toBe(`Resize transit from AS${provider.asn}`);
+    expect(root.querySelector(".transit-estimate")!.textContent).toContain("95th percentile of 1.2 Gbps");
   });
 
   test("Open config / Open terminal switch the bottom tab; Sell needs a confirm", async () => {

@@ -1,5 +1,5 @@
 import { BANKRUPT_DAYS, MONTH_DAYS, RPKI_UNLOCK_DAY } from "./balance.ts";
-import { billingPhase } from "./billing.ts";
+import { billingPhase, transitSamplePhase } from "./billing.ts";
 import type { Engine } from "./engine.ts";
 import { ActionError } from "./errors.ts";
 import { eventsPhase } from "./events.ts";
@@ -13,8 +13,8 @@ import { trafficPhase } from "./traffic.ts";
  * reads and writes `e.state`; it may call `netOf(e)` / `derive(e, …)` for derived data. A phase that changes the
  * network bumps `state.netVersion`; one that changes relations or links (churn) runs `syncConfigs` with its changes.
  *
- * Order (plan 5 architecture): unlocks → events expire and start → on bill days offers, then bills → traffic and
- * revenue accrual → score and churn → bankruptcy.
+ * Order (plan 5 architecture): unlocks → events expire and start → transit samples → on bill days offers, then
+ * bills → traffic and revenue accrual → score and churn → bankruptcy.
  */
 export interface DayPhase { name: string; run(e: Engine): void }
 
@@ -54,6 +54,8 @@ export const DAY_PHASES: readonly DayPhase[] = [
   unlockPhase,
   // Expire and start events.
   eventsPhase,
+  // Today's transit load (with today's events), before a bill day bills the period.
+  transitSamplePhase,
   // Bill days: new offers (from the score so far), then bills and booked revenue.
   offersPhase,
   billingPhase,

@@ -6,9 +6,19 @@ export const mapMode = signal<MapMode>("world");
 export type BottomTab = "config" | "terminal" | "log" | "bills" | "score";
 export const bottomTab = signal<BottomTab>("config");
 
-export type ModalId = "rack" | "router" | "circuit" | "ix" | "transit" | "peering" | "offers" | "save";
-/** The open modal (a build modal or Save), null when none. */
+export type ModalId = "rack" | "router" | "circuit" | "ix" | "transit" | "peering" | "offers" | "save" | "resize";
+/** The open modal (a build modal, Resize or Save), null when none. */
 export const modal = signal<ModalId | null>(null);
+
+/** What the Resize modal changes: a transit contract (by provider) or a backbone circuit (by link id). */
+export type ResizeTarget = { kind: "transit"; provider: number } | { kind: "circuit"; link: number };
+export const resizeTarget = signal<ResizeTarget | null>(null);
+
+/** Opens the Resize modal for `target`. */
+export function openResize(target: ResizeTarget): void {
+  resizeTarget.value = target;
+  modal.value = "resize";
+}
 
 export function toggleMapMode(): void {
   mapMode.value = mapMode.value === "world" ? "network" : "world";

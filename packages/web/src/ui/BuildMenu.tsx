@@ -8,7 +8,8 @@ import { OrderCircuit } from "./modals/OrderCircuit.tsx";
 import { OrderTransit } from "./modals/OrderTransit.tsx";
 import { RentRack } from "./modals/RentRack.tsx";
 import { RequestPeering } from "./modals/RequestPeering.tsx";
-import { modal, type ModalId } from "./uiState.ts";
+import { Resize } from "./modals/Resize.tsx";
+import { modal, resizeTarget, type ModalId } from "./uiState.ts";
 
 const ENTRIES: readonly { id: ModalId; label: string; body: FunctionComponent }[] = [
   { id: "rack", label: "Rent rack", body: RentRack },
@@ -51,9 +52,10 @@ export function BuildMenu() {
   );
 }
 
-/** The open build modal; keyed so reopening starts from fresh choices. */
+/** The open build or Resize modal; keyed so reopening starts from fresh choices. */
 export function BuildModal() {
   const id = modal.value;
+  if (id === "resize") return <Resize key={JSON.stringify(resizeTarget.value)} />;
   const entry = ENTRIES.find((e) => e.id === id);
   if (!entry) return null;
   const Body = entry.body;

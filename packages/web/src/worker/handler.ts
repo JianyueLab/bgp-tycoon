@@ -3,6 +3,7 @@ import type { World } from "@bgp-tycoon/core";
 import {
   ActionError,
   applyAction,
+  busierMbps,
   compileOptions,
   createEngine,
   deserialize,
@@ -32,9 +33,9 @@ export interface Handler {
   readonly engine: Engine | null;
 }
 
-/** What `world` messages track: routers, links and IX memberships, not configs or link state. */
+/** What `world` messages track: routers, links (with capacities, which resizes change) and IX memberships, not configs or link state. */
 function structureKey(w: World): string {
-  return `${w.routers.map((r) => `${r.hostname}/${r.interfaces.length}`).join(",")}|${w.links.length}|${w.ixMembers.length}|${w.relations.length}`;
+  return `${w.routers.map((r) => `${r.hostname}/${r.interfaces.length}`).join(",")}|${w.links.map((l) => l.capacityMbps).join(",")}|${w.ixMembers.length}|${w.relations.length}`;
 }
 
 /** The last month whose bill day has passed, itemised; month 1 so far before the first bill. `day` is `state.day`. */
@@ -68,12 +69,17 @@ export function buildView(e: Engine, speed: Speed): View {
   const links: LinkView[] = w.links
     .filter((l) => mine(l.a.router) || mine(l.b.router))
     .map((l) => {
-      const mbps = result.linkLoads[l.id] ?? 0;
-      return { id: l.id, up: l.up, mbps, capacityMbps: l.capacityMbps, util: l.capacityMbps > 0 ? mbps / l.capacityMbps : 0 };
+      const load = result.linkLoads[l.id] ?? { ab: 0, ba: 0 };
+      const mbps = busierMbps(load);
+      const { ab, ba } = load;
+      return { id: l.id, up: l.up, ab, ba, mbps, capacityMbps: l.capacityMbps, util: l.capacityMbps > 0 ? mbps / l.capacityMbps : 0 };
     });
   const ports: PortView[] = result.portLoads
     .filter((p) => mine(p.router))
-    .map((p) => ({ ix: p.ix, router: p.router, iface: p.iface, mbps: p.mbps, capacityMbps: p.capacityMbps, util: p.capacityMbps > 0 ? p.mbps / p.capacityMbps : 0 }));
+    .map((p) => {
+      const mbps = Math.max(p.inMbps, p.outMbps);
+      return { ix: p.ix, router: p.router, iface: p.iface, inMbps: p.inMbps, outMbps: p.outMbps, mbps, capacityMbps: p.capacityMbps, util: p.capacityMbps > 0 ? mbps / p.capacityMbps : 0 };
+    });
   const sessions: SessionView[] = net.sessions
     .filter((x) => mine(x.router))
     .map((x) => ({

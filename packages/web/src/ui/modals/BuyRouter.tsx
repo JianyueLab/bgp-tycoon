@@ -39,7 +39,7 @@ export function BuyRouter() {
         </select>
       </Field>
       <p class="dim">
-        {m.ports10g} × 10G, {m.ports100g} × 100G · {m.maxRoutes.toLocaleString("en-US")} routes · {m.powerW} W
+        {m.ports10g} × 10G, {m.ports100g} × {m.fastPortMbps / 1000}G · {m.maxRoutes.toLocaleString("en-US")} routes · {m.powerW} W
       </p>
       <Cost quote={routerQuote(model)} note="monthly is power" />
     </Modal>

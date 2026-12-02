@@ -4,8 +4,8 @@ import { infra4, infra6 } from "../world/ases.ts";
 import { cityDistanceKm } from "../world/geo.ts";
 import { applyAction } from "./actions.ts";
 import { METRO_SETUP, routerPowerMonthly, XCONNECT_MONTHLY, XCONNECT_SETUP } from "./balance.ts";
-import { createEngine, type Engine } from "./engine.ts";
-import { cityOf, expectConsistentWorld, expectRejected, home, playerRouters, routerIn } from "./testkit.ts";
+import { createEngine, netOf, type Engine } from "./engine.ts";
+import { cityOf, downPlayerSessions, expectConsistentWorld, expectRejected, home, playerRouters, routerIn } from "./testkit.ts";
 
 const SEED = "infra-0";
 const fresh = () => createEngine(SEED, "hard");
@@ -145,10 +145,13 @@ describe("circuits", () => {
     const a = routerIn(e, d1);
     const b = routerIn(e, d2);
     const cash = e.state.cash;
-    applyAction(e, { type: "orderCircuit", a: a.id, b: b.id, mbps: 20_000 });
-    expect(e.state.circuits.at(-1)).toMatchObject({ kind: "metro", mbps: 20_000, setupCents: METRO_SETUP, monthlyCents: 450_000 });
+    applyAction(e, { type: "orderCircuit", a: a.id, b: b.id, mbps: 25_000 });
+    expect(e.state.circuits.at(-1)).toMatchObject({ kind: "metro", mbps: 25_000, setupCents: METRO_SETUP, monthlyCents: 3 * 225_000 });
     expect(e.state.world.links.at(-1)).toMatchObject({ kind: "metro", latencyUs: 500 });
     expect(e.state.cash).toBe(cash - METRO_SETUP);
+    // 1G costs a tenth of a 10G unit.
+    applyAction(e, { type: "orderCircuit", a: a.id, b: b.id, mbps: 1000 });
+    expect(e.state.circuits.at(-1)).toMatchObject({ kind: "metro", mbps: 1000, monthlyCents: 22_500 });
   });
 
   test("a long-haul circuit is priced by map distance and started 10G units, without a setup fee", () => {
@@ -158,13 +161,13 @@ describe("circuits", () => {
     const far = w.datacenters.find((d) => d.city !== cityOf(w, h))!;
     const r = routerIn(e, far.id);
     const cash = e.state.cash;
-    applyAction(e, { type: "orderCircuit", a: h.id, b: r.id, mbps: 15_000 });
+    applyAction(e, { type: "orderCircuit", a: h.id, b: r.id, mbps: 25_000 });
     const km = cityDistanceKm(w.cities[cityOf(w, h)]!, w.cities[far.city]!);
-    expect(e.state.circuits.at(-1)).toMatchObject({ kind: "longhaul", km, setupCents: 0, monthlyCents: Math.round(1800 * km) * 2 });
+    expect(e.state.circuits.at(-1)).toMatchObject({ kind: "longhaul", km, setupCents: 0, monthlyCents: Math.round(1800 * km) * 3 });
     expect(e.state.world.links.at(-1)).toMatchObject({ kind: "longhaul", latencyUs: Math.round(km * 10) });
     expect(e.state.cash).toBe(cash);
-    // A link above 10G takes a 100G port.
-    expect(iface(e.state.world.routers[h.id]!, "eth0").speedMbps).toBe(15_000);
+    // A link above 10G takes a 100G port, running at 25G.
+    expect(iface(e.state.world.routers[h.id]!, "eth0").speedMbps).toBe(25_000);
   });
 
   test("ports run out: 8 × 10G on a small router, no 100G port", () => {
@@ -192,6 +195,18 @@ describe("circuits", () => {
     expectRejected(e, () => applyAction(e, { type: "orderCircuit", a: h.id, b: big.id, mbps: 10_000 }), /no free 10G port/);
   });
 
+  test("400G needs a large router at both ends; a medium has no port for it", () => {
+    const e = fresh();
+    const h = home(e);
+    e.state.cash = 100_000_000;
+    applyAction(e, { type: "buyRouter", datacenter: h.datacenter, model: "large" });
+    applyAction(e, { type: "buyRouter", datacenter: h.datacenter, model: "large" });
+    const [b1, b2] = playerRouters(e.state.world).filter((r) => r.model === "large");
+    expectRejected(e, () => applyAction(e, { type: "orderCircuit", a: h.id, b: b1!.id, mbps: 400_000 }), /has no port for 400G \(medium: 24 × 10G, 4 × 100G\)/);
+    applyAction(e, { type: "orderCircuit", a: b1!.id, b: b2!.id, mbps: 400_000 });
+    expect(e.state.world.links.at(-1)!.capacityMbps).toBe(400_000);
+  });
+
   test("circuit rejections", () => {
     const e = fresh();
     const h = home(e);
@@ -201,7 +216,7 @@ describe("circuits", () => {
     expectRejected(e, () => applyAction(e, { type: "orderCircuit", a: h.id, b: 9999, mbps: 10_000 }), /not one of your routers/);
     applyAction(e, { type: "buyRouter", datacenter: h.datacenter, model: "small" });
     const r = playerRouters(e.state.world)[1]!;
-    for (const mbps of [0, 150, 200_000, 1.5]) expectRejected(e, () => applyAction(e, { type: "orderCircuit", a: h.id, b: r.id, mbps }), /Capacity/);
+    for (const mbps of [0, 150, 5000, 200_000, 1.5]) expectRejected(e, () => applyAction(e, { type: "orderCircuit", a: h.id, b: r.id, mbps }), /Capacity/);
     e.state.cash = 0;
     expectRejected(e, () => applyAction(e, { type: "orderCircuit", a: h.id, b: r.id, mbps: 10_000 }), /Not enough cash/);
     expectRejected(e, () => applyAction(e, { type: "cancelCircuit", link: 0 }), /not one of your circuits/);
@@ -230,6 +245,68 @@ describe("circuits", () => {
     expect(iface(e.state.world.routers[h.id]!, "eth0").v4).toEqual(firstAddr);
     expect(e.state.world.routers[h.id]!.interfaces.map((i) => i.name)).toEqual(["lo", "eth0", "eth1"]);
     expectConsistentWorld(e.state.world);
+  });
+});
+
+describe("circuit resize", () => {
+  /** Home (medium) and a second medium router with a long-haul circuit between them. */
+  function setup() {
+    const e = fresh();
+    const w = e.state.world;
+    const h = home(e);
+    const far = w.datacenters.find((d) => d.city !== cityOf(w, h))!;
+    const r = routerIn(e, far.id, "medium");
+    applyAction(e, { type: "orderCircuit", a: h.id, b: r.id, mbps: 10_000 });
+    return { e, link: e.state.world.links.at(-1)!, h, r };
+  }
+
+  test("up to 100G: new capacity and interface speeds, same interface names, new monthly price, no setup fee", () => {
+    const { e, link } = setup();
+    const cash = e.state.cash;
+    const version = e.state.netVersion;
+    const km = e.state.circuits[0]!.km;
+    applyAction(e, { type: "resizeCircuit", circuit: link.id, mbps: 100_000 });
+    const w = e.state.world;
+    const now = w.links[link.id]!;
+    expect(now.capacityMbps).toBe(100_000);
+    expect([now.a.iface, now.b.iface]).toEqual([link.a.iface, link.b.iface]);
+    expect(iface(w.routers[now.a.router]!, now.a.iface).speedMbps).toBe(100_000);
+    expect(iface(w.routers[now.b.router]!, now.b.iface).speedMbps).toBe(100_000);
+    expect(e.state.circuits[0]).toMatchObject({ mbps: 100_000, monthlyCents: Math.round(1800 * km) * 10 });
+    expect(e.state.cash).toBe(cash);
+    expect(e.state.netVersion).toBeGreaterThan(version);
+    applyAction(e, { type: "resizeCircuit", circuit: link.id, mbps: 1000 });
+    expect(e.state.circuits[0]).toMatchObject({ mbps: 1000, monthlyCents: Math.round(Math.round(1800 * km) / 10) });
+    expect(downPlayerSessions(e, netOf(e))).toEqual([]);
+    expectConsistentWorld(e.state.world);
+  });
+
+  test("port shortage, bad speeds and non-backbone circuits are rejected with the state unchanged", () => {
+    const { e, link, h, r } = setup();
+    // Fill the four 100G ports of the home router.
+    const w = e.state.world;
+    const other = w.datacenters.find((d) => d.city !== cityOf(w, h) && d.id !== r.datacenter)!;
+    const x = routerIn(e, other.id, "large");
+    for (let k = 0; k < 4; k++) applyAction(e, { type: "orderCircuit", a: h.id, b: x.id, mbps: 40_000 });
+    expectRejected(e, () => applyAction(e, { type: "resizeCircuit", circuit: link.id, mbps: 25_000 }), /no free 100G port/);
+    expectRejected(e, () => applyAction(e, { type: "resizeCircuit", circuit: link.id, mbps: 400_000 }), /no port for 400G/);
+    expectRejected(e, () => applyAction(e, { type: "resizeCircuit", circuit: link.id, mbps: 5000 }), /Capacity/);
+    expectRejected(e, () => applyAction(e, { type: "resizeCircuit", circuit: link.id, mbps: 10_000 }), /already 10000 Mbps/);
+    expectRejected(e, () => applyAction(e, { type: "resizeCircuit", circuit: 0, mbps: 10_000 }), /not one of your circuits/);
+    // Shrinking one 40G circuit to 10G frees a 100G port for the long-haul one.
+    const fat = e.state.circuits.find((c) => c.mbps === 40_000)!;
+    applyAction(e, { type: "resizeCircuit", circuit: fat.link, mbps: 10_000 });
+    applyAction(e, { type: "resizeCircuit", circuit: link.id, mbps: 25_000 });
+    expect(e.state.world.links[link.id]!.capacityMbps).toBe(25_000);
+  });
+
+  test("transit circuits resize through the contract", () => {
+    const e = fresh();
+    const w = e.state.world;
+    const h = home(e);
+    const provider = w.ases.find((a) => (a.kind === "tier1" || a.kind === "tier2") && w.routers.some((x) => x.asn === a.asn && cityOf(w, x) === cityOf(w, h)))!;
+    applyAction(e, { type: "orderTransit", provider: provider.asn, router: h.id, portMbps: 10_000, commitMbps: 1000 });
+    expectRejected(e, () => applyAction(e, { type: "resizeCircuit", circuit: e.state.contracts[0]!.link, mbps: 25_000 }), /resize the transit contract/);
   });
 });
 

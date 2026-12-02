@@ -47,18 +47,30 @@ export function placement(w: World, a: Router, b: Router): { kind: LinkKind; lat
 }
 
 /**
- * Throws unless `r` has a free port for one more interface of `speedMbps`. Links up to 10G take a 10G port, or a
- * 100G port when the 10G ones are used up; faster links take a 100G port. AI routers are not limited.
+ * Why `r` has no free port for one more service of `speedMbps`, or null when it has one. A port runs any speed up to
+ * its maximum: services up to 10G take a 10G port, or a fast port when the 10G ones are used up; faster services take
+ * a fast port (up to the model's `fastPortMbps`). AI routers are not limited. `except`: an interface whose port is
+ * being re-sized, counted as free. The UI offers only speeds without a problem.
  */
-export function checkPort(w: World, r: Router, speedMbps: number): void {
-  if (r.asn !== w.playerAsn) return;
+export function portProblem(w: World, r: Router, speedMbps: number, except: string | null = null): string | null {
+  if (r.asn !== w.playerAsn) return null;
   const model = ROUTER_MODELS[r.model];
-  const used = r.interfaces.filter((i) => i.name !== "lo");
+  const fastName = `${model.fastPortMbps / 1000}G`;
+  const ports = `${model.id}: ${model.ports10g} × 10G, ${model.ports100g} × ${fastName}`;
+  if (speedMbps > model.fastPortMbps) return `${r.hostname} has no port for ${speedMbps / 1000}G (${ports})`;
+  const used = r.interfaces.filter((i) => i.name !== "lo" && i.name !== except);
   const slow = used.filter((i) => i.speedMbps <= PORT_10G_MBPS).length + (speedMbps <= PORT_10G_MBPS ? 1 : 0);
   const fast = used.filter((i) => i.speedMbps > PORT_10G_MBPS).length + (speedMbps > PORT_10G_MBPS ? 1 : 0);
   if (fast > model.ports100g || slow > model.ports10g + model.ports100g - fast) {
-    reject(`${r.hostname} has no free ${speedMbps > PORT_10G_MBPS ? "100G" : "10G"} port (${model.id}: ${model.ports10g} × 10G, ${model.ports100g} × 100G)`);
+    return `${r.hostname} has no free ${speedMbps > PORT_10G_MBPS ? fastName : "10G"} port (${ports})`;
   }
+  return null;
+}
+
+/** Throws the `portProblem`, if any. */
+export function checkPort(w: World, r: Router, speedMbps: number, except: string | null = null): void {
+  const problem = portProblem(w, r, speedMbps, except);
+  if (problem !== null) reject(problem);
 }
 
 /** Lowest unused `ethN` name. */
@@ -149,6 +161,19 @@ export function addLink(s: GameState, aId: number, bId: number, capacityMbps: nu
   const link: Link = { id, kind, a: { router: a.id, iface: ia }, b: { router: b.id, iface: ib }, capacityMbps, latencyUs, up: true };
   w.links.push(link);
   return link;
+}
+
+/**
+ * Changes a link's capacity and the speed of both its interfaces. Each player end must have a port for the new speed
+ * once its current one is freed (`checkPort`); a router's ports are counted by speed, not named, so an interface
+ * moving from a 10G to a 100G port keeps its name and addresses and no config needs to change.
+ */
+export function resizeLink(s: GameState, id: number, capacityMbps: number): void {
+  const w = s.world;
+  const link = w.links[id] ?? reject(`No link ${id}`);
+  for (const end of [link.a, link.b]) checkPort(w, routerOf(w, end.router), capacityMbps, end.iface);
+  link.capacityMbps = capacityMbps;
+  for (const end of [link.a, link.b]) routerOf(w, end.router).interfaces.find((i) => i.name === end.iface)!.speedMbps = capacityMbps;
 }
 
 /** Joins `router` to IX `ix` with a port of `speedMbps` and the next free LAN addresses. */

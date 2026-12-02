@@ -1,9 +1,9 @@
 import type { RouterModelId } from "@bgp-tycoon/core";
-import { acceptOffer, cancelPeering, cancelTransit, declineOffer, orderTransit, requestPeering } from "./commercial.ts";
+import { acceptOffer, cancelPeering, cancelTransit, declineOffer, orderTransit, requestPeering, resizeTransit } from "./commercial.ts";
 import { applyConfig, rollbackConfig, syncConfigs } from "./configs.ts";
 import type { Engine } from "./engine.ts";
 import { ActionError } from "./errors.ts";
-import { buyRouter, cancelCircuit, joinIx, leaveIx, orderCircuit, releaseRack, rentRack, sellRouter } from "./infra.ts";
+import { buyRouter, cancelCircuit, joinIx, leaveIx, orderCircuit, releaseRack, rentRack, resizeCircuit, sellRouter } from "./infra.ts";
 import type { Change } from "./player-configs.ts";
 import type { GameState } from "./state.ts";
 
@@ -15,9 +15,13 @@ export type Action =
   | { type: "sellRouter"; router: number }
   | { type: "orderCircuit"; a: number; b: number; mbps: number }
   | { type: "cancelCircuit"; link: number }
+  /** `circuit`: the link id of a backbone circuit. */
+  | { type: "resizeCircuit"; circuit: number; mbps: number }
   | { type: "joinIx"; ix: number; router: number; speedMbps: number }
   | { type: "leaveIx"; ix: number; router: number }
-  | { type: "orderTransit"; provider: number; router: number; mbps: number }
+  | { type: "orderTransit"; provider: number; router: number; portMbps: number; commitMbps: number }
+  /** Changes the port, the commit or both (at least one). */
+  | { type: "resizeTransit"; provider: number; portMbps?: number; commitMbps?: number }
   | { type: "cancelTransit"; provider: number }
   | { type: "requestPeering"; asn: number; via: { ix: number } | { pni: number } }
   | { type: "cancelPeering"; asn: number }
@@ -36,10 +40,12 @@ const HANDLERS: { [T in Action["type"]]: Handler<T> } = {
   sellRouter,
   orderCircuit,
   cancelCircuit,
+  resizeCircuit,
   joinIx,
   leaveIx,
   orderTransit,
   cancelTransit,
+  resizeTransit,
   requestPeering,
   cancelPeering,
   acceptOffer,

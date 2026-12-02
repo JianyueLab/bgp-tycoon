@@ -14,7 +14,7 @@ import { LOG_CAP, RACK_MONTHLY, routerPowerMonthly, START_CASH } from "./balance
  * the ones after it. Every field below that holds a router or link id is remapped by `remapIds` in `topology.ts`;
  * a new field holding such ids must be added there.
  */
-export const GAME_VERSION = 1;
+export const GAME_VERSION = 2;
 
 export type Difficulty = "easy" | "normal" | "hard";
 
@@ -26,8 +26,17 @@ export interface OwnedRouter { router: number; since: number; purchaseCents: num
 export type CircuitPurpose = "backbone" | "transit" | "peering";
 /** A link (in `world.links`) the player pays for. `km` is the map distance (long haul only, else 0). */
 export interface Circuit { link: number; kind: LinkKind; purpose: CircuitPurpose; mbps: number; km: number; since: number; setupCents: number; monthlyCents: number }
-/** Transit bought from `provider` over `link` (player end on `router`); billed on `commitMbps`. */
-export interface TransitContract { provider: number; router: number; link: number; mbps: number; commitMbps: number; centsPerMbps: number; since: number; monthlyCents: number }
+/**
+ * Transit bought from `provider` over `link` (player end on `router`): a port of `portMbps` (the link capacity) with
+ * `commitMbps` committed, billed at `commitRate` plus the 95th percentile of `samples` above the commit at
+ * `burstRate` (cents per Mbps per month). `samples`: the link's busier-direction load (Mbps, at most the port) of
+ * each day of the current billing period. `commits`: the commit from day `from` on, oldest first; the first entry
+ * covers the period from its start. Both reset on the bill day.
+ */
+export interface TransitContract {
+  provider: number; router: number; link: number; portMbps: number; commitMbps: number; commitRate: number; burstRate: number; since: number;
+  samples: number[]; commits: { from: number; commitMbps: number }[];
+}
 /** An IX port on `router`; `metro` when the router reaches the IX datacenter over a metro hop (billed in `monthlyCents`). */
 export interface IxPort { ix: number; router: number; iface: string; speedMbps: number; metro: boolean; since: number; setupCents: number; monthlyCents: number }
 /** An accepted bilateral peering: over an IX both are members of, or over a private interconnect `link`. */

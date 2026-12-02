@@ -3,8 +3,11 @@ import { formatIp, formatPrefix, type Router, type World } from "@bgp-tycoon/cor
 import { regenerateRouterConfig } from "../world/configs/ai.ts";
 import { generateWorld } from "../world/generate.ts";
 import { applyAction } from "./actions.ts";
+import { step } from "./day.ts";
 import { createEngine, netOf, type Engine } from "./engine.ts";
 import { addOffer, cityOf, connectedRouterIn, downPlayerSessions, expectConsistentWorld, expectRejected, home, kindOf } from "./testkit.ts";
+import { deserialize, serialize } from "./serialize.ts";
+import { trafficOf } from "./traffic.ts";
 
 const SEED = "commercial-0";
 const conf = (w: World, id: number) => w.routers[id]!.configs["bird.conf"]!;
@@ -42,17 +45,20 @@ describe("transit", () => {
   const e = createEngine(SEED, "easy");
   const h = home(e);
   const provider = providersNear(e.state.world, h, "tier1")[0]!;
-  applyAction(e, { type: "orderTransit", provider, router: h.id, mbps: 10_000 });
+  applyAction(e, { type: "orderTransit", provider, router: h.id, portMbps: 10_000, commitMbps: 3000 });
   const w = e.state.world;
 
-  test("adds a link, a p2c relation, a transit circuit and a contract billed on a 30% commit", () => {
+  test("adds a link at the port speed, a p2c relation, a transit circuit and a contract with commit and burst rates", () => {
     const link = w.links.at(-1)!;
     const pr = w.routers[link.a.router]!;
     expect(pr.asn).toBe(provider);
     expect(link.b).toEqual({ router: h.id, iface: "eth0" });
     expect(cityOf(w, pr)).toBe(cityOf(w, h));
     expect(w.relations.at(-1)).toEqual({ a: provider, b: w.playerAsn, rel: "p2c" });
-    expect(e.state.contracts).toEqual([{ provider, router: h.id, link: link.id, mbps: 10_000, commitMbps: 3000, centsPerMbps: 60, since: 0, monthlyCents: 180_000 }]);
+    expect(e.state.contracts).toEqual([{
+      provider, router: h.id, link: link.id, portMbps: 10_000, commitMbps: 3000, commitRate: 60, burstRate: 75, since: 0, samples: [], commits: [{ from: 0, commitMbps: 3000 }],
+    }]);
+    expect(link.capacityMbps).toBe(10_000);
     expect(e.state.circuits).toMatchObject([{ link: link.id, purpose: "transit", kind: link.kind }]);
     expectConsistentWorld(w);
   });
@@ -91,7 +97,7 @@ describe("transit", () => {
     pr.configs = { "bird.conf": edited };
     const ev = (id: number) => ({ id, kind: "routeLeak" as const, start: 0, end: 5, link: null, ix: null, customer: null, edits: [{ router: pr.id, original, edited }], ddosMbps: 0 });
     e2.state.events.push(ev(1), ev(2));
-    applyAction(e2, { type: "orderTransit", provider, router: h.id, mbps: 10_000 });
+    applyAction(e2, { type: "orderTransit", provider, router: h.id, portMbps: 10_000, commitMbps: 3000 });
     const w2 = e2.state.world;
     const regenerated = regenerateRouterConfig(w2, w2.links.at(-1)!.a.router);
     expect(regenerated).not.toBe(original);
@@ -101,7 +107,7 @@ describe("transit", () => {
 
   test("cancelTransit removes the relation, link, circuit and session", () => {
     const e2 = createEngine(SEED, "easy");
-    applyAction(e2, { type: "orderTransit", provider, router: h.id, mbps: 10_000 });
+    applyAction(e2, { type: "orderTransit", provider, router: h.id, portMbps: 10_000, commitMbps: 3000 });
     const pr = e2.state.world.links.at(-1)!.a.router;
     applyAction(e2, { type: "cancelTransit", provider });
     const w2 = e2.state.world;
@@ -116,12 +122,96 @@ describe("transit", () => {
 
   test("transit rejections leave the state unchanged", () => {
     const eyeball = w.ases.find((a) => a.kind === "eyeball")!.asn;
-    expectRejected(e, () => applyAction(e, { type: "orderTransit", provider: eyeball, router: h.id, mbps: 10_000 }), /does not sell transit/);
-    expectRejected(e, () => applyAction(e, { type: "orderTransit", provider, router: h.id, mbps: 10_000 }), /already have a relation/);
+    expectRejected(e, () => applyAction(e, { type: "orderTransit", provider: eyeball, router: h.id, portMbps: 10_000, commitMbps: 3000 }), /does not sell transit/);
+    expectRejected(e, () => applyAction(e, { type: "orderTransit", provider, router: h.id, portMbps: 10_000, commitMbps: 3000 }), /already have a relation/);
     const absent = w.ases.find((a) => (a.kind === "tier2" || a.kind === "tier1") && !routersOf(w, a.asn).some((r) => cityOf(w, r) === cityOf(w, h)))!.asn;
-    expectRejected(e, () => applyAction(e, { type: "orderTransit", provider: absent, router: h.id, mbps: 10_000 }), /has no router in/);
-    expectRejected(e, () => applyAction(e, { type: "orderTransit", provider: 1, router: h.id, mbps: 10_000 }), /No AS1/);
+    expectRejected(e, () => applyAction(e, { type: "orderTransit", provider: absent, router: h.id, portMbps: 10_000, commitMbps: 3000 }), /has no router in/);
+    expectRejected(e, () => applyAction(e, { type: "orderTransit", provider: 1, router: h.id, portMbps: 10_000, commitMbps: 3000 }), /No AS1/);
     expectRejected(e, () => applyAction(e, { type: "cancelTransit", provider: absent }), /no transit/);
+    const e3 = createEngine(SEED, "easy");
+    const order = (portMbps: number, commitMbps: number) => () => applyAction(e3, { type: "orderTransit", provider, router: h.id, portMbps, commitMbps });
+    expectRejected(e3, order(1000, 2000), /2000 Mbps commit does not fit a 1G port/);
+    expectRejected(e3, order(5000, 1000), /Capacity must be one of 1G, 10G, 25G, 40G, 100G, 400G/);
+    expectRejected(e3, order(10_000, 150), /positive multiple of 100/);
+    expectRejected(e3, order(10_000, 0), /positive multiple of 100/);
+    expectRejected(e3, order(400_000, 1000), /has no port for 400G/);
+  });
+});
+
+describe("transit resize", () => {
+  /** Transit on a 1G port with a 1000 Mbps full-table customer: about 500 Mbps each way crosses the transit link. */
+  function withCustomer(): Engine {
+    const e = createEngine("traffic-0", "easy");
+    const w = e.state.world;
+    const provider = providersNear(w, home(e), "tier1")[0]!;
+    applyAction(e, { type: "orderTransit", provider, router: home(e).id, portMbps: 1000, commitMbps: 500 });
+    const cr = edgeRouter(e.state.world, "eyeball");
+    const r = connectedRouterIn(e, cr.datacenter);
+    const o = addOffer(e, cr.asn, cityOf(e.state.world, cr), 1000, "full");
+    applyAction(e, { type: "acceptOffer", offer: o.id, router: r.id });
+    return e;
+  }
+  const utilOf = (e: Engine) => {
+    const t = e.state.contracts[0]!;
+    const l = trafficOf(e).result.linkLoads[t.link]!;
+    return Math.max(l.ab, l.ba) / e.state.world.links[t.link]!.capacityMbps;
+  };
+
+  test("a bigger port lowers the utilisation of the same flows; the interface keeps its name; no setup fee", () => {
+    const e = withCustomer();
+    const t = e.state.contracts[0]!;
+    const link = e.state.world.links[t.link]!;
+    const before = utilOf(e);
+    expect(before).toBeGreaterThan(0.3);
+    const ledger = e.state.ledger.length;
+    const version = e.state.netVersion;
+    applyAction(e, { type: "resizeTransit", provider: t.provider, portMbps: 10_000 });
+    const after = utilOf(e);
+    expect(after).toBeCloseTo(before / 10, 6);
+    const w = e.state.world;
+    const now = w.links[t.link]!;
+    expect(now.capacityMbps).toBe(10_000);
+    expect([now.a.iface, now.b.iface]).toEqual([link.a.iface, link.b.iface]);
+    expect(w.routers[now.b.router]!.interfaces.find((i) => i.name === now.b.iface)!.speedMbps).toBe(10_000);
+    expect(e.state.contracts[0]).toMatchObject({ portMbps: 10_000, commitMbps: 500 });
+    expect(e.state.circuits.find((c) => c.link === t.link)!.mbps).toBe(10_000);
+    expect(e.state.ledger.length).toBe(ledger);
+    expect(e.state.netVersion).toBeGreaterThan(version);
+    expect(downPlayerSessions(e, netOf(e))).toEqual([]);
+    expectConsistentWorld(w);
+  });
+
+  test("a new commit applies from today and changes nothing in the network; the contract survives a save round trip", () => {
+    const e = withCustomer();
+    while (e.state.day < 7) step(e);
+    const provider = e.state.contracts[0]!.provider;
+    const version = e.state.netVersion;
+    applyAction(e, { type: "resizeTransit", provider, commitMbps: 800 });
+    applyAction(e, { type: "resizeTransit", provider, commitMbps: 900 });
+    expect(e.state.contracts[0]).toMatchObject({ portMbps: 1000, commitMbps: 900, commits: [{ from: 0, commitMbps: 500 }, { from: 7, commitMbps: 900 }] });
+    expect(e.state.netVersion).toBe(version);
+    applyAction(e, { type: "resizeTransit", provider, portMbps: 10_000 });
+    step(e);
+    expect(e.state.contracts[0]!.samples).toHaveLength(8);
+    expect(deserialize(serialize(e.state))).toStrictEqual(e.state);
+  });
+
+  test("rejections leave the state unchanged: no port, commit above the port, nothing to change", () => {
+    const e = createEngine(SEED, "easy");
+    applyAction(e, { type: "buyRouter", datacenter: home(e).datacenter, model: "small" });
+    const small = e.state.world.routers.find((r) => r.asn === e.state.world.playerAsn && r.model === "small")!;
+    const provider = providersNear(e.state.world, small, "tier1")[0]!;
+    applyAction(e, { type: "orderTransit", provider, router: small.id, portMbps: 10_000, commitMbps: 1000 });
+    const resize = (a: { portMbps?: number; commitMbps?: number }) => () => applyAction(e, { type: "resizeTransit", provider, ...a });
+    expectRejected(e, resize({ portMbps: 100_000 }), /no free 100G port/);
+    expectRejected(e, resize({ portMbps: 25_000 }), /no free 100G port/);
+    expectRejected(e, resize({ portMbps: 1000, commitMbps: 2000 }), /2000 Mbps commit does not fit a 1G port/);
+    expectRejected(e, resize({ commitMbps: 20_000 }), /does not fit a 10G port/);
+    expectRejected(e, resize({ commitMbps: 1000 }), /already 1000 Mbps on a 10G port/);
+    expectRejected(e, resize({}), /already/);
+    expectRejected(e, () => applyAction(e, { type: "resizeTransit", provider: 1, commitMbps: 100 }), /no transit from AS1/);
+    applyAction(e, { type: "resizeTransit", provider, portMbps: 1000, commitMbps: 1000 });
+    expect(e.state.contracts[0]).toMatchObject({ portMbps: 1000, commitMbps: 1000 });
   });
 });
 
@@ -130,8 +220,8 @@ test("transit from a tier 2 reaches every AI router through the tier 2's provide
   const w0 = e.state.world;
   const t2 = w0.ases.find((a) => a.kind === "tier2")!;
   const r = connectedRouterIn(e, routersOf(w0, t2.asn)[0]!.datacenter);
-  applyAction(e, { type: "orderTransit", provider: t2.asn, router: r.id, mbps: 5000 });
-  expect(e.state.contracts[0]).toMatchObject({ commitMbps: 1500, centsPerMbps: 100, monthlyCents: 150_000 });
+  applyAction(e, { type: "orderTransit", provider: t2.asn, router: r.id, portMbps: 10_000, commitMbps: 1500 });
+  expect(e.state.contracts[0]).toMatchObject({ portMbps: 10_000, commitMbps: 1500, commitRate: 100, burstRate: 125 });
   const net = netOf(e);
   const w = e.state.world;
   expect(downPlayerSessions(e, net)).toEqual([]);

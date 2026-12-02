@@ -1,5 +1,6 @@
 import { containsPrefix, formatPrefix, type Prefix, type World } from "@bgp-tycoon/core";
 import type { NetState } from "../net/types.ts";
+import { transitMonthlyEstimate } from "./billing.ts";
 import { syncConfigs } from "./configs.ts";
 import { removeCustomer } from "./commercial.ts";
 import type { DayPhase } from "./day.ts";
@@ -53,10 +54,11 @@ export function financialScore(cash: number, monthlyProfit: number): number {
   return clamp(((runway - 1) / (FULL_RUNWAY_MONTHS - 1)) * 1000);
 }
 
-/** Customer revenue minus every recurring cost, per month, in cents. */
+/** Customer revenue minus every recurring cost, per month, in cents (transit: commit plus burst at the running 95th percentile). */
 export function monthlyProfit(s: GameState): number {
   const sum = (xs: readonly { monthlyCents: number }[]) => xs.reduce((n, x) => n + x.monthlyCents, 0);
-  return sum(s.customers) - sum(s.racks) - sum(s.routers) - sum(s.circuits) - sum(s.contracts) - sum(s.ixPorts);
+  const transit = s.contracts.reduce((n, t) => n + transitMonthlyEstimate(t), 0);
+  return sum(s.customers) - sum(s.racks) - sum(s.routers) - sum(s.circuits) - transit - sum(s.ixPorts);
 }
 
 /** The player's blocks and its direct customers' blocks. */

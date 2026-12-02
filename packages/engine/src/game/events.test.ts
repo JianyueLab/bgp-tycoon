@@ -42,7 +42,7 @@ function hijackFixture(): { e: Engine; bad: number; victim: number; router: numb
       const eb = w.routers.find((r) => kindOf(w, r.asn) === "eyeball" && cityOf(w, r) === cityOf(w, pr));
       if (!eb) continue;
       const r = routerIn(e, pr.datacenter);
-      applyAction(e, { type: "orderTransit", provider: t2, router: r.id, mbps: 10_000 });
+      applyAction(e, { type: "orderTransit", provider: t2, router: r.id, portMbps: 10_000, commitMbps: 3000 });
       const o = addOffer(e, eb.asn, cityOf(w, eb), 2000, "full");
       applyAction(e, { type: "acceptOffer", offer: o.id, router: r.id });
       const bad = e.state.world.routers.find((x) => x.asn === b)!.id;
