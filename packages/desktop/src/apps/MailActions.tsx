@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { BusinessView, Client, Enquiry, MailAction, Quote } from "../rpc.ts";
+import type { BusinessView, Client, Contract, Enquiry, MailAction, Quote } from "../rpc.ts";
 import { formatCash } from "../wm/MenuBar.tsx";
 import { formatRate } from "./Finance.tsx";
 import { errorText } from "./useLoad.ts";
@@ -12,10 +12,10 @@ export const PORTS = [100, 1000, 10000] as const;
 /** Commit price per Mbps for a commit, from the market table (first band whose limit holds). */
 export const marketRate = (market: BusinessView["market"], mbps: number): number => market.find((b) => b.maxCommitMbps === null || mbps <= b.maxCommitMbps)!.rate;
 
-/** A starting quote for an enquiry: the smallest port that carries the demand, half of it committed at market price. */
+/** A starting quote for an enquiry: the smallest port that carries the demand, all of it committed at market price. */
 export function draftQuote(e: Enquiry, market: BusinessView["market"]): Quote {
-  const commitMbps = Math.max(10, Math.round(e.demandMbps / 2 / 10) * 10);
-  const rate = marketRate(market, Math.max(commitMbps, e.demandMbps));
+  const commitMbps = e.demandMbps;
+  const rate = marketRate(market, commitMbps);
   return {
     portMbps: PORTS.find((p) => p >= e.demandMbps) ?? PORTS.at(-1)!,
     commitMbps,
@@ -89,8 +89,25 @@ const ENQUIRY_STATE: Record<Enquiry["state"], string> = {
   expired: "expired: no answer in time",
 };
 
-/** The action under a mail: the quote form, accept the counter-offer, send the LOA, open the ticket, renew. */
-export function MailActions({ action, biz, client, onOpenTicket }: { action: MailAction; biz: BusinessView | null; client: ActionClient; onOpenTicket: (id: string) => void }) {
+/** Days before a contract's end that its renewal comes up (the game's `RENEWAL_NOTICE`). */
+export const RENEWAL_NOTICE = 30;
+
+/** The action under a mail (sent on `day`): the quote form, accept the counter-offer, send the LOA, open the ticket, renew. */
+export function MailActions({
+  action,
+  day,
+  biz,
+  contracts,
+  client,
+  onOpenTicket,
+}: {
+  action: MailAction;
+  day: number;
+  biz: BusinessView | null;
+  contracts: Contract[] | null;
+  client: ActionClient;
+  onOpenTicket: (id: string) => void;
+}) {
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
   const run = async (f: () => Promise<string>) => {
     try {
@@ -107,6 +124,8 @@ export function MailActions({ action, biz, client, onOpenTicket }: { action: Mai
       if (enquiry && biz && (enquiry.state === "open" || enquiry.state === "countered"))
         body = (
           <QuoteForm
+            // A counter-offer starts the form again from the customer's numbers.
+            key={`${enquiry.id}:${enquiry.state}`}
             e={enquiry}
             biz={biz}
             onQuote={(q) => void run(async () => (await client.quote(enquiry.id, q), `Quote for ${enquiry.id} sent. The customer answers next working day.`))}
@@ -141,13 +160,21 @@ export function MailActions({ action, biz, client, onOpenTicket }: { action: Mai
         </button>
       );
       break;
-    case "renew":
-      body = (
-        <button type="button" onClick={() => void run(async () => `Renewed ${action.contract} until day ${(await client.renew(action.contract)).end}.`)}>
-          Renew {action.contract}
-        </button>
-      );
+    case "renew": {
+      const k = contracts?.find((x) => x.id === action.contract);
+      // This request belongs to the contract's current term until it is renewed (its end moves on) or ends.
+      const current = k && day >= Math.max(k.start, k.end - RENEWAL_NOTICE);
+      if (!k || !customer) body = null;
+      else if (customer.state === "churned") body = <p className="muted">{action.contract} has ended.</p>;
+      else if (!current) body = <p className="muted">Renewed until day {k.end}.</p>;
+      else
+        body = (
+          <button type="button" onClick={() => void run(async () => `Renewed ${action.contract} until day ${(await client.renew(action.contract)).end}.`)}>
+            Renew {action.contract}
+          </button>
+        );
       break;
+    }
   }
   return (
     <div className="mail-action">

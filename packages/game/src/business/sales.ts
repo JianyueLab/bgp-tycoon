@@ -31,8 +31,8 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x));
 
 /**
  * How much the customer likes a quote, before noise: half price (the monthly cost at its expected use against the
- * market), a quarter reputation, a quarter delivery time; −0.1 for a longer term than asked. A port too small
- * for its demand scores 0.
+ * market), a quarter reputation, a quarter delivery time; −0.1 for a term other than asked (longer ties it in,
+ * shorter means renegotiating soon). A port too small for its demand scores 0.
  */
 export function quoteScore(e: Pick<Enquiry, "demandMbps" | "requestedDays" | "requestedTermMonths">, q: Quote, reputation: number): number {
   if (q.portMbps < e.demandMbps) return 0;
@@ -40,7 +40,7 @@ export function quoteScore(e: Pick<Enquiry, "demandMbps" | "requestedDays" | "re
   const ratio = cost / (e.demandMbps * marketRate(Math.max(q.commitMbps, e.demandMbps)));
   const price = clamp((1.3 - ratio) / 0.6);
   const delivery = q.deliveryDays <= e.requestedDays ? 1 : clamp(1 - (q.deliveryDays - e.requestedDays) / e.requestedDays);
-  return 0.5 * price + 0.25 * clamp(reputation) + 0.25 * delivery - (q.termMonths > e.requestedTermMonths ? 0.1 : 0);
+  return 0.5 * price + 0.25 * clamp(reputation) + 0.25 * delivery - (q.termMonths !== e.requestedTermMonths ? 0.1 : 0);
 }
 
 export type Decision = "accept" | "counter" | "decline";

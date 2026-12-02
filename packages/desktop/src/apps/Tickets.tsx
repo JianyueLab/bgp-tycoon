@@ -16,6 +16,8 @@ export function workingDaysLeft(day: number, due: number): number {
 export function slaText(t: Pick<ServiceTicket, "state" | "dueDay" | "breached" | "resolvedDay">, day: number): string {
   if (t.state === "resolved") return `resolved day ${t.resolvedDay}${t.breached ? " (SLA breached)" : ""}`;
   if (t.breached) return `SLA breached (due day ${t.dueDay})`;
+  // Past due over a weekend: the SLA breaches on the next working day's morning.
+  if (day > t.dueDay) return `past due (day ${t.dueDay}): breached next working day`;
   const left = workingDaysLeft(day, t.dueDay);
   if (left === 0) return `due today (day ${t.dueDay})`;
   return `${left} working day${left === 1 ? "" : "s"} left (day ${t.dueDay})`;

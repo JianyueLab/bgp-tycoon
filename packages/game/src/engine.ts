@@ -310,6 +310,7 @@ export function createGame(): GameEngine {
     ...registryFinanceApi(current, () => {
       net = null;
       checkScenario(current(), network());
+      businessCheck(current(), network());
     }),
     businessView: () => businessView(current()),
     quote: (enquiryId, q) => structuredClone(quote(current(), enquiryId, q)),

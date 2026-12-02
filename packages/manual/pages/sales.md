@@ -26,7 +26,7 @@ The customer answers the next working day. It scores the quote:
 - **Price, half the score.** What it would pay a month at its expected peak, against the market price for the same traffic. At the market price the price part is half; 30% below the market it is full, 30% above it is zero.
 - **Reputation, a quarter.** See [Tickets](app-tickets.md#reputation).
 - **Delivery, a quarter.** Full when you deliver within the days asked; less the longer you take beyond them.
-- A longer term than asked costs a little.
+- A term other than asked costs a little: longer ties the customer in, shorter means renegotiating soon.
 - A port smaller than the expected peak is refused outright.
 
 |Score|Answer|

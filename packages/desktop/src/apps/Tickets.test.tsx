@@ -47,6 +47,8 @@ test("SLA countdown counts working days only", () => {
   expect(slaText({ state: "open", dueDay: 9, breached: false, resolvedDay: null }, 8)).toBe("1 working day left (day 9)");
   expect(slaText({ state: "waiting", dueDay: 8, breached: false, resolvedDay: null }, 8)).toBe("due today (day 8)");
   expect(slaText({ state: "open", dueDay: 5, breached: true, resolvedDay: null }, 8)).toBe("SLA breached (due day 5)");
+  // Due Friday 5, now Saturday 6: not breached until Monday's morning, but no longer "due today".
+  expect(slaText({ state: "open", dueDay: 5, breached: false, resolvedDay: null }, 6)).toBe("past due (day 5): breached next working day");
   expect(slaText({ state: "resolved", dueDay: 5, breached: true, resolvedDay: 7 }, 8)).toBe("resolved day 7 (SLA breached)");
 });
 

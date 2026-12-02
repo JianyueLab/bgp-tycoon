@@ -9,6 +9,7 @@ import { deviceIdOf, generateCustomerDevice, newCustomer } from "./customers.ts"
 import { FAULTS, openFault, ticketAction } from "./faults.ts";
 import { RENEWAL_NOTICE, renew, YEAR_DAYS } from "./generator.ts";
 import { businessMorning } from "./index.ts";
+import { openTicket } from "./tickets.ts";
 
 const Q: Quote = { portMbps: 1000, commitMbps: 200, commitRate: 5, burstRate: 7, termMonths: 2, deliveryDays: 10 };
 
@@ -209,4 +210,16 @@ test("a one-month customer contract is asked to renew once it is live", () => {
   morning(s, 3);
   expect(asks()).toBe(1);
   expect(renew(s, k.id).end).toBe(k.start + 2 * 28 - 1);
+});
+
+test("a breached fault ticket credits the customer; a breached security ticket does not", () => {
+  const { s, c, k } = live();
+  const fault = openFault(s, c, "mtu");
+  fault.dueDay = s.day;
+  morning(s, 3);
+  expect(k.credits.map((x) => x.reason)).toEqual([`ticket ${fault.id} past its SLA`]);
+  const sec = openTicket(s, { type: "security", priority: "high", subject: "leak", body: "", customer: c, dueDay: s.day });
+  morning(s, 3);
+  expect(sec.breached).toBe(true);
+  expect(k.credits.length).toBe(1);
 });

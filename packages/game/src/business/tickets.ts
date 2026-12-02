@@ -98,7 +98,8 @@ export function ticketsMorning(s: GameState): void {
     const c = t.customer ? customerOf(s, t.customer) : null;
     adjustReputation(s, c, REPUTATION.breach);
     const contract = c?.contract ? s.finance.contracts.find((x) => x.id === c.contract) : undefined;
-    if (contract && t.type !== "provisioning") addSlaCredit(s, contract.id, breachCredit(contract), `ticket ${t.id} past its SLA`);
+    // Fault tickets earn the customer a credit; a security ticket is about the player's own filter, a provisioning one is covered by the late penalty.
+    if (contract && t.type === "fault") addSlaCredit(s, contract.id, breachCredit(contract), `ticket ${t.id} past its SLA`);
   }
 }
 

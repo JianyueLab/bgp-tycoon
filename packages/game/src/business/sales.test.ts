@@ -35,6 +35,8 @@ describe("quote decision", () => {
     // Late delivery and a longer term cost points; a port too small scores nothing.
     expect(quoteScore(ENQ, q({ deliveryDays: 30 }), 0.5)).toBeCloseTo(0.375);
     expect(quoteScore(ENQ, q({ termMonths: 24 }), 0.5)).toBeCloseTo(0.525);
+    // So does a shorter term: the customer would have to renegotiate soon.
+    expect(quoteScore(ENQ, q({ termMonths: 1 }), 0.5)).toBeCloseTo(0.525);
     expect(quoteScore(ENQ, q({ portMbps: 100, commitMbps: 100 }), 1)).toBe(0);
     // A low commit is priced at its expected use: burst above commit counts.
     expect(quoteScore(ENQ, q({ commitMbps: 0, burstRate: 6 }), 0.5)).toBeCloseTo(0.625);

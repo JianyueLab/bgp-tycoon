@@ -32,7 +32,7 @@ Click a ticket to see its description, its log, and for a provisioning ticket a 
 |normal|3 working days|
 |low|5 working days|
 
-A provisioning ticket is due on the contract's delivery day. A ticket past its SLA costs reputation once. For a fault or security ticket the customer also gets an SLA credit on its next invoice: 5% of its monthly commit charge, at least $50. A provisioning ticket earns no credit because the contract's late penalty covers it. See [Billing and bankruptcy](billing.md#customer-contracts).
+A provisioning ticket is due on the contract's delivery day. A ticket past its SLA costs reputation once. For a fault ticket the customer also gets an SLA credit on its next invoice: 5% of its monthly commit charge, at least $50. Provisioning and security tickets earn no credit: the contract's late penalty covers a late delivery, and a leak costs you a security mark instead. A ticket past its due day over a weekend is marked breached on the next working day.
 
 ## Faults
 

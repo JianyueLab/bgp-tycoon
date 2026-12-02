@@ -74,10 +74,11 @@ export function Mail({
 }: {
   mail: readonly MailView[];
   onRead: (id: string) => void;
-  client?: ActionClient & Pick<Client, "businessView">;
+  client?: ActionClient & Pick<Client, "businessView" | "financeView">;
   onOpenTicket?: (id: string) => void;
 }) {
   const biz = useLoad(() => (client ? client.businessView() : Promise.resolve(null)), mail).data;
+  const contracts = useLoad(() => (client ? client.financeView().then((f) => f.contracts) : Promise.resolve(null)), mail).data;
   const list = threads(mail);
   const [selected, setSelected] = useState<string | null>(null);
   /** Message to show first when a thread opens: its first unread one, else its latest. */
@@ -128,7 +129,7 @@ export function Mail({
                 <div>Day {m.day}</div>
               </header>
               <pre>{reflow(m.body)}</pre>
-              {m.action && client && <MailActions action={m.action} biz={biz} client={client} onOpenTicket={onOpenTicket} />}
+              {m.action && client && <MailActions action={m.action} day={m.day} biz={biz} contracts={contracts} client={client} onOpenTicket={onOpenTicket} />}
             </article>
           ))
         ) : (

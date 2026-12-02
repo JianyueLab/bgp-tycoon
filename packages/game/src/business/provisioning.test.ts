@@ -132,6 +132,17 @@ describe("sales and provisioning", () => {
     expect(ribHas(netOf(g), "upa", "2001:db8:c001::/48", 64512)).toBe(true);
   });
 
+  test("an as-set change in the RIR portal is checked against the business at once", () => {
+    const { g, enquiry } = withEnquiry();
+    toCabled(g, enquiry);
+    // Configured without the customer's ASN in the as-set: live, but not yet visible upstream.
+    configure(g, { filter: true, announce: true });
+    edit(g, (s) => Object.assign(s.business, { story: 3, storyCustomer: "c1" }));
+    g.asSetSet([65011]);
+    expect(g.view().mail.at(-1)!.subject).toBe("We are visible worldwide");
+    expect(decodeState(g.save()).business.story).toBe(4);
+  });
+
   test("a counter-offer can be accepted once", () => {
     const { g, enquiry } = withEnquiry();
     g.quote(enquiry, { ...GOOD, commitRate: 6.6, burstRate: 8 });
