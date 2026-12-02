@@ -6,11 +6,15 @@ import {
   METRO_SETUP,
   placement,
   PNI_MBPS,
+  PORT_10G_MBPS,
+  PORT_SPEEDS_MBPS,
+  ROUTER_MODELS,
   routerPowerMonthly,
   routerPriceCents,
   ROUTERS_PER_RACK,
   tenGigUnits,
-  transitPrice,
+  transitBill,
+  transitRates,
   type Rack,
 } from "@bgp-tycoon/engine";
 
@@ -59,14 +63,32 @@ export function ixQuote(w: World, ix: number, router: Router, speedMbps: number)
   return { metro, setup: metro ? METRO_SETUP : 0, monthly: port + (metro ? METRO_MONTHLY_PER_10G * tenGigUnits(speedMbps) : 0) };
 }
 
-/** Transit: the commit price plus the circuit to the provider's local router; null when it has none in the city. */
-export function transitQuote(w: World, provider: As, router: Router, mbps: number): (Quote & { kind: LinkKind; commitMbps: number }) | null {
+/** A transit quote: `monthly` is the commit plus the circuit; `estimate` adds the burst above the commit at a 95th percentile. */
+export interface TransitQuote extends Quote { kind: LinkKind; circuitMonthly: number; commitCents: number; commitRate: number; burstRate: number; estimate: number }
+
+/** The monthly side of a transit contract over a circuit of `circuitMonthly`, with the burst at `p95Mbps`. */
+export function transitMonthly(tier: "tier1" | "tier2", circuitMonthly: number, commitMbps: number, p95Mbps: number): Omit<TransitQuote, "kind" | "setup"> {
+  const rates = transitRates(tier);
+  const bill = transitBill(commitMbps, rates, p95Mbps);
+  return { ...rates, circuitMonthly, commitCents: bill.commitCents, monthly: circuitMonthly + bill.commitCents, estimate: circuitMonthly + bill.commitCents + bill.burstCents };
+}
+
+/** Transit: a port of `portMbps` with `commitMbps` committed, over the circuit to the provider's local router; null when it has none in the city. */
+export function transitQuote(w: World, provider: As, router: Router, portMbps: number, commitMbps: number, p95Mbps = 0): TransitQuote | null {
   if (provider.kind !== "tier1" && provider.kind !== "tier2") return null;
   const pr = localRouter(w, provider.asn, router);
   if (!pr) return null;
-  const c = circuitQuote(w, pr, router, mbps);
-  const t = transitPrice(provider.kind, mbps);
-  return { kind: c.kind, commitMbps: t.commitMbps, setup: c.setup, monthly: c.monthly + t.monthlyCents };
+  const c = circuitQuote(w, pr, router, portMbps);
+  return { kind: c.kind, setup: c.setup, ...transitMonthly(provider.kind, c.monthly, commitMbps, p95Mbps) };
+}
+
+/** Service speeds every one of `routers` has a port type for (AI routers are not limited). */
+export function speedChoices(w: World, routers: readonly Router[]): number[] {
+  const max = Math.min(...routers.filter((r) => r.asn === w.playerAsn).map((r) => {
+    const m = ROUTER_MODELS[r.model];
+    return m.ports100g > 0 ? m.fastPortMbps : PORT_10G_MBPS;
+  }));
+  return PORT_SPEEDS_MBPS.filter((s) => s <= max);
 }
 
 /** A private interconnect (one 10G port) to the AS's local router; null when it has none in the city. */

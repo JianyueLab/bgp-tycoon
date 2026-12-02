@@ -1,13 +1,13 @@
 import { formatIp, type RouterModelId } from "@bgp-tycoon/core";
 import { ROUTER_MODELS } from "../world/models.ts";
 import {
-  CAPACITY_STEP_MBPS, circuitPrice, IX_PORT_MONTHLY, MAX_LINK_MBPS, METRO_MONTHLY_PER_10G, METRO_SETUP, RACK_MONTHLY, ROUTER_RESALE_PERCENT,
-  routerPowerMonthly, routerPriceCents, ROUTERS_PER_RACK, tenGigUnits,
+  circuitPrice, IX_PORT_MONTHLY, METRO_MONTHLY_PER_10G, METRO_SETUP, PNI_MBPS, PORT_SPEEDS_MBPS, RACK_MONTHLY, ROUTER_RESALE_PERCENT,
+  routerPowerMonthly, routerPriceCents, ROUTERS_PER_RACK, speedLabel, tenGigUnits,
 } from "./balance.ts";
 import { reject } from "./errors.ts";
 import { sessionName, type Change } from "./player-configs.ts";
 import { addLog, book, type GameState } from "./state.ts";
-import { addIxMember, addLink, addRouter, cityOfRouter, placement, playerRouter, removeIxMember, removeLink, removeRouter, routerOf } from "./topology.ts";
+import { addIxMember, addLink, addRouter, cityOfRouter, placement, playerRouter, removeIxMember, removeLink, removeRouter, resizeLink, routerOf } from "./topology.ts";
 
 /**
  * Infrastructure actions. Each validates, then changes the state and returns the structural changes for the player's
@@ -18,10 +18,9 @@ export function money(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
+/** Circuits and transit ports run at one of `PORT_SPEEDS_MBPS`. */
 export function checkCapacity(mbps: number): void {
-  if (!Number.isSafeInteger(mbps) || mbps < CAPACITY_STEP_MBPS || mbps > MAX_LINK_MBPS || mbps % CAPACITY_STEP_MBPS !== 0) {
-    reject(`Capacity must be ${CAPACITY_STEP_MBPS}–${MAX_LINK_MBPS} Mbps in steps of ${CAPACITY_STEP_MBPS}, got ${mbps}`);
-  }
+  if (!PORT_SPEEDS_MBPS.includes(mbps)) reject(`Capacity must be one of ${PORT_SPEEDS_MBPS.map(speedLabel).join(", ")}, got ${mbps} Mbps`);
 }
 
 /** Throws unless the player can pay a one-off cost now. Recurring costs are billed monthly and never block an order. */
@@ -106,6 +105,25 @@ export function orderCircuit(s: GameState, a: { a: number; b: number; mbps: numb
   if (price.setupCents > 0) book(s, kind, `Setup: ${kind} ${ra.hostname} – ${rb.hostname}`, -price.setupCents);
   addLog(s, { kind: "info", text: `Ordered a ${a.mbps / 1000}G ${kind} circuit ${ra.hostname} ${link.a.iface} – ${rb.hostname} ${link.b.iface} (${money(price.monthlyCents)}/month)` });
   return [{ kind: "backbone", link: link.id }];
+}
+
+/**
+ * Re-sizes a backbone circuit (link id `circuit`) up or down, at once and without a setup fee; the next bill charges
+ * the new monthly price. Above 10G each end needs a free 100G port (the interfaces keep their names).
+ */
+export function resizeCircuit(s: GameState, a: { circuit: number; mbps: number }): Change[] {
+  const c = s.circuits.find((x) => x.link === a.circuit) ?? reject(`Link ${a.circuit} is not one of your circuits`);
+  if (c.purpose === "transit") reject(`Link ${a.circuit} carries transit; resize the transit contract instead`);
+  if (c.purpose === "peering") reject(`Link ${a.circuit} is a private interconnect; its port is fixed at ${PNI_MBPS / 1000}G`);
+  checkCapacity(a.mbps);
+  if (a.mbps === c.mbps) reject(`The circuit is already ${a.mbps} Mbps`);
+  resizeLink(s, c.link, a.mbps);
+  c.mbps = a.mbps;
+  c.monthlyCents = circuitPrice(c.kind, a.mbps, c.km).monthlyCents;
+  const l = s.world.links[c.link]!;
+  const name = (id: number) => routerOf(s.world, id).hostname;
+  addLog(s, { kind: "info", text: `Re-sized the circuit ${name(l.a.router)} – ${name(l.b.router)} to ${a.mbps / 1000}G (${money(c.monthlyCents)}/month)` });
+  return [];
 }
 
 export function cancelCircuit(s: GameState, a: { link: number }): Change[] {

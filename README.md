@@ -69,16 +69,22 @@ use the mouse wheel to zoom (1×, 2×, 3×) and click a router to select it.
 
 **Map.** World shows cities, datacenters, IXes, the faint backbones of the other networks and your network
 bright. My network shows only your routers, placed at their datacenters, and your links coloured by
-utilisation (green below 70 %, amber below 90 %, red above; dashed red when down), with BGP sessions as dotted
-lines to their peers (red when down).
+utilisation of their busier direction (links are full duplex; green below 70 %, amber below 90 %, red above;
+dashed red when down), with BGP sessions as dotted lines to their peers (red when down).
 
 **Router panel** (right). Hostname, model, datacenter and ports used. The interfaces table lists addresses
-(IPv4 and IPv6), what each port connects to and its load; the sessions table lists every BGP session with peer,
+(IPv4 and IPv6), what each port connects to and its load; the transit table shows each contract's terms
+("1G commit / 10G port"), today's load and the period's running 95th percentile; the circuits table lists the
+backbone circuits with speed and load. Both have Resize. The sessions table lists every BGP session with peer,
 state and info. Open config, Open terminal and Sell (asks first).
 
 **Build menu.** Rent rack, Buy router, Order circuit, Join IX, Order transit, Request peering and Offers. Each
-dialog shows the setup and monthly cost before you confirm; a refusal is shown in the dialog. Offers are customers
-who want to buy from you: accept one onto a router of your choice, or decline it.
+dialog shows the setup and monthly cost before you confirm; a refusal is shown in the dialog. Circuits and
+transit ports come in 1G, 10G, 25G, 40G, 100G and 400G, as far as the routers' ports allow. Order transit shows
+the port, the commit and its cost, the burst rate and the estimated bill; Order circuit and Order transit also list
+what you have, with Resize. **Resize** changes a circuit's speed, or a transit contract's port and commit, at once
+and without a setup fee. Offers are customers who want to buy from you: accept one onto a router of your choice,
+or decline it.
 
 **Save.** Writes the game, together with your unapplied editor drafts, to one of the three slots. The game also
 autosaves every 30 days, after every action and when the tab is hidden.
@@ -107,7 +113,8 @@ Rollback.
 **Log.** Everything that happened, newest first, coloured by kind. Events have a Why? button that explains what
 broke and the BIRD-level fix.
 
-**Bills.** Last month's ledger itemised (rack, router, power, cross-connect, metro, long-haul, IX, transit,
+**Bills.** Last month's ledger itemised (rack, router, power, cross-connect, metro, long-haul, IX, transit commit
+and burst,
 customer), with income, expenses and profit, and a chart of the last 12 months of profit: green above the line,
 red below, the current month faded.
 
@@ -118,7 +125,9 @@ financial (profit or runway), and the daily total of the last 30 days.
 ## Rules in brief
 
 You start with $250,000, one rack and one router in your home city. Racks, routers (power), circuits, IX ports
-and transit bill monthly on day 30, 60, …; customers pay per Mbps delivered. RPKI unlocks on day 365, or at the
+and transit bill monthly on day 30, 60, …; customers pay per Mbps delivered. Transit is a port with a commit: you
+pay the commit, plus the 95th percentile of the month's daily load above it at 1.25 × the commit rate (the
+busiest day of 30 is free). RPKI unlocks on day 365, or at the
 first hijack. After 60 consecutive days with negative cash you are bankrupt and the game ends. Events (fibre cuts,
 IX outages, route leaks, hijacks, DDoS) hit at random and last a few days.
 

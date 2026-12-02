@@ -3,6 +3,7 @@ import { formatIp, type IfaceAddr, type Interface, type World } from "@bgp-tycoo
 import { ROUTER_RESALE_PERCENT } from "@bgp-tycoon/engine";
 import type { View } from "../protocol.ts";
 import { selectedRouter, view, world } from "../store.ts";
+import { CircuitList, TransitList } from "./Contracts.tsx";
 import { submit } from "./modals/Modal.tsx";
 import { asByAsn, playerRouters } from "./quote.ts";
 import { bottomTab } from "./uiState.ts";
@@ -140,6 +141,8 @@ export function RouterPanel() {
           })}
         </tbody>
       </table>
+      <TransitList w={w} v={v} router={r.id} />
+      <CircuitList w={w} v={v} router={r.id} />
       <h3>Sessions</h3>
       {sessions.length === 0 ? (
         <p class="dim">No BGP sessions configured.</p>

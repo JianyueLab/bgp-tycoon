@@ -74,11 +74,11 @@ export type ActionResult = { ok: true } | { ok: false; error: string; diagnostic
 /** A player router: where it is and how many ports it uses. */
 export interface RouterView { id: number; hostname: string; model: RouterModelId; datacenter: number; portsUsed: number; portsTotal: number }
 
-/** A link with a player end; `util` is load / capacity (0–1+). */
-export interface LinkView { id: number; up: boolean; mbps: number; capacityMbps: number; util: number }
+/** A link with a player end: load per direction (`ab` from its `a` end), `mbps` the busier one, `util` = mbps / capacity (0–1+). */
+export interface LinkView { id: number; up: boolean; ab: number; ba: number; mbps: number; capacityMbps: number; util: number }
 
-/** A player IX port with its load. */
-export interface PortView { ix: number; router: number; iface: string; mbps: number; capacityMbps: number; util: number }
+/** A player IX port with its load per direction; `mbps` the busier one, `util` = mbps / capacity. */
+export interface PortView { ix: number; router: number; iface: string; inMbps: number; outMbps: number; mbps: number; capacityMbps: number; util: number }
 
 /** A BGP session on a player router. `peerAsn` is null when nobody owns the neighbour address. */
 export interface SessionView { router: number; proto: string; peerRouter: number | null; peerAsn: number | null; state: SessionStateName; info: string; ibgp: boolean }

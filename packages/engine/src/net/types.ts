@@ -27,7 +27,9 @@ export interface ForwardResult { outcome: ForwardOutcome; hops: Hop[] }
 
 export interface Flow { src: number; dst: IpAddr; mbps: number }
 export interface FlowResult { outcome: ForwardOutcome; hops: Hop[]; offeredMbps: number; deliveredMbps: number; latencyMs: number }
-/** Load on one IX port, both directions summed. */
-export interface PortLoad { ix: number; router: number; iface: string; mbps: number; capacityMbps: number }
-/** `linkLoads` is indexed by link id, both directions summed. */
-export interface TrafficResult { linkLoads: number[]; portLoads: PortLoad[]; flows: FlowResult[]; offeredMbps: number; deliveredMbps: number; droppedMbps: number }
+/** Load on one IX port per direction: `inMbps` arrives from the LAN, `outMbps` leaves into it. */
+export interface PortLoad { ix: number; router: number; iface: string; inMbps: number; outMbps: number; capacityMbps: number }
+/** Load on one link per direction: `ab` from its `a` end to its `b` end, `ba` back. Links are full duplex. */
+export interface LinkLoad { ab: number; ba: number }
+/** `linkLoads` is indexed by link id. */
+export interface TrafficResult { linkLoads: LinkLoad[]; portLoads: PortLoad[]; flows: FlowResult[]; offeredMbps: number; deliveredMbps: number; droppedMbps: number }

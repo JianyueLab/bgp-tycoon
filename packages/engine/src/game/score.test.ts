@@ -19,7 +19,7 @@ function withCustomer(seed: string): { e: Engine; provider: number; customer: nu
   const city = cityOf(w(), h);
   const inCity = (asn: number) => w().routers.some((r) => r.asn === asn && cityOf(w(), r) === city);
   const provider = w().ases.find((a) => (a.kind === "tier1" || a.kind === "tier2") && inCity(a.asn))!.asn;
-  applyAction(e, { type: "orderTransit", provider, router: h.id, mbps: 10_000 });
+  applyAction(e, { type: "orderTransit", provider, router: h.id, portMbps: 10_000, commitMbps: 3000 });
   const customer = w().ases.find((a) => (a.kind === "eyeball" || a.kind === "hosting") && inCity(a.asn) && a.asn !== provider)!.asn;
   const o = addOffer(e, customer, city);
   applyAction(e, { type: "acceptOffer", offer: o.id, router: h.id });

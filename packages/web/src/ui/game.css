@@ -130,7 +130,9 @@
   border: 2px solid var(--c-greyDark);
 }
 
-.cost b {
+.cost b,
+.transit-terms b,
+.transit-estimate b {
   font-weight: normal;
   color: var(--c-amber);
 }
@@ -223,6 +225,7 @@
 
 .ifaces,
 .sessions,
+.contracts,
 .ledger,
 .score-table {
   width: 100%;
@@ -230,7 +233,8 @@
 }
 
 .ifaces th,
-.sessions th {
+.sessions th,
+.contracts th {
   padding: 0 8px 0 0;
   text-align: left;
   font-weight: normal;
@@ -239,6 +243,7 @@
 
 .ifaces td,
 .sessions td,
+.contracts td,
 .ledger td,
 .score-table td {
   padding: 2px 8px 2px 0;
@@ -247,9 +252,14 @@
 }
 
 .ifaces,
-.sessions {
+.sessions,
+.contracts {
   font-size: 12px;
   line-height: 16px;
+}
+
+.contracts {
+  margin-top: 8px;
 }
 
 .ifaces td:nth-child(-n + 2),

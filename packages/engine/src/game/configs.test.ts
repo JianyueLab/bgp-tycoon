@@ -116,7 +116,7 @@ describe("difficulty", () => {
     const h = home(e);
     const minimal = e.state.drafts[h.id]!;
     const provider = tier1Near(e.state.world, cityOf(e.state.world, h));
-    applyAction(e, { type: "orderTransit", provider, router: h.id, mbps: 10_000 });
+    applyAction(e, { type: "orderTransit", provider, router: h.id, portMbps: 10_000, commitMbps: 3000 });
     expect(conf(e, h.id)).toBe("");
     const draft = e.state.drafts[h.id]!;
     expect(draft.startsWith(minimal)).toBe(true);
@@ -183,7 +183,7 @@ describe("difficulty", () => {
     const provider = tier1Near(e.state.world, cityOf(e.state.world, h));
     applyAction(e, { type: "buyRouter", datacenter: h.datacenter, model: "small" });
     applyAction(e, { type: "orderCircuit", a: h.id, b: playerRouters(e.state.world)[1]!.id, mbps: 10_000 });
-    applyAction(e, { type: "orderTransit", provider, router: h.id, mbps: 10_000 });
+    applyAction(e, { type: "orderTransit", provider, router: h.id, portMbps: 10_000, commitMbps: 3000 });
     expect(e.state.drafts).toEqual({});
     expect(playerRouters(e.state.world).map((r) => conf(e, r.id))).toEqual(["", ""]);
   });
@@ -193,7 +193,7 @@ test("player mode: a 3-router network with transit, a peer and a customer has ev
   const e = createEngine("configs-net", "easy");
   const w0 = e.state.world;
   const h = home(e);
-  applyAction(e, { type: "orderTransit", provider: tier1Near(w0, cityOf(w0, h)), router: h.id, mbps: 10_000 });
+  applyAction(e, { type: "orderTransit", provider: tier1Near(w0, cityOf(w0, h)), router: h.id, portMbps: 10_000, commitMbps: 3000 });
   const member = w0.ixMembers.find((m) => {
     const as = w0.ases.find((a) => a.asn === w0.routers[m.router]!.asn)!;
     return as.policy === "open" && w0.ixes[m.ix]!.datacenter !== h.datacenter;

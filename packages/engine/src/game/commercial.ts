@@ -1,10 +1,10 @@
 import type { Prefix, Router, World } from "@bgp-tycoon/core";
-import { PNI_MBPS, PORT_10G_MBPS, PEERING_MIN_CUSTOMERS, circuitPrice, transitPrice } from "./balance.ts";
+import { CAPACITY_STEP_MBPS, PNI_MBPS, PORT_10G_MBPS, PEERING_MIN_CUSTOMERS, circuitPrice, speedLabel, transitBill, transitRates } from "./balance.ts";
 import { reject } from "./errors.ts";
 import { checkCapacity, checkCash, money } from "./infra.ts";
 import { sessionName, type Change } from "./player-configs.ts";
 import { addLog, book, nextId, type GameState } from "./state.ts";
-import { addLink, asOf, cityOfRouter, placement, playerRouter, removeLink, routerOf } from "./topology.ts";
+import { addLink, asOf, cityOfRouter, placement, playerRouter, removeLink, resizeLink, routerOf } from "./topology.ts";
 
 /**
  * Commercial actions. Each one edits relations and links with AI networks; `syncConfigs` (run by `applyAction`)
@@ -42,27 +42,74 @@ function coneBlocks(w: World, asn: number, seen = new Set<number>()): Prefix[] {
   return [...as.blocks4, ...as.blocks6, ...w.relations.filter((r) => r.rel === "p2c" && r.a === asn).flatMap((r) => coneBlocks(w, r.b, seen))];
 }
 
-/** Transit from a tier 1 or tier 2 with a router in the city of the player's `router`; billed on a 30% commit. */
-export function orderTransit(s: GameState, a: { provider: number; router: number; mbps: number }): Change[] {
+/**
+ * Transit from a tier 1 or tier 2 with a router in the city of the player's `router`: a port of `portMbps` (the link
+ * capacity) with `commitMbps` committed, billed monthly on the commit plus the 95th-percentile burst (`billing.ts`).
+ */
+export function orderTransit(s: GameState, a: { provider: number; router: number; portMbps: number; commitMbps: number }): Change[] {
   const w = s.world;
   const as = asOf(w, a.provider);
   if (as.kind !== "tier1" && as.kind !== "tier2") reject(`AS${as.asn} ${as.name} does not sell transit`);
   if (related(w, w.playerAsn, as.asn)) reject(`You already have a relation with AS${as.asn} ${as.name}`);
   const r = playerRouter(w, a.router);
-  checkCapacity(a.mbps);
+  checkTransit(a.portMbps, a.commitMbps);
   const pr = localRouter(w, as.asn, r) ?? reject(`AS${as.asn} ${as.name} has no router in ${w.cities[cityOfRouter(w, r)]!.name}`);
   const { kind, km } = placement(w, pr, r);
-  const circuit = circuitPrice(kind, a.mbps, km);
+  const circuit = circuitPrice(kind, a.portMbps, km);
   checkCash(s, circuit.setupCents, `the ${kind} circuit to AS${as.asn}`);
-  const link = addLink(s, pr.id, r.id, a.mbps);
-  const price = transitPrice(as.kind, a.mbps);
+  const link = addLink(s, pr.id, r.id, a.portMbps);
+  const rates = transitRates(as.kind);
   w.relations.push({ a: as.asn, b: w.playerAsn, rel: "p2c" });
-  s.circuits.push({ link: link.id, kind, purpose: "transit", mbps: a.mbps, km, since: s.day, ...circuit });
-  s.contracts.push({ provider: as.asn, router: r.id, link: link.id, mbps: a.mbps, commitMbps: price.commitMbps, centsPerMbps: price.centsPerMbps, since: s.day, monthlyCents: price.monthlyCents });
+  s.circuits.push({ link: link.id, kind, purpose: "transit", mbps: a.portMbps, km, since: s.day, ...circuit });
+  s.contracts.push({
+    provider: as.asn, router: r.id, link: link.id, portMbps: a.portMbps, commitMbps: a.commitMbps, ...rates, since: s.day,
+    samples: [], commits: [{ from: s.day, commitMbps: a.commitMbps }],
+  });
   if (circuit.setupCents > 0) book(s, kind, `Setup: ${kind} to AS${as.asn} for transit`, -circuit.setupCents);
-  addLog(s, { kind: "info", text: `Ordered ${a.mbps / 1000}G transit from AS${as.asn} ${as.name} on ${r.hostname} (${money(price.monthlyCents)}/month on a ${price.commitMbps} Mbps commit)` });
+  const commitCents = transitBill(a.commitMbps, rates, 0).commitCents;
+  addLog(s, {
+    kind: "info",
+    text: `Ordered transit from AS${as.asn} ${as.name} on ${r.hostname}: ${a.commitMbps} Mbps commit on a ${speedLabel(a.portMbps)} port (${money(commitCents)}/month, burst ${money(rates.burstRate)}/Mbps)`,
+  });
   const end = farEnd(w, link.id, r.id);
   return [{ kind: "session", router: r.id, name: sessionName("provider", as.asn, end.iface), role: "provider", asn: as.asn, ...end, customer: null }];
+}
+
+function checkTransit(portMbps: number, commitMbps: number): void {
+  checkCapacity(portMbps);
+  if (!Number.isSafeInteger(commitMbps) || commitMbps < CAPACITY_STEP_MBPS || commitMbps % CAPACITY_STEP_MBPS !== 0) {
+    reject(`The commit must be a positive multiple of ${CAPACITY_STEP_MBPS} Mbps, got ${commitMbps}`);
+  }
+  if (commitMbps > portMbps) reject(`A ${commitMbps} Mbps commit does not fit a ${speedLabel(portMbps)} port`);
+}
+
+/**
+ * Changes a transit contract's port, commit or both, at once and without a setup fee. A new port re-sizes the link
+ * (the player router needs a port for the new speed) and the circuit's monthly price. A new commit applies from today:
+ * the period's commit is billed pro rata by days, the burst from all of the period's samples.
+ */
+export function resizeTransit(s: GameState, a: { provider: number; portMbps?: number; commitMbps?: number }): Change[] | null {
+  const t = s.contracts.find((c) => c.provider === a.provider) ?? reject(`You have no transit from AS${a.provider}`);
+  const portMbps = a.portMbps ?? t.portMbps;
+  const commitMbps = a.commitMbps ?? t.commitMbps;
+  if (portMbps === t.portMbps && commitMbps === t.commitMbps) reject(`Transit from AS${t.provider} is already ${commitMbps} Mbps on a ${speedLabel(portMbps)} port`);
+  checkTransit(portMbps, commitMbps);
+  const portChanged = portMbps !== t.portMbps;
+  if (portChanged) {
+    resizeLink(s, t.link, portMbps);
+    const c = s.circuits.find((x) => x.link === t.link)!;
+    c.mbps = portMbps;
+    c.monthlyCents = circuitPrice(c.kind, portMbps, c.km).monthlyCents;
+    t.portMbps = portMbps;
+  }
+  if (commitMbps !== t.commitMbps) {
+    const last = t.commits.at(-1)!;
+    if (last.from === s.day) last.commitMbps = commitMbps;
+    else t.commits.push({ from: s.day, commitMbps });
+    t.commitMbps = commitMbps;
+  }
+  addLog(s, { kind: "info", text: `Transit from AS${t.provider} is now ${commitMbps} Mbps commit on a ${speedLabel(portMbps)} port` });
+  return portChanged ? [] : null;
 }
 
 export function cancelTransit(s: GameState, a: { provider: number }): Change[] {

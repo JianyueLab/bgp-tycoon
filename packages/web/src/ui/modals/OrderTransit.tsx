@@ -1,24 +1,42 @@
 import { useState } from "preact/hooks";
-import { CAPACITY_STEP_MBPS, MAX_LINK_MBPS } from "@bgp-tycoon/engine";
-import { world } from "../../store.ts";
-import { playerRouters, related, transitQuote } from "../quote.ts";
-import { Cost, Field, Modal } from "./Modal.tsx";
+import { CAPACITY_STEP_MBPS, speedLabel } from "@bgp-tycoon/engine";
+import { view, world } from "../../store.ts";
+import { TransitList } from "../Contracts.tsx";
+import { playerRouters, related, speedChoices, transitQuote } from "../quote.ts";
+import { Field, Modal, TransitCost } from "./Modal.tsx";
+
+/** True for a commit the engine accepts on a port of `portMbps`. */
+export function validCommit(commitMbps: number, portMbps: number): boolean {
+  return Number.isSafeInteger(commitMbps) && commitMbps >= CAPACITY_STEP_MBPS && commitMbps % CAPACITY_STEP_MBPS === 0 && commitMbps <= portMbps;
+}
+
+export function CommitError({ portMbps }: { portMbps: number }) {
+  return (
+    <p class="error">
+      Commit: {CAPACITY_STEP_MBPS}–{portMbps} Mbps in steps of {CAPACITY_STEP_MBPS} (at most the {speedLabel(portMbps)} port).
+    </p>
+  );
+}
 
 export function OrderTransit() {
   const w = world.value;
+  const v = view.value;
   const [routerId, setRouter] = useState<number | null>(null);
   const [providerAsn, setProvider] = useState<number | null>(null);
-  const [mbps, setMbps] = useState(1000);
+  const [port, setPort] = useState(10_000);
+  const [commit, setCommit] = useState(1000);
   if (!w) return null;
   const routers = playerRouters(w);
   const r = routers.find((x) => x.id === routerId) ?? routers[0];
-  const valid = Number.isSafeInteger(mbps) && mbps >= CAPACITY_STEP_MBPS && mbps <= MAX_LINK_MBPS && mbps % CAPACITY_STEP_MBPS === 0;
-  // Providers with a router in the city of `r`, priced at a valid capacity so the list does not flicker while typing.
-  const providers = r ? w.ases.filter((a) => !related(w, w.playerAsn, a.asn) && transitQuote(w, a, r, CAPACITY_STEP_MBPS) !== null) : [];
+  const speeds = r ? speedChoices(w, [r]) : [];
+  const portMbps = speeds.includes(port) ? port : (speeds.at(-1) ?? port);
+  const valid = validCommit(commit, portMbps);
+  // Providers with a router in the city of `r`, priced at a valid size so the list does not flicker while typing.
+  const providers = r ? w.ases.filter((a) => !related(w, w.playerAsn, a.asn) && transitQuote(w, a, r, portMbps, CAPACITY_STEP_MBPS) !== null) : [];
   const p = providers.find((a) => a.asn === providerAsn) ?? providers[0];
-  const q = p && r && valid ? transitQuote(w, p, r, mbps) : null;
+  const q = p && r && valid ? transitQuote(w, p, r, portMbps, commit) : null;
   return (
-    <Modal title="Order transit" action={q && p && r ? { type: "orderTransit", provider: p.asn, router: r.id, mbps } : null} confirm="Order">
+    <Modal title="Order transit" action={q && p && r ? { type: "orderTransit", provider: p.asn, router: r.id, portMbps, commitMbps: commit } : null} confirm="Order">
       <Field label="Router">
         <select
           name="router"
@@ -46,11 +64,19 @@ export function OrderTransit() {
       ) : (
         <p class="error">No transit provider in this city that you do not already buy from.</p>
       )}
-      <Field label="Capacity (Mbps)">
-        <input name="mbps" type="number" min={CAPACITY_STEP_MBPS} max={MAX_LINK_MBPS} step={CAPACITY_STEP_MBPS} value={mbps} onInput={(e) => setMbps(Number(e.currentTarget.value))} />
+      <Field label="Port">
+        <select name="port" value={portMbps} onChange={(e) => setPort(Number(e.currentTarget.value))}>
+          {speeds.map((s) => (
+            <option value={s}>{speedLabel(s)}</option>
+          ))}
+        </select>
       </Field>
-      {!valid ? <p class="error">Capacity: {CAPACITY_STEP_MBPS}–{MAX_LINK_MBPS} Mbps in steps of {CAPACITY_STEP_MBPS}.</p> : null}
-      {q ? <Cost quote={q} note={`billed on a ${q.commitMbps} Mbps commit, plus the ${q.kind} circuit`} /> : null}
+      <Field label="Commit (Mbps)">
+        <input name="commit" type="number" min={CAPACITY_STEP_MBPS} max={portMbps} step={CAPACITY_STEP_MBPS} value={commit} onInput={(e) => setCommit(Number(e.currentTarget.value))} />
+      </Field>
+      {!valid ? <CommitError portMbps={portMbps} /> : null}
+      {q ? <TransitCost quote={q} portMbps={portMbps} commitMbps={commit} p95Mbps={0} /> : null}
+      {v ? <TransitList w={w} v={v} /> : null}
     </Modal>
   );
 }

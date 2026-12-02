@@ -20,7 +20,7 @@ function withCustomer(): { e: Engine; cr: Router } {
   const w: World = e.state.world;
   const h = home(e);
   const provider = w.ases.find((a) => a.kind === "tier1" && w.routers.some((r) => r.asn === a.asn && cityOf(w, r) === cityOf(w, h)))!;
-  applyAction(e, { type: "orderTransit", provider: provider.asn, router: h.id, mbps: 10_000 });
+  applyAction(e, { type: "orderTransit", provider: provider.asn, router: h.id, portMbps: 10_000, commitMbps: 3000 });
   const cr = e.state.world.routers.find((r) => kindOf(e.state.world, r.asn) === "eyeball")!;
   const r = connectedRouterIn(e, cr.datacenter);
   const o = addOffer(e, cr.asn, cityOf(e.state.world, cr), 1000, "full");
