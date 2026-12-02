@@ -3,7 +3,9 @@ import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { App, SKIP_DAYS } from "./App.tsx";
 import { editorView } from "./apps/Editor.tsx";
-import { AUTOSAVE, MemorySaveStore } from "./save.ts";
+import { AUTOSAVE, MemorySaveStore, saveSlot } from "./save.ts";
+import { DEFAULT_SETTINGS } from "./settings.ts";
+import { initialWm, wmReducer } from "./wm/state.ts";
 import { directClient, testGame } from "./test/util.ts";
 
 afterEach(cleanup);
@@ -62,4 +64,22 @@ test("End day and Skip days advance the game; the autosave slot follows", async 
   await act(async () => fireEvent.click(ui().getByRole("button", { name: "Skip days" })));
   await waitFor(() => expect(date()).toBe(`Day ${2 + SKIP_DAYS}`));
   await waitFor(async () => expect((await store.get(AUTOSAVE))?.day).toBe(2 + SKIP_DAYS));
+});
+
+test("loading a slot reopens its windows on the loaded game, even where window ids match", async () => {
+  const game = testGame();
+  const client = directClient(game);
+  const store = new MemorySaveStore();
+  const path = "/etc/bird/bird.conf";
+  const layout = wmReducer(initialWm, { type: "open", app: "editor", title: `${path} — r1.city1`, props: { devId: "r1", path, readOnly: "" } });
+  const saved = game.readFile("r1", path)!;
+  await saveSlot(client, store, "old", layout, DEFAULT_SETTINGS);
+  game.writeFile("r1", path, "# changed after the save\n");
+  render(<App client={client} store={store} initialLayout={layout} />);
+  const editorText = () => editorView(ui().getByRole("dialog", { name: `${path} — r1.city1` }))?.state.doc.toString();
+  await waitFor(() => expect(editorText()).toBe("# changed after the save\n"));
+  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "Load" })));
+  const saves = ui().getByRole("dialog", { name: "Saves" });
+  await act(async () => fireEvent.click(await waitFor(() => within(saves).getByRole("button", { name: "Load" }))));
+  await waitFor(() => expect(editorText()).toBe(saved));
 });

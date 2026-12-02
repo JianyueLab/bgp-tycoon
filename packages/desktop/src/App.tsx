@@ -34,6 +34,8 @@ export function App({
   const [wm, dispatch] = useReducer(wmReducer, initialLayout);
   const [view, setView] = useState<View | null>(null);
   const [settings, setSettings] = useState(initialSettings);
+  /** Bumped by every load: windows remount, so no editor keeps a buffer or terminal a session from the old game. */
+  const [loads, setLoads] = useState(0);
 
   useEffect(() => onSettingsChange?.(settings), [settings, onSettingsChange]);
 
@@ -98,6 +100,7 @@ export function App({
             onLoad={async (slot) => {
               const { layout, settings: restored } = await loadSlot(client, store, slot);
               dispatch({ type: "replace", state: layout });
+              setLoads((n) => n + 1);
               setSettings(restored);
             }}
           />
@@ -112,7 +115,7 @@ export function App({
       <MenuBar view={view} menu={menu} onEndDay={() => void client.endDay()} onSkipDays={() => void client.skipDays(SKIP_DAYS)} />
       <main className="workspace">
         {wm.windows.map((w, i) => (
-          <Window key={w.id} win={w} z={i + 1} focused={w.id === wm.focused} dispatch={dispatch} scale={settings.scale}>
+          <Window key={`${loads}:${w.id}`} win={w} z={i + 1} focused={w.id === wm.focused} dispatch={dispatch} scale={settings.scale}>
             {body(w)}
           </Window>
         ))}

@@ -31,6 +31,16 @@ $ ip addr
        valid_lft forever preferred_lft forever
     inet6 fe80::5054:ff:fe00:103/64 scope link
        valid_lft forever preferred_lft forever
+$ ip -br addr
+lo               UNKNOWN        127.0.0.1/8 203.0.113.1/32 2001:db8:100::1/128 ::1/128
+eth1             UP             198.51.100.1/31 2001:db8:ffff::1/127 fe80::5054:ff:fe00:101/64
+eth2             UP             10.0.0.0/31 fd00::/127 fe80::5054:ff:fe00:102/64
+eth3             UP             198.51.100.3/31 fe80::5054:ff:fe00:103/64
+$ ip -brief link
+lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP>
+eth1             UP             52:54:00:00:01:01 <BROADCAST,MULTICAST,UP,LOWER_UP>
+eth2             UP             52:54:00:00:01:02 <BROADCAST,MULTICAST,UP,LOWER_UP>
+eth3             UP             52:54:00:00:01:03 <BROADCAST,MULTICAST,UP,LOWER_UP>
 $ ip route
 0.0.0.0/2 via 198.51.100.0 dev eth1 proto bird metric 32
 10.0.0.0/31 dev eth2 proto kernel scope link src 10.0.0.0

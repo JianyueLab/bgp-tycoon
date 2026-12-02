@@ -1,4 +1,4 @@
-import { afOf, comparePrefix, formatIp, formatPrefix, prefixContains, type Af, type Route } from "@bgp-tycoon/net";
+import { afOf, comparePrefix, formatIp, formatPrefix, prefixContains, type Af, type IpAddr, type Route } from "@bgp-tycoon/net";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import { linkLocal, macOf, type IfaceView } from "./netview.ts";
 
@@ -23,29 +23,46 @@ function links(ctx: CommandCtx): Link[] {
   return out;
 }
 
+function linkFlags(l: Link): string {
+  const v = l.view;
+  if (l.loopback) return "LOOPBACK,UP,LOWER_UP";
+  return v.admin ? (v.oper ? "BROADCAST,MULTICAST,UP,LOWER_UP" : "NO-CARRIER,BROADCAST,MULTICAST,UP") : "BROADCAST,MULTICAST";
+}
+
+const linkState = (l: Link): string => (l.loopback ? "UNKNOWN" : l.view.oper ? "UP" : "DOWN");
+
 function linkLines(l: Link): string[] {
   const v = l.view;
   if (l.loopback) {
-    return [`${l.index}: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000`, "    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00"];
+    return [`${l.index}: lo: <${linkFlags(l)}> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000`, "    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00"];
   }
-  const flags = v.admin ? (v.oper ? "BROADCAST,MULTICAST,UP,LOWER_UP" : "NO-CARRIER,BROADCAST,MULTICAST,UP") : "BROADCAST,MULTICAST";
   return [
-    `${l.index}: ${l.name}: <${flags}> mtu ${v.mtu} qdisc fq_codel state ${v.oper ? "UP" : "DOWN"} group default qlen 1000`,
+    `${l.index}: ${l.name}: <${linkFlags(l)}> mtu ${v.mtu} qdisc fq_codel state ${linkState(l)} group default qlen 1000`,
     `    link/ether ${v.mac} brd ff:ff:ff:ff:ff:ff`,
   ];
 }
 
-function addrLines(l: Link, af: Af | null): string[] {
-  const out: string[] = [];
+/** Addresses as `ip addr` lists them: IPv4 first, the link-local address on interfaces with carrier. */
+function addrsOf(l: Link, af: Af | null): { addr: IpAddr; len: number; scope: "host" | "link" | "global" }[] {
   const ll = !l.loopback && l.view.oper ? [{ addr: linkLocal(l.view.mac), len: 64 }] : [];
   const addrs = [...(l.loopback ? [{ addr: 0x7f000001, len: 8 }] : []), ...l.view.addrs, ...(l.loopback ? [{ addr: 1n, len: 128 }] : []), ...ll];
-  for (const a of addrs.filter((a) => af === null || afOf(a.addr) === af).sort((x, y) => afOf(x.addr) - afOf(y.addr))) {
-    const host = (a.addr === 0x7f000001 || a.addr === 1n) && l.loopback;
+  return addrs
+    .filter((a) => af === null || afOf(a.addr) === af)
+    .sort((x, y) => afOf(x.addr) - afOf(y.addr))
+    .map((a) => ({ ...a, scope: (a.addr === 0x7f000001 || a.addr === 1n) && l.loopback ? "host" : ll.some((x) => x.addr === a.addr) ? "link" : "global" }));
+}
+
+function addrLines(l: Link, af: Af | null): string[] {
+  return addrsOf(l, af).flatMap((a) => {
     const family = afOf(a.addr) === 4 ? "inet" : "inet6";
-    const scope = host ? "host" : ll.some((x) => x.addr === a.addr) ? "link" : "global";
-    out.push(`    ${family} ${formatIp(a.addr)}/${a.len} scope ${scope}${family === "inet" ? ` ${l.name}` : ""}`, "       valid_lft forever preferred_lft forever");
-  }
-  return out;
+    return [`    ${family} ${formatIp(a.addr)}/${a.len} scope ${a.scope}${family === "inet" ? ` ${l.name}` : ""}`, "       valid_lft forever preferred_lft forever"];
+  });
+}
+
+/** `ip -brief`: one line per interface, columns as iproute2 pads them. */
+function briefLine(l: Link, obj: "address" | "link", af: Af | null): string {
+  const rest = obj === "address" ? addrsOf(l, af).map((a) => `${formatIp(a.addr)}/${a.len}`) : [l.view.mac, `<${linkFlags(l)}>`];
+  return `${l.name.padEnd(16)} ${linkState(l).padEnd(14)} ${rest.join(" ")}`.trimEnd();
 }
 
 function routeLine(r: Route, ctx: CommandCtx): string {
@@ -64,18 +81,20 @@ function routeLine(r: Route, ctx: CommandCtx): string {
   return `${dst}${nh.via === null ? "" : ` via ${formatIp(nh.via)}`} dev ${nh.iface} proto bird metric 32`;
 }
 
-/** `ip [-4|-6] addr|link|route [show] [dev IFACE]`; changes are refused (configuration lives in networkd and BIRD). */
+/** `ip [-4|-6] [-br] addr|link|route [show] [dev IFACE]`; changes are refused (configuration lives in networkd and BIRD). */
 export function ip(args: string[], ctx: CommandCtx): CommandOut {
   let af: Af | null = null;
+  let brief = false;
   const rest: string[] = [];
   for (const a of args) {
     if (a === "-4") af = 4;
     else if (a === "-6") af = 6;
+    else if (/^-br(i(e(f)?)?)?$/.test(a)) brief = true;
     else if (a.startsWith("-") && rest.length === 0) return fail([`Option "${a}" is unknown, try "ip -help".`]);
     else rest.push(a);
   }
   const [objWord, actionWord = "show", ...more] = rest;
-  if (objWord === undefined) return fail(["Usage: ip [ -4 | -6 ] { addr | link | route } [ show [ dev IFACE ] ]"]);
+  if (objWord === undefined) return fail(["Usage: ip [ -4 | -6 ] [ -brief ] { addr | link | route } [ show [ dev IFACE ] ]"]);
   const obj = OBJECTS.find((full) => full.startsWith(objWord));
   if (!obj) return fail([`Object "${objWord}" is unknown, try "ip help".`]);
   let dev: string | null = null;
@@ -103,5 +122,6 @@ export function ip(args: string[], ctx: CommandCtx): CommandOut {
   const all = links(ctx);
   const shown = dev === null ? all : all.filter((l) => l.name === dev);
   if (dev !== null && shown.length === 0) return fail([`Device "${dev}" does not exist.`]);
+  if (brief) return ok(shown.map((l) => briefLine(l, obj, af)));
   return ok(shown.flatMap((l) => [...linkLines(l), ...(obj === "address" ? addrLines(l, af) : [])]));
 }
