@@ -43,9 +43,11 @@ Dana`,
     storyEnquiry(s);
     return;
   }
-  if (b.story === 1 && b.storyCustomer) {
+  // Lost before it went live: to a bad quote, no answer, or a delivery so late the customer cancelled.
+  if ((b.story === 1 || b.story === 2) && b.storyCustomer) {
     const c = customerOf(s, b.storyCustomer);
     if (c.state !== "churned") return;
+    b.story = 1;
     send(s, { thread: "m3", from: cto(s), subject: `Re: Time to sell: ${c.name} went elsewhere`, body: `We lost ${c.name}. Another hosting company has asked for a quote; let's get this one.\n\nDana` });
     storyEnquiry(s);
   }

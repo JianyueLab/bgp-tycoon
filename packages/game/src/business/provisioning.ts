@@ -6,12 +6,12 @@
  */
 import { formatIp, parsePrefix, prefixEq, runPolicy, type Af, type NetState, type PolicyRoute } from "@bgp-tycoon/net";
 import { isWorkingDay } from "../calendar.ts";
-import { contractOf, startBilling } from "../finance/contracts.ts";
+import { contractOf, startBilling, type Contract } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
 import { HOME_DC } from "../physical.ts";
 import type { GameState } from "../state.ts";
-import { generateCustomerDevice, providerOf, xcIdOf } from "./customers.ts";
-import { cabledMail, liveMail, loaMail } from "./mails.ts";
+import { generateCustomerDevice, providerOf, refreshCustomer, xcIdOf } from "./customers.ts";
+import { cabledMail, cancelMail, liveMail, loaMail } from "./mails.ts";
 import { adjustReputation, REPUTATION, resolveTicket, setWaiting } from "./tickets.ts";
 import type { Customer, ServiceTicket } from "./types.ts";
 
@@ -114,7 +114,13 @@ export function provisionCheck(s: GameState, net: NetState): void {
   }
 }
 
-/** Morning: configured customers confirm (live); pending deliveries past due cost reputation each working day. */
+/** Working days late after which a customer that was never delivered cancels its contract. */
+export const CANCEL_LATE_DAYS = 20;
+
+/**
+ * Morning: configured customers confirm (live); pending deliveries past due cost reputation each working day
+ * until the contract's end; after `CANCEL_LATE_DAYS` late working days the customer cancels.
+ */
 export function provisioningMorning(s: GameState): void {
   for (const c of s.business.customers) {
     if (c.stage === "configured") {
@@ -124,7 +130,20 @@ export function provisioningMorning(s: GameState): void {
       send(s, liveMail(s, c, contract));
     } else if (c.contract && c.state !== "churned" && c.stage !== "live") {
       const contract = contractOf(s, c.contract);
-      if (contract.live === null && s.day > contract.deliveryDue && isWorkingDay(s.day)) adjustReputation(s, c, REPUTATION.lateDay);
+      if (contract.live !== null || s.day > contract.end) continue;
+      if (contract.lateDays >= CANCEL_LATE_DAYS) cancel(s, c, contract);
+      else if (s.day > contract.deliveryDue && isWorkingDay(s.day)) adjustReputation(s, c, REPUTATION.lateDay);
     }
   }
+}
+
+/** The customer gives up on a delivery: the contract ends yesterday, its circuit goes dark and its ticket closes. */
+function cancel(s: GameState, c: Customer, contract: Contract): void {
+  contract.end = s.day - 1;
+  c.state = "churned";
+  refreshCustomer(s, c);
+  adjustReputation(s, c, REPUTATION.churn);
+  const t = provisioningTicket(s, c);
+  if (t) resolveTicket(s, t, `Closed: ${c.name} cancelled after ${contract.lateDays} working days late`);
+  send(s, cancelMail(s, c, contract));
 }

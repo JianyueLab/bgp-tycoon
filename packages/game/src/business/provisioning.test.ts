@@ -168,6 +168,24 @@ describe("sales and provisioning", () => {
     expect(g.ticketsView()[0]).toMatchObject({ type: "provisioning", breached: true, state: "open" });
   });
 
+  test("a customer never delivered cancels after 20 late working days; penalties and reputation stop", () => {
+    const { g, enquiry } = withEnquiry();
+    g.quote(enquiry, { ...GOOD, deliveryDays: 1 });
+    g.endDay();
+    const id = customer(g).contract!;
+    const late = () => g.financeView().contracts.find((x) => x.id === id)!.lateDays;
+    until(g, () => g.view().mail.some((m) => m.subject === `Cancelled: ${id}`), 40);
+    expect(late()).toBe(20);
+    const day = g.view().day;
+    expect(customer(g).state).toBe("churned");
+    expect(g.financeView().contracts.find((x) => x.id === id)!.end).toBe(day - 1);
+    expect(g.ticketsView().find((t) => t.type === "provisioning")).toMatchObject({ state: "resolved" });
+    const penalties = () => g.financeView().ledger.filter((l) => l.label === "Late delivery penalty: Brightlane Hosting").length;
+    const [paid, rep] = [penalties(), g.businessView().reputation];
+    for (let i = 0; i < 10; i++) g.endDay();
+    expect([penalties(), late(), g.businessView().reputation]).toEqual([paid, 20, rep]);
+  });
+
   test("a customer filtered in IPv4 only leaks an IPv6 prefix", () => {
     const { g, enquiry } = withEnquiry();
     toCabled(g, enquiry);

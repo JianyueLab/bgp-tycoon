@@ -197,6 +197,18 @@ describe("M3 story", () => {
     expect(decodeState(g.save()).business.storyCustomer).toBe("c2");
   });
 
+  test("a story customer that cancels a late delivery brings another hosting company", () => {
+    const g = m2Done(11);
+    g.endDay();
+    g.quote(g.businessView().enquiries[0]!.id, { portMbps: 1000, commitMbps: 200, commitRate: 6, burstRate: 7.8, termMonths: 12, deliveryDays: 15 });
+    g.endDay();
+    expect(story(g)).toBe(2);
+    for (let i = 0; i < 60 && !subjects(g).includes("Re: Time to sell: Brightlane Hosting went elsewhere"); i++) g.endDay();
+    expect(subjects(g)).toContain("Cancelled: C-3");
+    expect(story(g)).toBe(1);
+    expect(decodeState(g.save()).business.storyCustomer).toBe("c2");
+  });
+
   test("60 days of open play with a competent player: no errors, customers live and billed, the network holds", () => {
     const g = m2Done(11);
     const player = new Player(g);

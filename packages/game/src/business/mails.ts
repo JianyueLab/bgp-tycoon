@@ -134,3 +134,13 @@ We count the service as delivered from day ${k.live}; billing starts then.${k.la
 
 ${c.name}`,
 });
+
+export const cancelMail = (s: GameState, c: Customer, k: Contract): MailDraft => ({
+  thread: thread(c),
+  from: customerFrom(c),
+  subject: `Cancelled: ${k.id}`,
+  body: `Our port was due on day ${k.deliveryDue} and is still not working ${k.lateDays} working days later. We cannot wait any longer:
+we cancel contract ${k.id} and have signed with another provider.
+
+${c.name}`,
+});
