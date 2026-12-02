@@ -69,7 +69,8 @@ test("list filters by state and type; a provisioning ticket shows the checklist 
   const detail = ui().getByRole("article", { name: "Ticket T-1" });
   expect(detail.textContent).toContain("SLA: 4 working days left (day 12).");
   const steps = within(detail).getByRole("region", { name: "Provisioning" }).querySelectorAll("li");
-  expect([...steps].map((li) => li.className)).toEqual(["done", "done", "current", "todo", "todo", "todo"]);
+  // The customer is at "cross-connect ordered": that step is done, cabling is next.
+  expect([...steps].map((li) => li.className)).toEqual(["done", "done", "done", "current", "todo", "todo"]);
   expect(detail.textContent).toContain("customer router 10.255.1.1 and fd00:c:1::1, AS65011");
 });
 
@@ -92,6 +93,8 @@ test("fault options show hints; a wrong option waits for the customer, the right
   expect(ui().getByRole("status").textContent).toBe("You tried: Restart BIRD. Brightlane Hosting will report back on day 11.");
   refresh(9);
   await waitFor(() => expect(ui().getByRole("article", { name: "Ticket T-2" }).textContent).toContain("Waiting for the customer until day 11."));
+  // The answer was news yesterday; the log keeps it.
+  expect(ui().queryByRole("status")).toBeNull();
   const again = within(ui().getByRole("region", { name: "Options" })).getAllByRole("button") as HTMLButtonElement[];
   expect(again.map((b) => [b.textContent, b.disabled])).toEqual([
     ["Tried", true],

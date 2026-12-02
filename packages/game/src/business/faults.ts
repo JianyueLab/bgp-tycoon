@@ -28,6 +28,8 @@ export interface FaultTemplate {
   subject: (c: Customer) => string;
   symptom: (c: Customer) => string;
   options: readonly FaultOption[];
+  /** Whether the symptom can happen to this customer now (default: always). */
+  applies?: (s: GameState, c: Customer) => boolean;
   /** What the customer says once the right option is taken. */
   fixed: string;
 }
@@ -147,6 +149,7 @@ export const FAULTS: Readonly<Record<string, FaultTemplate>> = {
     kinds: ["hosting", "eyeball", "enterprise"],
     subject: () => "Why is our invoice so high?",
     symptom: () => "Our last invoice has a burst charge on top of the commit. We thought we pay a flat price.",
+    applies: (s, c) => s.finance.bills.filter((b) => b.contract === c.contract).at(-1)?.lines.some((l) => l.label.startsWith("Burst")) ?? false,
     options: [
       right("p95", "Explain 95th-percentile billing with their traffic graph", `${MON}: their link's daily samples with the 95th-percentile line above the commit; Finance shows the bill lines.`),
       wrong("refund", "Refund the burst charge", "The bill follows the contract; refunding it every month is not a fix.", 1),

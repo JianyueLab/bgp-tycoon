@@ -92,6 +92,11 @@ export function provisionCheck(s: GameState, net: NetState): void {
       c.stage = "cabled";
       if (t) setWaiting(s, t, false, "Customer circuit lit");
       send(s, cabledMail(s, c));
+    } else if (c.stage === "xcOrdered" && t?.state === "waiting") {
+      // The datacenter is done once the cross-connect sits on a panel port with no open job left: cabling is up to the player.
+      const pp = s.dc.crossConnects.find((x) => x.id === xcIdOf(c))?.panelPort;
+      const open = s.tickets.some((x) => !x.done && x.action.kind === "crossConnect" && x.action.xc === xcIdOf(c));
+      if (pp && !open) setWaiting(s, t, false, `Cross-connect delivered on ${pp.panel} port ${pp.port}: patch it to a router port`);
     }
     if (c.stage === "cabled" && customerUp(s, net, c)) {
       c.stage = "configured";

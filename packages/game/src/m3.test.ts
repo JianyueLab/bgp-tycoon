@@ -179,6 +179,8 @@ describe("M3 story", () => {
     expect(bill.total).toBeGreaterThan(0);
     expect(bill.lines[0]!.label).toStartWith(`Commit 200 Mbps × $`);
     expect(subjects(g)).toContain(`Our first invoice: ${bill.id}`);
+    // The CTO writes on the day the invoice is issued, not the day after.
+    expect(g.view().mail.find((m) => m.subject === `Our first invoice: ${bill.id}`)!.day).toBe(bill.day);
   });
 
   test("a lost story enquiry brings another hosting company the next morning", () => {

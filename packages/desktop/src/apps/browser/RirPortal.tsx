@@ -224,7 +224,7 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
                   <td>{r.prefix}</td>
                   <td>/{r.maxLen}</td>
                   <td>AS{r.asn}</td>
-                  <td>{r.holder === "self" ? "you" : r.holder}</td>
+                  <td>{r.maintainer}</td>
                   <td>
                     {r.holder === "self" && (
                       <button type="button" onClick={() => void run(`ROA for ${r.prefix} removed.`, () => client.roaRemove(r.prefix, r.maxLen, r.asn))}>
@@ -282,7 +282,7 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
                   <td>
                     <span className={`badge ${r.rov === "valid" ? "up" : r.rov === "invalid" ? "down" : "none"}`}>{ROV_TEXT[r.rov]}</span>
                   </td>
-                  <td>{r.holder === "self" ? "you" : r.holder}</td>
+                  <td>{r.maintainer}</td>
                   <td>
                     {r.holder === "self" && (
                       <button type="button" onClick={() => void run(`Route object for ${r.prefix} removed.`, () => client.routeRemove(r.prefix, r.origin))}>

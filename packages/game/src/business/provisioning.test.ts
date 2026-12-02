@@ -89,6 +89,9 @@ describe("sales and provisioning", () => {
     expect(g.ticketsView()[0]!.state).toBe("waiting");
     until(g, () => g.dcView().tickets.every((t) => t.done) && g.dcView().orders.every((o) => o.delivered));
     const landed = g.dcView().dc.crossConnects.find((x) => x.id === "xc-cust-c1")!.panelPort!;
+    // The datacenter is done: the ticket waits on the player again.
+    expect(g.ticketsView()[0]).toMatchObject({ state: "open" });
+    expect(g.ticketsView()[0]!.log.at(-1)!.text).toBe(`Cross-connect delivered on ${landed.panel} port ${landed.port}: patch it to a router port`);
     g.dcAct({ kind: "insertOptic", dev: "r1", port: "eth4", optic: "SFP+-10G-LR" });
     expect(customer(g).stage).toBe("xcOrdered");
     g.dcAct({ kind: "cable", id: "cc1", a: { kind: "port", dev: "r1", port: "eth4" }, b: { kind: "panel", ...landed }, fibre: "SMF", lengthM: 3 });

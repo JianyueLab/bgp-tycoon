@@ -178,3 +178,14 @@ describe("fault tickets", () => {
     expect(s.business.reputation).toBeCloseTo(rep - 0.05);
   });
 });
+
+test("the invoice complaint only comes after an invoice with a burst charge", () => {
+  const { s, c, k } = live();
+  const applies = () => FAULTS.invoice!.applies!(s, c);
+  expect(applies()).toBe(false);
+  const bill = { id: "B-9", contract: k.id, party: "customer" as const, counterparty: c.name, month: 1, from: 1, to: 28, day: 29, p95: 150, total: 1000, lines: [{ label: "Commit 200 Mbps × $5", amount: 1000 }] };
+  s.finance.bills.push(bill);
+  expect(applies()).toBe(false);
+  s.finance.bills.push({ ...bill, id: "B-10", month: 2, lines: [...bill.lines, { label: "Burst 40 Mbps over commit (95th 240 Mbps) × $7", amount: 280 }] });
+  expect(applies()).toBe(true);
+});

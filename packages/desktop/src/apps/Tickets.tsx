@@ -47,7 +47,7 @@ function Provisioning({ c }: { c: Customer }) {
       <h4>Provisioning</h4>
       <ol className="checklist">
         {STAGES.map((s, i) => (
-          <li key={s.stage} className={i < at ? "done" : i === at ? "current" : "todo"}>
+          <li key={s.stage} className={i <= at ? "done" : i === at + 1 ? "current" : "todo"}>
             {s.label}
           </li>
         ))}
@@ -77,8 +77,10 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
     setState("all");
     setType("all");
   }, [ticket, nav]);
-
+  // An answer is news for the day it was given; the ticket's log keeps it.
   const day = view?.day ?? 1;
+  useEffect(() => setResult(null), [day]);
+
   const all = tickets.data ?? [];
   const shown = all.filter((t) => matches(t, state, type));
   const t = all.find((x) => x.id === selected) ?? null;

@@ -5,9 +5,15 @@ import { MIN_JUSTIFICATION, registryAct, RIR_LENS, RIR_POOLS, rov, type Allocati
 import type { GameState } from "./state.ts";
 import { isCabled, UPSTREAMS } from "./world.ts";
 
-/** An IRR route / route6 object with its RPKI origin validation. */
+/** A ROA with who maintains it as people read it: `you` or the customer's name. */
+export interface RoaView extends Roa {
+  maintainer: string;
+}
+
+/** An IRR route / route6 object with its RPKI origin validation and maintainer name. */
 export interface RouteObjectView extends RouteObject {
   rov: RovStatus;
+  maintainer: string;
 }
 
 /** What the RIR portal shows. */
@@ -15,7 +21,7 @@ export interface RegistryView {
   asn: number;
   allocations: Allocation[];
   applications: Application[];
-  roas: Roa[];
+  roas: RoaView[];
   routes: RouteObjectView[];
   asSet: AsSet;
   /** The application rules: allowed prefix lengths per family and the shortest justification. */
@@ -139,13 +145,15 @@ export function registryFinanceApi(current: () => GameState, changed: () => void
   };
   return {
     registryView() {
-      const reg = current().registry;
+      const s = current();
+      const reg = s.registry;
+      const maintainer = (h: Holder) => (h === "self" ? "you" : (s.business.customers.find((c) => c.id === h)?.name ?? h));
       return structuredClone({
         asn: reg.asn,
         allocations: reg.allocations,
         applications: reg.applications,
-        roas: reg.roas,
-        routes: reg.routes.map((r) => ({ ...r, rov: rov(reg, r.prefix, r.origin) })),
+        roas: reg.roas.map((r) => ({ ...r, maintainer: maintainer(r.holder) })),
+        routes: reg.routes.map((r) => ({ ...r, rov: rov(reg, r.prefix, r.origin), maintainer: maintainer(r.holder) })),
         asSet: reg.asSet,
         lens: { 4: { min: RIR_LENS[4].min, max: RIR_LENS[4].max }, 6: { min: RIR_LENS[6].min, max: RIR_LENS[6].max } },
         pools: RIR_POOLS,

@@ -212,6 +212,8 @@ export function createGame(): GameEngine {
     businessCheck(s, network());
     const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), flows: customerFlows(s) });
     financeMorning(s);
+    // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
+    businessCheck(s, network());
     return fired.some((a) => a.severity === "critical");
   }
 

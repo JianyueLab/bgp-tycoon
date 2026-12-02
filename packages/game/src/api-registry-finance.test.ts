@@ -3,6 +3,7 @@ import { computeNet, formatPrefix, type RunningConfig } from "@bgp-tycoon/net";
 import { decodeState, encodeState } from "./codec.ts";
 import { createGame, type GameEngine } from "./engine.ts";
 import { send } from "./mail.ts";
+import { m2Done } from "./playkit.ts";
 import { ETH1_NETWORK, LO_NETWORK } from "./testing.ts";
 import { PLAYER, UPSTREAM_A } from "./world.ts";
 
@@ -134,4 +135,21 @@ describe("supplier API", () => {
       ["Puffin Social", 65101, "open", true],
     ]);
   });
+});
+
+test("registryView names the maintainer: you, or the customer whose LOA put its objects in the IRR", () => {
+  const g = m2Done(1);
+  g.endDay();
+  g.quote("E-1", { portMbps: 1000, commitMbps: 200, commitRate: 6, burstRate: 7.8, termMonths: 12, deliveryDays: 15 });
+  g.endDay();
+  const c = g.businessView().customers[0]!;
+  g.sendLoa(c.contract!);
+  const v = g.registryView();
+  expect(v.routes.map((r) => [r.prefix, r.maintainer])).toEqual([
+    ["203.0.113.0/24", "you"],
+    ["2001:db8:100::/48", "you"],
+    [c.prefix4, c.name],
+    [c.prefix6, c.name],
+  ]);
+  expect(v.roas.at(-1)!.maintainer).toBe(c.name);
 });

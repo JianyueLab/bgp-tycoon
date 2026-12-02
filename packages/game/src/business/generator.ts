@@ -136,7 +136,7 @@ function customerEvents(s: GameState): void {
     const [faultR, pick, leakR] = [rand(), rand(), rand()];
     const open = s.business.tickets.some((t) => t.customer === c.id && t.type === "fault" && t.state !== "resolved");
     if (!open && faultR < FAULT_CHANCE[c.kind] / WORKING_DAYS) {
-      const fit = Object.values(FAULTS).filter((f) => f.kinds.includes(c.kind));
+      const fit = Object.values(FAULTS).filter((f) => f.kinds.includes(c.kind) && (f.applies?.(s, c) ?? true));
       openFault(s, c, fit[Math.floor(pick * fit.length)]!.id);
     }
     if (c.filtered === false && leakR < LEAK_CHANCE / WORKING_DAYS) misannounce(s, c);
