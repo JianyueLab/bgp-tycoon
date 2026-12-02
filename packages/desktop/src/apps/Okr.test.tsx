@@ -6,14 +6,18 @@ import { Okr } from "./Okr.tsx";
 
 afterEach(cleanup);
 
-const result = (template: string, title: string, value: number, goal: number, done: boolean) => ({ template, title, params: {}, value, goal, done });
+const result = (template: string, title: string, value: number, goal: number, done: boolean, progress = `${value} / ${goal}`) => ({ template, title, params: {}, value, goal, done, progress });
 
 const VIEW: OkrView = {
   current: {
     quarter: 3,
     start: 169,
     end: 252,
-    results: [result("sign-customers", "Sign 2 new customers", 1, 2, false), result("sla-breaches", "At most 1 customer SLA breach", 3, 1, false), result("dual-fed", "Add a dual-fed device", 1, 1, true)],
+    results: [
+      result("sign-customers", "Sign 2 new customers", 1, 2, false),
+      result("sla-breaches", "At most 1 customer SLA breach", 3, 1, false),
+      result("cash-floor", "End the quarter with at least $60,000 cash", 66_227, 60_000, true, "$66,227 / $60,000"),
+    ],
     level3Hints: 1,
   },
   history: [{ quarter: 2, start: 85, end: 168, results: [result("dual-fed", "Add a dual-fed device", 1, 1, true), result("cash-floor", "End the quarter with at least $40,000 cash", 38_000, 40_000, false)], grade: "B", level3Hints: 2, cash: 10_000, reputation: 0.02 }],
@@ -28,8 +32,10 @@ test("objectives show progress bars; a missed limit shows empty; history lists g
   expect(bars).toEqual([
     ["Sign 2 new customers", "50"],
     ["At most 1 customer SLA breach", "0"],
-    ["Add a dual-fed device", "100"],
+    ["End the quarter with at least $60,000 cash", "100"],
   ]);
+  // Values read in their unit, as the game formats them.
+  expect([...list.querySelectorAll(".okr-value")].map((v) => v.textContent)).toEqual(["1 / 2", "3 / 1", "$66,227 / $60,000"]);
   expect(r.container.textContent).toContain("Graded on day 253");
   expect(r.container.textContent).toContain("1 of 3 done. 1 reference hint used this quarter (no penalty).");
   expect(r.container.textContent).toContain("5 reference hints used in this game so far.");

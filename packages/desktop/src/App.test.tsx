@@ -59,6 +59,19 @@ test("the Apps menu closes on Escape and on a press outside it", async () => {
   expect(ui().queryByRole("menu")).toBeNull();
 });
 
+test("Alt+W with the keyboard focus on the menu bar closes the focused window; inside a window, only that one", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  await launch("Mail");
+  await launch("DCIM");
+  await launch("Monitor");
+  const apps = ui().getByRole("menuitem", { name: /^Apps/ });
+  await act(async () => fireEvent.keyDown(apps, { altKey: true, code: "KeyW" }));
+  expect(ui().queryByRole("dialog", { name: "Monitor" })).toBeNull();
+  const dcim = ui().getByRole("dialog", { name: "DCIM" });
+  await act(async () => fireEvent.keyDown(dcim.querySelector(".titlebar")!, { altKey: true, code: "KeyW" }));
+  expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Mail"]);
+});
+
 test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual on the app's page", async () => {
   render(<App client={directClient(testGame())} store={new MemorySaveStore()} />);
   await launch("DCIM");

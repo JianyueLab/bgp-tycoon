@@ -1,4 +1,4 @@
-import type { Dispatch, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { useEffect, useRef, type Dispatch, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { EDGES, type Bounds, type Win, type WmAction } from "./state.ts";
 
 function track(e: ReactPointerEvent, onMove: (dx: number, dy: number) => void) {
@@ -40,8 +40,17 @@ export function Window({
   const { id } = win;
   const style = win.maximized ? { zIndex: z } : { zIndex: z, left: win.x, top: win.y, width: win.w, height: win.h };
   const start = { x: win.x, y: win.y, w: win.w, h: win.h };
+  const ref = useRef<HTMLElement>(null);
+  // A window that becomes the focused one takes keyboard focus too, unless its app already put it inside: otherwise
+  // a window opened from a link in another (a manual link in Mail) leaves keys, Alt+W included, going to the old one.
+  useEffect(() => {
+    const el = ref.current;
+    if (focused && el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+  }, [focused]);
   return (
     <section
+      ref={ref}
+      tabIndex={-1}
       role="dialog"
       aria-label={win.title}
       className={`window${focused ? " focused" : ""}${win.maximized ? " maximized" : ""}`}

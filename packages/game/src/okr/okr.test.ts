@@ -5,7 +5,7 @@ import { createGame, newState } from "../engine.ts";
 import { signContract } from "../finance/contracts.ts";
 import type { GameState } from "../state.ts";
 import { emptyOkr, GRADE_EFFECTS, gradeOf, okrMorning, okrView, quarterOf, quarterStart, QUARTER_DAYS, recordLevel3Hint } from "./index.ts";
-import { MILESTONES, snapshot, TEMPLATE_BY_ID, TEMPLATES } from "./templates.ts";
+import { MILESTONES, progressText, snapshot, TEMPLATE_BY_ID, TEMPLATES } from "./templates.ts";
 import type { ServiceTicket } from "../business/types.ts";
 
 const NO_NET = { sessions: [] } as unknown as NetState;
@@ -308,6 +308,28 @@ describe("quarters", () => {
       expect(s.mail.at(-1)!.subject).toBe("Q3 objectives");
     });
   }
+
+  test("every quarter can be issued with three objectives, whatever the story state", () => {
+    for (const step of [2, 3, 4, 5, 6, 7, 8, 9, 10] as const)
+      for (const story of [0, 1, 2, 3, 4, 5] as const) {
+        const s = newState(1);
+        s.scenario.step = step;
+        s.business.story = story;
+        expect(TEMPLATES.filter((t) => t.applies(s)).length).toBeGreaterThanOrEqual(3);
+      }
+  });
+
+  test("progress reads in the objective's unit, in the view and the grade mail", () => {
+    expect(progressText({ template: "cash-floor", value: 66_227, goal: 60_000 })).toBe("$66,227 / $60,000");
+    expect(progressText({ template: "cash-growth", value: -1_500, goal: 5_000 })).toBe("-$1,500 / $5,000");
+    expect(progressText({ template: "gross-margin", value: 12, goal: 20 })).toBe("12% / 20%");
+    expect(progressText({ template: "sign-customers", value: 1, goal: 2 })).toBe("1 / 2");
+    const { s } = gradeWith(2);
+    const v = okrView(s, NO_NET);
+    expect(v.current!.results.every((r) => r.progress === progressText(r))).toBe(true);
+    expect(v.history[0]!.results.every((r) => r.progress === progressText(r))).toBe(true);
+    expect(s.mail.find((m) => m.subject === "Q2 OKR grade: B")!.body).toContain(`(${progressText(s.okr.history[0]!.results[0]!)})`);
+  });
 
   test("save and load keep OKR state; a damaged quarter is refused", () => {
     const { s } = gradeWith(2);

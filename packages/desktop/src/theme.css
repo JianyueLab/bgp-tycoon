@@ -47,6 +47,8 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 }
 .window.maximized { inset: 0; }
 .window[hidden] { display: none; }
+/* The window itself takes focus only to route keys; the title bar colour already shows which one is focused. */
+.window:focus { outline: none; }
 .titlebar {
   display: flex; align-items: center; gap: 4px; padding: 2px 3px; user-select: none; cursor: default;
   background: var(--c-title-off); color: var(--c-face);
@@ -326,10 +328,10 @@ svg text.small, svg .small { font-size: 10px; }
 .map-link.down line, .map-key.down line { stroke: #000; stroke-dasharray: 4 3; }
 .map-dot { fill: #fff; stroke: #000; stroke-width: 1; }
 @media (prefers-reduced-motion: reduce) { .map-dot { display: none; } }
-.map-session line { stroke-width: 2; }
-.map-session.up line, .map-key.up line { stroke: #00a000; }
-.map-session.partial line, .map-key.partial line { stroke: #ff8000; }
-.map-session.down line, .map-key.down line { stroke: #e00000; stroke-dasharray: 5 3; }
+.map-session path { stroke-width: 2; fill: none; }
+.map-session.up path, .map-key.up line { stroke: #00a000; }
+.map-session.partial path, .map-key.partial line { stroke: #ff8000; }
+.map-session.down path, .map-key.down line { stroke: #e00000; stroke-dasharray: 5 3; }
 .map-session text { fill: #000; paint-order: stroke; stroke: #f4f4f4; stroke-width: 3px; }
 .map-dev { cursor: pointer; }
 .map-dev rect { fill: #303030; stroke: #000; stroke-width: 1; }
@@ -359,13 +361,13 @@ svg text.small, svg .small { font-size: 10px; }
 .tour-actions { display: flex; gap: 6px; }
 .okr h3 { margin: 6px 0 4px; }
 .okr-list { list-style: none; margin: 4px 0; padding: 0; }
-.okr-item { display: grid; grid-template-columns: 1.4em 1fr 120px 7em; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px dotted var(--c-shadow); }
+.okr-item { display: grid; grid-template-columns: 1.4em 1fr 120px 11em; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px dotted var(--c-shadow); }
 .okr-item.done .okr-title { color: var(--c-ok); }
 .okr-check { text-align: center; font-weight: bold; }
 .okr-bar { height: 10px; border: 2px solid var(--c-dark); background: var(--c-light); }
 .okr-bar > span { display: block; height: 100%; background: var(--c-title); }
 .okr-item.done .okr-bar > span { background: var(--c-ok); }
-.okr-value { text-align: right; }
+.okr-value { text-align: right; white-space: nowrap; }
 .okr-grade { font-weight: bold; }
 .okr-grade.grade-A, .okr-grade.grade-B { color: var(--c-ok); }
 .okr-grade.grade-D { color: var(--c-alert); }

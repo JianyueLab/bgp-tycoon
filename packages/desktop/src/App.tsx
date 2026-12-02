@@ -22,7 +22,7 @@ import { MenuBar, type MenuItem } from "./wm/MenuBar.tsx";
 import { initialWm, openOrder, wmReducer, type Win, type WmAction, type WmState } from "./wm/state.ts";
 import { Taskbar } from "./wm/Taskbar.tsx";
 import { Tour, TOUR } from "./wm/Tour.tsx";
-import { Window } from "./wm/Window.tsx";
+import { isCloseShortcut, Window } from "./wm/Window.tsx";
 
 /** Most days one Skip days ends; it stops earlier on new mail or a critical alert. */
 export const SKIP_DAYS = 30;
@@ -108,6 +108,17 @@ export function App({
   newSeed?: () => number;
 }) {
   const [wm, dispatch] = useReducer(wmReducer, initialLayout);
+  // Alt+W with the keyboard focus outside every window (after a click on the menu bar or taskbar) closes the focused
+  // window; inside a window, the window's own handler closes it and marks the event handled.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isCloseShortcut(e) || e.defaultPrevented || wm.focused === null) return;
+      e.preventDefault();
+      dispatch({ type: "close", id: wm.focused });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [wm.focused]);
   const [view, setView] = useState<View | null>(null);
   const [settings, setSettings] = useState(initialSettings);
   const [notice, setNotice] = useState(initialNotice);

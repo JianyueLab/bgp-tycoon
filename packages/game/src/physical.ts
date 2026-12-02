@@ -286,6 +286,7 @@ export interface DcView {
   power: { feeds: PowerReport["feeds"]; singleFed: string[] };
   tickets: Omit<Ticket, "wrong">[];
   orders: Order[];
+  /** Planned maintenance from today on; past windows are left out. */
   maintenance: GameState["maintenance"];
 }
 
@@ -298,6 +299,6 @@ export function dcView(s: GameState): DcView {
     power: { feeds: report.feeds, singleFed: report.singleFed },
     tickets: s.tickets.map(({ wrong: _, ...t }) => structuredClone(t)),
     orders: structuredClone(s.orders),
-    maintenance: s.maintenance.map((m) => ({ ...m })),
+    maintenance: s.maintenance.filter((m) => m.day >= s.day).map((m) => ({ ...m })),
   };
 }

@@ -8,7 +8,7 @@ import { MONTH_DAYS, streamRand } from "../calendar.ts";
 import { adjustReputation } from "../business/tickets.ts";
 import { cto, send } from "../mail.ts";
 import type { GameState } from "../state.ts";
-import { snapshot, TEMPLATE_BY_ID, TEMPLATES } from "./templates.ts";
+import { progressText, snapshot, TEMPLATE_BY_ID, TEMPLATES } from "./templates.ts";
 import type { Grade, GradedQuarter, OkrResult, OkrState } from "./types.ts";
 
 export * from "./types.ts";
@@ -63,7 +63,7 @@ function grade(s: GameState, net: NetState): GradedQuarter {
     subject: `Q${q.quarter} OKR grade: ${g}`,
     body: `Q${q.quarter} is over. How we did:
 
-${results.map((r) => `  [${r.done ? "x" : " "}] ${r.title} (${r.value} / ${r.goal})`).join("\n")}
+${results.map((r) => `  [${r.done ? "x" : " "}] ${r.title} (${progressText(r)})`).join("\n")}
 
 Grade ${g}: ${results.filter((r) => r.done).length} of ${OBJECTIVES} done. ${effect}${fx.reputation === 0 ? "." : `, and our reputation ${fx.reputation > 0 ? "rises" : "falls"} by ${Math.round(Math.abs(fx.reputation) * 100)} points.`}
 
@@ -72,6 +72,11 @@ Dana`,
   return graded;
 }
 
+/**
+ * Starts quarter `quarter` with OBJECTIVES objectives. The pool always holds at least that many: dual-fed and cash-floor
+ * always apply, and either the story is unfinished (story-progress) or open play has started (sign-customers,
+ * resolve-tickets). The codec relies on it.
+ */
 function issue(s: GameState, quarter: number): void {
   const pool = TEMPLATES.filter((t) => t.applies(s));
   const rand = streamRand(s.okr.rng);
@@ -108,11 +113,14 @@ export function okrMorning(s: GameState, net: NetState): void {
   issue(s, quarter);
 }
 
+/** An objective's result as the OKR app shows it: with `progress`, "value / goal" in its unit. */
+export type OkrResultView = OkrResult & { progress: string };
+
 /** What the OKR app shows. */
 export interface OkrView {
-  current: { quarter: number; start: number; end: number; results: OkrResult[]; level3Hints: number } | null;
+  current: { quarter: number; start: number; end: number; results: OkrResultView[]; level3Hints: number } | null;
   /** Graded quarters, oldest first. */
-  history: GradedQuarter[];
+  history: (Omit<GradedQuarter, "results"> & { results: OkrResultView[] })[];
   /** First day of the next quarter, when grading happens. */
   nextQuarterDay: number;
   /** Level-3 hints revealed in this game, the onboarding quarter included (M4 Task 5). */
@@ -121,10 +129,11 @@ export interface OkrView {
 
 export function okrView(s: GameState, net: NetState): OkrView {
   const q = s.okr.current;
-  return structuredClone({
-    current: q && { quarter: q.quarter, start: q.start, end: q.end, results: currentResults(s, net)!, level3Hints: q.level3Hints },
-    history: s.okr.history,
+  const shown = (results: OkrResult[]): OkrResultView[] => results.map((r) => ({ ...structuredClone(r), progress: progressText(r) }));
+  return {
+    current: q && { quarter: q.quarter, start: q.start, end: q.end, results: shown(currentResults(s, net)!), level3Hints: q.level3Hints },
+    history: s.okr.history.map((h) => ({ ...structuredClone(h), results: shown(h.results) })),
     nextQuarterDay: quarterStart(quarterOf(s.day) + 1),
     level3Total: s.guided.level3,
-  });
+  };
 }

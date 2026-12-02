@@ -70,6 +70,80 @@ export function logicalPositions(v: MapView, w: number, h: number): Map<string, 
   return out;
 }
 
+/** Width of a map label, px: `svg text` is 12 px monospace, about 0.6 em per character. */
+export const labelWidth = (text: string): number => text.length * 7.2;
+
+/** Centre of a label of `width` placed at `x`, moved so the whole label stays inside 0–`w`. */
+export const clampLabelX = (x: number, width: number, w: number): number => Math.min(Math.max(x, width / 2 + 2), w - width / 2 - 2);
+
+/** A router's label in the logical view. */
+export const logicalText = (d: { label: string; asn: number }): string => `${d.label} · AS${d.asn}`;
+
+export interface Label {
+  x: number;
+  y: number;
+  anchor: "start" | "middle";
+  /** Rotation in degrees about (x, y): slanted labels run down to the right. */
+  rotate: number;
+}
+
+const SLANT = 35;
+
+/**
+ * Labels under the routers in the logical view: centred and kept inside the drawing. A row whose centred labels would
+ * overlap (many customers) gets slanted labels instead. Returns them with the drawing size they need (at least w × h).
+ */
+export function logicalLabels(v: MapView, pos: Map<string, Point>, w: number, h: number): { labels: Map<string, Label>; size: { w: number; h: number } } {
+  const labels = new Map<string, Label>();
+  const size = { w, h };
+  const rows = new Map<number, MapView["devices"]>();
+  for (const d of v.devices) {
+    const y = pos.get(d.id)!.y;
+    rows.set(y, [...(rows.get(y) ?? []), d]);
+  }
+  const rad = (SLANT * Math.PI) / 180;
+  for (const row of rows.values()) {
+    const sorted = [...row].sort((a, b) => pos.get(a.id)!.x - pos.get(b.id)!.x);
+    const crowded = sorted.some((d, i) => {
+      const next = sorted[i + 1];
+      return next !== undefined && pos.get(next.id)!.x - pos.get(d.id)!.x < (labelWidth(logicalText(d)) + labelWidth(logicalText(next))) / 2 + 8;
+    });
+    for (const d of sorted) {
+      const p = pos.get(d.id)!;
+      const width = labelWidth(logicalText(d));
+      if (!crowded) {
+        labels.set(d.id, { x: clampLabelX(p.x, width, w), y: p.y + 18, anchor: "middle", rotate: 0 });
+        continue;
+      }
+      const label: Label = { x: p.x - 4, y: p.y + 14, anchor: "start", rotate: SLANT };
+      labels.set(d.id, label);
+      size.w = Math.max(size.w, Math.ceil(label.x + width * Math.cos(rad) + 4));
+      size.h = Math.max(size.h, Math.ceil(label.y + width * Math.sin(rad) + 8));
+    }
+  }
+  return { labels, size };
+}
+
+/**
+ * A logical-view edge as an SVG path and the point for its label: straight, or bowed upwards when another router sits on
+ * the straight line between its ends (r1–r3 with r2 between them), which would otherwise hide it under two other edges.
+ */
+export function edgeGeometry(v: MapView, pos: Map<string, Point>, a: string, b: string): { d: string; label: Point } {
+  const p = pos.get(a)!;
+  const q = pos.get(b)!;
+  const hidden =
+    p.y === q.y &&
+    v.devices.some((d) => {
+      const o = pos.get(d.id)!;
+      return d.id !== a && d.id !== b && o.y === p.y && o.x > Math.min(p.x, q.x) && o.x < Math.max(p.x, q.x);
+    });
+  const mx = (p.x + q.x) / 2;
+  if (!hidden) return { d: `M${p.x} ${p.y}L${q.x} ${q.y}`, label: { x: mx, y: (p.y + q.y) / 2 } };
+  // A quadratic curve peaks halfway to its control point: `lift` above the row.
+  const lift = Math.abs(q.x - p.x) / 4;
+  return { d: `M${p.x} ${p.y}Q${mx} ${p.y - 2 * lift} ${q.x} ${q.y}`, label: { x: mx, y: p.y - lift } };
+}
+
 export type EdgeState = "up" | "partial" | "down";
 
 /** The sessions between two routers, drawn as one edge; counts are from the player router `a`'s side. */

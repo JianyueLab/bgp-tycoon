@@ -4,7 +4,7 @@ import { monthOf } from "../calendar.ts";
 import { profitAndLoss } from "../finance/index.ts";
 import type { GameState } from "../state.ts";
 import { isCabled, UPSTREAMS } from "../world.ts";
-import type { OkrProgress, OkrQuarter, OkrSnapshot } from "./types.ts";
+import type { OkrProgress, OkrQuarter, OkrResult, OkrSnapshot } from "./types.ts";
 
 export type Params = Record<string, number>;
 
@@ -20,6 +20,8 @@ export interface OkrTemplate {
   applies(s: GameState): boolean;
   target(s: GameState): Params;
   progress(ctx: OkrContext, snap: OkrSnapshot, p: Params, q: Pick<OkrQuarter, "start" | "end">): OkrProgress;
+  /** What value and goal measure: dollars, percent, or (unset) a count. */
+  unit?: "usd" | "pct";
 }
 
 /** The last story milestone: scenario step 10 (8 steps from 2) plus business story 5. */
@@ -122,6 +124,7 @@ export const TEMPLATES: readonly OkrTemplate[] = [
     applies: (s) => liveCount(s) > 0,
     target: (s) => ({ pct: liveCount(s) >= 5 ? 20 : 15 }),
     progress: ({ s }, _snap, p, q) => atLeast(marginPct(s, q) ?? 0, p.pct!),
+    unit: "pct",
   },
   {
     id: "routing-hygiene",
@@ -168,6 +171,7 @@ export const TEMPLATES: readonly OkrTemplate[] = [
     applies: (s) => openPlay(s) && s.business.reputation < 0.96,
     target: (s) => ({ pct: Math.min(100, Math.round(s.business.reputation * 100) + 5) }),
     progress: ({ s }, _snap, p) => atLeast(Math.round(s.business.reputation * 100), p.pct!),
+    unit: "pct",
   },
   {
     id: "resolve-tickets",
@@ -182,6 +186,7 @@ export const TEMPLATES: readonly OkrTemplate[] = [
     applies: (s) => liveCount(s) > 0,
     target: (s) => ({ usd: 5000 * (1 + Math.floor(liveCount(s) / 3)) }),
     progress: ({ s }, snap, p) => atLeast(Math.round(s.cash - snap.cash), p.usd!),
+    unit: "usd",
   },
   {
     id: "cash-floor",
@@ -190,6 +195,7 @@ export const TEMPLATES: readonly OkrTemplate[] = [
     // Not losing money: today's cash rounded down to $10,000 (half of it passed by itself; M4 Task 6 balance).
     target: (s) => ({ usd: Math.max(0, Math.floor(s.cash / 10_000) * 10_000) }),
     progress: ({ s }, _snap, p) => atLeast(Math.round(s.cash), p.usd!),
+    unit: "usd",
   },
   {
     id: "more-routers",
@@ -215,3 +221,10 @@ export const TEMPLATES: readonly OkrTemplate[] = [
 ];
 
 export const TEMPLATE_BY_ID: ReadonlyMap<string, OkrTemplate> = new Map(TEMPLATES.map((t) => [t.id, t]));
+
+/** "value / goal" in the objective's unit: `$66,227 / $60,000`, `12% / 20%`, `1 / 2`. */
+export function progressText(r: Pick<OkrResult, "template" | "value" | "goal">): string {
+  const unit = TEMPLATE_BY_ID.get(r.template)?.unit;
+  const f = (n: number) => (unit === "usd" ? (n < 0 ? `-${money(-n)}` : money(n)) : unit === "pct" ? `${n}%` : `${n}`);
+  return `${f(r.value)} / ${f(r.goal)}`;
+}

@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { Client, MapDevice, MapLink, MapView } from "../rpc.ts";
-import { cityPositions, dots, loadOf, logicalPositions, rate, sessionEdges, siteBox, TILE, unplacedSessions, type Point } from "./map/model.ts";
+import { cityPositions, clampLabelX, dots, edgeGeometry, labelWidth, loadOf, logicalLabels, logicalPositions, logicalText, rate, sessionEdges, siteBox, TILE, unplacedSessions, type Point } from "./map/model.ts";
 import { useLoad } from "./useLoad.ts";
 
 const VIEWS = ["City", "Logical"] as const;
@@ -167,7 +167,7 @@ function City({ data, device }: { data: MapView; device: DeviceFn }) {
       {data.sites.map((s) => {
         const b = siteBox(data, s);
         return (
-          <text key={`l-${s.id}`} className="map-label" x={b.x + b.w / 2} y={b.y + b.h + 10} textAnchor="middle" aria-hidden="true">
+          <text key={`l-${s.id}`} className="map-label" x={clampLabelX(b.x + b.w / 2, labelWidth(s.name), w * TILE)} y={b.y + b.h + 10} textAnchor="middle" aria-hidden="true">
             {s.name}
           </text>
         );
@@ -180,35 +180,36 @@ function City({ data, device }: { data: MapView; device: DeviceFn }) {
 
 function Logical({ data, device }: { data: MapView; device: DeviceFn }) {
   const pos = logicalPositions(data, LOGICAL.w, LOGICAL.h);
+  const { labels, size } = logicalLabels(data, pos, LOGICAL.w, LOGICAL.h);
   const edges = sessionEdges(data);
   const unplaced = unplacedSessions(data);
-  const label = (d: MapDevice, p: Point) => (
-    <text key={`l-${d.id}`} className="map-label" x={p.x} y={p.y + 18} textAnchor="middle">
-      {d.label} · AS{d.asn}
-    </text>
-  );
+  const label = (d: MapDevice) => {
+    const l = labels.get(d.id)!;
+    return (
+      <text key={`l-${d.id}`} className="map-label" x={l.x} y={l.y} textAnchor={l.anchor} transform={l.rotate ? `rotate(${l.rotate} ${l.x} ${l.y})` : undefined}>
+        {logicalText(d)}
+      </text>
+    );
+  };
   return (
     <>
-      <svg className="map-svg" role="group" aria-label="Logical map" viewBox={`0 0 ${LOGICAL.w} ${LOGICAL.h}`}>
-        <rect className="map-paper" width={LOGICAL.w} height={LOGICAL.h} />
+      <svg className="map-svg" role="group" aria-label="Logical map" viewBox={`0 0 ${size.w} ${size.h}`}>
+        <rect className="map-paper" width={size.w} height={size.h} />
         {edges.map((e) => {
-          const p = pos.get(e.a)!;
-          const q = pos.get(e.b)!;
-          const mx = (p.x + q.x) / 2;
-          const my = (p.y + q.y) / 2;
+          const { d, label: at } = edgeGeometry(data, pos, e.a, e.b);
           return (
             <g key={e.key} className={`map-session ${e.state}`} data-state={e.state}>
               <title>{e.sessions.map((s) => `${s.dev} ${s.name} → AS${s.peerAs} ${s.peer}: ${s.state}${s.state === "Established" ? `, ${s.received} received, ${s.sent} sent` : ""}`).join("\n")}</title>
-              <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} />
-              <text x={mx + 4} y={my - 4}>
+              <path d={d} />
+              <text x={at.x + 4} y={at.y - 4}>
                 ↓{e.received} ↑{e.sent}
               </text>
             </g>
           );
         })}
-        {data.devices.map((d) => label(d, pos.get(d.id)!))}
+        {data.devices.map((d) => label(d))}
         {data.devices.map((d) => device(d, pos.get(d.id)!))}
-        <Legend x={8} y={LOGICAL.h - 52} items={[["up", "Established"], ["partial", "some up"], ["down", "not up"]]} />
+        <Legend x={8} y={8} items={[["up", "Established"], ["partial", "some up"], ["down", "not up"]]} />
       </svg>
       {data.sessions.length === 0 && <p className="map-note muted">No BGP sessions configured yet.</p>}
       {unplaced.length > 0 && (

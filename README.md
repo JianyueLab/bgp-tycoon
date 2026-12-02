@@ -2,8 +2,9 @@
 
 **v3 is in progress.** v3 is a full rewrite: a pixel-art desktop OS in the browser where you
 SSH into a Linux + BIRD router, write systemd-networkd and `bird.conf` files, and run a small
-network business. Milestone M1 is on branch `v3/m1`, M2 (the datacenter) on `v3/m2`, and M3 (the
-business: customers, portals and money) on `v3/m3`.
+network business. Milestone M1 is on branch `v3/m1`, M2 (the datacenter) on `v3/m2`, M3 (the
+business: customers, portals and money) on `v3/m3`, and M4 (OKRs, vendor-x, Map, guided mode) on
+`v3/m4`.
 
 ## Running
 
@@ -179,13 +180,53 @@ a save.
 The manual has new pages for Browser, Finance and Tickets, a Business section (quotes and contracts,
 provisioning, route leaks), and concept pages on the RIR and IRR and on billing and bankruptcy.
 
+## What M4 contains
+
+M4 adds quarterly objectives, a second router personality, a map and help for new players. M4 changed
+the save format again (version 4): M3 saves are refused.
+
+**OKRs.** A quarter is three billing months (84 days). Quarter 1 is onboarding; on the first morning of
+each later quarter the CTO grades the last one and mails three new objectives, drawn from 16 templates
+that fit the company's state and size (sign or bring customers live, gross margin, cash, SLA breaches,
+ROAs and route objects, dual-fed devices, IX peering, reputation, more routers, story milestones…).
+Three done is an A, two a B, one a C, none a D. An A or B brings a capital injection ($20,000 or $10,000)
+and a D a $10,000 budget cut; A, B and D also move reputation. The **OKR** app shows this quarter's objectives with live progress
+(in dollars, percent or counts), the graded history with its budget and reputation effects, and how
+many reference hints were used.
+
+**vendor-x.** The catalogue sells a `vx-edge` (1U, 48×SFP+, 6×QSFP28, $28,000). Its ports are
+`xe-0/0/0`–`xe-0/0/47` and `et-0/0/48`–`et-0/0/53`, and it runs vendor-x, a Junos-style CLI: `ssh` to
+it and you land in operational mode (`noc@r3>`); `configure` enters configuration mode, where `set`,
+`delete`, `edit`, `up` and `top` build a candidate configuration. `show | compare`, `commit check`,
+`commit`, `commit confirmed N` (rolled back the next morning unless confirmed within N working days),
+`rollback N` and `commit and-quit` work as on the real thing; `show interfaces terse`, `show ospf
+neighbor`, `show route` and `show bgp summary` read the live network. `file edit`, `load set` and
+`save` move set-format files through the Editor. A vx-edge joins linux-bird routers over OSPF/OSPFv3
+and iBGP; the manual's vendor-x section covers the hierarchy, policies, show commands and where the
+game differs. One generated customer, `enterprise-vx`, runs vendor-x and mails a Junos-style snippet.
+
+**Map.** A new app with two views: **City** places the datacenter, upstreams, IX and customers on a
+city map with every link coloured by utilisation and traffic dots; **Logical** draws BGP sessions
+between routers (upstreams above, your routers in the middle, customers below) with prefix counts.
+Clicking your router offers DCIM, ssh and Monitor.
+
+**Guided mode and the tour.** New games start in guided mode: every M1–M3 story mail has a Hint
+button with three levels (the approach, manual pages, a reference configuration). Reference hints are
+counted on the OKR page, without penalty. The Help menu turns guided mode off and replays the desktop
+tour, which walks the menu bar, Apps, Mail, Terminal, DCIM and End day on a first start.
+
+**Smaller changes:** Alt+W closes the focused window even after a click on the menu bar or taskbar,
+and a window opened from another (a manual link in Mail) takes the keyboard; DCIM lists only
+maintenance still to come.
+
 ## Balance (M4)
 
 `packages/game/src/balance/` holds three scripted players that play through the same engine calls as the
 desktop; `balance.test.ts` runs each for one game year (336 days, story included) on seeds 1–3 and asserts
 the spec's targets. **Cautious** answers enquiries that fit free ports and the 1,200 Mbps of upstream commits, at
 the market price. **Aggressive** quotes every enquiry 10% under market and buys an r-medium (r3) when the ports
-run out. **Idle** plays the story to its first customer and then only ends days.
+run out. **Idle** plays the story to its first customer and then only ends days. The players run OSPF, OSPFv3 and
+iBGP carrying IPv4 and IPv6 between their routers, so every customer's prefixes of both families reach both upstreams.
 
 | Seed | Archetype | Cash day 336 | Signed / live | Burst paid | Days links > 90% | OKR grades | Reputation |
 |---|---|---|---|---|---|---|---|
@@ -248,8 +289,8 @@ apply it.
 | Package | Purpose |
 |---|---|
 | `packages/net` | Vendor-neutral network core: addressing, OSPF, BGP, forwarding, traffic |
-| `packages/persona` | Device personalities: `linux-bird` (shell, networkd, BIRD compiler, birdc) |
-| `packages/game` | World, scenario, mail, day loop, saves; `dc/` cables, optics, power, remote hands; `monitor/` samples and alerts; `registry/` RIR, IRR and ROAs; `finance/` contracts, billing, forecast; `business/` customers, sales, provisioning, tickets, the event generator and the M3 story |
+| `packages/persona` | Device personalities: `linux-bird` (shell, networkd, BIRD compiler, birdc) and `vendor-x` (Junos-style CLI, set-format configuration, compiler, show commands) |
+| `packages/game` | World, scenario, mail, day loop, saves; `dc/` cables, optics, power, remote hands; `monitor/` samples and alerts; `registry/` RIR, IRR and ROAs; `finance/` contracts, billing, forecast; `business/` customers, sales, provisioning, tickets, the event generator and the M3 story; `okr/` quarterly objectives; `balance/` scripted players |
 | `packages/manual` | The manual: Markdown pages and their index, search, `man` and `--help` lookups |
 | `packages/desktop` | React desktop app (Vite) and the worker hosting the game |
 

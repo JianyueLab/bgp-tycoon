@@ -23,9 +23,7 @@ function Objectives({ results, label }: { results: Result[]; label: string }) {
           <span className="okr-bar" role="progressbar" aria-label={r.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(r)}>
             <span style={{ width: `${percent(r)}%` }} />
           </span>
-          <span className="okr-value">
-            {r.value} / {r.goal}
-          </span>
+          <span className="okr-value">{r.progress}</span>
         </li>
       ))}
     </ul>
