@@ -1,126 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { formatPrefix, type NetState } from "@bgp-tycoon/net";
-import { marketRate } from "./business/sales.ts";
-import { announceWith, customerBird, customerNetwork, edit, netOf } from "./business/testkit.ts";
-import type { Customer } from "./business/types.ts";
+import { ARCHETYPES, Player } from "./balance/player.ts";
+import { netOf } from "./business/testkit.ts";
 import { decodeState } from "./codec.ts";
 import type { GameEngine } from "./engine.ts";
-import { apply, cable, core, m2Done, panel, port, r2Bird, subjects } from "./playkit.ts";
-import { registryAct } from "./registry/index.ts";
-import { birdA } from "./testing.ts";
+import { m2Done, subjects } from "./playkit.ts";
 
 const STOCK = [
   { item: { kind: "optic" as const, optic: "SFP+-10G-LR" as const }, qty: 4 },
   { item: { kind: "cable" as const, fibre: "SMF" as const, lengthM: 3 }, qty: 4 },
 ];
-/** r1 ports free for customers. */
-const IFACES = ["eth4", "eth5", "eth6", "eth7", "eth8"];
-/** Panel p1 ports for customer cross-connects, spaced so a one-port-over mistake never lands on a used port. */
-const XC_PORTS = [5, 7, 9, 15, 17];
 
-const n = (c: Customer) => Number(c.id.slice(1));
-
-/**
- * A competent scripted player: quotes at market price, accepts counter-offers, sends LOAs, orders cross-connects,
- * cables them wherever they really landed, configures filtered sessions, keeps the as-set and upstream
- * announcements up to date, works fault tickets and renews contracts. Throws on anything unexpected.
- */
-class Player {
-  readonly ifaces = new Map<string, string>();
-  readonly xcPorts = new Map<string, number>();
-  private configured = "";
-  private cables = 0;
-  private renewed = new Set<string>();
-
-  constructor(readonly g: GameEngine) {}
-
-  private stock(): void {
-    const v = this.g.dcView();
-    const qty = (kind: "optic" | "cable") => v.dc.inventory.filter((l) => l.item.kind === kind).reduce((t, l) => t + l.qty, 0);
-    if ((qty("optic") < 2 || qty("cable") < 2) && v.orders.every((o) => o.delivered)) this.g.order("city1", STOCK);
-  }
-
-  /** Customers that will need an r1 port and do not have one yet, counting open quotes. */
-  private freePorts(): number {
-    const b = this.g.businessView();
-    const waiting = b.customers.filter((c) => c.state !== "churned" && c.contract !== null && !this.ifaces.has(c.id)).length;
-    const quoted = b.enquiries.filter((e) => e.state === "quoted" || e.state === "countered").length;
-    return IFACES.length - this.ifaces.size - waiting - quoted;
-  }
-
-  private sales(): void {
-    for (const e of this.g.businessView().enquiries) {
-      if (e.state === "countered") this.g.acceptCounter(e.id);
-      else if (e.state === "open" && this.freePorts() > 0) {
-        const rate = marketRate(e.demandMbps);
-        this.g.quote(e.id, { portMbps: 1000, commitMbps: e.demandMbps, commitRate: rate, burstRate: Math.round(rate * 130) / 100, termMonths: e.requestedTermMonths, deliveryDays: e.requestedDays });
-      }
-    }
-  }
-
-  provisioning(): void {
-    for (const c of this.g.businessView().customers) {
-      if (c.state === "churned") continue;
-      if (c.stage === "signed") this.g.sendLoa(c.contract!);
-      else if (c.stage === "loaSent") {
-        const used = new Set(this.xcPorts.values());
-        const p = XC_PORTS.find((x) => !used.has(x))!;
-        this.xcPorts.set(c.id, p);
-        this.g.dcAct({ kind: "crossConnect", xc: `xc-cust-${c.id}`, panelPort: { panel: "p1", port: p } });
-      } else if (c.stage === "xcOrdered" && !this.ifaces.has(c.id)) {
-        const v = this.g.dcView();
-        const landed = v.dc.crossConnects.find((x) => x.id === `xc-cust-${c.id}`)?.panelPort;
-        const pending = v.tickets.some((t) => !t.done && t.action.kind === "crossConnect" && t.action.xc === `xc-cust-${c.id}`);
-        const optics = v.dc.inventory.some((l) => l.item.kind === "optic" && l.qty > 0) && v.dc.inventory.some((l) => l.item.kind === "cable" && l.qty > 0);
-        if (!landed || pending || !optics) continue;
-        const iface = IFACES.find((i) => ![...this.ifaces.values()].includes(i))!;
-        this.ifaces.set(c.id, iface);
-        this.g.dcAct({ kind: "insertOptic", dev: "r1", port: iface, optic: "SFP+-10G-LR" });
-        this.g.dcAct(cable(`cust${++this.cables}`, port("r1", iface), panel(landed.panel, landed.port)));
-      }
-    }
-  }
-
-  /** r1 sessions and filters for every cabled customer, the as-set and the upstream announcements of both routers. */
-  configure(): void {
-    const cs = this.g.businessView().customers.filter((c) => c.state !== "churned" && ["cabled", "configured", "live"].includes(c.stage ?? "") && this.ifaces.has(c.id));
-    const ns = cs.map(n);
-    const key = ns.join(",");
-    if (key === this.configured) return;
-    this.configured = key;
-    edit(this.g, (s) => registryAct(s, { kind: "setAsSet", members: cs.map((c) => c.asn) }));
-    const files: Record<string, string> = { "/etc/bird/bird.conf": birdA().replace(/filter announce \{[^\n]*\}/, announceWith(ns)) + core(1) + ns.map((x) => customerBird(x)).join("") };
-    for (const c of cs) files[`/etc/systemd/network/40-${this.ifaces.get(c.id)}.network`] = customerNetwork(n(c), this.ifaces.get(c.id)!);
-    apply(this.g, "r1", files);
-    apply(this.g, "r2", { "/etc/bird/bird.conf": r2Bird().replace(/filter announce \{[^\n]*\}/, announceWith(ns)) });
-  }
-
-  private tickets(): void {
-    for (const t of this.g.ticketsView()) {
-      if (t.type !== "fault" || t.state !== "open") continue;
-      this.g.ticketAction(t.id, t.options.find((o) => !o.tried)!.id);
-    }
-  }
-
-  private renewals(): void {
-    for (const m of this.g.view().mail) {
-      if (m.action?.kind !== "renew" || this.renewed.has(m.id)) continue;
-      this.renewed.add(m.id);
-      this.g.renew(m.action.contract);
-    }
-  }
-
-  /** Everything a player does in one working day, then End day. */
-  day(): void {
-    this.stock();
-    this.renewals();
-    this.sales();
-    this.provisioning();
-    this.configure();
-    this.tickets();
-    this.g.endDay();
-  }
-}
+/** A competent scripted player: the balance tests' cautious archetype. */
+const competent = (g: GameEngine) => new Player(g, ARCHETYPES.cautious);
 
 const story = (g: GameEngine) => g.businessView().story;
 /** The upstream device has `prefix` from the player's AS. */
@@ -146,7 +38,7 @@ describe("M3 story", () => {
     expect(subjects(g)).toContain("Re: Time to sell — Brightlane Hosting signed");
 
     // 2. LOA, cross-connect, cabling.
-    const player = new Player(g);
+    const player = competent(g);
     for (let i = 0; i < 10 && g.businessView().customers[0]!.stage !== "cabled"; i++) {
       player.provisioning();
       if (g.businessView().customers[0]!.stage !== "cabled") g.endDay();
@@ -211,7 +103,7 @@ describe("M3 story", () => {
 
   test("60 days of open play with a competent player: no errors, customers live and billed, the network holds", () => {
     const g = m2Done(11);
-    const player = new Player(g);
+    const player = competent(g);
     g.endDay();
     for (let i = 0; i < 25 && story(g) < 3; i++) player.day();
     expect(story(g)).toBeGreaterThanOrEqual(3);
@@ -226,18 +118,18 @@ describe("M3 story", () => {
     expect(b.story).toBe(5);
     expect(b.securityMarks).toBe(0);
     expect(live.every((c) => c.filtered === true)).toBe(true);
-    // Every live customer's sessions are up and its prefixes reach upstream A.
+    // Every live customer's sessions are up (on whichever router has its port) and its prefixes reach upstream A.
     const net = netOf(g);
     for (const c of live) {
-      expect(net.sessions.filter((x) => x.dev === "r1" && x.peerDev === c.device).map((x) => x.state)).toEqual(["Established", "Established"]);
-      expect(fromUs(net, "upa", c.prefix4) && fromUs(net, "upa", c.prefix6)).toBe(true);
+      expect(net.sessions.filter((x) => ["r1", "r2"].includes(x.dev) && x.peerDev === c.device).map((x) => x.state)).toEqual(["Established", "Established"]);
+      // iBGP carries IPv4 only, so a customer on r2 reaches upstream A (on r1) in IPv4.
+      expect(fromUs(net, "upa", c.prefix4)).toBe(true);
     }
     // Customers are invoiced; open play brought more than enquiries.
     const f = g.financeView();
     expect(f.bills.filter((x) => x.party === "customer").length).toBeGreaterThanOrEqual(2);
     expect(f.pnl.at(-2)!.revenue).toBeGreaterThan(0);
-    // With customers at market prices the month after open play starts makes money.
-    expect(f.pnl.at(-2)!.net).toBeGreaterThan(0);
+    // Whether that pays is for the balance tests (balance/balance.test.ts).
     const tickets = g.ticketsView();
     expect(tickets.filter((t) => t.type === "provisioning").every((t) => t.state === "resolved" || t.dueDay >= g.view().day - 1)).toBe(true);
     expect(tickets.filter((t) => t.type === "fault" && t.opened < g.view().day - 10).every((t) => t.state === "resolved")).toBe(true);

@@ -113,12 +113,15 @@ export interface PnlMonth {
   net: number;
 }
 
-/** Monthly profit and loss from the ledger, up to this month: bills count in their service month; capital is left out. */
-export function profitAndLoss(s: GameState): PnlMonth[] {
+/**
+ * Monthly profit and loss from the ledger, up to this month: bills count in their service month; capital is left out.
+ * `operating` also leaves out equipment purchases (capex), for gross margin.
+ */
+export function profitAndLoss(s: GameState, { operating = false } = {}): PnlMonth[] {
   const rows: PnlMonth[] = Array.from({ length: monthOf(s.day) }, (_, i) => ({ month: i + 1, revenue: 0, costs: 0, net: 0 }));
   const billMonth = new Map(s.finance.bills.map((b) => [b.id, b.month]));
   for (const e of s.ledger) {
-    if (e.capital) continue;
+    if (e.capital || (operating && e.capex)) continue;
     const month = (e.bill === undefined ? undefined : billMonth.get(e.bill)) ?? monthOf(e.day);
     const row = rows[month - 1]!;
     if (e.amount >= 0) row.revenue += e.amount;

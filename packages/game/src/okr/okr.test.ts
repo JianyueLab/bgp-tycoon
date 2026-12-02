@@ -181,11 +181,11 @@ describe("templates", () => {
     expect(tpl("cash-growth").title(r.params)).toBe("Grow cash by $5,000");
   });
 
-  test("cash-floor wants half the starting cash, rounded down to $10k", () => {
+  test("cash-floor wants today's cash kept, rounded down to $10k", () => {
     const s = newState(1);
     s.cash = 87_000;
-    const r = measure(s, "cash-floor", (x) => (x.cash = 39_999));
-    expect(r.params.usd).toBe(40_000);
+    const r = measure(s, "cash-floor", (x) => (x.cash = 79_999));
+    expect(r.params.usd).toBe(80_000);
     expect(r.before.done).toBe(true);
     expect(r.after.done).toBe(false);
   });

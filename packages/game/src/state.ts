@@ -70,6 +70,8 @@ export interface LedgerEntry {
   bill?: string;
   /** Capital (opening capital, injections): not revenue in the P&L (M3 Task 2). */
   capital?: boolean;
+  /** Equipment bought (an order of devices, optics, cables): capital expenditure, left out of the OKR gross margin (M4 Task 6). */
+  capex?: boolean;
 }
 
 /**

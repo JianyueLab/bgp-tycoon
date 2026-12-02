@@ -76,9 +76,9 @@ function covered(s: GameState): { covered: number; total: number } {
   return { covered: ok.length, total: r.allocations.length };
 }
 
-/** Gross margin in whole percent over the quarter's billed months so far; null without revenue. */
+/** Gross margin in whole percent over the quarter's billed months so far, equipment purchases left out (capex); null without revenue. */
 export function marginPct(s: GameState, q: Pick<OkrQuarter, "start" | "end">): number | null {
-  const months = profitAndLoss(s).filter((m) => m.month >= monthOf(q.start) && m.month <= monthOf(q.end) && m.month < monthOf(s.day));
+  const months = profitAndLoss(s, { operating: true }).filter((m) => m.month >= monthOf(q.start) && m.month <= monthOf(q.end) && m.month < monthOf(s.day));
   const revenue = months.reduce((t, m) => t + m.revenue, 0);
   const costs = months.reduce((t, m) => t + m.costs, 0);
   return revenue > 0 ? Math.round(((revenue - costs) / revenue) * 100) : null;
@@ -104,7 +104,8 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   {
     id: "both-upstreams",
     title: () => "Both upstreams carry traffic",
-    applies: (s) => UPSTREAMS.every((u) => isCabled(s.world, u)),
+    // A repair objective: once both carry traffic it would pass by itself (M4 Task 6 balance).
+    applies: (s) => UPSTREAMS.every((u) => isCabled(s.world, u)) && upstreamsCarrying(s) < UPSTREAMS.length,
     target: () => ({ n: UPSTREAMS.length }),
     progress: ({ s }, _snap, p) => atLeast(upstreamsCarrying(s), p.n!),
   },
@@ -138,7 +139,8 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   {
     id: "no-security",
     title: () => "Zero security incidents",
-    applies: openPlay,
+    // With fewer than two customers it passes by itself (M4 Task 6 balance).
+    applies: (s) => openPlay(s) && liveCount(s) >= 2,
     target: () => ({}),
     progress: ({ s }, snap) => atMost(s.business.securityMarks - snap.securityMarks + s.business.tickets.filter((t) => t.type === "security").length - snap.securityTickets, 0),
   },
@@ -185,7 +187,8 @@ export const TEMPLATES: readonly OkrTemplate[] = [
     id: "cash-floor",
     title: (p) => `End the quarter with at least ${money(p.usd!)} cash`,
     applies: () => true,
-    target: (s) => ({ usd: Math.max(0, Math.floor((s.cash * 0.5) / 10_000) * 10_000) }),
+    // Not losing money: today's cash rounded down to $10,000 (half of it passed by itself; M4 Task 6 balance).
+    target: (s) => ({ usd: Math.max(0, Math.floor(s.cash / 10_000) * 10_000) }),
     progress: ({ s }, _snap, p) => atLeast(Math.round(s.cash), p.usd!),
   },
   {
@@ -198,7 +201,7 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   {
     id: "no-outage",
     title: () => "No customer outage days",
-    applies: (s) => liveCount(s) > 0,
+    applies: (s) => liveCount(s) >= 2,
     target: () => ({}),
     progress: ({ s }, snap) => atMost(customerContracts(s).reduce((t, c) => t + c.outageDays.length, 0) - snap.outageDays, 0),
   },

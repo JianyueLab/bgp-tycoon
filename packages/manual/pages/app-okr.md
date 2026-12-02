@@ -31,7 +31,7 @@ Progress is measured by the simulation, the same way the game checks story steps
 
 ## Gross margin
 
-Gross margin is revenue minus costs over revenue, from the same ledger as [Finance](app-finance.md)'s P&L. Capital the board injects is not revenue. Only months that have been billed count, so the margin appears from the second month of the quarter.
+Gross margin counts operating money only: customer invoices as revenue; transit, rack rent, cross-connects, remote hands, IX ports and RIR fees as costs. Buying devices, optics and cables is a capital purchase (capex) and does not count against the margin, and neither does capital the board injects. Only months that have been billed count, so the margin appears from the second month of the quarter. [Finance](app-finance.md)'s P&L counts purchases as costs.
 
 ## Grades
 

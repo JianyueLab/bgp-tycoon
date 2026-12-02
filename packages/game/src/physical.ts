@@ -219,7 +219,8 @@ export function placeOrder(s: GameState, dcId: string, lines: OrderLine[]): Orde
   const total = lines.reduce((sum, l) => sum + itemPrice(l.item) * l.qty, 0);
   const order: Order = { id: `o${s.orders.length + 1}`, dc: dcId, lines: lines.map((l) => ({ item: { ...l.item }, qty: l.qty })), total, dueDay: addWorkingDays(s.day, DELIVERY_DAYS), delivered: false };
   s.orders.push(order);
-  book(s, `Order ${order.id}`, -total);
+  s.cash -= total;
+  s.ledger.push({ day: s.day, label: `Order ${order.id}`, amount: -total, capex: true });
   return order;
 }
 

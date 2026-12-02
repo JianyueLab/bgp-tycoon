@@ -115,9 +115,12 @@ export function m2Done(seed: number): GameEngine {
   coreUp(g);
   moveB(g);
   until(g, "Remote hands rh1: done");
-  // The story's cross-connect lands one port over: move it where it belongs.
-  g.dcAct({ kind: "crossConnect", xc: "xc-upb", panelPort: { panel: "p2", port: 1 } });
-  until(g, "Remote hands rh2: done");
+  // The story's cross-connect lands one port over: move it where it belongs. A correction can go wrong too (one in
+  // ten remote hands jobs does): order another until it is right.
+  for (let n = 2; n < 6 && step(g) === 8; n++) {
+    g.dcAct({ kind: "crossConnect", xc: "xc-upb", panelPort: { panel: "p2", port: 1 } });
+    until(g, `Remote hands rh${n}: done`);
+  }
   check(step(g) === 9, "upstream B did not come up on r2");
   toMaintenance(g);
   g.endDay();

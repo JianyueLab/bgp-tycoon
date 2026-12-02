@@ -68,7 +68,7 @@ real router:
   mode, diff against the saved file), Mail, Saves and Settings (UI scale 100–200%, font size
   11–20 px). M2 adds DCIM, Monitor, Catalogue and Manual; M3 adds Browser, Finance and Tickets.
 
-**Money:** every day costs $50 for the rack. Since M3, transit from A and B is billed monthly
+**Money:** every day costs $50 per rack in use (since M4; one rack in M1). Since M3, transit from A and B is billed monthly
 instead of daily (see [What M3 contains](#what-m3-contains)).
 
 **Saves:**
@@ -178,6 +178,37 @@ a save.
 
 The manual has new pages for Browser, Finance and Tickets, a Business section (quotes and contracts,
 provisioning, route leaks), and concept pages on the RIR and IRR and on billing and bankruptcy.
+
+## Balance (M4)
+
+`packages/game/src/balance/` holds three scripted players that play through the same engine calls as the
+desktop; `balance.test.ts` runs each for one game year (336 days, story included) on seeds 1–3 and asserts
+the spec's targets. **Cautious** answers enquiries that fit free ports and the 1,200 Mbps of upstream commits, at
+the market price. **Aggressive** quotes every enquiry 10% under market and buys an r-medium (r3) when the ports
+run out. **Idle** plays the story to its first customer and then only ends days.
+
+| Seed | Archetype | Cash day 336 | Signed / live | Burst paid | Days links > 90% | OKR grades | Reputation |
+|---|---|---|---|---|---|---|---|
+| 1 | cautious | $125,921 | 6 / 6 | $405 | 0 | C B B | 0.97 |
+| 2 | cautious | $125,167 | 8 / 8 | $980 | 0 | B C B | 1.00 |
+| 3 | cautious | $140,558 | 8 / 8 | $1,593 | 7 | B A B | 1.00 |
+| 1 | aggressive | $171,104 | 34 / 14 | $24,864 | 276 | C B B | 0.05 |
+| 2 | aggressive | $182,915 | 33 / 14 | $22,528 | 244 | B B A | 0.05 |
+| 3 | aggressive | $141,058 | 37 / 14 | $14,133 | 9 | B A A | 0.05 |
+| 1 | idle | $20,992 | 1 / 1 | $0 | 0 | C D D | 0.38 |
+| 2 | idle | $40,992 | 1 / 1 | $0 | 0 | C C C | 0.48 |
+| 3 | idle | $20,799 | 1 / 1 | $0 | 0 | D C D | 0.38 |
+
+Cautious ends the year $35–55k above where open play started. Aggressive signs four times as many
+customers and usually ends with more cash, but pays burst on transit, runs links hot, delivers late (most of its
+signed customers cancel) and ruins its reputation. Idle loses about $4,200 a month and runs out of cash in its
+second year.
+
+Changes from the balance pass: rack rent is $50 a day per rack holding one of your routers (Rack 2 is
+rented once r2 is racked); the OKR gross margin leaves out equipment purchases (capex); "End the quarter with at
+least $N" asks to keep today's cash (rounded down to $10,000) instead of half of it; "Both upstreams carry
+traffic" is only set when they do not; "No customer outage days" and "Zero security incidents" need two live
+customers.
 
 ## Keyboard
 
