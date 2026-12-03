@@ -1,11 +1,11 @@
-/** The engine methods behind the Browser's RIR, supplier and IX portals. */
+/** The engine methods behind the Browser's RIR and supplier portals (the IX portal is `ix/`). */
 import { TextError, tx } from "@bgp-tycoon/i18n";
 import type { Af } from "@bgp-tycoon/net";
 import { TRANSIT, type Quote } from "./finance/index.ts";
 import { MIN_JUSTIFICATION, registryAct, RIR_LENS, RIR_POOLS, rov, type Allocation, type Application, type AsSet, type Holder, type RegistryAction, type Roa, type RouteObject, type RovStatus } from "./registry/index.ts";
 import type { GameState } from "./state.ts";
 import { isCabled } from "./world.ts";
-import type { UpstreamSpec, WorldNames } from "./world/names.ts";
+import type { UpstreamSpec } from "./world/names.ts";
 
 /** A ROA with who maintains it as people read it: `you` or the customer's name. */
 export interface RoaView extends Roa {
@@ -44,33 +44,7 @@ export interface SupplierView {
   cabled: boolean;
 }
 
-/** One IX member as the IX portal lists it. */
-export interface IxMember {
-  name: string;
-  asn: number;
-  policy: "open" | "selective" | "restrictive";
-  /** Whether it peers with the route servers. */
-  routeServer: boolean;
-  v4: string;
-  v6: string;
-}
-
-/** The IX portal: the exchange, its route servers, members and port prices (read-only until the player has a port). */
-export interface IxView {
-  name: string;
-  site: string;
-  peeringLan4: string;
-  peeringLan6: string;
-  routeServers: { name: string; asn: number; v4: string; v6: string }[];
-  members: IxMember[];
-  ports: { speed: string; monthly: number; setup: number }[];
-  /** Whether the player has a port. */
-  member: boolean;
-  /** Peering requests from members, oldest first (they arrive by mail). */
-  requests: { day: number; name: string; asn: number }[];
-}
-
-/** Registry, supplier and IX methods of the engine (the desktop's `GameApi`). Each throws on a refused change. */
+/** Registry and supplier methods of the engine (the desktop's `GameApi`). Each throws on a refused change. */
 export interface RegistryFinanceApi {
   registryView(): RegistryView;
   /** Applies for a prefix; the RIR answers by mail in 3–5 working days. */
@@ -84,42 +58,6 @@ export interface RegistryFinanceApi {
   /** Replaces the members of the player's as-set. */
   asSetSet(members: number[]): AsSet;
   suppliersView(): SupplierView[];
-  ixView(): IxView;
-}
-
-/** IX port prices. */
-const IX_PORTS = [
-  { speed: "10G", monthly: 400, setup: 500 },
-  { speed: "100G", monthly: 1800, setup: 1000 },
-];
-
-/** The IX member portal's address. */
-export const ixSite = (n: WorldNames): string => `my.${n.ix.domain}`;
-/** Host `k` of the IX peering LAN in each family. */
-function lanHost(n: WorldNames, k: number): { v4: string; v6: string } {
-  const [a, b, c] = n.ix.lan4.split(".");
-  return { v4: `${a}.${b}.${c}.${k}`, v6: `${n.ix.lan6.replace(/\/64$/, "")}${k.toString(16)}:1` };
-}
-
-function ixView(s: GameState): IxView {
-  const n = s.names;
-  // The generator's peering request mails: thread `ix-<day>`, subject `mail.peering.subject` with the member's name.
-  const names: string[] = [];
-  const asnOf = (name: string) => n.ix.joiners.find((j) => j.name === name)?.asn ?? 0;
-  const requests = s.mail.flatMap((m) => {
-    const name = m.thread.startsWith("ix-") && m.subject.key === "mail.peering.subject" ? m.subject.params?.name : undefined;
-    if (typeof name !== "string" || !name) return [];
-    if (!names.includes(name)) names.push(name);
-    return [{ day: m.day, name, asn: asnOf(name) }];
-  });
-  const joined = names.map((name) => ({ name, asn: asnOf(name), policy: "open" as const, routeServer: true }));
-  const upstreams = n.upstreams.map((u) => ({ name: u.name, asn: u.asn, policy: u.policy, routeServer: false }));
-  const members = [...upstreams, ...n.ix.members, ...joined].sort((a, b) => a.asn - b.asn).map((m, i) => ({ ...m, ...lanHost(n, 10 + i) }));
-  const rs = (k: number) => {
-    const [a, b, c] = n.ix.lan4.split(".");
-    return { name: `rs${k}.${n.ix.domain}`, asn: n.ix.rsAsn, v4: `${a}.${b}.${c}.${k}`, v6: `${n.ix.lan6.replace(/\/64$/, "")}fffc:${k}` };
-  };
-  return { name: `${n.ix.name} (${n.ix.short})`, site: ixSite(n), peeringLan4: n.ix.lan4, peeringLan6: n.ix.lan6, routeServers: [rs(1), rs(2)], members, ports: IX_PORTS.map((p) => ({ ...p })), member: false, requests };
 }
 
 /** A transit supplier's portal address. */
@@ -172,6 +110,5 @@ export function registryFinanceApi(current: () => GameState, changed: () => void
     asSetSet: (members) => act({ kind: "setAsSet", members }),
     suppliersView: () =>
       current().names.upstreams.map((u) => ({ label: u.label, name: u.name, asn: u.asn, site: supplierSite(u), quote: { ...TRANSIT[u.label] }, cabled: isCabled(current().world, u) })),
-    ixView: () => ixView(current()),
   };
 }

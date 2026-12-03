@@ -28,6 +28,7 @@ protocol bgp bit {
 |`multihop [N];`|The neighbour is not on a directly connected network.|
 |`direct;`|The neighbour must be on a directly connected network.|
 |`rr client;`|This iBGP neighbour is a route reflector client. See [iBGP](ibgp.md#route-reflectors).|
+|`rs client;`|This eBGP neighbour is a route server client: routes go to it without our AS in the path and with the next hop unchanged. IX route servers use it; your own routers do not need it.|
 
 eBGP sessions are direct and iBGP sessions are multihop unless you say otherwise. Every BGP protocol must use the same local AS. The session's address family follows the neighbour address: an IPv6 neighbour carries the `ipv6` channel.
 

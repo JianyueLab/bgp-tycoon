@@ -282,8 +282,9 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
       if (p.ebgp && c.pair) attrs.med = null;
       if (!runPolicy(policy, { prefix: c.prefix, source: c.local ?? "bgp", attrs })) continue;
       if (p.ebgp) {
-        attrs.asPath = [localAs, ...attrs.asPath];
-        attrs.nextHop = self;
+        // A route server is transparent to its clients: no AS prepended, next hop kept (own routes still get ours).
+        if (!p.s.rsClient) attrs.asPath = [localAs, ...attrs.asPath];
+        if (!p.s.rsClient || !c.pair) attrs.nextHop = self;
         attrs.localPref = 100;
         attrs.originatorId = null;
         attrs.clusterList = [];

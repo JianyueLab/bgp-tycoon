@@ -726,6 +726,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   let neighbor: (ProtoItem & { k: "neighbor" }) | null = null;
   let multihop: boolean | null = null;
   let rrClient = false;
+  let rsClient = false;
   for (const it of items) {
     if (it.k === "local") {
       if (it.as) localAs = c.asn(it.as);
@@ -734,6 +735,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
     else if (it.k === "source") source = c.ip(it.addr);
     else if (it.k === "multihop") multihop = it.on;
     else if (it.k === "rrClient") rrClient = it.on;
+    else if (it.k === "rsClient") rsClient = it.on;
   }
   const pos = s.namePos;
   if (localAs === null) return fail(pos, "Local AS number must be set");
@@ -746,6 +748,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   else return fail(neighbor.pos, "Remote AS number must be set");
   const ebgp = peerAs !== localAs;
   if (rrClient && ebgp) fail(pos, "Only internal neighbor can be RR client");
+  if (rsClient && !ebgp) fail(pos, "Only external neighbor can be RS client");
   if (source !== null && afOf(source) !== afOf(peer)) fail(pos, `Source address ${formatIp(source)} does not match the neighbor address family`);
   const families: BgpSession["families"] = [];
   const list: [4 | 6, ChannelSettings | null][] = channels.size > 0 ? [...channels] : [[afOf(peer), null]];
@@ -767,6 +770,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
       source,
       multihop: multihop ?? !ebgp,
       rrClient,
+      ...(rsClient && { rsClient: true as const }),
       families,
     },
   };

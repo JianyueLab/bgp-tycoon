@@ -114,37 +114,6 @@ describe("supplier API", () => {
       [b.name, b.asn, `portal.${b.domain}`, 600, 2.55, false],
     ]);
   });
-
-  test("ixView: route servers and members, the upstreams among them, sorted by ASN", () => {
-    const g = game();
-    const n = namesOf(g);
-    const ix = g.ixView();
-    const lan4 = n.ix.lan4.replace(/0\/24$/, "");
-    const lan6 = n.ix.lan6.replace(/\/64$/, "");
-    expect([ix.name, ix.site, ix.member]).toEqual([`${n.ix.name} (${n.ix.short})`, `my.${n.ix.domain}`, false]);
-    expect(ix.routeServers.map((r) => r.v4)).toEqual([`${lan4}1`, `${lan4}2`]);
-    const members = [...n.upstreams, ...n.ix.members].sort((x, y) => x.asn - y.asn);
-    expect(ix.members.map((m) => m.asn)).toEqual(members.map((m) => m.asn));
-    const first = members[0]!;
-    expect(ix.members[0]).toEqual({ name: first.name, asn: first.asn, policy: first.policy, routeServer: "routeServer" in first ? first.routeServer : false, v4: `${lan4}10`, v6: `${lan6}a:1` });
-    expect(ix.requests).toEqual([]);
-  });
-
-  test("ixView: peering request mails are listed, and their senders join the member list", () => {
-    const g = game();
-    const s = decodeState(g.save());
-    const [j1, j2] = s.names.ix.joiners as [{ name: string; asn: number }, { name: string; asn: number }];
-    for (const { name } of [j1, j2, j1]) send(s, { thread: `ix-${s.day}`, subject: tx("mail.peering.subject", { name }), ...byTeam({ name, domain: "x.net" }, "peering", tx("mail.peering.body", { name, company: s.company, ix: s.names.ix.short })) });
-    g.load(encodeState(s));
-    const ix = g.ixView();
-    expect(ix.requests).toEqual([
-      { day: 1, ...j1 },
-      { day: 1, ...j2 },
-      { day: 1, ...j1 },
-    ]);
-    const joined = ix.members.filter((m) => m.name === j1.name || m.name === j2.name);
-    expect(joined.map((m) => [m.name, m.asn, m.policy, m.routeServer])).toEqual([j1, j2].sort((x, y) => x.asn - y.asn).map((j) => [j.name, j.asn, "open", true]));
-  });
 });
 
 test("registryView names the maintainer: you, or the customer whose LOA put its objects in the IRR", () => {

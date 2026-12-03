@@ -31,6 +31,7 @@ import type { GameState, Order, OrderLine, PlayerDevice } from "./state.ts";
 import { fqdn, linuxDevice, playerOf } from "./world.ts";
 import { rhId, type UpstreamSpec, type WorldNames } from "./world/names.ts";
 import { byCast } from "./cast.ts";
+import { fabricId, IX_PORTS, IX_XC_TO, PLAYER_FABRIC_PORT } from "./ix/index.ts";
 
 const SUPPLIER = tx("sender.supplier");
 /** Working days from order to delivery at the datacenter. */
@@ -93,6 +94,8 @@ interface ProviderPort {
 function providerPort(s: GameState, to: string): ProviderPort | null {
   const upstream = providerEnd(s, to);
   if (upstream) return { end: { dev: upstream.id, iface: "eth1" }, mbps: 1000, latencyUs: upstream.linkLatencyUs };
+  // M5 Task 3: the IX port lands on the fabric at the port's speed.
+  if (to === IX_XC_TO && s.ix.port) return { end: { dev: fabricId(s.names), iface: PLAYER_FABRIC_PORT }, mbps: IX_PORTS.find((p) => p.speed === s.ix.port!.speed)!.mbps, latencyUs: 200 };
   if (!to.startsWith("customer:")) return null;
   const c = s.business.customers.find((x) => `customer:${x.id}` === to);
   if (!c?.device || !s.world.topology.devices.some((d) => d.id === c.device)) return null;
@@ -104,7 +107,7 @@ function providerPort(s: GameState, to: string): ProviderPort | null {
 function netEnd(s: GameState, part: string): ProviderPort | { end: LinkEnd; mbps: null; latencyUs: null } | null {
   const provider = providerPort(s, part);
   if (provider) return provider;
-  if (part.startsWith("upstream:") || part.startsWith("customer:")) return null;
+  if (part.startsWith("upstream:") || part.startsWith("customer:") || part === IX_XC_TO) return null;
   const i = part.lastIndexOf(":");
   return { end: { dev: part.slice(0, i), iface: part.slice(i + 1) }, mbps: null, latencyUs: null };
 }

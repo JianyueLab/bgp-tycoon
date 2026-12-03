@@ -20,6 +20,7 @@ import { acceptCounter, businessCheck, businessMorning, businessView, customerFl
 import type { Quote } from "./finance/index.ts";
 import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
+import { addIx, applyPort, emptyIx, ixFlows, ixMorning, ixView, requestPeering, type IxSpeed, type IxView } from "./ix/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -105,6 +106,12 @@ export interface GameEngine extends RegistryFinanceApi {
   revealHint(mailId: string): HintLevel;
   /** M4 Task 5: turns guided mode on or off. */
   setGuided(on: boolean): void;
+  /** M5 Task 3: the IX portal: exchange, route servers, members, the player's port, peering requests and share. */
+  ixView(): IxView;
+  /** Applies for an IX port for a router interface: LAN addresses, route-server sessions, a cross-connect to order. */
+  ixApplyPort(dev: string, iface: string, speed: IxSpeed): IxView;
+  /** Sends a member a bilateral peering request (needs a live port); it answers by mail in two working days. */
+  ixRequestPeering(asn: number): IxView;
   /** Language of `man` and `--help` in every terminal; not part of the save. */
   setLocale(locale: Locale): void;
 }
@@ -155,7 +162,9 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     business: newBusiness(seed),
     okr: emptyOkr(seed),
     guided: newGuided(),
+    ix: emptyIx(),
   };
+  addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
   settlePhysical(state);
   send(state, welcome(state));
@@ -253,10 +262,11 @@ export function createGame(): GameEngine {
     businessMorning(s);
     const power = settlePhysical(s);
     onPower(s, power);
+    ixMorning(s);
     net = null;
     checkScenario(s, network());
     businessCheck(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: customerFlows(s) });
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...customerFlows(s), ...ixFlows(s, network())] });
     financeMorning(s);
     // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
     businessCheck(s, network());
@@ -394,6 +404,17 @@ export function createGame(): GameEngine {
     revealHint: (mailId) => revealHint(current(), mailId),
     setGuided(on) {
       current().guided.on = on;
+    },
+    ixView: () => ixView(current()),
+    ixApplyPort(dev, iface, speed) {
+      const s = current();
+      applyPort(s, dev, iface, speed);
+      net = null;
+      return ixView(s);
+    },
+    ixRequestPeering(asn) {
+      requestPeering(current(), asn);
+      return ixView(current());
     },
     setLocale(l) {
       locale = l;

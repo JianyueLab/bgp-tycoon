@@ -138,7 +138,7 @@ test("IX portal: members with policies, route servers and port prices", async ()
   const game = testGame();
   render(<Browser client={directClient(game)} view={game.view()} url={`my.${N.ix.domain}`} />);
   await waitFor(() => rows("Members"));
-  expect(rows("Members").map((r) => r.firstElementChild!.textContent)).toEqual([...N.upstreams, ...N.ix.members].sort((a, b) => a.asn - b.asn).map((m) => m.name));
+  expect(rows("Members").map((r) => r.firstElementChild!.textContent)).toEqual([...N.ix.members].sort((a, b) => a.asn - b.asn).map((m) => m.name));
   expect(ui().getByRole("article", { name: `${N.ix.name} (${N.ix.short}) member portal` }).textContent).toContain("Guest: you have no port yet");
   await section("Route servers");
   const lan4 = N.ix.lan4.replace(/0\/24$/, "");

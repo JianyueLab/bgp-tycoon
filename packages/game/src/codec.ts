@@ -36,7 +36,7 @@ export function decodeState(data: string): GameState {
     throw new TextError(tx("error.save.incomplete"));
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new TextError(tx("error.save.incomplete"));
-  if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names)) throw new TextError(tx("error.save.incomplete"));
+  if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix)) throw new TextError(tx("error.save.incomplete"));
   const problem =
     namesProblem(s.names) ??
     worldProblem(s.world) ??
@@ -53,7 +53,8 @@ export function decodeState(data: string): GameState {
     registryProblem(s.registry) ??
     businessProblem(s.business, s.finance) ??
     okrProblem(s.okr) ??
-    guidedProblem(s.guided);
+    guidedProblem(s.guided) ??
+    ixProblem(s.ix);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
@@ -84,7 +85,8 @@ function namesProblem(n: Record<string, unknown>): string | null {
   const ix = n.ix;
   if (!isObject(ix) || !["name", "short", "domain"].every((k) => typeof ix[k] === "string") || !isPrefixText(ix.lan4) || !isPrefixText(ix.lan6) || !isAsn(ix.rsAsn)) return "the IX names are malformed";
   const member = (m: unknown) => isObject(m) && typeof m.name === "string" && isAsn(m.asn);
-  if (!Array.isArray(ix.members) || !ix.members.every((m: unknown) => member(m) && isObject(m) && ["open", "selective", "restrictive"].includes(m.policy as string) && typeof m.routeServer === "boolean")) return "an IX member is malformed";
+  const ixMember = (m: unknown) => member(m) && isObject(m) && ["open", "selective", "restrictive"].includes(m.policy as string) && typeof m.routeServer === "boolean" && isPrefixText(m.prefix4) && isPrefixText(m.prefix6) && [m.host, m.mbps, m.minMbps].every((x) => Number.isInteger(x) && (x as number) >= 0);
+  if (!Array.isArray(ix.members) || ix.members.length === 0 || !ix.members.every(ixMember)) return "an IX member is malformed";
   if (!Array.isArray(ix.joiners) || ix.joiners.length === 0 || !ix.joiners.every(member)) return "an IX member is malformed";
   const rir = n.rir;
   if (!isObject(rir) || !["name", "short", "domain"].every((k) => typeof rir[k] === "string")) return "the RIR name is malformed";
@@ -95,6 +97,15 @@ function namesProblem(n: Record<string, unknown>): string | null {
   const rec = n.recurring;
   if (!isObject(rec) || typeof rec.hosting !== "string" || typeof rec.eyeball !== "string") return "the recurring customers are malformed";
   return Number.isInteger(n.xcBase) && Number.isInteger(n.rhBase) ? null : "the order numbering is malformed";
+}
+/** M5 Task 3: the player's IX port and peering requests. */
+function ixProblem(ix: unknown): string | null {
+  if (!isObject(ix) || !Array.isArray(ix.requests)) return "the IX state is malformed";
+  const p = ix.port;
+  const int = (v: unknown) => Number.isInteger(v);
+  if (p !== null && !(isObject(p) && (p.speed === "10G" || p.speed === "100G") && ["dev", "iface", "xc", "contract"].every((k) => typeof p[k] === "string") && int(p.host) && int(p.applied) && (p.live === null || int(p.live)))) return "the IX port is malformed";
+  const reqOk = (r: unknown) => isObject(r) && isAsn(r.asn) && int(r.day) && int(r.answerDay) && ["pending", "accepted", "declined"].includes(r.status as string) && (r.reason === null || r.reason === "small" || r.reason === "restrictive");
+  return ix.requests.every(reqOk) ? null : "an IX peering request is malformed";
 }
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 

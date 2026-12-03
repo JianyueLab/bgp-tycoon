@@ -27,12 +27,16 @@ export interface L2 {
   ifaces: Map<string, IfaceState[]>;
   /** Device and interface owning each address on an admin-up interface (first wins). */
   owners: Map<IpAddr, LinkEnd>;
+  /** Devices that are L2 switches (`Device.bridge`). */
+  bridges: Set<string>;
 }
 
 export function computeL2(topology: Topology, configs: Configs): L2 {
   const links = linkIndex(topology);
   const ifaces = new Map<string, IfaceState[]>();
-  const adminUp = (dev: string, iface: string): boolean => configs[dev]?.interfaces.some((i) => i.name === iface && i.up) ?? false;
+  const bridges = new Set(topology.devices.filter((d) => d.bridge).map((d) => d.id));
+  // A switch port has no config: it is up whenever cabled.
+  const adminUp = (dev: string, iface: string): boolean => bridges.has(dev) || (configs[dev]?.interfaces.some((i) => i.name === iface && i.up) ?? false);
   for (const device of topology.devices) {
     const cfg = configs[device.id];
     const list: IfaceState[] = [];
@@ -41,7 +45,7 @@ export function computeL2(topology: Topology, configs: Configs): L2 {
       const linkNo = links.get(device.id)!.get(name) ?? null;
       const link = linkNo === null ? null : topology.links[linkNo]!;
       const peer = link ? (link.a.dev === device.id && link.a.iface === name ? link.b : link.a) : null;
-      const admin = c?.up ?? false;
+      const admin = bridges.has(device.id) || (c?.up ?? false);
       list.push({
         name,
         admin,
@@ -66,7 +70,21 @@ export function computeL2(topology: Topology, configs: Configs): L2 {
       for (const a of i.addrs) if (!owners.has(a.addr)) owners.set(a.addr, { dev, iface: i.name });
     }
   }
-  return { topology, configs, ifaces, owners };
+  return { topology, configs, ifaces, owners, bridges };
+}
+
+/**
+ * The device that answers for `addr` on interface `i`: the link peer, or through a switch the port peer that
+ * owns `addr` (address resolution across the broadcast domain). `null` when nobody there owns it.
+ */
+export function resolveOnLink(l2: L2, i: IfaceState, addr: IpAddr): LinkEnd | null {
+  if (!i.peer) return null;
+  const owns = (dev: string) => l2.ifaces.get(dev)?.some((x) => x.admin && x.addrs.some((a) => a.addr === addr)) ?? false;
+  if (!l2.bridges.has(i.peer.dev)) return owns(i.peer.dev) ? i.peer : null;
+  for (const port of l2.ifaces.get(i.peer.dev) ?? []) {
+    if (port.oper && port.peer && port.name !== i.peer.iface && owns(port.peer.dev)) return port.peer;
+  }
+  return null;
 }
 
 export function ifaceOf(l2: L2, dev: string, name: string): IfaceState | undefined {

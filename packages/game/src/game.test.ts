@@ -59,7 +59,7 @@ describe("new game", () => {
     expect(s.world.topology.links.filter((l) => l.a.dev === r).map((l) => [l.a.iface, l.b.dev])).toEqual([[a.playerIface, a.id]]);
     expect(isCabled(s.world, a)).toBe(true);
     expect(isCabled(s.world, b)).toBe(false);
-    expect(s.world.ai.map((d) => [d.id, d.role])).toEqual([
+    expect(s.world.ai.filter((d) => d.role === "upstream" || d.role === "remote").map((d) => [d.id, d.role])).toEqual([
       [a.id, "upstream"],
       [a.remote, "remote"],
       [b.id, "upstream"],

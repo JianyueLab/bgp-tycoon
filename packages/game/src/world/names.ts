@@ -57,6 +57,13 @@ export interface IxMemberName {
   asn: number;
   policy: PeeringPolicy;
   routeServer: boolean;
+  /** M5 Task 3: prefixes it announces, its host number on the peering LAN, traffic it exchanges with the player
+   * (Mbps, busier direction) and the player's external traffic it asks for before peering (0: none). */
+  prefix4: string;
+  prefix6: string;
+  host: number;
+  mbps: number;
+  minMbps: number;
 }
 
 /** Resources of customer `n` (1-based) are `customers[n - 1]`. */
@@ -136,7 +143,10 @@ export const CUSTOMER_COMPANIES = {
 } as const;
 /** Networks that misbehave on the Internet: hijacks, leaks, attacks (fault engine). */
 export const BAD_ACTORS: readonly string[] = ["Greyreef Hosting", "Blacktide Networks", "Velvet Route", "Shoal Bay Servers", "Driftnet Media"];
-const IX_COMPANIES: readonly string[] = ["Kestrel CDN", "Openmoor Video", "Gullwing Games", "Thistle Search", "Brackwater Mobile", "Puffin Social", "Metro Fibre", "CloudNorth", "StreamBox CDN", "Wrenfield Mobile"];
+const IX_COMPANIES: readonly string[] = [
+  "Kestrel CDN", "Openmoor Video", "Gullwing Games", "Thistle Search", "Brackwater Mobile", "Puffin Social", "Metro Fibre", "CloudNorth",
+  "StreamBox CDN", "Wrenfield Mobile", "Harrier DNS", "Lumen Bay Hosting", "Fieldfare Cloud", "Ospray Media",
+];
 
 // --- Pools (checked against exclusions.ts) ---------------------------------------------------------------------
 
@@ -158,6 +168,11 @@ export const CUSTOMER_BLOCKS: readonly [string, string][] = [
   ["176.124", "2a0b:4d80"], ["188.95", "2a0a:e5c0"], ["91.218", "2a09:3f00"], ["46.243", "2a0c:b640"], ["109.70", "2a0d:8d00"], ["31.172", "2a0e:46c0"],
 ];
 export const PROBES: readonly string[] = ["83.137.149.10", "92.243.25.18", "109.234.106.7", "146.185.29.40", "178.209.50.12", "77.73.4.20"];
+/** IX members' address space (M5 Task 3), same shape as the upstream blocks. */
+export const IX_MEMBER_BLOCKS: readonly [string, string][] = [
+  ["82.197", "2a01:4b8"], ["95.128", "2a02:7a0"], ["141.105", "2a03:b40"], ["158.181", "2a0a:1c0"], ["176.57", "2a0b:9e0"], ["178.239", "2a06:f20"],
+  ["188.126", "2a05:3d0"], ["45.137", "2a07:c80"], ["5.148", "2a04:5e0"], ["37.120", "2a01:a90"], ["151.236", "2a03:d20"], ["92.205", "2a02:e60"],
+];
 
 const pfx = (s: string): Prefix => parsePrefix(s)!;
 const overlaps = (a: Prefix, b: Prefix) => typeof a.addr === typeof b.addr && (prefixCovers(a, b) || prefixCovers(b, a));
@@ -301,13 +316,27 @@ export function newNames(seed: number, company: string): WorldNames {
     prefix4: `${cv4}.${i + 1}.0/24`,
     prefix6: norm(`${cv6}:${(0xc000 + i + 1).toString(16)}::/48`),
   }));
+  // M5 Task 3 (IX): 8–12 members on the peering LAN, each with its own prefixes and traffic with the player.
   const ixNames = draw(IX_COMPANIES, IX_COMPANIES.length);
-  const policies: PeeringPolicy[] = ["open", "open", "selective", "open"];
-  names.ix.members = [
-    ...ixNames.slice(0, 3).map((name, i) => ({ name, asn: asn(39000, 62000), policy: policies[i]!, routeServer: true })),
-    { name: `${city.stem} University`, asn: asn(39000, 62000), policy: "selective", routeServer: true },
-    { name: ixNames[3]!, asn: asn(39000, 62000), policy: "open", routeServer: false },
-  ];
-  names.ix.joiners = ixNames.slice(4).map((name) => ({ name, asn: asn(39000, 62000) }));
+  const blocks = draw(IX_MEMBER_BLOCKS, IX_MEMBER_BLOCKS.length);
+  const count = int(8, 12);
+  names.ix.members = Array.from({ length: count }, (_, i): IxMemberName => {
+    // One restrictive member off the route servers, two selective, one open member that peers only bilaterally.
+    const policy: PeeringPolicy = i === 0 ? "restrictive" : i <= 2 ? "selective" : "open";
+    const [v4, v6] = blocks[i]!;
+    return {
+      name: i === 1 ? `${city.stem} University` : ixNames[i]!,
+      asn: asn(39000, 62000),
+      policy,
+      routeServer: policy !== "restrictive" && i !== 3,
+      prefix4: `${v4}.${16 * int(0, 15)}.0/20`,
+      prefix6: norm(`${v6}::/32`),
+      host: 10 + i,
+      mbps: int(20, 160),
+      minMbps: policy === "open" ? 0 : policy === "selective" ? 100 * int(30, 50) : 20000,
+    };
+  });
+  // Peering invitations come from open members.
+  names.ix.joiners = names.ix.members.filter((m) => m.policy === "open").map((m) => ({ name: m.name, asn: m.asn }));
   return names;
 }

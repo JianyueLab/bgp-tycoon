@@ -2,7 +2,7 @@
 import { TextError, type Locale, type Text } from "@bgp-tycoon/i18n";
 import type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
-  IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
+  IxMember, IxPortView, IxRequestView, IxSpeed, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
   TicketActionResult,
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
@@ -11,7 +11,7 @@ import type {
 
 export type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
-  IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
+  IxMember, IxPortView, IxRequestView, IxSpeed, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
   TicketActionResult,
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
@@ -112,6 +112,10 @@ export interface GameApi {
   suppliersView(): SupplierView[];
   /** IX portal: the exchange, its route servers, members and port prices. */
   ixView(): IxView;
+  /** Applies for an IX port for a router interface: LAN addresses, route-server sessions, a cross-connect to patch. Throws when refused. */
+  ixApplyPort(dev: string, iface: string, speed: IxSpeed): IxView;
+  /** Sends an IX member a bilateral peering request (needs a live port); it answers by mail in two working days. */
+  ixRequestPeering(asn: number): IxView;
   /** RIR portal: allocations, applications, ROAs, IRR route objects (with RPKI state) and the as-set. */
   registryView(): RegistryView;
   /** Applies for a prefix (family, length, justification); the RIR answers by mail in 3–5 working days. Throws when refused. */
@@ -156,7 +160,7 @@ export type Method = keyof GameApi;
 /** Methods after which the worker pushes a fresh view. */
 export const MUTATING: readonly Method[] = [
   "newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert",
-  "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
+  "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet", "ixApplyPort", "ixRequestPeering",
   "quote", "acceptCounter", "sendLoa", "ticketAction", "renew",
   "revealHint", "setGuided",
 ];
@@ -184,7 +188,7 @@ export interface Port {
 
 const METHODS: readonly Method[] = [
   "newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
-  "financeView", "suppliersView", "ixView", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
+  "financeView", "suppliersView", "ixView", "ixApplyPort", "ixRequestPeering", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
   "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "ticketAction", "renew",
   "okrView",
   "mapView",
