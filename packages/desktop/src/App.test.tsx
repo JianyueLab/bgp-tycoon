@@ -52,7 +52,7 @@ test("the Start button, the Apps submenu and the Mail icon show the unread count
   expect([...start.querySelectorAll("[role^='menuitem']")].map((m) => m.textContent)).toEqual(["Apps2", "New game", "Saves", "Settings", "Help", "End day", "Skip days"]);
   await act(async () => fireEvent.click(entry(start, "Apps")));
   const menu = ui().getByRole("menu", { name: "Apps" });
-  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Todo", "IPAM", "Catalogue", "Notes", "Manual", "Settings"]);
+  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Todo", "IPAM", "Catalogue", "Notes", "Calendar", "Manual", "Settings"]);
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });
@@ -331,7 +331,7 @@ test("End day and Skip days ask first, then advance the game; the autosave slot 
   // Nothing is scheduled before the session with the first upstream is up, so every skipped day runs.
   await pick("Skip days");
   const skip = await confirmBox();
-  expect(skip.querySelector("p")!.textContent).toBe(`Skip up to ${SKIP_DAYS} days? Stops early on new mail or critical alerts.`);
+  expect(skip.querySelector("p")!.textContent).toBe(`Skip up to ${SKIP_DAYS} days? Stops early on new mail, critical alerts or reminders.`);
   await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Enter" }));
   await waitFor(() => expect(date()).toBe(`Day ${2 + SKIP_DAYS}`));
   await waitFor(async () => expect((await store.get(AUTOSAVE))?.day).toBe(2 + SKIP_DAYS));
@@ -598,4 +598,23 @@ test("the boot screen shows first and goes on its own, on a key or on a click", 
   // Waits out the boot time for real, inside act so the timer's state update is flushed.
   await act(() => Bun.sleep(BOOT_MS + 200));
   expect(ui().queryByRole("status", { name: "Starting NetOS" })).toBeNull();
+});
+
+test("Calendar opens from Start → Apps; a reminder due today shows in the tray and opens Calendar", async () => {
+  const client = directClient(testGame());
+  render(<App client={client} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  await launch("Calendar");
+  const win = await waitFor(() => ui().getByRole("dialog", { name: "Calendar" }));
+  await waitFor(() => within(win).getByText("Month 1 · Q1 · days 1–28"));
+  await act(async () => void (await client.addReminder(2, "renew the transit contract")));
+  const tray = ui().getByRole("group", { name: "System tray" });
+  expect(within(tray).queryByRole("button", { name: /reminder/ })).toBeNull();
+  await act(async () => fireEvent.click(within(win).getByRole("button", { name: "Close" })));
+  await pick("End day");
+  await act(async () => fireEvent.click(within(await confirmBox()).getByRole("button", { name: "OK" })));
+  const notice = await waitFor(() => within(tray).getByRole("status", { name: "Reminders for today" }));
+  expect(notice.textContent).toContain("renew the transit contract");
+  await act(async () => fireEvent.click(within(tray).getByRole("button", { name: "1 reminder for today" })));
+  const reopened = await waitFor(() => ui().getByRole("dialog", { name: "Calendar" }));
+  await waitFor(() => expect(within(reopened).getByRole("region", { name: "Day 2" }).textContent).toContain("renew the transit contract"));
 });

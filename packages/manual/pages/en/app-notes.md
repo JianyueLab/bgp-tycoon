@@ -1,7 +1,7 @@
 ---
 title: Notes
 section: Apps
-order: 15
+order: 17
 topics: notes, notebook
 ---
 Notes is your notebook: pages of plain text for addresses, plans, half-finished configurations and anything else you want to keep. Open it from **Apps** in the Start menu or from its desktop icon.

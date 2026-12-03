@@ -1,7 +1,7 @@
 ---
 title: 笔记
 section: Apps
-order: 15
+order: 17
 topics: notes, notebook
 ---
 笔记是你的笔记本：一页页纯文本，用来记地址、计划、写了一半的配置，以及其他想留下的东西。从开始菜单的**应用**或它的桌面图标打开。

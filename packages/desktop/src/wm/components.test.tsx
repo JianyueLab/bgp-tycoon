@@ -11,7 +11,7 @@ import { initialWm, wmReducer } from "./state.ts";
 import { Taskbar } from "./Taskbar.tsx";
 import { isCloseShortcut } from "./Window.tsx";
 
-const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true, openTodos: 3 };
+const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true, openTodos: 3, remindersDue: [] };
 
 test("the tray shows date, cash, the alert light and the guided-mode bulb; the Start button carries the company in its menu", () => {
   const html = renderToString(<Taskbar windows={[]} focused={null} onWindow={() => {}} menu={[{ id: "console", label: "Console", onSelect: () => {} }]} view={view} />);

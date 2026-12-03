@@ -1,7 +1,7 @@
 ---
 title: IPAM
 section: Apps
-order: 15
+order: 16
 topics: ipam, address plan, consistency check
 ---
 IPAM（IP 位址管理）是你所管理位址空間的紀錄：每個前綴用來做什麼、指派給誰、是否正在使用。從 **NetOS → 應用程式 → IPAM** 開啟。這份紀錄完全屬於你：遊戲不會自行修改它，它會隨遊戲一起儲存。

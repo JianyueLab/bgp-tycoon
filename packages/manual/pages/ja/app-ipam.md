@@ -1,7 +1,7 @@
 ---
 title: IPAM
 section: Apps
-order: 15
+order: 16
 topics: ipam, address plan, consistency check
 ---
 IPAM（IP アドレス管理）は、あなたが管理するアドレス空間の台帳です。どのプレフィックスを何に使い、誰に割り当て、いま使っているかを記録します。**NetOS → アプリ → IPAM** から開きます。台帳はあなたのものです。ゲームが勝手に書き換えることはなく、ゲームと一緒に保存されます。

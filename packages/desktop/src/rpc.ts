@@ -10,6 +10,7 @@ import type {
   Note,
   SystemTodo, Todo, TodoLink, TodoView,
   IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
+  CalendarEvent, CalendarView, Reminder,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -22,6 +23,7 @@ export type {
   Note,
   SystemTodo, Todo, TodoLink, TodoView,
   IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
+  CalendarEvent, CalendarView, Reminder,
 };
 
 export interface DeviceView {
@@ -62,6 +64,8 @@ export interface View {
   guided: boolean;
   /** Open todos: the player's unchecked ones plus every system todo. */
   openTodos: number;
+  /** The player's reminders for today: shown as a tray notice. */
+  remindersDue: Reminder[];
 }
 
 export type Effect =
@@ -97,7 +101,7 @@ export interface GameApi {
   readFile(devId: string, path: string): string | null;
   writeFile(devId: string, path: string, content: string): void;
   endDay(): View;
-  /** Ends up to `max` days, stopping after a morning that brought new mail or a critical alert. */
+  /** Ends up to `max` days, stopping after a morning that brought new mail, a critical alert or a reminder. */
   skipDays(max: number): View;
   view(): View;
   /** Marks one message read. */
@@ -192,6 +196,11 @@ export interface GameApi {
   /** Moves a todo to position `index` in the list. */
   todoMove(id: string, index: number): void;
   todoRemove(id: string): void;
+  /** Calendar: billing month `month` (default today's) with derived events and the player's reminders. */
+  calendarView(month?: number): CalendarView;
+  /** Adds a reminder for `day` (today or later). Throws on a past day or an empty or too long note. */
+  addReminder(day: number, note: string): Reminder;
+  deleteReminder(id: string): void;
 }
 
 export type Method = keyof GameApi;
@@ -205,6 +214,7 @@ export const MUTATING: readonly Method[] = [
   "noteCreate", "noteUpdate", "noteDelete",
   "todoAdd", "todoSet", "todoMove", "todoRemove",
   "ipamSave", "ipamRemove", "ipamImport",
+  "addReminder", "deleteReminder",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -239,6 +249,7 @@ const METHODS: readonly Method[] = [
   "setLocale",
   "notesView", "noteCreate", "noteUpdate", "noteDelete",
   "todoView", "todoAdd", "todoSet", "todoMove", "todoRemove",
+  "calendarView", "addReminder", "deleteReminder",
 ];
 
 export function createClient(port: Port): Client {

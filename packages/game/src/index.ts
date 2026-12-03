@@ -19,6 +19,7 @@ export type { BusinessView, Customer, CustomerKind, CustomerState, Enquiry, Enqu
 export type { SupplierTicketState, SupplierTicketView } from "./faults/index.ts";
 export type { SideStory, SideStoryId, SideStoryState } from "./side/index.ts";
 export type { Note } from "./notes/index.ts";
+export type { CalendarDay, CalendarEvent, CalendarEventKind, CalendarView, Reminder } from "./agenda/index.ts";
 export { GRADE_EFFECTS, QUARTER_DAYS } from "./okr/index.ts";
 export type { Grade, GradedQuarter, OkrResult, OkrView } from "./okr/index.ts";
 export type { MapAs, MapDevice, MapDeviceRole, MapLink, MapRelation, MapSession, MapSite, MapSiteKind, MapView } from "./api-map.ts";

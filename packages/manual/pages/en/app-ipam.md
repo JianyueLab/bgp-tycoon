@@ -1,7 +1,7 @@
 ---
 title: IPAM
 section: Apps
-order: 15
+order: 16
 topics: ipam, address plan, consistency check
 ---
 IPAM (IP address management) is your record of the address space you look after: which prefix is for what, who it is assigned to, and whether it is in use. Open it from **NetOS → Apps → IPAM**. The record is yours: the game never changes it on its own, and it is saved with the game.

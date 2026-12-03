@@ -5,6 +5,7 @@ import { useCallback, useEffect, useReducer, useState, type CSSProperties } from
 import { LocaleContext, translator, useT } from "./i18n.tsx";
 import { Browser } from "./apps/Browser.tsx";
 import { Catalogue } from "./apps/Catalogue.tsx";
+import { Calendar } from "./apps/Calendar.tsx";
 import { Dcim } from "./apps/Dcim.tsx";
 import { Finance } from "./apps/Finance.tsx";
 import { GameOver } from "./apps/GameOver.tsx";
@@ -52,6 +53,7 @@ const LAUNCHER = [
   { app: "ipam", title: "IPAM", rect: { w: 820, h: 540 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
   { app: "notes", title: "Notes", rect: { w: 640, h: 460 } },
+  { app: "calendar", title: "Calendar", rect: { w: 860, h: 560 } },
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
   { app: "settings", title: "Settings", rect: { w: 340, h: 260 } },
 ] as const;
@@ -78,6 +80,7 @@ export const HELP_PAGES: Record<string, string> = {
   notes: "app-notes",
   manual: "app-manual",
   ipam: "app-ipam",
+  calendar: "app-calendar",
 };
 
 /** Windows of a new game: the inbox with the welcome mail. */
@@ -282,7 +285,7 @@ export function App({
     { id: "skip-days", label: t("menu.skipDays"), icon: "skipDays", title: t("menu.skipDaysTitle"), onSelect: () => void askAdvance("skipDays") },
   ];
   /** Shows launcher app `app` with `props` (a fresh `nav` makes it act on them again), opening it when needed. */
-  const showApp = (app: "dcim" | "monitor" | "mail", props: Record<string, string>) => {
+  const showApp = (app: "dcim" | "monitor" | "mail" | "calendar", props: Record<string, string>) => {
     const l = LAUNCHER.find((x) => x.app === app)!;
     const existing = wm.windows.find((w) => w.app === app);
     const withNav = { ...props, nav: String(Date.now()) };
@@ -358,6 +361,8 @@ export function App({
         return <Catalogue client={client} view={view} />;
       case "notes":
         return <Notes client={client} fontSize={settings.fontSize} />;
+      case "calendar":
+        return <Calendar client={client} view={view} nav={w.props.nav} />;
       case "map":
         return (
           <MapApp
@@ -453,6 +458,7 @@ export function App({
         view={view}
         onAlert={() => openApp("monitor")}
         onTodo={() => openApp("todo")}
+        onReminders={() => showApp("calendar", {})}
         forceOpen={!booting && view && tour !== null && TOUR[tour]!.menu ? { sub: TOUR[tour]!.menu === "apps" ? "apps" : null } : null}
       />
     </div>

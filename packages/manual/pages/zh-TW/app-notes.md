@@ -1,7 +1,7 @@
 ---
 title: 筆記
 section: Apps
-order: 15
+order: 17
 topics: notes, notebook
 ---
 筆記是你的筆記本：一頁頁純文字，用來記位址、計畫、寫了一半的設定，以及其他想留下的東西。從開始選單的 **應用程式** 或它的桌面圖示開啟。
