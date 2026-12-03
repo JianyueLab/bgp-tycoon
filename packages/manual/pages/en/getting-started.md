@@ -34,3 +34,9 @@ Cash goes down every day for rack rent. Transit and other contracts are billed o
 Read your mail. The first messages tell you what is already in place and what the company wants from you next. When you need to configure a router, the [first upstream walkthrough](first-upstream.md) shows the usual steps, and [Adding a second router](second-router.md) covers the physical work that comes later. Stuck? In [guided mode](guided-mode.md) each of the CTO's project mails has a **Hint** button.
 
 Every command in a router shell has a manual page. Type `man <topic>` in a router shell, for example `man birdc`, or run a command with `--help` for a short summary. The [Manual app](app-manual.md) shows the same pages with search and links.
+
+## Faults and side stories
+
+Once your network runs on its own, things start to break: optics, patches and power in your datacenter, and routers in other people's networks. Customers report what they see in [Tickets](app-tickets.md); [Troubleshooting faults](troubleshooting.md) shows how to find the cause.
+
+Now and then someone you work with mails about something outside the company's plan: a customer with an odd problem, a colleague's change to undo, a datacenter observation. These side stories are optional. Each mail says what is wrong and by when. The story ends well when the network shows the problem solved, badly when the day passes first, and you can click **Decline** on its mail to leave it to someone else, which may cost a little goodwill. Only one runs at a time.
