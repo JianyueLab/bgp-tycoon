@@ -1,4 +1,4 @@
-/** Desktop shell: menu bar, windows, taskbar, tour, saves, game over, notices (desktop `App.tsx`, `wm/`, `main.tsx`). */
+/** Desktop shell: Start menu, taskbar, tray, desktop icons, boot screen, windows, tour, saves, game over, notices (desktop `App.tsx`, `wm/`, `main.tsx`). */
 export const uiShell = {
   "app.terminal": "终端",
   "app.mail": "邮件",
@@ -16,8 +16,7 @@ export const uiShell = {
   "app.notAvailable": "{app}：不可用",
 
   "menu.newGame": "新游戏",
-  "menu.save": "保存",
-  "menu.load": "读取",
+  "menu.saves": "存档",
   "menu.apps": "应用",
   "menu.help": "帮助",
   "menu.manual": "手册",
@@ -32,6 +31,13 @@ export const uiShell = {
   "menu.endDay": "结束今天",
   "menu.skipDays": "跳过数天",
   "menu.skipDaysTitle": "连续结束多天，直到有新邮件或严重告警",
+  "start.menu": "开始菜单",
+  "taskbar.label": "任务栏",
+  "tray.label": "系统托盘",
+  "tray.guided": "引导模式已开启",
+  "desktop.icons": "桌面",
+  "boot.label": "正在启动 NetOS",
+  "boot.skip": "点击或按任意键跳过",
 
   "window.titlebar": "拖动以移动 · 双击或按 Enter 最大化 · Alt+W 关闭",
   "window.close": "关闭",
@@ -40,16 +46,17 @@ export const uiShell = {
   "window.helpButton": "? 帮助",
   "window.minimise": "最小化",
   "window.maximise": "最大化",
+  "window.restore": "还原",
 
   "tour.label": "桌面导览",
   "tour.skip": "跳过导览",
   "tour.back": "上一步",
   "tour.next": "下一步",
   "tour.done": "完成",
-  "tour.menubar.title": "菜单栏",
-  "tour.menubar.text": "这里显示你的公司、当前游戏日和现金。监控有告警时指示灯会变红：点击它即可查看。左侧是新游戏、保存和读取；帮助菜单里有手册、引导模式和本导览。",
+  "tour.start.title": "NetOS 开始按钮",
+  "tour.start.text": "一切从这里开始：应用、新游戏、存档、设置和帮助（手册、引导模式和本导览）。结束今天和跳过数天在菜单底部。",
   "tour.apps.title": "应用",
-  "tour.apps.text": "所有应用都从这里打开。数字是你的未读邮件数。",
+  "tour.apps.text": "所有应用都从“应用”子菜单打开。数字是你的未读邮件数。",
   "tour.mail.title": "邮件",
   "tour.mail.text": "CTO、供应商、数据中心和客户都会在这里给你写信。剧情邮件会告诉你下一步做什么；在引导模式下，邮件里还有一个分三级的“提示”按钮。",
   "tour.terminal.title": "终端",
@@ -57,7 +64,11 @@ export const uiShell = {
   "tour.dcim.title": "DCIM",
   "tour.dcim.text": "数据中心：机柜、供电路、光模块和线缆。把设备拖进机柜，在端口之间拖出线缆。",
   "tour.endDay.title": "结束今天",
-  "tour.endDay.text": "在你结束今天之前，什么都不会发生：流量开始流动，账单和邮件会在第二天早上到来。“跳过数天”会连续结束多天，遇到新邮件时停下。",
+  "tour.endDay.text": "在你从 NetOS 菜单结束今天之前，什么都不会发生：流量开始流动，账单和邮件会在第二天早上到来。“跳过数天”会连续结束多天，遇到新邮件时停下。",
+  "tour.icons.title": "桌面图标",
+  "tour.icons.text": "桌面上也有各个应用：双击图标，或用方向键选中后按 Enter。",
+  "tour.tray.title": "系统托盘",
+  "tour.tray.text": "这里显示当前游戏日、现金和告警灯。监控有告警时灯会变红：点击它即可查看。灯泡表示引导模式已开启。",
 
   "saves.slotName": "存档位名称",
   "saves.save": "保存",

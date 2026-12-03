@@ -6,7 +6,7 @@ import type { Client, DeviceView, Effect } from "../rpc.ts";
 import { LOCAL_TITLE, TermSession } from "./terminal/session.ts";
 
 /** Same stack as `--font-pixel` in theme.css; xterm needs it as a string. */
-export const TERM_FONT = 'Monaco, "Lucida Console", "Courier New", ui-monospace, monospace';
+export const TERM_FONT = 'Monaco, Menlo, "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace';
 const THEME = { background: "#000000", foreground: "#33ff33", cursor: "#33ff33", selectionBackground: "#336633" };
 
 let sessionPrefixes = 0;

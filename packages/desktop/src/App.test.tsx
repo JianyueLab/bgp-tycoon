@@ -6,6 +6,7 @@ import { App, Fatal, NEW_GAME_LAYOUT, SKIP_DAYS } from "./App.tsx";
 import { editorView } from "./apps/Editor.tsx";
 import { AUTOSAVE, MemorySaveStore, saveSlot } from "./save.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
+import { BOOT_MS } from "./wm/Boot.tsx";
 import { initialWm, wmReducer } from "./wm/state.ts";
 import { directClient, testGame } from "./test/util.ts";
 
@@ -15,22 +16,40 @@ const TOURED = { ...DEFAULT_SETTINGS, tourDone: true };
 afterEach(cleanup);
 const ui = () => within(document.body);
 
-/** Opens the Apps menu and picks `label`. */
-async function launch(label: string) {
-  await act(async () => fireEvent.click(await waitFor(() => ui().getByRole("menuitem", { name: /^Apps/ }))));
-  await act(async () => fireEvent.click(within(ui().getByRole("menu", { name: "Apps" })).getByRole("menuitem", { name: new RegExp(`^${label}`) })));
+const startButton = () => waitFor(() => ui().getByRole("button", { name: /^NetOS/ }));
+
+/** The entry of `menu` (not of a submenu inside it) whose text starts with `label`. */
+function entry(menu: HTMLElement, label: string): HTMLElement {
+  const found = [...menu.querySelectorAll<HTMLElement>("[role^='menuitem']")].find((el) => el.closest("[role='menu']") === menu && el.textContent!.replace("✓", "").startsWith(label));
+  if (!found) throw new Error(`no menu entry ${label}`);
+  return found;
 }
 
-test("the Apps menu shows the unread count; reading mail lowers it", async () => {
+/** Opens the Start menu and picks `path`: a top entry, or a submenu and then its entry. */
+async function pick(...path: string[]) {
+  await act(async () => fireEvent.click(await startButton()));
+  let menu = ui().getByRole("menu", { name: "Start menu" });
+  for (const label of path) {
+    const item = entry(menu, label);
+    await act(async () => fireEvent.click(item));
+    if (item.getAttribute("aria-haspopup") === "menu") menu = ui().getByRole("menu", { name: label });
+  }
+}
+
+/** Opens launcher app `label` from Start → Apps. */
+const launch = (label: string) => pick("Apps", label);
+
+test("the Start button, the Apps submenu and the Mail icon show the unread count; reading mail lowers it", async () => {
   const game = testGame();
   const client = directClient(game);
-  render(<App client={client} store={new MemorySaveStore()} />);
-  const apps = await waitFor(() => {
-    const item = ui().getByRole("menuitem", { name: /^Apps/ });
-    expect(item.querySelector(".menubar-badge")?.textContent).toBe("2");
-    return item;
-  });
-  await act(async () => fireEvent.click(apps));
+  render(<App client={client} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  const badge = () => document.querySelector(".start-btn .count-badge")?.textContent ?? null;
+  await waitFor(() => expect(badge()).toBe("2"));
+  expect(ui().getByRole("option", { name: "Mail 2 unread" })).toBeTruthy();
+  await act(async () => fireEvent.click(await startButton()));
+  const start = ui().getByRole("menu", { name: "Start menu" });
+  expect([...start.querySelectorAll("[role^='menuitem']")].map((m) => m.textContent)).toEqual(["Apps2", "New game", "Saves", "Settings", "Help", "End day", "Skip days"]);
+  await act(async () => fireEvent.click(entry(start, "Apps")));
   const menu = ui().getByRole("menu", { name: "Apps" });
   expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Catalogue", "Manual", "Settings"]);
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
@@ -38,33 +57,63 @@ test("the Apps menu shows the unread count; reading mail lowers it", async () =>
   const win = ui().getByRole("dialog", { name: "Mail" });
   const upstream = within(win).getByText("Your transit port is ready (AS64600)");
   await act(async () => fireEvent.click(upstream));
-  await waitFor(() => expect(apps.querySelector(".menubar-badge")?.textContent).toBe("1"));
+  await waitFor(() => expect(badge()).toBe("1"));
   expect(client.calls.filter((c) => c.method === "readMail").map((c) => c.args[0])).toEqual(["m2"]);
   await act(async () => fireEvent.click(within(win).getByText(/^Welcome to /)));
-  await waitFor(() => expect(apps.querySelector(".menubar-badge")).toBeNull());
+  await waitFor(() => expect(badge()).toBeNull());
+  expect(ui().getByRole("option", { name: "Mail" })).toBeTruthy();
   // Mail focuses the open window instead of opening another.
   await launch("Mail");
   expect(ui().getAllByRole("dialog", { name: "Mail" }).length).toBe(1);
 });
 
-test("the Apps menu closes on Escape and on a press outside it", async () => {
-  render(<App client={directClient(testGame())} store={new MemorySaveStore()} />);
-  const apps = await waitFor(() => ui().getByRole("menuitem", { name: /^Apps/ }));
-  await act(async () => fireEvent.click(apps));
-  expect(apps.getAttribute("aria-expanded")).toBe("true");
-  await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
+test("the Start menu closes on Escape (focus back on the button), on a second press and on a press outside it", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  const start = await startButton();
+  await act(async () => fireEvent.click(start));
+  expect(start.getAttribute("aria-expanded")).toBe("true");
+  expect(start.classList.contains("pressed")).toBe(true);
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }));
   expect(ui().queryByRole("menu")).toBeNull();
-  await act(async () => fireEvent.click(apps));
+  expect(document.activeElement).toBe(start);
+  await act(async () => fireEvent.click(start));
+  await act(async () => fireEvent.click(start));
+  expect(ui().queryByRole("menu")).toBeNull();
+  await act(async () => fireEvent.click(start));
   await act(async () => fireEvent.pointerDown(document.querySelector(".workspace")!));
   expect(ui().queryByRole("menu")).toBeNull();
 });
 
-test("Alt+W with the keyboard focus on the menu bar closes the focused window; inside a window, only that one", async () => {
+test("the Start menu works from the keyboard: arrows walk it, Right opens a submenu, Left closes it, Enter picks", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  await act(async () => fireEvent.click(await startButton()));
+  const focused = () => document.activeElement!.textContent;
+  expect(focused()).toBe("Apps2");
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" }));
+  expect(focused()).toBe("Skip days");
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" }));
+  expect(focused()).toBe("Apps2");
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" }));
+  expect(ui().getByRole("menu", { name: "Apps" })).toBeTruthy();
+  expect(focused()).toBe("Terminal");
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" }));
+  expect(focused()).toBe("Mail2");
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" }));
+  expect(ui().queryByRole("menu", { name: "Apps" })).toBeNull();
+  expect(focused()).toBe("Apps2");
+  for (let i = 0; i < 3; i++) await act(async () => fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" }));
+  expect(focused()).toBe("Settings");
+  await act(async () => fireEvent.click(document.activeElement!));
+  expect(ui().queryByRole("menu")).toBeNull();
+  expect(ui().getByRole("dialog", { name: "Settings" })).toBeTruthy();
+});
+
+test("Alt+W with the keyboard focus on the taskbar closes the focused window; inside a window, only that one", async () => {
   render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
   await launch("Mail");
   await launch("DCIM");
   await launch("Monitor");
-  const apps = ui().getByRole("menuitem", { name: /^Apps/ });
+  const apps = await startButton();
   await act(async () => fireEvent.keyDown(apps, { altKey: true, code: "KeyW" }));
   expect(ui().queryByRole("dialog", { name: "Monitor" })).toBeNull();
   const dcim = ui().getByRole("dialog", { name: "DCIM" });
@@ -236,12 +285,12 @@ test("focusing, minimising and restoring windows never moves or remounts them; t
 test("End day and Skip days advance the game; the autosave slot follows", async () => {
   const store = new MemorySaveStore();
   render(<App client={directClient(testGame())} store={store} autosaveDelayMs={0} />);
-  const date = () => document.querySelector(".menubar-date")?.textContent;
+  const date = () => document.querySelector(".tray-date")?.textContent;
   await waitFor(() => expect(date()).toBe("Day 1"));
-  await act(async () => fireEvent.click(ui().getByRole("button", { name: "End day" })));
+  await pick("End day");
   await waitFor(() => expect(date()).toBe("Day 2"));
   // Nothing is scheduled before the session with Upstream A is up, so every skipped day runs.
-  await act(async () => fireEvent.click(ui().getByRole("button", { name: "Skip days" })));
+  await pick("Skip days");
   await waitFor(() => expect(date()).toBe(`Day ${2 + SKIP_DAYS}`));
   await waitFor(async () => expect((await store.get(AUTOSAVE))?.day).toBe(2 + SKIP_DAYS));
 });
@@ -258,7 +307,7 @@ test("loading a slot reopens its windows on the loaded game, even where window i
   render(<App client={client} store={store} initialLayout={layout} />);
   const editorText = () => editorView(ui().getByRole("dialog", { name: `${path} — r1.city1` }))?.state.doc.toString();
   await waitFor(() => expect(editorText()).toBe("# changed after the save\n"));
-  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "Load" })));
+  await pick("Saves");
   const saves = ui().getByRole("dialog", { name: "Saves" });
   await act(async () => fireEvent.click(await waitFor(() => within(saves).getByRole("button", { name: "Load" }))));
   await waitFor(() => expect(editorText()).toBe(saved));
@@ -276,14 +325,14 @@ test("New game asks first, then clears the autosave and starts over on the inbox
   render(
     <App client={client} store={store} initialLayout={layout} initialSettings={TOURED} autosaveDelayMs={60_000} confirm={(m) => (asked.push(m), answer)} newSeed={() => 5} />,
   );
-  const date = () => document.querySelector(".menubar-date")?.textContent;
+  const date = () => document.querySelector(".tray-date")?.textContent;
   await waitFor(() => expect(date()).toBe("Day 2"));
-  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "New game" })));
+  await pick("New game");
   expect(asked.length).toBe(1);
   expect(date()).toBe("Day 2");
   expect(await store.get(AUTOSAVE)).not.toBeNull();
   answer = true;
-  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "New game" })));
+  await pick("New game");
   await waitFor(() => expect(date()).toBe("Day 1"));
   expect(await store.get(AUTOSAVE)).toBeNull();
   expect(client.calls.filter((c) => c.method === "newGame").map((c) => c.args)).toEqual([[5]]);
@@ -305,31 +354,35 @@ test("the fatal screen names the error and offers a reload", async () => {
   expect(reloads).toBe(1);
 });
 
-test("the first-run tour walks the menu bar, Apps, Mail, Terminal, DCIM and End day; finishing it is remembered", async () => {
+test("the first-run tour walks the Start button, Apps, Mail, Terminal, DCIM, desktop icons, tray and End day; finishing it is remembered", async () => {
   const changes: boolean[] = [];
   render(<App client={directClient(testGame())} store={new MemorySaveStore()} onSettingsChange={(s) => void changes.push(s.tourDone)} />);
   const bubble = () => ui().getByRole("dialog", { name: "Desktop tour" });
   const title = () => bubble().querySelector(".tour-title")!.firstChild!.textContent;
-  await waitFor(() => expect(title()).toBe("The menu bar"));
+  await waitFor(() => expect(title()).toBe("The NetOS Start button"));
   const seen: string[] = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) {
     seen.push(title()!);
-    // Steps about apps hold the Apps menu open: the bubble points at the entry.
-    if (["Mail", "Terminal", "DCIM"].includes(title()!)) expect(ui().getByRole("menu", { name: "Apps" })).toBeTruthy();
+    // Steps about apps hold the Start menu and its Apps submenu open: the bubble points at the entry.
+    const menus = ui().queryAllByRole("menu").map((m) => m.getAttribute("aria-label"));
+    if (["Mail", "Terminal", "DCIM"].includes(title()!)) expect(menus).toEqual(["Start menu", "Apps"]);
+    else if (title() === "Apps") expect(menus).toEqual(["Start menu"]);
+    else expect(menus).toEqual([]);
     await act(async () => fireEvent.click(within(bubble()).getByRole("button", { name: "Next" })));
   }
-  expect(seen).toEqual(["The menu bar", "Apps", "Mail", "Terminal", "DCIM"]);
+  expect(seen).toEqual(["The NetOS Start button", "Apps", "Mail", "Terminal", "DCIM", "Desktop icons", "System tray"]);
   expect(title()).toBe("End day");
-  expect(ui().queryByRole("menu")).toBeNull();
+  expect(ui().getAllByRole("menu").map((m) => m.getAttribute("aria-label"))).toEqual(["Start menu"]);
+  expect(document.querySelector('[data-tour="end-day"]')).not.toBeNull();
   await act(async () => fireEvent.click(within(bubble()).getByRole("button", { name: "Back" })));
-  expect(title()).toBe("DCIM");
+  expect(title()).toBe("System tray");
   await act(async () => fireEvent.click(within(bubble()).getByRole("button", { name: "Skip tour" })));
   expect(ui().queryByRole("dialog", { name: "Desktop tour" })).toBeNull();
+  expect(ui().queryByRole("menu")).toBeNull();
   await waitFor(() => expect(changes.at(-1)).toBe(true));
   // Help replays it.
-  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "Help" })));
-  await act(async () => fireEvent.click(within(ui().getByRole("menu", { name: "Help" })).getByRole("menuitem", { name: "Desktop tour" })));
-  expect(title()).toBe("The menu bar");
+  await pick("Help", "Desktop tour");
+  expect(title()).toBe("The NetOS Start button");
   await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
   expect(ui().queryByRole("dialog", { name: "Desktop tour" })).toBeNull();
 });
@@ -351,8 +404,10 @@ test("guided mode: story mail has a Hint button with three levels; manual links 
   await act(async () => fireEvent.click(link));
   await waitFor(() => expect(ui().getByRole("dialog", { name: "Manual" }).querySelector("h1")!.textContent).toBe("Walkthrough - your first upstream"));
 
-  await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "Help" })));
+  await act(async () => fireEvent.click(await startButton()));
+  await act(async () => fireEvent.click(entry(ui().getByRole("menu", { name: "Start menu" }), "Help")));
   const toggle = within(ui().getByRole("menu", { name: "Help" })).getByRole("menuitemcheckbox", { name: /Guided mode/ });
+  expect(ui().getByRole("img", { name: "Guided mode is on" })).toBeTruthy();
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   await act(async () => fireEvent.click(toggle));
   await waitFor(() => expect(within(mail).queryByRole("region", { name: "Hint" })).toBeNull());
@@ -377,4 +432,88 @@ test("Settings switches the language at once and reports it; the page language f
   await act(async () => fireEvent.change(select, { target: { value: "ja" } }));
   expect(document.documentElement.lang).toBe("ja");
   expect(changes).toEqual(["en", "ja"]);
+});
+
+test("desktop icons: a click selects, a double click or Enter opens, arrows move the selection", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  const icons = await waitFor(() => ui().getByRole("listbox", { name: "Desktop" }));
+  const icon = (name: string) => within(icons).getByRole("option", { name: new RegExp(`^${name}`) });
+  expect(within(icons).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Terminal", "Mail 2 unread", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Catalogue", "Manual", "Settings"]);
+  // One tab stop: the first icon until another is selected.
+  expect(within(icons).getAllByRole("option").filter((o) => o.tabIndex === 0).map((o) => o.textContent)).toEqual(["Terminal"]);
+  await act(async () => fireEvent.click(icon("DCIM")));
+  expect(icon("DCIM").getAttribute("aria-selected")).toBe("true");
+  expect(icon("DCIM").tabIndex).toBe(0);
+  expect(ui().queryByRole("dialog")).toBeNull();
+  await act(async () => fireEvent.doubleClick(icon("DCIM")));
+  expect(ui().getByRole("dialog", { name: "DCIM" })).toBeTruthy();
+  icon("DCIM").focus();
+  await act(async () => fireEvent.keyDown(icon("DCIM"), { key: "ArrowDown" }));
+  expect(document.activeElement).toBe(icon("Monitor"));
+  expect(icon("Monitor").getAttribute("aria-selected")).toBe("true");
+  await act(async () => fireEvent.keyDown(icon("Monitor"), { key: "ArrowUp" }));
+  await act(async () => fireEvent.keyDown(icon("DCIM"), { key: "Home" }));
+  expect(document.activeElement).toBe(icon("Terminal"));
+  await act(async () => fireEvent.keyDown(icon("Terminal"), { key: "Enter" }));
+  await act(async () => fireEvent.keyDown(icon("Terminal"), { key: "Enter" }));
+  // Terminal opens a new window each time; the others focus the open one.
+  expect(ui().getAllByRole("dialog", { name: "Terminal" }).length).toBe(2);
+  await act(async () => fireEvent.keyDown(icon("Terminal"), { key: "End" }));
+  expect(document.activeElement).toBe(icon("Settings"));
+  // Help → Manual opens the Manual on its home page.
+  await pick("Help", "Manual");
+  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Getting started");
+});
+
+test("window buttons: the focused window's taskbar button is pressed; minimise, maximise/restore and close work from the title bar", async () => {
+  let layout = wmReducer(initialWm, { type: "open", app: "mail", title: "Mail" });
+  layout = wmReducer(layout, { type: "open", app: "okr", title: "OKR" });
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} />);
+  const pressed = () => [...document.querySelectorAll(".taskbar-btn")].map((b) => [b.textContent, b.getAttribute("aria-pressed")]);
+  await waitFor(() => expect(pressed()).toEqual([["Mail", "false"], ["OKR", "true"]]));
+  const okr = ui().getByRole("dialog", { name: "OKR" });
+  expect(okr.querySelector(".titlebar .title-icon")).not.toBeNull();
+  // Caption buttons in Win95 order.
+  expect([...okr.querySelectorAll(".titlebar button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Help", "Minimise", "Maximise", "Close"]);
+  await act(async () => fireEvent.click(within(okr).getByRole("button", { name: "Maximise" })));
+  expect(okr.classList.contains("maximized")).toBe(true);
+  await act(async () => fireEvent.click(within(okr).getByRole("button", { name: "Restore" })));
+  expect(okr.classList.contains("maximized")).toBe(false);
+  await act(async () => fireEvent.click(within(okr).getByRole("button", { name: "Minimise" })));
+  expect(okr.hidden).toBe(true);
+  expect(pressed()).toEqual([["Mail", "true"], ["OKR", "false"]]);
+  expect(document.querySelector(".taskbar-btn.minimized")!.textContent).toBe("OKR");
+  await act(async () => fireEvent.click([...document.querySelectorAll(".taskbar-btn")].find((b) => b.textContent === "OKR")!));
+  expect(okr.hidden).toBe(false);
+  expect(pressed()).toEqual([["Mail", "false"], ["OKR", "true"]]);
+  await act(async () => fireEvent.click(within(okr).getByRole("button", { name: "Close" })));
+  expect(pressed()).toEqual([["Mail", "true"]]);
+});
+
+test("the tray: the alert light opens Monitor; the bulb shows only in guided mode", async () => {
+  const game = testGame();
+  render(<App client={directClient(game)} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  const tray = await waitFor(() => ui().getByRole("group", { name: "System tray" }));
+  await waitFor(() => expect(tray.textContent).toContain("Day 1"));
+  expect(within(tray).getByRole("img", { name: "Guided mode is on" })).toBeTruthy();
+  await act(async () => fireEvent.click(within(tray).getByRole("button", { name: "ok" })));
+  expect(document.querySelector(".window.focused")!.getAttribute("aria-label")).toBe("Monitor");
+  await pick("Help", "Guided mode");
+  await waitFor(() => expect(within(tray).queryByRole("img", { name: "Guided mode is on" })).toBeNull());
+});
+
+test("the boot screen shows first and goes on its own, on a key or on a click", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} boot />);
+  expect(ui().getByRole("status", { name: "Starting NetOS" })).toBeTruthy();
+  await act(async () => fireEvent.keyDown(window, { key: "x" }));
+  expect(ui().queryByRole("status", { name: "Starting NetOS" })).toBeNull();
+  cleanup();
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} boot />);
+  await act(async () => fireEvent.pointerDown(window));
+  expect(ui().queryByRole("status", { name: "Starting NetOS" })).toBeNull();
+  cleanup();
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} boot />);
+  // Waits out the boot time for real, inside act so the timer's state update is flushed.
+  await act(() => Bun.sleep(BOOT_MS + 200));
+  expect(ui().queryByRole("status", { name: "Starting NetOS" })).toBeNull();
 });
