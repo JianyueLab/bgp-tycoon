@@ -9,7 +9,7 @@ topics: birdc
 ```help birdc
 Usage: birdc COMMAND
   show protocols [all] [NAME]        protocol states; all adds BGP details
-  show route [all] [for ADDRESS|PREFIX] [protocol NAME]
+  show route [all] [for ADDRESS|PREFIX] [protocol NAME] [export NAME]
                                      routes in BIRD's table; all adds attributes
   show ospf neighbors [NAME]         OSPF neighbours
   show status                        version and router id
@@ -37,6 +37,7 @@ bit BGP        ---        up     00:00:00      Established
 
 - `for ADDRESS` 顯示涵蓋該位址的最長前綴：也就是路由器實際使用的路由。
 - `protocol NAME` 只列出單一協定的路由。
+- `export NAME` 列出 BIRD 經過匯出過濾器後送給 BGP 鄰居 NAME 的路由，也就是這個鄰居從你這裡收到的內容。
 - `all` 會加上屬性：`BGP.as_path`、`BGP.next_hop`、`BGP.local_pref`、`BGP.med`、`BGP.community` 以及 OSPF metric。
 
 ## show ospf neighbors {#show-ospf-neighbors}

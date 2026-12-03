@@ -18,7 +18,8 @@ bash: sort: only grep, head and tail can read a pipe in this game
 $ cat
 cat: reading from the terminal is not supported by the game
 $ grep
-Usage: grep [-ivEc] PATTERN [FILE]...
+Usage: grep [OPTION]... PATTERNS [FILE]...
+Try 'grep --help' for more information.
 $ head -x
 head: invalid option -- 'x'
 $ hostname newname

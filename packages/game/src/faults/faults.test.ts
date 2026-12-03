@@ -37,6 +37,8 @@ function live(schedule: boolean): { g: GameEngine; p: Player } {
     });
   const p = new Player(g, ARCHETYPES.cautious);
   for (let i = 0; i < 200 && g.businessView().customers.filter((c) => c.state === "live").length < 2; i++) p.day();
+  // A side story that started on the way would hold a customer (and its own fault): decline it.
+  for (const st of g.sideStories()) if (st.state === "active") g.declineSideStory(st.id);
   edit(g, (s) => s.dc.inventory.push(...STOCK.map((l) => ({ ...l, dc: s.names.site }))));
   return { g, p };
 }

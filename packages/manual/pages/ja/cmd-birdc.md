@@ -9,7 +9,7 @@ topics: birdc
 ```help birdc
 Usage: birdc COMMAND
   show protocols [all] [NAME]        protocol states; all adds BGP details
-  show route [all] [for ADDRESS|PREFIX] [protocol NAME]
+  show route [all] [for ADDRESS|PREFIX] [protocol NAME] [export NAME]
                                      routes in BIRD's table; all adds attributes
   show ospf neighbors [NAME]         OSPF neighbours
   show status                        version and router id
@@ -37,6 +37,7 @@ BIRD の経路をテーブル（`master4`、`master6`）ごとに一覧表示し
 
 - `for ADDRESS` は、そのアドレスを含む最長のプレフィックス、つまりルーターが実際に使う経路を表示します。
 - `protocol NAME` は一覧を 1 つのプロトコルに絞ります。
+- `export NAME` は、BIRD が BGP ネイバー NAME にエクスポートフィルターを通して送る経路を一覧します。そのネイバーがあなたから受け取るものです。
 - `all` は属性を加えます: `BGP.as_path`、`BGP.next_hop`、`BGP.local_pref`、`BGP.med`、`BGP.community`、OSPF のメトリック。
 
 ## show ospf neighbors {#show-ospf-neighbors}

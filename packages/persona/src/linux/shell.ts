@@ -1,5 +1,6 @@
 import { manPage, plainText, shortHelp } from "@bgp-tycoon/manual";
 import { birdc } from "./birdc.ts";
+import { diff } from "./diff.ts";
 import { FILE_COMMANDS } from "./files.ts";
 import { HOME, isDir, isFile, isWritable, listDir, resolvePath } from "./fs.ts";
 import { fail, hostnameOf, ok, type Command, type CommandCtx, type CommandOut, type LinuxHost, type ShellResult, type ShellSession } from "./host.ts";
@@ -89,23 +90,29 @@ function inputOf(cmd: string, files: string[], ctx: CommandCtx, input: string[] 
   return { sources: [{ name: "(standard input)", lines: input }], errors: [] };
 }
 
+/** GNU grep's reply to a bad option or a missing pattern (exit status 2). */
+const grepUsage = (first: string[]): CommandOut => ({ out: [], err: [...first, "Usage: grep [OPTION]... PATTERNS [FILE]...", "Try 'grep --help' for more information."], code: 2 });
+
 const grep: Filter = (args, ctx, input) => {
   let invert = false;
   let icase = false;
   let regex = false;
   let count = false;
+  let numbers = false;
   const rest: string[] = [];
   for (const a of args) {
-    if (/^-[ivEc]+$/.test(a)) {
+    if (/^-[ivEcn]+$/.test(a)) {
       invert ||= a.includes("v");
       icase ||= a.includes("i");
       regex ||= a.includes("E");
       count ||= a.includes("c");
-    } else if (a.startsWith("-") && rest.length === 0) return fail([`grep: invalid option -- '${a.slice(1)}'`]);
+      numbers ||= a.includes("n");
+    } else if (a.startsWith("--") && a.length > 2 && rest.length === 0) return grepUsage([`grep: unrecognized option '${a}'`]);
+    else if (a.startsWith("-") && a.length > 1 && rest.length === 0) return grepUsage([`grep: invalid option -- '${[...a.slice(1)].find((c) => !"ivEcn".includes(c))}'`]);
     else rest.push(a);
   }
   const pattern = rest.shift();
-  if (pattern === undefined) return fail(["Usage: grep [-ivEc] PATTERN [FILE]..."]);
+  if (pattern === undefined) return grepUsage([]);
   let test: (s: string) => boolean;
   if (regex) {
     let re: RegExp;
@@ -121,13 +128,13 @@ const grep: Filter = (args, ctx, input) => {
   }
   const src = inputOf("grep", rest, ctx, input);
   if (typeof src === "string") return fail([src]);
-  // Like grep, prefix file names whenever several files were named, even if some could not be read.
+  // Like grep, prefix file names whenever several files were named, even if some could not be read; -n adds the line number.
   const label = (s: Source): string => (rest.length > 1 ? `${s.name}:` : "");
   let total = 0;
   const out = src.sources.flatMap((s) => {
-    const hits = s.lines.filter((l) => test(l) !== invert);
+    const hits = s.lines.flatMap((l, i) => (test(l) !== invert ? [`${label(s)}${numbers ? `${i + 1}:` : ""}${l}`] : []));
     total += hits.length;
-    return count ? [`${label(s)}${hits.length}`] : hits.map((h) => `${label(s)}${h}`);
+    return count ? [`${label(s)}${hits.length}`] : hits;
   });
   return { out, err: src.errors, code: total > 0 ? 0 : 1 };
 };
@@ -166,6 +173,7 @@ const HELP = [
   "  ls [-la] [path]        list a directory",
   "  cd [dir], pwd          change or show the working directory",
   "  cat <file>             print a file",
+  "  diff [-u] <a> <b>      compare two files",
   "  vi <file>              edit a file",
   "  echo <text>            print text",
   "  cp, mv, rm [-r] <path> copy, move or remove files",
@@ -286,6 +294,7 @@ const COMMANDS = new Map<string, Command>(Object.entries({
   ...FILE_COMMANDS,
   ls,
   cat,
+  diff,
   cd,
   pwd: (_, ctx) => ok([ctx.session.cwd]),
   echo: (args) => ok([(args[0] === "-n" ? args.slice(1) : args).join(" ")]),

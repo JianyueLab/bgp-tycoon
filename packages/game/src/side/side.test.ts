@@ -104,6 +104,17 @@ describe("1. slow internet: the customer's own MTU", () => {
     expect(idle.view().mail.some((m) => english(m.subject) === "Still slow: we are disappointed")).toBe(true);
     expect(idle.businessView().reputation).toBeLessThan(rep);
   });
+
+  test("the offer is the only report while the story runs; declining takes the cause away with it", () => {
+    const g = game();
+    const st = begin(g, "slow-internet");
+    g.endDay();
+    expect(state(g).business.tickets.filter((t) => t.type === "fault")).toEqual([]);
+    g.declineSideStory("slow-internet");
+    expect(state(g).faults.faults.find((f) => f.id === st.fault)!.state).toBe("expired");
+    for (let i = 0; i < 3; i++) g.endDay();
+    expect(state(g).business.tickets.filter((t) => t.type === "fault")).toEqual([]);
+  });
 });
 
 describe("2. the intern's change: find it in the history and roll it back", () => {

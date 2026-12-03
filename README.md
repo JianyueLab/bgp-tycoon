@@ -253,6 +253,34 @@ least $N" asks to keep today's cash (rounded down to $10,000) instead of half of
 traffic" is only set when they do not; "No customer outage days" and "Zero security incidents" need two live
 customers.
 
+## What M5 contains
+
+- **A realistic world.** Seeded fictional names that read like real ones: cities, datacenters
+  (`Brennick Harbour DC4`), an IX (`Brennick Internet Exchange (BNIX)`), upstreams, customers, public-looking
+  ASNs and address blocks. A fixed cast (CTO, finance lead, datacenter duty manager, upstream NOC, IX operations,
+  an intern) signs its mail. Everything is fictional.
+- **Real faults.** Once open play runs, a generator changes the simulated network: dirty patches losing light day
+  by day, unplugged patches, failed optics, tripped PDU feeds; upstream session resets, an upstream filter dropping
+  your customer's prefix, congestion inside an upstream; customer routers with the wrong AS, an extra prefix or a
+  smaller MTU; full customer ports; hijacks, route leaks and floods from elsewhere. A fault ticket says only what
+  the customer sees and gets its own mail thread. Diagnose with the Terminal, Monitor and DCIM; the ticket closes
+  when the simulation no longer shows the symptom, however that came about.
+- **Supplier tickets.** When the cause sits with an upstream or a customer, raise a ticket with them from Tickets
+  or under their mail: one open ticket per party, an answer in 1–2 working days, and "no fault found" costs $150
+  (upstream) or goodwill (customer).
+- **Chapter 4: join the IX.** Apply for a port on the IX portal, have the cross-connect delivered and patched in
+  DCIM, bring up route-server sessions with import filters, request bilateral peering (a selective member declines
+  a network this small), prefer peering over transit with local-pref, hold the peering share for five days, and
+  read the finance lead's savings.
+- **Side stories.** "Slow internet" (a customer's new equipment has a smaller MTU: find it with
+  `ping -M do -s`, then match it or tell them), "the intern's change" (a test blackhole left on a router: shell
+  history, `diff -u` against his backup, roll back) and "fibre degrading" (replace the patch before the link
+  goes dark). Each comes by mail, can be declined, and fails at its deadline.
+- **Win95 desktop and vi.** The desktop is a Windows 95 look-alike; `vi`/`vim` opens a full-screen editor inside
+  the terminal tab.
+- **More real commands.** `diff [-u]`, `grep -n`, and `birdc show route export NAME` (what a neighbour receives
+  from you), with GNU and BIRD output and errors.
+
 ## Languages
 
 The game is in English, Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`) and Japanese (`ja`).

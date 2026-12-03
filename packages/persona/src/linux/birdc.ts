@@ -72,7 +72,7 @@ function bgpDetails(ctx: CommandCtx, name: string): string[] {
       `    Input filter:   ${filterName(f.import)}`,
       `    Output filter:  ${filterName(f.export)}`,
     );
-    if (r) out.push(`    Routes:         ${r.imported} imported, ${r.exported} exported, ${r.preferred} preferred`);
+    if (r) out.push(`    Routes:         ${r.imported} imported, ${r.exported.length} exported, ${r.preferred} preferred`);
   }
   out.push("");
   return out;
@@ -105,8 +105,9 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
   let all = false;
   let forWhat: Prefix | null = null;
   let proto: string | null = null;
+  let exportTo: string | null = null;
   for (let i = 0; i < words.length; i++) {
-    const k = keyword(words[i], ["all", "for", "protocol"]);
+    const k = keyword(words[i], ["all", "for", "protocol", "export"]);
     if (k === "all") all = true;
     else if (k === "for") {
       const arg = words[++i];
@@ -118,6 +119,9 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
     } else if (k === "protocol") {
       proto = words[++i] ?? null;
       if (proto === null) return syntaxError(undefined);
+    } else if (k === "export") {
+      exportTo = words[++i] ?? null;
+      if (exportTo === null) return syntaxError(undefined);
     } else return syntaxError(words[i]);
   }
   // BIRD's table holds only routes of configured protocols, named after them.
@@ -125,10 +129,15 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
   const nameOf = (r: Route): string | null => {
     if (r.source === "bgp") return r.proto;
     const want = r.source === "direct" ? "Direct" : r.source === "static" ? "Static" : "OSPF";
-    return protos.find((p) => p.proto === want && (want !== "OSPF" || r.ospf?.version === p.version))?.name ?? null;
+    const candidates = protos.filter((p) => p.proto === want && (want !== "OSPF" || r.ospf?.version === p.version));
+    // A static route belongs to the protocol that declares it.
+    return (candidates.find((p) => p.nets?.some((n) => prefixEq(n, r.prefix))) ?? candidates[0])?.name ?? null;
   };
+  // `export P`: the best routes that P's export filter sends to the neighbour.
+  const exported = exportTo === null ? null : new Set((ctx.net.sessions().find((s) => s.name === exportTo)?.routes ?? []).flatMap((f) => f.exported.map(prefixKey)));
   let routes = ctx.net.routes().flatMap((r) => {
     const name = nameOf(r);
+    if (exported && !(r.best && exported.has(prefixKey(r.prefix)))) return [];
     return name !== null && (proto === null || name === proto) ? [{ r, name }] : [];
   });
   if (forWhat !== null) {

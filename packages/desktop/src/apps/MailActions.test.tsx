@@ -4,7 +4,7 @@ import { MARKET } from "@bgp-tycoon/game";
 import { tx } from "@bgp-tycoon/i18n";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { m2Done } from "../../../game/src/playkit.ts";
-import type { BusinessView, Contract, Customer, Enquiry, FinanceView, MailAction, MailView, Quote } from "../rpc.ts";
+import type { BusinessView, Contract, Customer, Enquiry, FinanceView, MailAction, MailView, Quote, SideStory, SupplierTicketView } from "../rpc.ts";
 import { directClient } from "../test/util.ts";
 import { Mail } from "./Mail.tsx";
 import { draftQuote, monthlyAtDemand } from "./MailActions.tsx";
@@ -26,6 +26,8 @@ const contract = { id: "C-3", start: 1, end: 30 } as Contract;
 function setup(mail: MailView[], b: BusinessView, contracts: Contract[] = [contract]) {
   const calls: unknown[][] = [];
   const opened: string[] = [];
+  const raised: SupplierTicketView[] = [];
+  const stories: SideStory[] = [{ id: "slow-internet", state: "active", day: 3, deadline: 11, endDay: null, step: 0, customer: "c1", fault: "F-1", device: null, prefix: null }];
   const client = {
     businessView: async () => structuredClone(b),
     financeView: async () => ({ contracts: structuredClone(contracts) }) as FinanceView,
@@ -38,10 +40,18 @@ function setup(mail: MailView[], b: BusinessView, contracts: Contract[] = [contr
     },
     supplierParties: async () => [{ id: "bit", name: "Bastion IP Transit" }],
     ticketsView: async () => [],
-    raiseSupplierTicket: async (party: string, ticket: string | null, note: string) => (
-      calls.push(["raiseSupplierTicket", party, ticket, note]), { id: "BIT-0001", party, day: 3, ticket, note, state: "open" as const, answerDay: 5 }
-    ),
-    declineSideStory: async (id: string) => void calls.push(["declineSideStory", id]),
+    supplierTickets: async () => structuredClone(raised),
+    raiseSupplierTicket: async (party: string, ticket: string | null, note: string) => {
+      calls.push(["raiseSupplierTicket", party, ticket, note]);
+      const st = { id: "BIT-0001", party, day: 3, ticket, note, state: "open" as const, answerDay: 5 };
+      raised.push(st);
+      return st;
+    },
+    sideStories: async () => structuredClone(stories),
+    declineSideStory: async (id: string) => {
+      calls.push(["declineSideStory", id]);
+      stories[0]!.state = "declined";
+    },
   };
   const r = render(<Mail mail={mail} onRead={() => {}} client={client} onOpenTicket={(id) => opened.push(id)} />);
   /** Re-renders with a fresh mail list, as a view push does. */
@@ -136,15 +146,20 @@ test("with the real game: the M3 story's enquiry is quoted from Mail and signed;
   await waitFor(() => expect(ui().getByText("LOA sent.")).toBeTruthy());
 });
 
-test("a party's mail raises a supplier ticket with it; a side story's mail declines it", async () => {
+test("a party's mail raises a supplier ticket with it, then says when they answer; a side story's mail declines it, then says how it ended", async () => {
   const { calls } = setup([mailOf("m1", { kind: "supplierTicket", party: "bit" }), mailOf("m2", { kind: "sideStory", story: "slow-internet" })], biz({ story: 5 }));
   await openThread("m1");
   const form = await waitFor(() => ui().getByRole("form", { name: "Raise a ticket with Bastion IP Transit" }));
   fireEvent.change(within(form).getByRole("textbox"), { target: { value: "Our prefix is missing from your looking glass." } });
   await act(async () => fireEvent.click(within(form).getByRole("button", { name: "Raise ticket with Bastion IP Transit" })));
   expect(calls).toContainEqual(["raiseSupplierTicket", "bit", null, "Our prefix is missing from your looking glass."]);
-  expect(ui().getByRole("status").textContent).toBe("Ticket BIT-0001 raised with Bastion IP Transit; they answer by day 5.");
+  // One open ticket per party: the form gives way to the answer day.
+  await waitFor(() => expect(ui().getByText("BIT-0001 is open with Bastion IP Transit; they answer by day 5.")).toBeTruthy());
+  expect(ui().queryByRole("form", { name: "Raise a ticket with Bastion IP Transit" })).toBeNull();
   await openThread("m2");
-  await act(async () => fireEvent.click(ui().getByRole("button", { name: "Decline" })));
+  await act(async () => fireEvent.click(await waitFor(() => ui().getByRole("button", { name: "Decline" }))));
   expect(calls).toContainEqual(["declineSideStory", "slow-internet"]);
+  expect(ui().getByRole("status").textContent).toBe("Declined. Nobody will follow it up.");
+  await waitFor(() => expect(ui().getByText("Declined.")).toBeTruthy());
+  expect(ui().queryByRole("button", { name: "Decline" })).toBeNull();
 });

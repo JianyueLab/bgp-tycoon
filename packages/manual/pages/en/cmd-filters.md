@@ -7,12 +7,13 @@ topics: grep, head, tail, pipe
 These three commands read files or the output of the command before them in a pipe.
 
 ```help grep
-Usage: grep [-ivEc] PATTERN [FILE]...
+Usage: grep [-ivEcn] PATTERN [FILE]...
 Print lines containing PATTERN.
   -i  ignore case
   -v  print lines that do not match
   -E  PATTERN is a regular expression
   -c  print the number of matching lines
+  -n  start each line with its line number
 ```
 
 ```help head

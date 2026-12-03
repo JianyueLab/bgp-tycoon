@@ -2,7 +2,7 @@
 title: 文件命令
 section: Command reference
 order: 3
-topics: files, touch, mkdir, rmdir, rm, cp, mv
+topics: files, touch, mkdir, rmdir, rm, cp, mv, diff
 ---
 这些命令用于在路由器上创建、复制、移动和删除文件与目录，输出的信息与 GNU coreutils 相同。要写入文件内容，请使用 [vi](cmd-vi.md)。
 
@@ -58,4 +58,18 @@ Usage: mv [-f] SOURCE DEST
   or:  mv [-f] SOURCE... DIRECTORY
 Rename SOURCE to DEST, or move each SOURCE into DIRECTORY.
   -f  accepted; mv never asks before replacing a file
+```
+
+## 比较文件 {#comparing-files}
+
+`diff` 逐行比较两个文件，输出格式与 GNU diff 相同。加上 `-u` 时输出 unified 格式，每处改动前后各带 3 行上下文。要查看与备份相比改了什么，这是最快的办法：
+
+```text
+root@br1:~# diff -u /etc/bird/bird.conf.bak /etc/bird/bird.conf
+```
+
+```help diff
+Usage: diff [-u] FILE1 FILE2
+Compare FILE1 and FILE2 line by line. Exit status 0 if they are the same, 1 if they differ, 2 on trouble.
+  -u  unified format, with 3 lines of context
 ```

@@ -290,9 +290,11 @@ export const uiApps: { readonly [K in keyof typeof en]: string } = {
   "supplierTicket.note": "先方側で見えている症状",
   "supplierTicket.raise": "{name} にチケットを起票",
   "supplierTicket.raised": "{name} にチケット {id} を起票しました。{day} 日目までに回答があります。",
+  "supplierTicket.pending": "{name} のチケット {id} は対応中です。{day} 日目までに回答があります。",
   "supplierTicket.state": "{state, select, open {対応中、{day} 日目までに回答} fixed {先方で修正済み} noFault {異常なし} other {{state}}}",
   "side.decline": "断る",
   "side.declined": "断りました。この件は追いかけません。",
+  "side.ended": "{state, select, done {完了しました。} failed {期限までに終わりませんでした。} declined {断りました。} other {終了しました。}}",
 
   "browser.rirBookmark": "RIR ポータル：アドレス、ROA、IRR",
   "browser.supplierBookmark": "{name} カスタマーポータル（AS{asn}）",

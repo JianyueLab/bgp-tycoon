@@ -161,8 +161,8 @@ export function mapView(s: GameState, net: NetState): MapView {
     .filter((x) => players.has(x.dev))
     .map((x) => {
       const peer = formatIp(x.peer);
-      const sum = (k: "imported" | "filtered" | "exported") => x.families.reduce((t, f) => t + f[k], 0);
-      return { dev: x.dev, name: x.name, peerDev: x.peerDev ?? owner.get(peer) ?? null, peer, peerAs: x.peerAs, ebgp: x.ebgp, state: x.state, info: x.info.code, received: sum("imported"), filtered: sum("filtered"), sent: sum("exported") };
+      const sum = (count: (f: (typeof x.families)[number]) => number) => x.families.reduce((t, f) => t + count(f), 0);
+      return { dev: x.dev, name: x.name, peerDev: x.peerDev ?? owner.get(peer) ?? null, peer, peerAs: x.peerAs, ebgp: x.ebgp, state: x.state, info: x.info.code, received: sum((f) => f.imported), filtered: sum((f) => f.filtered), sent: sum((f) => f.exported.length) };
     });
 
   const ases: MapAs[] = [];

@@ -31,7 +31,8 @@ export interface SessionFamily {
   imported: number;
   /** Routes rejected by the import policy. */
   filtered: number;
-  exported: number;
+  /** Prefixes the export policy sends to the neighbour (`birdc show route export`); the count is its length. */
+  exported: Prefix[];
   /** Imported routes that are the BGP best path. */
   preferred: number;
 }
@@ -413,7 +414,7 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
           af,
           imported: mine.length,
           filtered: got.filtered[i] ?? 0,
-          exported: back && back.peerDev === dev ? advertise(p, af).length : 0,
+          exported: back && back.peerDev === dev ? advertise(p, af).map((x) => x.prefix) : [],
           preferred: mine.filter((x) => devBest.get(x.key) === x).length,
         };
       });

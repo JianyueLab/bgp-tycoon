@@ -140,7 +140,7 @@ Table master4:
 Table master6:
 2000::/4             unicast [upstream_a6 00:00:00] * (100) [AS64600?]
 	via 2001:db8:ffff:: on eth1
-2001:db8:100::/48    blackhole [static1 00:00:00] * (200)
+2001:db8:100::/48    blackhole [static6 00:00:00] * (200)
 2001:db8:100::1/128  unicast [direct1 00:00:00] * (240)
 	dev lo
 2001:db8:aaaa::/48   unicast [upstream_a6 00:00:00] * (100) [AS64600?]

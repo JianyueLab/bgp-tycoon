@@ -248,7 +248,8 @@ function openFaultTicket(s: GameState, f: Fault, r: Report): void {
   f.ticket = t.id;
   f.reporter = c.id;
   f.symptom = { kind: r.symptom, upstream: r.upstream?.id ?? null };
-  send(s, { thread: `customer-${c.id}`, from: customerFrom(s, c), subject: tx("mail.fault.subject", { ticket: t.id, subject }), body: tx("mail.fault.body", { symptom: body, ticket: t.id, name: c.name }), action: { kind: "ticket", ticket: t.id } });
+  // A report is its own conversation (like a supplier ticket's), not a reply in the customer's sales thread.
+  send(s, { thread: `fault-${t.id}`, from: customerFrom(s, c), subject: tx("mail.fault.subject", { ticket: t.id, subject }), body: tx("mail.fault.body", { symptom: body, ticket: t.id, name: c.name }), action: { kind: "ticket", ticket: t.id } });
 }
 
 /**
@@ -259,7 +260,8 @@ export function faultsCheck(s: GameState, net: NetState): void {
   for (const f of s.faults.faults) {
     const spec = KINDS[f.kind];
     if (f.state === "active" && spec.repaired?.(s, f)) end(s, f, "fixed");
-    if (f.state === "active" && f.ticket === null) {
+    // A running side story's mail already is the report: no second one as a fault ticket.
+    if (f.state === "active" && f.ticket === null && !s.side.stories.some((st) => st.state === "active" && st.fault === f.id)) {
       const r = spec.report(s, net, f);
       if (r) openFaultTicket(s, f, r);
     }
@@ -268,7 +270,7 @@ export function faultsCheck(s: GameState, net: NetState): void {
     if (!t || t.state === "resolved" || !r || symptomPresent(s, net, f, r)) continue;
     resolveTicket(s, t, tx("ticket.log.symptomGone"));
     const subject = symptomText(s, f, r).subject;
-    send(s, { thread: `customer-${r.customer.id}`, from: customerFrom(s, r.customer), subject: tx("mail.fault.fixedSubject", { ticket: t.id, subject }), body: tx("mail.fault.fixedBody", { text: tx("fault.fixed"), name: r.customer.name }) });
+    send(s, { thread: `fault-${t.id}`, from: customerFrom(s, r.customer), subject: tx("mail.fault.fixedSubject", { ticket: t.id, subject }), body: tx("mail.fault.fixedBody", { text: tx("fault.fixed"), name: r.customer.name }) });
   }
 }
 
