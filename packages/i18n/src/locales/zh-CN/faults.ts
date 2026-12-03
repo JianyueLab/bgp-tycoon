@@ -51,6 +51,14 @@ export const faults = {
   "side.intern-change.failed.body": "到了第 {day} 天 {target} 还是访问不到，所以我自己恢复了 Jun 的备份。以后别再让客户等这么久了。",
   "side.intern-change.declined.subject": "好的，让 Jun 撤销",
   "side.intern-change.declined.body": "没问题：Jun 已经在 {router} 上恢复了他的备份。",
+  "side.fibre-degrading.offer.subject": "维护观察：{port} 的光功率在下降",
+  "side.fibre-degrading.offer.body": "本周例行巡检时，我们记录到贵司端口 {port} 的接收光功率为 {rx} dBm，并且每天都在降低。这通常说明跳线或光模块（optic）脏污或损坏。请在链路中断前更换；建议在第 {day} 天前完成。如果希望由我们处理，请拒绝，我们的远程协助会换一根新跳线。",
+  "side.fibre-degrading.done.subject": "观察已关闭：{port}",
+  "side.fibre-degrading.done.body": "更换后 {port} 的接收光功率已恢复正常。我们已关闭该观察，无需进一步操作。",
+  "side.fibre-degrading.failed.subject": "故障：{port} LOS",
+  "side.fibre-degrading.failed.body": "贵司端口 {port} 今天早上信号丢失：接收光功率已低于光模块（optic）灵敏度。在更换跳线之前，该线路将保持中断。此情况已提前通知贵司。",
+  "side.fibre-degrading.declined.subject": "远程协助：{port} 的跳线已更换",
+  "side.fibre-degrading.declined.body": "按贵司要求，我们的远程协助已为 {port} 换上新跳线，接收光功率已恢复正常。",
 } as const;
 
 export const tickets = {

@@ -139,3 +139,72 @@ describe("2. the intern's change: find it in the history and roll it back", () =
     expect(late.view().mail.some((m) => english(m.subject) === `I rolled back ${st.device} myself`)).toBe(true);
   });
 });
+
+describe("3. fibre slowly degrading: replace the patch before LOS", () => {
+  const STOCK = (s: GameState) => s.dc.inventory.push({ dc: s.names.site, item: { kind: "cable", fibre: "SMF", lengthM: 3 }, qty: 4 }, { dc: s.names.site, item: { kind: "optic", optic: "SFP+-10G-LR" }, qty: 4 });
+  const rxOf = (g: GameEngine, port: string) => g.monitorView().samples.at(-1)!.rx[port]!;
+  const alert = (g: GameEngine, rule: string, port: string) => g.monitorView().alerts.some((a) => a.rule === rule && a.target === port && a.state === "firing");
+
+  test("rx falls daily, Monitor warns, and a new patch before LOS finishes it", () => {
+    const g = game();
+    edit(g, STOCK);
+    const st = begin(g, "fibre-degrading");
+    expect(lastSubject(g)).toBe(`Maintenance observation: falling light on ${st.device}`);
+    expect(g.view().mail.at(-1)!.action).toEqual({ kind: "sideStory", story: "fibre-degrading" });
+    const rx: number[] = [];
+    for (let i = 0; i < 20 && !alert(g, "optical-abnormal", st.device!); i++) {
+      g.endDay();
+      rx.push(rxOf(g, st.device!));
+    }
+    expect(rx.every((x, i) => i === 0 || x < rx[i - 1]!)).toBe(true);
+    expect(alert(g, "optical-abnormal", st.device!)).toBe(true);
+    expect(alert(g, "optical-los", st.device!)).toBe(false);
+    expect(story(g, "fibre-degrading").state).toBe("active");
+    const [dev, p] = st.device!.split(":") as [string, string];
+    // A new optic alone is not the fix: the dirt is in the patch.
+    g.dcAct({ kind: "removeOptic", dev, port: p });
+    g.dcAct({ kind: "insertOptic", dev, port: p, optic: "SFP+-10G-LR" });
+    expect(story(g, "fibre-degrading").state).toBe("active");
+    const cableId = state(g).faults.faults.find((f) => f.id === st.fault)!.cable!;
+    const old = g.dcView().dc.cables.find((c) => c.id === cableId)!;
+    g.dcAct({ kind: "uncable", cable: old.id });
+    expect(story(g, "fibre-degrading").state).toBe("active");
+    g.dcAct({ kind: "cable", id: old.id, a: old.a, b: old.b, fibre: old.fibre, lengthM: old.lengthM });
+    expect(story(g, "fibre-degrading").state).toBe("done");
+    expect(lastSubject(g)).toBe(`Observation closed: ${st.device}`);
+    g.endDay();
+    expect(rxOf(g, st.device!)).toBeGreaterThan(rx[0]!);
+  });
+
+  test("left alone, the warning fires days before LOS; LOS fails it with an outage and a reputation hit", () => {
+    const g = game();
+    const st = begin(g, "fibre-degrading");
+    const rep = g.businessView().reputation;
+    let warned = -1;
+    let day = 0;
+    for (; day < 30 && story(g, "fibre-degrading").state === "active"; day++) {
+      g.endDay();
+      if (warned < 0 && alert(g, "optical-abnormal", st.device!)) warned = day;
+    }
+    expect(story(g, "fibre-degrading").state).toBe("failed");
+    expect(warned).toBeGreaterThanOrEqual(0);
+    expect(day - 1 - warned).toBeGreaterThanOrEqual(2);
+    expect(story(g, "fibre-degrading").endDay!).toBeLessThanOrEqual(story(g, "fibre-degrading").deadline);
+    expect(alert(g, "optical-los", st.device!)).toBe(true);
+    expect(g.view().mail.some((m) => english(m.subject) === `Outage: LOS on ${st.device}`)).toBe(true);
+    expect(g.businessView().reputation).toBeLessThan(rep);
+  });
+
+  test("declining: remote hands replace the patch and the light comes back", () => {
+    const g = game();
+    const st = begin(g, "fibre-degrading");
+    g.endDay();
+    const before = rxOf(g, st.device!);
+    g.declineSideStory("fibre-degrading");
+    expect(story(g, "fibre-degrading").state).toBe("declined");
+    expect(lastSubject(g)).toBe(`Remote hands: patch replaced on ${st.device}`);
+    g.endDay();
+    expect(state(g).faults.faults.find((f) => f.id === st.fault)!.state).toBe("fixed");
+    expect(rxOf(g, st.device!)).toBeGreaterThan(before);
+  });
+});

@@ -53,6 +53,14 @@ export const faults: Partial<Messages> = {
   "side.intern-change.failed.body": "到了第 {day} 天 {target} 還是連不到，所以我自己還原了 Jun 的備份。以後別再讓客戶等這麼久了。",
   "side.intern-change.declined.subject": "好的，讓 Jun 撤銷",
   "side.intern-change.declined.body": "沒問題：Jun 已經在 {router} 上還原了他的備份。",
+  "side.fibre-degrading.offer.subject": "維護觀察：{port} 的光功率在下降",
+  "side.fibre-degrading.offer.body": "本週例行巡檢時，我們記錄到貴公司連接埠 {port} 的接收光功率為 {rx} dBm，而且每天都在降低。這通常表示跳線或光模組（optic）髒污或損壞。請在鏈路中斷前更換；建議在第 {day} 天前完成。如果希望由我們處理，請拒絕，我們的遠端協助會換一條新跳線。",
+  "side.fibre-degrading.done.subject": "觀察已結案：{port}",
+  "side.fibre-degrading.done.body": "更換後 {port} 的接收光功率已恢復正常。我們已結案，無需進一步處理。",
+  "side.fibre-degrading.failed.subject": "故障：{port} LOS",
+  "side.fibre-degrading.failed.body": "貴公司連接埠 {port} 今天早上訊號遺失：接收光功率已低於光模組（optic）靈敏度。在更換跳線之前，該線路將維持中斷。此情況已事先通知貴公司。",
+  "side.fibre-degrading.declined.subject": "遠端協助：{port} 的跳線已更換",
+  "side.fibre-degrading.declined.body": "依貴公司要求，我們的遠端協助已為 {port} 換上新跳線，接收光功率已恢復正常。",
 };
 
 export const tickets: Partial<Messages> = {

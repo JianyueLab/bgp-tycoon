@@ -53,6 +53,14 @@ export const faults: { readonly [K in keyof typeof enFaults]: string } = {
   "side.intern-change.failed.body": "{day} 日目になっても {target} に到達できなかったので、私が Jun のバックアップを戻しました。顧客をあんなに待たせるのはこれきりにしましょう。",
   "side.intern-change.declined.subject": "了解、Jun に戻させます",
   "side.intern-change.declined.body": "問題ありません。Jun が {router} のバックアップを戻しました。",
+  "side.fibre-degrading.offer.subject": "保守観察：{port} の光レベル低下",
+  "side.fibre-degrading.offer.body": "今週の定期点検で、貴社ポート {port} の受信光レベルを {rx} dBm と記録しました。毎日低下しています。パッチケーブルまたは光モジュール（optic）の汚れや損傷が考えられます。リンクが断になる前に交換してください。第 {day} 日までを推奨します。当社での対応をご希望の場合は辞退してください。リモートハンズが新しいパッチケーブルを取り付けます。",
+  "side.fibre-degrading.done.subject": "観察終了：{port}",
+  "side.fibre-degrading.done.body": "交換後、{port} の受信光レベルは正常に戻りました。観察を終了します。追加の対応は不要です。",
+  "side.fibre-degrading.failed.subject": "障害：{port} LOS",
+  "side.fibre-degrading.failed.body": "貴社ポート {port} は今朝、信号断となりました。受信光レベルが光モジュール（optic）の受信感度を下回っています。パッチケーブルを交換するまで回線は断のままです。本件は事前にご連絡済みです。",
+  "side.fibre-degrading.declined.subject": "リモートハンズ：{port} のパッチケーブルを交換しました",
+  "side.fibre-degrading.declined.body": "ご依頼どおり、当社のリモートハンズが {port} に新しいパッチケーブルを取り付けました。受信光レベルは正常に戻っています。",
 };
 
 export const tickets: { readonly [K in keyof typeof enTickets]: string } = {

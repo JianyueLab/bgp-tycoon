@@ -55,6 +55,14 @@ export const faults = {
   "side.intern-change.failed.body": "Day {day} came and {target} was still unreachable, so I restored Jun's backup myself. Let's not leave customers waiting like that again.",
   "side.intern-change.declined.subject": "OK, Jun will undo it",
   "side.intern-change.declined.body": "No problem: Jun has restored his backup on {router}.",
+  "side.fibre-degrading.offer.subject": "Maintenance observation: falling light on {port}",
+  "side.fibre-degrading.offer.body": "During this week's routine checks we logged the receive level on your port {port} at {rx} dBm, and it is lower each day. That usually means a dirty or damaged patch or optic. Please replace them before the link goes dark; we suggest by day {day}. If you would rather we handle it, decline and our remote hands will fit a new patch.",
+  "side.fibre-degrading.done.subject": "Observation closed: {port}",
+  "side.fibre-degrading.done.body": "The receive level on {port} is back to normal after your replacement. We have closed the observation. No further action needed.",
+  "side.fibre-degrading.failed.subject": "Outage: LOS on {port}",
+  "side.fibre-degrading.failed.body": "Your port {port} lost signal this morning: the receive level fell below the optic's sensitivity. The circuit is down until the patch is replaced. This was reported to you in advance.",
+  "side.fibre-degrading.declined.subject": "Remote hands: patch replaced on {port}",
+  "side.fibre-degrading.declined.body": "As requested, our remote hands fitted a new patch cable on {port}. The receive level is back to normal.",
 } as const;
 
 /** Service tickets, their log, fault mail and supplier tickets (game `business/tickets.ts`, `faults/`, `provisioning.ts`, `leaks.ts`). */

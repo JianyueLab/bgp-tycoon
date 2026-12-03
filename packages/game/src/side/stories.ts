@@ -8,7 +8,8 @@ import { customerFrom } from "../business/mails.ts";
 import { adjustReputation } from "../business/tickets.ts";
 import type { Customer } from "../business/types.ts";
 import { tx } from "@bgp-tycoon/i18n";
-import { addFault } from "../faults/index.ts";
+import { feedKey, portLinkState, settlePower } from "../dc/index.ts";
+import { addFault, injectFault } from "../faults/index.ts";
 import { liveCustomers, symptomPresent } from "../faults/kinds.ts";
 import { activeFaults, customerById } from "../faults/overlay.ts";
 import { send } from "../mail.ts";
@@ -120,4 +121,52 @@ const internChange: SideStoryDef = {
   },
 };
 
-export const STORIES: readonly SideStoryDef[] = [slowInternet, internChange];
+/** Daily extra loss of the slowly degrading patch, in dB: slow enough that Monitor warns for days before LOS. */
+export const FIBRE_STEP_DB = 0.8;
+
+/** The degrading patch's port as the optics see it now (today's planned maintenance counts as unpowered). */
+function fibrePort(s: GameState, st: SideStory) {
+  const [dev, port] = st.device!.split(":") as [string, string];
+  const down = new Set(s.maintenance.filter((m) => m.day === s.day).map((m) => feedKey(m.rack, m.feed)));
+  return portLinkState(s.dc, dev, port, { powered: settlePower(s.dc, down).report.powered });
+}
+
+const fibreFault = (s: GameState, st: SideStory) => s.faults.faults.find((f) => f.id === st.fault)!;
+
+/**
+ * 3. Fibre slowly degrading: the datacenter's duty manager sees the light on one of the player's circuits falling a
+ * little every day. Done once the dirty patch is replaced in DCIM; failed when the link reaches LOS first.
+ */
+const fibreDegrading: SideStoryDef = {
+  id: "fibre-degrading",
+  after: 60,
+  days: 15,
+  trigger: (s) => s.dc.devices.some((d) => d.ports.some((p) => p.optic && !p.failed)),
+  start(s, st) {
+    const f = injectFault(s, "optic-degrade");
+    if (!f) return false;
+    f.value = FIBRE_STEP_DB;
+    st.fault = f.id;
+    st.device = f.port;
+    st.customer = f.customer;
+    const params = { port: f.port!, rx: fibrePort(s, st).rxDbm, day: st.deadline };
+    send(s, { thread: thread(st), subject: tx("side.fibre-degrading.offer.subject", params), ...byCast(s, "dcDuty", tx("side.fibre-degrading.offer.body", params)), action: action(st) });
+    return true;
+  },
+  // The dirty patch gone and the link back up on a clean one.
+  steps: [(s, _net, st) => fibreFault(s, st).state === "fixed" && fibrePort(s, st).up],
+  // LOS from the dirt itself: taking the patch or optic out to replace it is not a failure.
+  fail: (s, _net, st) => fibreFault(s, st).state === "active" && fibrePort(s, st).reason === "low light",
+  end(s, st, how) {
+    const params = { port: st.device!, day: st.deadline };
+    if (how === "declined") {
+      // Remote hands fit a fresh patch on the same route; the fault engine sees it repaired at the next check.
+      const cable = s.dc.cables.find((c) => c.id === fibreFault(s, st).cable);
+      if (cable) delete cable.lossDb;
+    }
+    if (how === "failed") adjustReputation(s, customerById(s, st.customer) ?? null, -0.03);
+    send(s, { thread: thread(st), subject: tx(`side.fibre-degrading.${how}.subject`, params), ...byCast(s, "dcDuty", tx(`side.fibre-degrading.${how}.body`, params)) });
+  },
+};
+
+export const STORIES: readonly SideStoryDef[] = [slowInternet, internChange, fibreDegrading];
