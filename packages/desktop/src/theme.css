@@ -299,9 +299,7 @@ svg text.small, svg .small { font-size: 10px; }
 .grid tr.ticket.selected td { background: #e0e0ff; }
 .ticket-detail h3 { margin: 2px 0 4px; }
 .ticket-detail pre { white-space: pre-wrap; font: inherit; margin: 4px 0; }
-.ticket-options { list-style: none; padding: 0; display: grid; gap: 6px; }
-.ticket-options li.tried > span { text-decoration: line-through; color: var(--c-shadow); }
-.desktop .ticket-options button, .desktop .mail-action button { background: var(--c-face); padding: 0 8px; cursor: pointer; }
+.desktop .mail-action button { background: var(--c-face); padding: 0 8px; cursor: pointer; }
 .ticket-log { margin: 2px 0; padding-left: 18px; }
 .checklist { margin: 2px 0; padding-left: 22px; }
 .checklist li.done { color: var(--c-shadow); text-decoration: line-through; }

@@ -66,11 +66,8 @@ export const errors: Partial<Messages> = {
   "error.customer.none": "沒有客戶 {id}",
 
   "error.ticket.none": "沒有工單 {ticket}",
-  "error.ticket.noOptions": "{ticket} 沒有處理選項",
-  "error.ticket.resolved": "{ticket} 已解決",
-  "error.ticket.waiting": "{ticket} 正在等待客戶回覆",
-  "error.ticket.noOption": "{ticket} 沒有選項 {option}",
-  "error.ticket.tried": "{option} 已經試過了",
+  "error.supplierTicket.party": "{party}：沒有這個 ID 的上游或客戶",
+  "error.supplierTicket.open": "與 {party} 的工單 {id} 仍未結案",
   "error.hint.none": "郵件 {mail} 沒有提示",
   "error.hint.off": "引導模式已關閉",
   "error.alert.none": "沒有告警 {id}",

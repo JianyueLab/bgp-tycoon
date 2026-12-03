@@ -1,5 +1,6 @@
 import { afOf, formatIp, parseIp, type IpAddr } from "@bgp-tycoon/net";
 import { hostnameOf, fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
+import type { TraceView } from "./netview.ts";
 
 const MAX_HOPS = 30;
 
@@ -46,28 +47,58 @@ function stats(v: number[]): { min: number; avg: number; max: number; dev: numbe
   return { min: Math.min(...v), avg, max: Math.max(...v), dev: Math.sqrt(v.reduce((a, b) => a + (b - avg) ** 2, 0) / v.length) };
 }
 
-/** `ping [-4|-6] [-c COUNT] ADDRESS`; without `-c` sends 4 (the game has no Ctrl-C). */
+/** What becomes of an echo request of `bytes` (IP packet) along a path's MTUs, with or without the don't-fragment bit. */
+type Fate = { kind: "ok" } | { kind: "local"; mtu: number } | { kind: "tooBig"; from: IpAddr; mtu: number } | { kind: "lost" };
+
+function fate(mtus: NonNullable<TraceView["mtus"]>, bytes: number, df: boolean): Fate {
+  let size = bytes;
+  for (const l of mtus) {
+    if (size > l.egress) {
+      if (df) return l.from === null ? { kind: "local", mtu: l.egress } : { kind: "tooBig", from: l.from, mtu: l.egress };
+      // Without the bit the sender or router fragments; the pieces travel on.
+      size = l.egress;
+    }
+    // A frame bigger than the receiving interface's MTU is dropped without a word: the classic MTU mismatch.
+    if (size > l.ingress) return { kind: "lost" };
+  }
+  return { kind: "ok" };
+}
+
+/** `ping [-4|-6] [-c COUNT] [-s SIZE] [-M do|want|dont|probe] ADDRESS`; without `-c` sends 4 (the game has no Ctrl-C). */
 export function ping(args: string[], ctx: CommandCtx): CommandOut {
-  const t = target("ping", args, ["-c"], ["-n"]);
+  const m = args.indexOf("-M");
+  const mode = m < 0 ? "want" : args[m + 1];
+  if (mode === undefined || !["do", "want", "dont", "probe"].includes(mode)) return fail([`ping: invalid -M argument: ${mode ?? ""}`]);
+  const t = target("ping", m < 0 ? args : [...args.slice(0, m), ...args.slice(m + 2)], ["-c", "-s"], ["-n"]);
   if ("out" in t) return t;
   const { dst, opts } = t;
   const count = Math.min(Math.max(opts.get("-c") ?? 4, 1), 100);
+  const size = opts.get("-s") ?? 56;
+  if (size > 65507) return fail([`ping: invalid argument: '${size}': out of range: 0 <= value <= 65507`]);
   const tr = ctx.net.trace(dst);
   if (tr.outcome === "noRoute") return fail(["ping: connect: Network is unreachable"]);
   const d = formatIp(dst);
-  const out = [afOf(dst) === 4 ? `PING ${d} (${d}) 56(84) bytes of data.` : `PING ${d} (${d}) 56 data bytes`];
+  const v4 = afOf(dst) === 4;
+  const out = [v4 ? `PING ${d} (${d}) ${size}(${size + 28}) bytes of data.` : `PING ${d} (${d}) ${size} data bytes`];
   const last = tr.hops[tr.hops.length - 1];
+  const way = tr.outcome === "reached" ? fate(tr.mtus ?? [], size + (v4 ? 28 : 48), mode === "do" || mode === "probe") : null;
   const times: number[] = [];
   let errors = 0;
   for (let seq = 1; seq <= count; seq++) {
-    if (tr.outcome === "reached" && last) {
+    if (way?.kind === "ok" && last) {
       const v = sample(last.rttMs, seq);
       times.push(v);
       // iputils prints three significant digits: 0.512, 4.25, 12.5, 102
-      out.push(`64 bytes from ${d}: icmp_seq=${seq} ttl=${64 - tr.hops.length + 1} time=${v.toFixed(v < 1 ? 3 : v < 10 ? 2 : v < 100 ? 1 : 0)} ms`);
+      out.push(`${size + 8} bytes from ${d}: icmp_seq=${seq} ttl=${64 - tr.hops.length + 1} time=${v.toFixed(v < 1 ? 3 : v < 10 ? 2 : v < 100 ? 1 : 0)} ms`);
+    } else if (way?.kind === "local") {
+      errors++;
+      out.push(`ping: local error: message too long, mtu=${way.mtu}`);
+    } else if (way?.kind === "tooBig") {
+      errors++;
+      out.push(`From ${formatIp(way.from)} icmp_seq=${seq} ${v4 ? `Frag needed and DF set (mtu = ${way.mtu})` : `Packet too big: mtu=${way.mtu}`}`);
     } else if (tr.outcome === "unreachable" && last?.addr) {
       errors++;
-      out.push(`From ${formatIp(last.addr)} icmp_seq=${seq} Destination ${afOf(dst) === 4 ? "Net Unreachable" : "unreachable: No route"}`);
+      out.push(`From ${formatIp(last.addr)} icmp_seq=${seq} Destination ${v4 ? "Net Unreachable" : "unreachable: No route"}`);
     }
   }
   const received = times.length;

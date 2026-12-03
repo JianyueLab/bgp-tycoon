@@ -6,10 +6,10 @@ import { newState } from "../engine.ts";
 import { signContract, startBilling, type Quote } from "../finance/contracts.ts";
 import type { GameState } from "../state.ts";
 import { deviceIdOf, firstHost, generateCustomerDevice, newCustomer } from "./customers.ts";
-import { FAULTS, faultText, openFault, ticketAction } from "./faults.ts";
 import { RENEWAL_NOTICE, renew, YEAR_DAYS } from "./generator.ts";
 import { businessMorning, customerFlows } from "./index.ts";
-import { openTicket } from "./tickets.ts";
+import { openTicket, resolveTicket, slaDue } from "./tickets.ts";
+import type { Customer, Priority } from "./types.ts";
 
 const Q: Quote = { portMbps: 1000, commitMbps: 200, commitRate: 5, burstRate: 7, termMonths: 2, deliveryDays: 10 };
 
@@ -119,81 +119,25 @@ describe("business generator", () => {
     expect(s.ledger.at(-1)).toMatchObject({ label: tx("ledger.rirFee"), amount: -500 });
     expect(s.cash).toBe(cash - 500);
   });
-
-  test("live customers get monthly fault tickets by kind", () => {
-    const { s } = live(7, 12);
-    for (let i = 0; i < 26; i++) {
-      morning(s, 7);
-      for (const t of s.business.tickets) if (t.type === "fault" && t.state !== "resolved") ticketAction(s, t.id, FAULTS[t.template!]!.options.find((o) => o.correct)!.id);
-    }
-    const faults = s.business.tickets.filter((t) => t.type === "fault");
-    // Six months at 0.5 a month.
-    expect(faults.length).toBeGreaterThanOrEqual(1);
-    expect(faults.length).toBeLessThanOrEqual(10);
-    expect(faults.every((t) => FAULTS[t.template!]!.kinds.includes("hosting"))).toBe(true);
-  });
 });
 
+/** A fault ticket the way the fault engine opens one: a customer's symptom with the SLA of its priority. */
+const faultTicket = (s: GameState, c: Customer, priority: Priority = "normal") =>
+  openTicket(s, { type: "fault", priority, subject: tx("ticket.fault.subject", { name: c.name, subject: tx("fault.stall.subject") }), body: tx("fault.stall.body"), customer: c, dueDay: slaDue(s, priority), fault: "F-1" });
+
 describe("fault tickets", () => {
-  test("templates: at least 8, each with 2–4 options, exactly one right, wrong ones cost SLA days, every option hinted", () => {
-    const all = Object.values(FAULTS);
-    expect(all.length).toBeGreaterThanOrEqual(8);
-    const { s, c } = live();
-    for (const f of all) {
-      expect(f.options.length).toBeGreaterThanOrEqual(2);
-      expect(f.options.length).toBeLessThanOrEqual(4);
-      expect(f.options.filter((o) => o.correct)).toHaveLength(1);
-      expect(f.options.filter((o) => !o.correct).every((o) => o.cost >= 1)).toBe(true);
-      expect(f.options.every((o) => english(faultText(s, f, c, `${o.id}.hint`)).length > 20)).toBe(true);
-      // Every text of the template is in the catalogue: a missing key would render its placeholder braces.
-      for (const part of ["subject", "symptom", "fixed", ...f.options.flatMap((o) => [`${o.id}.label`, `${o.id}.hint`])]) expect(english(faultText(s, f, c, part))).not.toMatch(/[{}]/);
-    }
-  });
-
-  test("a wrong option costs a wait; the right one resolves; options never say which is right", () => {
-    const { s, c } = live();
-    const t = openFault(s, c, "flapping");
-    expect(english(s.mail.at(-1)!.subject)).toBe(`[${t.id}] BGP session keeps flapping`);
-    expect(s.mail.at(-1)).toMatchObject({ action: { kind: "ticket", ticket: t.id } });
-    expect(t).toMatchObject({ type: "fault", priority: "high", state: "open", customer: c.id, devices: [c.device], dueDay: addWorkingDays(s.day, 2) });
-    expect(t.options.map((o) => Object.keys(o).sort())).toEqual(t.options.map(() => ["hint", "id", "label", "tried"]));
-
-    expect(ticketAction(s, t.id, "reset")).toMatchObject({ correct: false });
-    expect(t).toMatchObject({ state: "waiting", waitUntil: addWorkingDays(s.day, 1) });
-    expect(() => ticketAction(s, t.id, "optic")).toThrow("waiting for the customer");
-    morning(s, t.waitUntil! - s.day);
-    expect(t.state).toBe("open");
-    expect(english(s.mail.at(-1)!.subject)).toBe(`Re: [${t.id}] BGP session keeps flapping — still broken`);
-    expect(() => ticketAction(s, t.id, "reset")).toThrow("already tried");
-    const rep = s.business.reputation;
-    expect(ticketAction(s, t.id, "optic")).toEqual({ correct: true, text: faultText(s, FAULTS.flapping!, c, "fixed") });
-    expect(t).toMatchObject({ state: "resolved", breached: false, resolvedDay: s.day });
-    expect(s.business.reputation).toBeCloseTo(rep + 0.02);
-    expect(() => ticketAction(s, t.id, "timers")).toThrow("is resolved");
-  });
-
   test("SLA breach: credit on the customer's next invoice and a reputation hit", () => {
     const { s, c, k } = live();
-    const t = openFault(s, c, "mtu");
+    const t = faultTicket(s, c);
+    expect(t).toMatchObject({ type: "fault", state: "open", customer: c.id, devices: [c.device], dueDay: addWorkingDays(s.day, 3), fault: "F-1" });
     const rep = s.business.reputation;
     while (s.day <= t.dueDay) morning(s);
     while (!t.breached) morning(s);
     expect(k.credits).toEqual([{ day: s.day, amount: 50, reason: tx("credit.ticketBreach", { ticket: t.id }) }]);
     expect(s.business.reputation).toBeCloseTo(rep - 0.05);
-    ticketAction(s, t.id, "mtu");
+    resolveTicket(s, t, tx("ticket.log.symptomGone"));
     expect(s.business.reputation).toBeCloseTo(rep - 0.05);
   });
-});
-
-test("the invoice complaint only comes after an invoice with a burst charge", () => {
-  const { s, c, k } = live();
-  const applies = () => FAULTS.invoice!.applies!(s, c);
-  expect(applies()).toBe(false);
-  const bill = { id: "B-9", contract: k.id, party: "customer" as const, counterparty: c.name, month: 1, from: 1, to: 28, day: 29, p95: 150, total: 1000, lines: [{ label: tx("bill.line.commit", { mbps: 200, rate: 5, partial: "no", days: 28, month: 28 }), amount: 1000 }] };
-  s.finance.bills.push(bill);
-  expect(applies()).toBe(false);
-  s.finance.bills.push({ ...bill, id: "B-10", month: 2, lines: [...bill.lines, { label: tx("bill.line.burst", { over: 40, p95: 240, rate: 7, partial: "no", days: 28, month: 28 }), amount: 280 }] });
-  expect(applies()).toBe(true);
 });
 
 test("transit contracts renew automatically even before open play starts", () => {
@@ -219,7 +163,7 @@ test("a one-month customer contract is asked to renew once it is live", () => {
 
 test("a breached fault ticket credits the customer; a breached security ticket does not", () => {
   const { s, c, k } = live();
-  const fault = openFault(s, c, "mtu");
+  const fault = faultTicket(s, c);
   fault.dueDay = s.day;
   morning(s, 3);
   expect(k.credits.map((x) => english(x.reason))).toEqual([`ticket ${fault.id} past its SLA`]);
@@ -240,8 +184,3 @@ test("customer outbound traffic alternates between the upstreams' networks", () 
   ]);
 });
 
-test("fault hints say where to look, not what the network shows (templates do not change the network)", () => {
-  const { s, c } = live();
-  const claims = /replies stop|is close to|spikes|far from full|are tiny|near its capacity|Established for days|points at an upstream/;
-  for (const f of Object.values(FAULTS)) for (const o of f.options) expect(`${f.id}/${o.id}: ${english(faultText(s, f, c, `${o.id}.hint`))}`).not.toMatch(claims);
-});

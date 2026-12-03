@@ -64,11 +64,8 @@ export const errors = {
   "error.customer.none": "没有客户 {id}",
 
   "error.ticket.none": "没有工单 {ticket}",
-  "error.ticket.noOptions": "{ticket} 没有可选的处理方式",
-  "error.ticket.resolved": "{ticket} 已解决",
-  "error.ticket.waiting": "{ticket} 正在等待客户回复",
-  "error.ticket.noOption": "{ticket} 没有选项 {option}",
-  "error.ticket.tried": "{option} 已经尝试过了",
+  "error.supplierTicket.party": "{party}：没有这个 ID 的上游或客户",
+  "error.supplierTicket.open": "与 {party} 的工单 {id} 仍未关闭",
   "error.hint.none": "邮件 {mail} 没有提示",
   "error.hint.off": "引导模式已关闭",
   "error.alert.none": "没有告警 {id}",

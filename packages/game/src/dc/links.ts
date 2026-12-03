@@ -56,9 +56,9 @@ export function resolvePath(dc: DcState, dev: string, port: string): ResolvedPat
   }
 }
 
-/** Received power for an optic over a path; LOS when below the receiver's sensitivity. */
-export function rxDbm(optic: OpticSpec, lengthM: number, hops: number): number {
-  const rx = optic.txDbm - (optic.lossDbPerKm * lengthM) / 1000 - CONNECTOR_LOSS_DB * hops;
+/** Received power for an optic over a path (plus `extraDb` of dirty patches); LOS when below the receiver's sensitivity. */
+export function rxDbm(optic: OpticSpec, lengthM: number, hops: number, extraDb = 0): number {
+  const rx = optic.txDbm - (optic.lossDbPerKm * lengthM) / 1000 - CONNECTOR_LOSS_DB * hops - extraDb;
   return rx < optic.minRxDbm ? LOS_DBM : Math.round(rx * 10) / 10;
 }
 
@@ -68,7 +68,8 @@ const down = (reason: LinkReason): LinkState => ({ up: false, reason, rxDbm: LOS
 export function portLinkState(dc: DcState, dev: string, port: string, opts: LinkOptions): LinkState {
   const path = resolvePath(dc, dev, port);
   if (!path) return down("no cable");
-  const opticAt = (d: string, p: string) => dc.devices.find((x) => x.id === d)?.ports.find((x) => x.name === p)?.optic ?? null;
+  const portAt = (d: string, p: string) => dc.devices.find((x) => x.id === d)?.ports.find((x) => x.name === p);
+  const opticAt = (d: string, p: string) => portAt(d, p)?.optic ?? null;
   const near = opticAt(dev, port);
   const far = path.far.kind === "port" ? opticAt(path.far.dev, path.far.port) : near;
   if (!near || !far) return down("no optic");
@@ -79,7 +80,9 @@ export function portLinkState(dc: DcState, dev: string, port: string, opts: Link
   const ends = path.far.kind === "port" ? [{ dev, port }, path.far] : [{ dev, port }];
   if (ends.some((e) => !opts.powered.has(e.dev))) return down("unpowered");
   if (ends.some((e) => !(opts.adminUp?.(e.dev, e.port) ?? true))) return down("admin down");
-  const rx = rxDbm(a, path.cables.reduce((s, c) => s + c.lengthM, 0), path.hops);
+  // A failed optic sends and reads no light at all.
+  if (portAt(dev, port)?.failed || (path.far.kind === "port" && portAt(path.far.dev, path.far.port)?.failed)) return { up: false, reason: "low light", rxDbm: LOS_DBM };
+  const rx = rxDbm(a, path.cables.reduce((s, c) => s + c.lengthM, 0), path.hops, path.cables.reduce((s, c) => s + (c.lossDb ?? 0), 0));
   return rx === LOS_DBM ? { up: false, reason: "low light", rxDbm: rx } : { up: true, reason: null, rxDbm: rx };
 }
 

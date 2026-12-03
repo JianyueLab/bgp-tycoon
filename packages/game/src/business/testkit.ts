@@ -1,6 +1,7 @@
 /** Scripted-player helpers for business tests: what a player types and clicks. Not used by the game itself. */
-import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
+import type { NetState } from "@bgp-tycoon/net";
 import { decodeState, encodeState } from "../codec.ts";
+import { worldNet } from "../faults/overlay.ts";
 import type { GameEngine } from "../engine.ts";
 import type { GameState } from "../state.ts";
 import { customerLink, customerResources, newCustomer } from "./customers.ts";
@@ -21,13 +22,9 @@ export function injectEnquiry(g: GameEngine, kind: CustomerKind, demandMbps: num
   return edit(g, (s) => openEnquiry(s, newCustomer(s, kind, demandMbps, 0), opts).id);
 }
 
-/** The network as the engine computes it. */
+/** The network as the engine computes it (active faults included). */
 export function netOf(g: GameEngine): NetState {
-  const s = decodeState(g.save());
-  const configs: Record<string, RunningConfig | null> = {};
-  for (const d of s.world.devices) configs[d.id] = d.applied;
-  for (const d of s.world.ai) configs[d.id] = d.config;
-  return computeNet(s.world.topology, configs);
+  return worldNet(decodeState(g.save()));
 }
 
 /** Writes files and applies them; throws on a configuration error. */

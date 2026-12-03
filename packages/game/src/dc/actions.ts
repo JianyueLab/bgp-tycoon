@@ -101,11 +101,13 @@ export function applyAction(dc: DcState, a: DcAction): ActionResult {
       return { ok: true, dc: { ...taken, devices: taken.devices.map((x) => (x.id === a.dev ? { ...x, ports: x.ports.map((p) => (p.name === a.port ? { ...p, optic: a.optic } : p)) } : x)) } };
     }
     case "removeOptic": {
-      const optic = dc.devices.find((x) => x.id === a.dev)?.ports.find((p) => p.name === a.port)?.optic;
+      const old = dc.devices.find((x) => x.id === a.dev)?.ports.find((p) => p.name === a.port);
+      const optic = old?.optic;
       const site = actionSite(dc, a);
       if (!optic || !site) return fail("error.dc.noOptic", { dev: a.dev, port: a.port });
-      const next = put(dc, site, { kind: "optic", optic });
-      return { ok: true, dc: { ...next, devices: next.devices.map((x) => (x.id === a.dev ? { ...x, ports: x.ports.map((p) => (p.name === a.port ? { ...p, optic: null } : p)) } : x)) } };
+      // A failed optic goes in the bin, not back on the shelf.
+      const next = old?.failed ? dc : put(dc, site, { kind: "optic", optic });
+      return { ok: true, dc: { ...next, devices: next.devices.map((x) => (x.id === a.dev ? { ...x, ports: x.ports.map((p) => (p.name === a.port ? { name: p.name, optic: null } : p)) } : x)) } };
     }
     case "cable": {
       const sa = endSite(dc, a.a);
