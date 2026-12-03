@@ -1,6 +1,6 @@
 {
   "name": "@bgp-tycoon/desktop",
-  "version": "0.0.0",
+  "version": "27.1.0",
   "private": true,
   "type": "module",
   "scripts": {

@@ -1,10 +1,8 @@
 # BGP Tycoon
 
-**v3 is in progress.** v3 is a full rewrite: a pixel-art desktop OS in the browser where you
-SSH into a Linux + BIRD router, write systemd-networkd and `bird.conf` files, and run a small
-network business. Milestone M1 is on branch `v3/m1`, M2 (the datacenter) on `v3/m2`, M3 (the
-business: customers, portals and money) on `v3/m3`, and M4 (OKRs, vendor-x, Map, guided mode) on
-`v3/m4`.
+Play at https://play-bgp.jianyuelab.net. v3 (27.x) is a full rewrite: a pixel-art desktop OS in the
+browser where you SSH into a Linux + BIRD router, write systemd-networkd and `bird.conf` files, and run a
+small network business. Releases are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Running
 
@@ -346,6 +344,22 @@ apply it.
 | `packages/game` | World, scenario, mail, day loop, saves; `dc/` cables, optics, power, remote hands; `monitor/` samples and alerts; `registry/` RIR, IRR and ROAs; `finance/` contracts, billing, forecast; `business/` customers, sales, provisioning, tickets, the event generator and the M3 story; `faults/` real faults, their schedule and supplier tickets; `okr/` quarterly objectives; `balance/` scripted players |
 | `packages/manual` | The manual: Markdown pages and their index, search, `man` and `--help` lookups |
 | `packages/desktop` | React desktop app (Vite) and the worker hosting the game |
+
+## Deploy
+
+Pushing a `v*` tag runs `.github/workflows/deploy.yml` (also runnable by hand): the `check` workflow, then an
+image built from `Dockerfile` (Bun build, served by unprivileged nginx on :8080 with `deploy/nginx.conf`) pushed
+as `ghcr.io/jianyuelab/bgp-tycoon:<tag>` and `:<sha>`, then `k8s/app.yaml` applied to namespace `bgp-tycoon` on
+`jyl-tyo` with the `<sha>` image, a rollout wait and a smoke check of `/` and `/healthz`.
+
+- Secrets: `KUBECONFIG_B64` and `GHCR_PULL_TOKEN` (the `ghcr-pull` pull secret is rewritten every deploy).
+  There is no runtime Secret and no volume.
+- First install: an operator applies `k8s/bootstrap.yaml` once (namespace and deployer RoleBinding).
+- The zone WAF challenges User-Agents without `Mozilla/`; the smoke check sends one.
+- The v1/v2 PVC `data` is still in the namespace and is not managed by `k8s/app.yaml`.
+
+Release: bump `version` in every `package.json`, add a `CHANGELOG.md` section, merge, then
+`git tag -s vX.Y.Z && git push origin vX.Y.Z`.
 
 ## Earlier versions
 

@@ -1,4 +1,5 @@
 import { isLocale, LOCALE_NAMES, LOCALES, type Locale } from "@bgp-tycoon/i18n";
+import pkg from "../../package.json" with { type: "json" };
 import { useT } from "../i18n.tsx";
 import { FONT_MAX, FONT_MIN, SCALES, type Settings as S } from "../settings.ts";
 
@@ -44,6 +45,7 @@ export function Settings({ settings, onChange, locale, onLocale }: { settings: S
           {t("settings.confirmEndDay")}
         </label>
       </fieldset>
+      <p className="settings-version">BGP Tycoon v{pkg.version}</p>
     </form>
   );
 }
