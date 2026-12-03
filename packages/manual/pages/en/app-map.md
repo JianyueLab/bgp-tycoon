@@ -44,6 +44,10 @@ The label `↓18 ↑1` counts prefixes from your router's side: 18 accepted by t
 
 A session whose neighbour address belongs to no router is listed under the map. That usually means a typo in the `neighbor` address. See [birdc](cmd-birdc.md) to look at the session itself.
 
+## Backbone view
+
+Once your second city is open, a city picker next to the tabs chooses which city the City view draws, and a **Backbone** tab appears. It shows each city as a box holding its routers, with the long-haul links between them. Each link is labelled with its route length and round-trip delay and coloured by load like any other link. Hover over it for the circuit, the carrier and the traffic in each direction. See [Long-haul circuits](carrier-portal.md).
+
 ## Device menu
 
 Click a router (or select it with Tab and press Enter) to open its menu. For your own routers it offers:

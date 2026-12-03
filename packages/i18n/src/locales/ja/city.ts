@@ -108,5 +108,5 @@ cross-connect はすでに設置済みですが、{due} 日目の引き渡しま
   "mapApp.cityPick": "都市",
   "mapApp.cityKm": "{name}、{km} km",
   "mapApp.longHaul": "{circuit}（{carrier}）：{km} km、RTT {rtt} ms",
-  "mapApp.noLongHaul": "都市間の長距離回線はまだありません。ブラウザーでキャリアに注文してください。",
+  "mapApp.noLongHaul": "都市間の長距離回線はまだありません。ブラウザでキャリアに注文してください。",
 };

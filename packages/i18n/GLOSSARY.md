@@ -70,6 +70,8 @@ word in brackets on its first use in each manual page or mail, e.g. zh-CN `光�
 | system tray | 系统托盘 | 系統匣 | タスクトレイ |
 | desktop icon | 桌面图标 | 桌面圖示 | デスクトップアイコン |
 | submenu | 子菜单 | 子選單 | サブメニュー |
+| carrier (long-haul) | 运营商 | 電信業者 | キャリア |
+| long-haul circuit | 长途电路 | 長途電路 | 長距離回線 |
 
 ## Style
 

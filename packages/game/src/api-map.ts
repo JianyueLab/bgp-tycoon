@@ -115,7 +115,7 @@ const CUSTOMER_LOTS: readonly { x: number; y: number }[] = [
   { x: 6, y: 21 }, { x: 16, y: 25 }, { x: 28, y: 25 }, { x: 38, y: 24 }, { x: 4, y: 16 }, { x: 44, y: 21 },
   { x: 11, y: 20 }, { x: 33, y: 20 }, { x: 22, y: 27 }, { x: 4, y: 10 }, { x: 44, y: 6 }, { x: 16, y: 10 },
 ];
-/** Further datacenters (multiple cities, later) line up west of the home one. */
+/** Datacenters that are neither city's own line up along the top of the home city. */
 const extraDc = (i: number) => ({ x: 4 + i * 6, y: 2 });
 
 export function mapView(s: GameState, net: NetState): MapView {

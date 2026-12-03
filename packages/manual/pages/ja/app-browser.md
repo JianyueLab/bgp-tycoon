@@ -11,6 +11,7 @@ topics: browser, portal
 |`portal.rir.example`|地域インターネットレジストリ（RIR）のポータル。アドレス、ROA、IRR オブジェクトを扱います|
 |`portal.bastion-transit.net`、`portal.contfibre-transit.net`|transit（インターネット接続の仕入れ）の仕入先の顧客ポータル|
 |`my.amix.net`|AMIX のメンバーポータル|
+|`portal.granitepath-tel.net` などのキャリア|長距離回線キャリアのポータル。第二の都市が開くと現れます|
 
 各サイトには独自のセクションがあり、ヘッダーの下に並んでいます。
 
@@ -29,3 +30,7 @@ topics: browser, portal
 ## IX ポータル {#ix-portal}
 
 エクスチェンジのメンバー（AS 番号、peering ポリシー、peering LAN アドレス）、route server、ポート価格、peering リクエストが表示されます。ポートを持つ前から閲覧できます。[インターネットエクスチェンジ](ix.md) を参照してください。
+
+## キャリアポータル {#carrier-portals}
+
+長距離キャリアはそれぞれ、2 つのデータセンター間の回線を見積もります。速度、ルート長、往復遅延、初期費用と月額、納期です。**注文** で発注し、**回線** で自社の回線と状態、cross-connect を確認できます。[長距離回線](carrier-portal.md) を参照してください。
