@@ -32,6 +32,7 @@ import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } fr
 import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitSpeed } from "./city/index.ts";
 import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
 import { ch5Morning, ch5Trace, emptyCh5, reviewView, submitReview, type ReviewInput, type ReviewResult, type ReviewView } from "./ch5/index.ts";
+import { dealMorning, dealView, makeOffer, repayLoan, submitReport, type DealView, type Financing, type Loan, type ReportInput, type ReportResult, type Round } from "./deal/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -182,6 +183,14 @@ export interface GameEngine extends RegistryFinanceApi {
   reviewView(): ReviewView;
   /** Sends the post-incident review: graded at once, with the CTO's and the finance lead's answers by mail. */
   submitReview(input: ReviewInput): ReviewResult;
+  /** M7 Task 2: the acquisition form (target, valuation, report, offers); null before chapter 7 opens a deal. */
+  dealView(): DealView | null;
+  /** Files the due-diligence report: graded at once against the target's real flaws. */
+  submitReport(input: ReportInput): ReportResult;
+  /** Offers `price` paid with `financing` (cash plus a bank loan); the seller answers at once and an accepted offer closes. */
+  makeOffer(price: number, financing: Financing): Round;
+  /** Repays `amount` dollars of a bank loan early, with the interest owed so far. */
+  repayLoan(id: string, amount: number): Loan;
 }
 
 /** What the Finance app shows. */
@@ -194,6 +203,8 @@ export interface FinanceView {
   /** Consecutive mornings below zero so far, out of `BANKRUPTCY_DAYS`. */
   belowZeroDays: number;
   gameOver: GameOver | null;
+  /** M7 Task 2: bank loans, repaid or not. */
+  loans: Loan[];
 }
 
 /** What the Monitor app shows: up to 90 daily samples (oldest first) and current and recent alerts. */
@@ -243,6 +254,8 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     rpkiCarry: [],
     bgpLimits: [],
     ch5: emptyCh5(),
+    deal: null,
+    loans: [],
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -386,6 +399,8 @@ export function createGame(): GameEngine {
     checkScenario(s, network());
     businessCheck(s, network());
     const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...ixFlows(s, network(), customerFlows(s)), ...cityFlows(s, network())] });
+    // M7: loan interest is paid, and a seller that walked away writes again, before the bankruptcy count.
+    dealMorning(s);
     financeMorning(s);
     // M5 Task 2: faults strike during the working day, after the morning sample; the check below opens their tickets.
     if (faultsStrike(s)) {
@@ -514,7 +529,7 @@ export function createGame(): GameEngine {
     financeView() {
       const s = current();
       const { contracts, bills, belowZeroDays, gameOver } = s.finance;
-      return structuredClone({ contracts, bills, ledger: s.ledger, pnl: profitAndLoss(s), forecast: forecast(s), belowZeroDays, gameOver });
+      return structuredClone({ contracts, bills, ledger: s.ledger, pnl: profitAndLoss(s), forecast: forecast(s), belowZeroDays, gameOver, loans: s.loans });
     },
     order: (dc, lines) => structuredClone(placeOrder(current(), dc, lines)),
     ...registryFinanceApi(current, () => {
@@ -605,5 +620,18 @@ export function createGame(): GameEngine {
     },
     reviewView: () => reviewView(current()),
     submitReview: (input) => submitReview(current(), input),
+    dealView: () => dealView(current()),
+    submitReport: (input) => submitReport(current(), input),
+    makeOffer(price, financing) {
+      const s = current();
+      const round = makeOffer(s, price, financing);
+      // Closing runs the chapter's hooks, which may change the network.
+      if (round.answer === "accept") {
+        net = null;
+        businessCheck(s, network());
+      }
+      return round;
+    },
+    repayLoan: (id, amount) => structuredClone(repayLoan(current(), id, amount)),
   };
 }
