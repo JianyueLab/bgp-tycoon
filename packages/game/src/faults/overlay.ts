@@ -9,6 +9,9 @@ import type { SyntheticHop } from "@bgp-tycoon/persona";
 import { customerPort, firstHost } from "../business/customers.ts";
 import type { Customer } from "../business/types.ts";
 import type { GameState } from "../state.ts";
+import { blackholed, discarding } from "../ddos/blackhole.ts";
+import { scrubbed } from "../ddos/scrubbing.ts";
+import { sideConfigs, sideFlows } from "../side/overlay.ts";
 import { isCabled } from "../world.ts";
 import type { UpstreamSpec } from "../world/names.ts";
 import type { Fault } from "./types.ts";
@@ -99,33 +102,36 @@ function changeConfig(s: GameState, f: Fault, id: string, cfg: RunningConfig): R
 
 /**
  * The network the game runs: every device's running config (player devices' applied one, AI devices' generated
- * one) with active faults applied on top, over the saved topology or a copy whose congested upstream core links
- * carry less.
+ * one) with active faults and running side stories applied on top, over the saved topology or a copy whose
+ * congested upstream core links carry less. Upstreams then discard what the player asked them to blackhole.
  */
 export function worldNet(s: GameState): NetState {
-  const configs: Record<string, RunningConfig | null> = {};
+  let configs: Record<string, RunningConfig | null> = {};
   for (const d of s.world.devices) configs[d.id] = d.applied;
   for (const d of s.world.ai) configs[d.id] = d.config;
   const active = activeFaults(s);
   for (const f of active) {
     for (const [id, cfg] of Object.entries(configs)) if (cfg) configs[id] = changeConfig(s, f, id, cfg);
   }
+  configs = sideConfigs(s, configs);
   const congested = active.filter((f) => f.kind === "upstream-congestion");
-  const topo = s.world.topology;
-  if (congested.length === 0) return computeNet(topo, configs);
-  return computeNet(
-    {
-      devices: topo.devices,
-      links: topo.links.map((l) => {
-        const f = congested.find((x) => {
-          const u = upstreamOf(s, x.upstream);
-          return u && [l.a.dev, l.b.dev].includes(u.id) && [l.a.dev, l.b.dev].includes(u.remote);
-        });
-        return f ? { ...l, mbps: f.value! } : l;
-      }),
-    },
-    configs,
-  );
+  const saved = s.world.topology;
+  const topo =
+    congested.length === 0
+      ? saved
+      : {
+          devices: saved.devices,
+          links: saved.links.map((l) => {
+            const f = congested.find((x) => {
+              const u = upstreamOf(s, x.upstream);
+              return u && [l.a.dev, l.b.dev].includes(u.id) && [l.a.dev, l.b.dev].includes(u.remote);
+            });
+            return f ? { ...l, mbps: f.value! } : l;
+          }),
+        };
+  const net = computeNet(topo, configs);
+  const holes = blackholed(s, net);
+  return holes.size === 0 ? net : computeNet(topo, discarding(configs, holes));
 }
 
 /** Traceroute's routers inside each upstream, with the queueing delay of a congested one. */
@@ -149,7 +155,8 @@ export function playerMtuTowards(s: GameState, c: Customer): number | null {
 
 /**
  * Today's traffic with active faults: a customer's surge fills its port, a flood arrives through the upstream that
- * carries it, and a customer behind mismatched MTUs gets a fraction of its traffic through.
+ * carries it (unless that upstream scrubs it), and a customer behind mismatched MTUs gets a fraction of its traffic
+ * through. Running side stories add theirs (an attack).
  */
 export function faultFlows(s: GameState, flows: Flow[]): Flow[] {
   let out = flows;
@@ -164,8 +171,8 @@ export function faultFlows(s: GameState, flows: Flow[]): Flow[] {
       out = [...out, ...cabled.map((u) => ({ src: c.device!, dst: firstHost(u.specific4), mbps: f.value! / cabled.length }))];
     } else if (f.kind === "ddos") {
       const u = upstreamOf(s, f.upstream);
-      if (u && cabled.includes(u)) out = [...out, { src: u.remote, dst: floodTarget(c), mbps: f.value! }];
+      if (u && cabled.includes(u) && !scrubbed(s, u.id, floodTarget(c))) out = [...out, { src: u.remote, dst: floodTarget(c), mbps: f.value! }];
     }
   }
-  return out;
+  return [...out, ...sideFlows(s)];
 }

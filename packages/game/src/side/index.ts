@@ -1,7 +1,8 @@
 /**
  * Side stories (M5 plan decision 6): each is triggered by conditions in the world once open play has run for a while,
- * mails its offer through the cast, and ends done (all its simulation-checked steps hold), failed (its deadline
- * passed, or its own failure condition) or declined by the player. At most one runs at a time; each runs once.
+ * mails its offer through the cast, and ends done (all its simulation-checked steps hold, or the player picked one of
+ * its answers), failed (its deadline passed, or its own failure condition) or declined by the player. At most one runs
+ * at a time; each runs once.
  */
 import { TextError, tx } from "@bgp-tycoon/i18n";
 import type { NetState } from "@bgp-tycoon/net";
@@ -29,7 +30,7 @@ export function startSideStory(s: GameState, id: SideStoryId): SideStory | null 
   let net: NetState | null = null;
   const lazy = () => (net ??= worldNet(s));
   if (s.side.stories.some((x) => x.id === id || x.state === "active") || !def.trigger(s, lazy)) return null;
-  const st: SideStory = { id, state: "active", day: s.day, deadline: addWorkingDays(s.day, def.days), endDay: null, step: 0, customer: null, fault: null, device: null, prefix: null };
+  const st: SideStory = { id, state: "active", day: s.day, deadline: addWorkingDays(s.day, def.days), endDay: null, step: 0, customer: null, fault: null, device: null, prefix: null, choice: null };
   if (!def.start(s, st, lazy)) return null;
   s.side.stories.push(st);
   return st;
@@ -37,11 +38,15 @@ export function startSideStory(s: GameState, id: SideStoryId): SideStory | null 
 
 /**
  * Morning, before the network is recomputed: stories past their deadline fail (their rollbacks change routers, so
- * this must not happen inside a check over an already computed network); then, once open play has run long enough,
- * the first story whose conditions hold starts (one at a time).
+ * this must not happen inside a check over an already computed network) and running ones send their timed mail;
+ * then, once open play has run long enough, the first story whose conditions hold starts (one at a time).
  */
 export function sideMorning(s: GameState): void {
-  for (const st of s.side.stories) if (st.state === "active" && s.day > st.deadline) end(s, st, "failed");
+  for (const st of s.side.stories) {
+    if (st.state !== "active") continue;
+    if (s.day > st.deadline) end(s, st, "failed");
+    else defOf(st.id).morning?.(s, st);
+  }
   const start = s.faults.start;
   if (!generatorOn(s) || start === null || !isWorkingDay(s.day)) return;
   for (const def of STORIES) if (s.day - start >= def.after && startSideStory(s, def.id)) return;
@@ -58,12 +63,26 @@ export function sideCheck(s: GameState, net: NetState): void {
   }
 }
 
-/** Mail action: the player declines a running side story. */
-export function declineSideStory(s: GameState, id: string): void {
+function running(s: GameState, id: string): SideStory {
   const st = s.side.stories.find((x) => x.id === id);
   if (!st) throw new TextError(tx("error.side.none", { story: id }));
   if (st.state !== "active") throw new TextError(tx("error.side.closed", { story: id }));
-  end(s, st, "declined");
+  return st;
+}
+
+/** Mail action: the player declines a running side story. */
+export function declineSideStory(s: GameState, id: string): void {
+  end(s, running(s, id), "declined");
+}
+
+/** Mail action: the player picks one of a running story's answers, which finishes it. */
+export function chooseSideStory(s: GameState, id: string, choice: string): void {
+  const st = running(s, id);
+  const def = defOf(st.id);
+  if (!def.choices?.includes(choice)) throw new TextError(tx("error.side.choice", { story: id, choice }));
+  st.choice = choice;
+  st.step = def.steps.length;
+  end(s, st, "done");
 }
 
 export const sideStoriesView = (s: GameState): SideStory[] => structuredClone(s.side.stories);

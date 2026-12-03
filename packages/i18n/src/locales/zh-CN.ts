@@ -17,6 +17,7 @@ import { ch4 } from "./zh-CN/ch4.ts";
 import { todo } from "./zh-CN/todo.ts";
 import { ipam } from "./zh-CN/ipam.ts";
 import { calendar } from "./zh-CN/calendar.ts";
+import { sideM6 } from "./zh-CN/side-m6.ts";
 
 const common = {
   "common.day": "第 {day} 天",
@@ -197,4 +198,5 @@ export const messages: Partial<Messages> = {
   ...todo,
   ...ipam,
   ...calendar,
+  ...sideM6,
 };

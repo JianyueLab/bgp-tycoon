@@ -233,7 +233,7 @@ export const uiApps: { readonly [K in keyof typeof en]: string } = {
   "supplier.term": "契約期間",
   "supplier.termRow": "{months} か月",
   "supplier.monthly": "月額 commit 料金",
-  "supplier.noOrders": "新規ポートや commit の変更は担当営業が承ります。このポータルではまだ注文を受け付けていません。",
+  "supplier.noOrders": "新規ポートや commit の変更は担当営業が承ります。このポータルで注文できるのは DDoS 対策だけです。",
 
   "ix.members": "メンバー",
   "ix.routeServers": "Route server",

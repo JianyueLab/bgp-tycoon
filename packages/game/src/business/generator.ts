@@ -75,7 +75,9 @@ function customerRenewals(s: GameState): void {
     if (k.party !== "customer" || k.live === null) continue;
     const c = customerByContract(s, k.id);
     if (c.state === "churned") continue;
-    if (s.day >= renewalDay(k) && s.day <= k.end && !askedToRenew(s, k)) {
+    // M6 side story 4: a customer the player let go to a competitor (or did not answer) does not ask to renew.
+    const lost = s.side.stories.some((st) => st.id === "competitor-undercut" && st.customer === c.id && st.state !== "done");
+    if (s.day >= renewalDay(k) && s.day <= k.end && !askedToRenew(s, k) && !lost) {
       send(s, {
         thread: `customer-${c.id}`,
         from: customerFrom(s, c),

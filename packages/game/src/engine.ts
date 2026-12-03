@@ -18,7 +18,8 @@ import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-fina
 import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
 import { faultsStrike, faultSynthetic, marginalPorts, newFaults, raiseSupplierTicket, supplierParties, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
-import { declineSideStory, newSide, sideStoriesView, type SideStory } from "./side/index.ts";
+import { chooseSideStory, declineSideStory, newSide, sideStoriesView, type SideStory } from "./side/index.ts";
+import { newDdos, orderScrubbing, scrubbingView, type ScrubbingView, type ScrubOrder } from "./ddos/index.ts";
 import { emptyIpam, ipamImport, ipamRemove, ipamSave, ipamView, type IpamEntry, type IpamInput, type IpamView } from "./ipam/index.ts";
 import { addReminder, calendarView, deleteReminder, newAgenda, remindersDue, type CalendarView, type Reminder } from "./agenda/index.ts";
 import type { Quote } from "./finance/index.ts";
@@ -117,6 +118,12 @@ export interface GameEngine extends RegistryFinanceApi {
   sideStories(): SideStory[];
   /** M5 Task 5 (mail action): declines a running side story. */
   declineSideStory(id: string): void;
+  /** M6 Task 5 (mail action): answers a running side story that offers choices (a renewal: match, improve). */
+  chooseSideStory(id: string, choice: string): void;
+  /** M6 Task 5 (supplier portal): the upstreams' scrubbing price and the player's orders. */
+  scrubbingView(): ScrubbingView;
+  /** M6 Task 5 (supplier portal): orders scrubbing of `prefix` from upstream `upstream` (its id); throws when not allowed. */
+  orderScrubbing(upstream: string, prefix: string): ScrubOrder;
   /** Mail action: renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
   /** M4 Task 1: this quarter's objectives with live progress, and graded quarters. */
@@ -218,6 +225,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     todos: emptyTodos(),
     ipam: emptyIpam(),
     agenda: newAgenda(),
+    ddos: newDdos(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -461,6 +469,18 @@ export function createGame(): GameEngine {
       declineSideStory(current(), id);
       // Declining may roll a change back (the intern's): recompute the network.
       net = null;
+    },
+    chooseSideStory(id, choice) {
+      chooseSideStory(current(), id, choice);
+      net = null;
+    },
+    scrubbingView: () => scrubbingView(current()),
+    orderScrubbing(upstream, prefix) {
+      const s = current();
+      const order = orderScrubbing(s, upstream, prefix);
+      // Scrubbing changes today's traffic: a running attack may be over.
+      businessCheck(s, network());
+      return order;
     },
     renew: (contractId) => structuredClone(renew(current(), contractId)),
     okrView: () => okrView(current(), network()),

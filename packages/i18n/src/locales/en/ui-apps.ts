@@ -231,7 +231,7 @@ export const uiApps = {
   "supplier.term": "Term",
   "supplier.termRow": "{months} months",
   "supplier.monthly": "Monthly commit charge",
-  "supplier.noOrders": "New ports and commit changes are arranged with your account manager; this portal does not take orders yet.",
+  "supplier.noOrders": "New ports and commit changes are arranged with your account manager; this portal only takes DDoS protection orders.",
 
   "ix.members": "Members",
   "ix.routeServers": "Route servers",

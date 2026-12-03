@@ -233,7 +233,7 @@ export const uiApps: Partial<Messages> = {
   "supplier.term": "合約期",
   "supplier.termRow": "{months} 個月",
   "supplier.monthly": "每月 commit 費用",
-  "supplier.noOrders": "新埠與 commit 變更請洽您的客戶經理；本入口網站目前尚不受理訂單。",
+  "supplier.noOrders": "新埠與 commit 變更請洽您的客戶經理；本入口網站只受理 DDoS 防護訂單。",
 
   "ix.members": "會員",
   "ix.routeServers": "Route server",

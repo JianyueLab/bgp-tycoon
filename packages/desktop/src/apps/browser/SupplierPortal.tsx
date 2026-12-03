@@ -3,15 +3,73 @@ import { useState } from "react";
 import { useT } from "../../i18n.tsx";
 import type { Client, SupplierView, View } from "../../rpc.ts";
 import { BillsTable, ContractsTable } from "../Finance.tsx";
-import { useLoad } from "../useLoad.ts";
+import { errorText, useLoad } from "../useLoad.ts";
 import { Site } from "./Site.tsx";
 
-const SECTIONS = ["Service", "Contracts", "Bills", "Price list"] as const;
+const SECTIONS = ["Service", "Contracts", "Bills", "Price list", "DDoS protection"] as const;
 type Section = (typeof SECTIONS)[number];
-const SECTION_TEXT: Record<Section, MessageKey> = { Service: "supplier.service", Contracts: "supplier.contracts", Bills: "supplier.bills", "Price list": "supplier.priceList" };
+const SECTION_TEXT: Record<Section, MessageKey> = { Service: "supplier.service", Contracts: "supplier.contracts", Bills: "supplier.bills", "Price list": "supplier.priceList", "DDoS protection": "supplier.ddos" };
 
-/** `portal.upstream-<x>.net`: a transit supplier's customer portal with the player's port, contracts, bills and price list. */
-export function SupplierPortal({ client, view, supplier }: { client: Pick<Client, "financeView">; view: View | null; supplier: SupplierView }) {
+export type SupplierClient = Pick<Client, "financeView" | "scrubbingView" | "orderScrubbing">;
+
+/** The DDoS protection page: what scrubbing costs, an order form for a prefix, and this supplier's orders. */
+function DdosProtection({ client, view, supplier }: { client: SupplierClient; view: View | null; supplier: SupplierView }) {
+  const t = useT();
+  const { data, error, reload } = useLoad(() => client.scrubbingView(), view);
+  const [prefix, setPrefix] = useState("");
+  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const orders = data?.orders.filter((o) => o.upstream === supplier.id) ?? [];
+  return (
+    <>
+      {error && (
+        <p className="site-status error" role="status">
+          {error}
+        </p>
+      )}
+      <p>{t("supplier.ddosText")}</p>
+      {data && <p className="muted">{t("supplier.ddosPrice", { fee: data.fee, days: data.days })}</p>}
+      <form
+        className="site-form"
+        aria-label={t("supplier.ddosOrder")}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void (async () => {
+            try {
+              const o = await client.orderScrubbing(supplier.id, prefix);
+              setStatus({ text: t("supplier.ddosOrdered", { id: o.id, prefix: o.prefix }), error: false });
+              setPrefix("");
+              reload();
+            } catch (err) {
+              setStatus({ text: errorText(t, err), error: true });
+            }
+          })();
+        }}
+      >
+        <label>
+          {t("supplier.ddosPrefix")} <input value={prefix} onChange={(e) => setPrefix(e.target.value)} spellCheck={false} />
+        </label>
+        <button type="submit">{t("supplier.ddosOrder")}</button>
+      </form>
+      {status && (
+        <p className={`site-status${status.error ? " error" : ""}`} role="status">
+          {status.text}
+        </p>
+      )}
+      {orders.length === 0 ? (
+        <p className="muted">{t("supplier.ddosNone")}</p>
+      ) : (
+        <ul aria-label={t("supplier.ddosOrders", { name: supplier.name })}>
+          {orders.map((o) => (
+            <li key={o.id}>{t("supplier.ddosRow", { id: o.id, prefix: o.prefix, day: o.day, until: o.until })}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** `portal.upstream-<x>.net`: a transit supplier's customer portal with the player's port, contracts, bills, price list and DDoS protection. */
+export function SupplierPortal({ client, view, supplier }: { client: SupplierClient; view: View | null; supplier: SupplierView }) {
   const t = useT();
   const { data, error } = useLoad(() => client.financeView(), view);
   const [section, setSection] = useState<Section>("Service");
@@ -82,6 +140,7 @@ export function SupplierPortal({ client, view, supplier }: { client: Pick<Client
           <p className="muted">{t("supplier.noOrders")}</p>
         </>
       )}
+      {section === "DDoS protection" && <DdosProtection client={client} view={view} supplier={supplier} />}
     </Site>
   );
 }

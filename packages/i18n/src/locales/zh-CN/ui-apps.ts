@@ -231,7 +231,7 @@ export const uiApps = {
   "supplier.term": "期限",
   "supplier.termRow": "{months} 个月",
   "supplier.monthly": "每月 commit 费用",
-  "supplier.noOrders": "新端口和 commit 变更请联系您的客户经理；本门户暂不受理订单。",
+  "supplier.noOrders": "新端口和 commit 变更请联系您的客户经理；本门户只受理 DDoS 防护订单。",
 
   "ix.members": "成员",
   "ix.routeServers": "Route server",
