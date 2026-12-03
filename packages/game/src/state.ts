@@ -20,6 +20,7 @@ import type { Ch6State, CityState } from "./city/types.ts";
 import type { DdosState } from "./ddos/types.ts";
 import type { Ch5State } from "./ch5/types.ts";
 import type { AcqState } from "./acq/types.ts";
+import type { DealState, Loan } from "./deal/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -86,7 +87,9 @@ export type MailAction =
   /** M5 Task 5: decline a running side story (`declineSideStory`). */
   | { kind: "sideStory"; story: string }
   /** M6 chapter 5: the post-incident review form (`submitReview`). */
-  | { kind: "review" };
+  | { kind: "review" }
+  /** M7 Task 2: the acquisition's due-diligence report and offer form (`submitReport`, `makeOffer`). */
+  | { kind: "deal" };
 
 /** One cash movement; costs are negative. */
 export interface LedgerEntry {
@@ -178,6 +181,10 @@ export interface GameState {
   bgpLimits: BgpLimitHeld[];
   /** M7 Task 1: the acquisition target (routers, customers, upstream, data room, flaws); null until chapter 7 unlocks it. */
   acq: AcqState | null;
+  /** M7 Task 2: the acquisition (target, due-diligence report, offers, closing); null until chapter 7 opens it. */
+  deal: DealState | null;
+  /** M7 Task 2: bank loans, repaid or not. */
+  loans: Loan[];
 }
 
 export interface BgpLimitHeld {

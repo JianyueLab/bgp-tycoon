@@ -1,7 +1,7 @@
 import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useState } from "react";
-import type { Bill, Client, Contract, FinanceView } from "../rpc.ts";
-import { useLoad } from "./useLoad.ts";
+import type { Bill, Client, Contract, FinanceView, Loan } from "../rpc.ts";
+import { errorText, useLoad } from "./useLoad.ts";
 import { useT, type Translator } from "../i18n.tsx";
 
 /** A billing month is 4 weeks (the game's `MONTH_DAYS`). */
@@ -17,9 +17,9 @@ function contractStatus(t: Translator, c: Contract, day: number): string {
   return t(day > c.deliveryDue ? "finance.status.late" : "finance.status.pending", { day: c.deliveryDue });
 }
 
-const TABS = ["Overview", "Bills", "Contracts", "Forecast", "Ledger"] as const;
+const TABS = ["Overview", "Bills", "Contracts", "Forecast", "Loans", "Ledger"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_TEXT: Record<Tab, MessageKey> = { Overview: "finance.tab.overview", Bills: "finance.tab.bills", Contracts: "finance.tab.contracts", Forecast: "finance.tab.forecast", Ledger: "finance.tab.ledger" };
+const TAB_TEXT: Record<Tab, MessageKey> = { Overview: "finance.tab.overview", Bills: "finance.tab.bills", Contracts: "finance.tab.contracts", Forecast: "finance.tab.forecast", Loans: "finance.tab.loans", Ledger: "finance.tab.ledger" };
 
 function BillDetail({ bill }: { bill: Bill }) {
   const t = useT();
@@ -167,8 +167,73 @@ function Overview({ data, cash }: { data: FinanceView; cash: number | null }) {
   );
 }
 
-/** Finance app: P&L and the bankruptcy count, bills, contracts, the 3-month forecast and the ledger. */
-export function Finance({ client, view }: { client: Pick<Client, "financeView">; view: { day: number; cash: number } | null }) {
+/** The repay form of one open loan: an amount (the whole balance to start with) and the button. */
+function Repay({ loan, client }: { loan: Loan; client: Pick<Client, "repayLoan"> }) {
+  const t = useT();
+  const [amount, setAmount] = useState(loan.balance);
+  const [status, setStatus] = useState<{ text: (t: Translator) => string; error: boolean } | null>(null);
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        try {
+          await client.repayLoan(loan.id, amount);
+          setStatus({ text: (tr) => tr("finance.repayDone", { id: loan.id, amount }), error: false });
+        } catch (err) {
+          setStatus({ text: (tr) => errorText(tr, err), error: true });
+        }
+      }}
+    >
+      <input type="number" min={1} max={loan.balance} step={1} aria-label={t("finance.repayAmount", { id: loan.id })} value={amount} onChange={(e) => setAmount(Number(e.target.value))} />{" "}
+      <button type="submit">{t("finance.repay")}</button>
+      {status && (
+        <span className={`site-status${status.error ? " error" : ""}`} role="status">
+          {" "}
+          {status.text(t)}
+        </span>
+      )}
+    </form>
+  );
+}
+
+function LoansTable({ loans, client }: { loans: Loan[]; client: Pick<Client, "repayLoan"> }) {
+  const t = useT();
+  if (loans.length === 0) return <p className="muted">{t("finance.noLoans")}</p>;
+  return (
+    <>
+      <table className="grid" aria-label={t("finance.tab.loans")}>
+        <thead>
+          <tr>
+            <th>{t("finance.loan")}</th>
+            <th className="num">{t("finance.principal")}</th>
+            <th className="num">{t("finance.balance")}</th>
+            <th>{t("finance.loanRate")}</th>
+            <th>{t("finance.loanDue")}</th>
+            <th className="num">{t("finance.interestPaid")}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {loans.map((l) => (
+            <tr key={l.id}>
+              <td>{l.id}</td>
+              <td className="num">{t.money(l.principal)}</td>
+              <td className="num">{t.money(l.balance)}</td>
+              <td>{t("finance.loanRatePct", { rate: Math.round(l.rate * 1000) / 10 })}</td>
+              <td>{t("finance.dayN", { day: l.due })}</td>
+              <td className="num">{t.money(l.interestPaid)}</td>
+              <td>{l.repaid === null ? <Repay loan={l} client={client} /> : t("finance.repaid", { day: l.repaid })}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted">{t("finance.loanNote")}</p>
+    </>
+  );
+}
+
+/** Finance app: P&L and the bankruptcy count, bills, contracts, the 3-month forecast, loans and the ledger. */
+export function Finance({ client, view }: { client: Pick<Client, "financeView" | "repayLoan">; view: { day: number; cash: number } | null }) {
   const { data, error } = useLoad(() => client.financeView(), view);
   const t = useT();
   const [tab, setTab] = useState<Tab>("Overview");
@@ -219,6 +284,7 @@ export function Finance({ client, view }: { client: Pick<Client, "financeView">;
             <p className="muted">{t("finance.forecastNote", { days: MONTH_DAYS })}</p>
           </>
         )}
+        {data && tab === "Loans" && <LoansTable loans={data.loans} client={client} />}
         {data && tab === "Ledger" && (
           <table className="grid" aria-label={t("finance.tab.ledger")}>
             <thead>

@@ -6,62 +6,10 @@ import type { VxState } from "@bgp-tycoon/persona";
 import type { Quote } from "../finance/contracts.ts";
 import type { UpstreamSpec } from "../world/names.ts";
 
-/**
- * What the due-diligence form can name (M7 Task 2 owns the form). The generator seeds the first five every time and
- * some of the last three; the rest are decoys a careful reader finds clean.
- */
-export const FINDING_KINDS = ["no-import-filter", "stale-static", "missing-roa", "single-upstream", "expiring-contract", "no-prefix-limit", "stale-irr", "overdue-invoices"] as const;
-export type FindingKind = (typeof FINDING_KINDS)[number];
+import type { TargetCustomer, TargetFlaw } from "../deal/types.ts";
 
-/** A real problem in the target, where the data room or the routers show it, and what it takes off a fair price. */
-export interface TargetFlaw {
-  /** Unique, e.g. `no-import-filter:edge2.klm1:acq-c4`. */
-  id: string;
-  kind: FindingKind;
-  /** As the data room or the router shows it: a hostname, customer name, prefix or contract number. */
-  subject: string;
-  /** Dollars off the fair price. */
-  impact: number;
-}
-
-/** A target customer: a BGP customer with its own ASN and provider-independent space, on one of the target's routers. */
-export interface TargetCustomer {
-  /** `acq-c<n>`; also its AI router's id. */
-  id: string;
-  name: string;
-  asn: number;
-  prefix4: string;
-  prefix6: string;
-  /** Its AI router (`acq-c<n>`). */
-  device: string | null;
-  portMbps: number;
-  commitMbps: number;
-  /** Dollars per Mbps per month. */
-  commitRate: number;
-  burstRate: number;
-  /** Months left on its contract, at least 1. */
-  monthsLeft: number;
-}
-
-export interface TargetSupplier {
-  name: string;
-  /** Its border router's AI device id. */
-  device: string | null;
-  quote: Quote;
-  monthsLeft: number;
-}
-
-/** What the deal (M7 Task 2) needs from the target: `acqTarget(s)`. */
-export interface Target {
-  name: string;
-  asn: number;
-  /** Monthly dollars, from the last month of the financials. */
-  revenue: number;
-  costs: number;
-  customers: TargetCustomer[];
-  suppliers: TargetSupplier[];
-  flaws: TargetFlaw[];
-}
+/** The target as the deal sees it is `deal/types.ts`'s `Target`; the generator seeds its flaws and customers. */
+export { FINDING_KINDS, type FindingKind, type Target, type TargetCustomer, type TargetFlaw, type TargetSupplier } from "../deal/types.ts";
 
 /** The target company and its site. */
 export interface AcqNames {

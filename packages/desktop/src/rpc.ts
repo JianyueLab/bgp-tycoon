@@ -14,6 +14,7 @@ import type {
   CalendarEvent, CalendarView, Reminder,
   ReviewInput, ReviewOption, ReviewResult, ReviewView,
   AsnView, DataRoomView,
+  DealView, Financing, FindingKind, FindingOption, Loan, ReportInput, ReportResult, Round,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -30,6 +31,7 @@ export type {
   CalendarEvent, CalendarView, Reminder,
   ReviewInput, ReviewOption, ReviewResult, ReviewView,
   AsnView, DataRoomView,
+  DealView, Financing, FindingKind, FindingOption, Loan, ReportInput, ReportResult, Round,
 };
 
 export interface DeviceView {
@@ -230,6 +232,14 @@ export interface GameApi {
   rirAsns(): AsnView[];
   /** M7 (RIR portal): returns an acquired ASN; throws while it is in use. */
   asnReturn(asn: number): AsnView[];
+  /** M7: the acquisition form (target, valuation, report, offers); null before chapter 7 opens a deal. */
+  dealView(): DealView | null;
+  /** Files the due-diligence report; graded at once. Throws when filed already. */
+  submitReport(input: ReportInput): ReportResult;
+  /** Offers a price paid with cash and a bank loan; the seller answers at once, an accepted offer closes. Throws when refused. */
+  makeOffer(price: number, financing: Financing): Round;
+  /** Repays part or all of a bank loan early, with the interest owed so far. Throws when not possible. */
+  repayLoan(id: string, amount: number): Loan;
 }
 
 export type Method = keyof GameApi;
@@ -247,6 +257,7 @@ export const MUTATING: readonly Method[] = [
   "carrierOrder",
   "submitReview",
   "asnReturn",
+  "submitReport", "makeOffer", "repayLoan",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -285,6 +296,7 @@ const METHODS: readonly Method[] = [
   "carrierView", "carrierOrder",
   "reviewView", "submitReview",
   "dataRoomView", "rirAsns", "asnReturn",
+  "dealView", "submitReport", "makeOffer", "repayLoan",
 ];
 
 export function createClient(port: Port): Client {

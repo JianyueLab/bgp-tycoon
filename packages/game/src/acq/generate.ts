@@ -9,6 +9,7 @@ import { newCity } from "../city/names.ts";
 import { isExcludedAsn } from "../world/exclusions.ts";
 import { CITIES, CUSTOMER_BLOCKS, DC_OPERATORS, DC_SUFFIXES, rng, UPSTREAM_BLOCKS, UPSTREAM_COMPANIES, type OrgName, type UpstreamSpec, type WorldNames } from "../world/names.ts";
 import { marketRate } from "../business/sales.ts";
+import { VALUATION_MONTHS } from "../deal/index.ts";
 import type { AcqCustomer, AcqMonth, AcqNames, AcqRegistry, AcqRouter, AcqState, AcqUpstream, FindingKind, TargetFlaw } from "./types.ts";
 
 /** Regional ISPs a player may be offered. */
@@ -48,7 +49,6 @@ const IMPACT: Record<FindingKind, number> = {
   "overdue-invoices": 0.04,
 };
 /** Valuation: three years of monthly margin (M7 Task 2's rule). */
-export const VALUATION_MONTHS = 36;
 
 const pfx = (s: string): Prefix => parsePrefix(s)!;
 const norm = (s: string): string => formatPrefix(pfx(s));

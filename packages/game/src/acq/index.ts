@@ -17,7 +17,7 @@ import { remoteConfig, synthetic } from "../world.ts";
 import { ACQ_USER, CORE_PORT, CUSTOMER_IFACE, customerAddrs, newAcquisition, UPSTREAM_PORT } from "./generate.ts";
 import type { AcqCustomer, AcqMonth, AcqState, Target } from "./types.ts";
 
-export { ACQ_USER, ACQ_V4, ACQ_V6, CORE_PORT, newAcquisition, REGIONAL_ISPS, UPSTREAM_PORT, VALUATION_MONTHS } from "./generate.ts";
+export { ACQ_USER, ACQ_V4, ACQ_V6, CORE_PORT, newAcquisition, REGIONAL_ISPS, UPSTREAM_PORT } from "./generate.ts";
 export { FINDING_KINDS, type AcqCustomer, type AcqMonth, type AcqNames, type AcqRouter, type AcqState, type AcqUpstream, type FindingKind, type Target, type TargetCustomer, type TargetFlaw, type TargetSupplier } from "./types.ts";
 
 const pfx = (s: string): Prefix => parsePrefix(s)!;

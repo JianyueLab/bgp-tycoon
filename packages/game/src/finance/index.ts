@@ -6,6 +6,7 @@ import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import { billedDays, deviceP95, runBilling, usageLines, type Bill } from "./billing.ts";
 import type { Contract } from "./contracts.ts";
+import { interestIn } from "../deal/loan.ts";
 
 export * from "./billing.ts";
 export * from "./contracts.ts";
@@ -94,6 +95,8 @@ export function forecast(s: GameState, months = 3): ForecastMonth[] {
       if (c.party === "customer") revenue += amount;
       else costs += amount;
     }
+    // M7: interest on bank loans, paid with the month's bills.
+    costs += interestIn(s, month);
     cash += revenue - costs;
     out.push({ month, payDay: monthStart(month + 1), revenue, costs, net: revenue - costs, cash });
   }
