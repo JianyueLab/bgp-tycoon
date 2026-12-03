@@ -47,7 +47,7 @@ protocol rpki rpki1 {
 |`expire [keep] N;`|Seconds ROAs are kept when the cache is lost, 600–172800 (default 7200).|
 |`transport tcp;`|The default and the only transport.|
 
-The timers are checked and shown by `birdc show protocols all`; in the game a cache that answers is always in sync, and a cache that does not leaves its tables empty.
+The timers are checked and shown by `birdc show protocols all`. In the game a cache that answers is always in sync. When a cache is lost (no route, refused, no answer), its protocol goes to `start`, but its ROAs stay in the tables until `expire` seconds have passed since its last update; then BIRD drops them. A game day counts as 24 hours: the ROAs of a cache lost today stay until the next morning, and with `expire 172800` one day longer.
 
 Common errors: `IP address or hostname of cache server must be set` (no `remote`), `Channel not specified` (no `roa4` or `roa6`), `Routing table not specified` (a channel without `table` and no table of that type declared), `Incompatible table type` (a `roa6` table in a `roa4` channel, or `master4`), `Only one cache server per protocol allowed`.
 
@@ -73,6 +73,7 @@ filter from_upstream6 {
 - `bgp_path.last` is the origin AS of the route. For your own routes give your AS number, e.g. `roa_check(r4, net, 207257)` in an export filter to keep from announcing what your ROAs do not cover.
 - `roa_check(r4)` is short for `roa_check(r4, net, bgp_path.last)` on BGP routes. On a route without an AS path (static, direct, OSPF) it is a filter runtime error and the route is rejected, so do not use it in export filters.
 - A table of the other family answers `ROA_UNKNOWN`: use the `roa4` table in `ipv4` channels and the `roa6` table in `ipv6` channels.
+- `roa_check(master4, …)` passes `birdc configure`, as in real BIRD, but fails each time the filter runs: the route is rejected and `/var/log/bird.log` gets `filters, line N: Table type must be either ROA4 or ROA6`.
 
 Validation is usually one line per eBGP channel: `import where roa_check(r4, net, bgp_path.last) != ROA_INVALID;`, or a first `if` in the import filter you already have. When a table changes, BIRD checks the routes again (`rpki reload`, on by default).
 
@@ -82,7 +83,7 @@ BIRD does not mark routes as invalid: a route the import filter rejects is simpl
 
 - `import keep filtered;` in the channel keeps rejected routes aside. `birdc show route filtered` lists them, and `birdc show protocols all NAME` counts them (`3 imported, 1 filtered, …`).
 - `birdc show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID` lists the invalid routes still in the table, for example before you turn validation on.
-- `birdc show route table r4` lists the ROAs; plain `birdc show route` lists the ROA tables after `master4` and `master6`.
+- `birdc show route table r4` lists the ROAs; plain `birdc show route` lists the ROA tables after `master4` and `master6`. When two caches fill one table, each ROA is listed once per cache; the first cache's route is the primary one (`*`), and `show route protocol rpki2` lists one cache's.
 - `birdc show protocols` shows each cache: `up` and `Established` when it works, `start` with `Connecting` (no answer) or `Transport-Error` (refused, or no route) when it does not. `show protocols all rpki1` adds the cache's serial number, timers and ROA counts.
 
 ```text

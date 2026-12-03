@@ -57,6 +57,38 @@ protocol bgp br2 {
 
 `next hop self` 是 channel 選項。它會把每條匯出路由的 next hop（下一跳）設為你自己的位址。在 iBGP 會話上，這通常就是你要的；請參閱 [iBGP](ibgp.md#next-hop-self)。寫在 channel 外面時，BIRD 2 會回報錯誤。不支援 `next hop self ebgp`、`next hop self ibgp`、`next hop address` 和 `next hop keep`。
 
+## 路由數量上限 {#route-limits}
+
+channel 可以限制一個會話帶進來或送出去的路由數量：
+
+```bird
+protocol bgp bit {
+  local 185.232.112.1 as 207257;
+  neighbor 212.103.28.48 as 25834;
+  ipv4 {
+    import all;
+    import limit 1000 action block;
+    export none;
+  };
+}
+```
+
+`import limit N` 計算匯入過濾器接受的路由，`receive limit N` 計算收到的每一條路由（設定 `import keep filtered` 時，被拒絕的路由也算在內），`export limit N` 計算送出的路由。`import limit off` 取消上限。會話超過 N 時，由 action 決定結果：
+
+|Action|效果|
+|---|---|
+|`warn`|什麼都不變，BIRD 只記一筆日誌。|
+|`block`|超過 N 的路由被丟棄：`import limit` 把它們算成已過濾，`receive limit` 直接忘掉它們，`export limit` 不送出它們。|
+|`restart`|會話被關閉，過一段時間後重新啟動；如果情況沒變，又會再次觸發上限。|
+|`disable`|預設值。會話被關閉並維持關閉。|
+
+BIRD 會把每次觸發寫進 `/var/log/bird.log`，例如 `Protocol bit hits route import limit (1000), action: block`；被 receive 或 import 上限關閉的會話還會多一筆 `bit: Route limit exceeded, shutting down`。`birdc show protocols` 會把這樣的會話顯示為 `down`（disable）或 `start` 加 `Idle`（restart），並附上 `Automatic shutdown: Route limit exceeded`；鄰居那一側看到的是 `Received: Maximum number of prefixes reached`。`birdc show protocols all bit` 會在 channel 底下列出各項上限，觸發後標記 `[HIT]`：
+
+```text
+    Import limit:   1000 [HIT]
+      Action:       block
+```
+
 ## 範本 {#templates}
 
 範本存放多個會話共用的設定。協定用 `from` 套用它們：
@@ -81,4 +113,4 @@ protocol bgp cr1 from ibgp {
 
 ## 不支援 {#not-supported}
 
-`password`、`bfd`、聯盟（confederation）、`neighbor range`（動態鄰居）、link-local 鄰居（`%eth1`）、`port`、`vrf`、`disabled`、各協定獨立的 `router id`、`default bgp_med` 與 `default bgp_local_pref`、路由數量上限、`add paths`、`gateway`、`igp table`，以及路由反射器的 cluster 選項。`neighbor … external`（任意遠端 AS）也不支援。
+`password`、`bfd`、聯盟（confederation）、`neighbor range`（動態鄰居）、link-local 鄰居（`%eth1`）、`port`、`vrf`、`disabled`、各協定獨立的 `router id`、`default bgp_med` 與 `default bgp_local_pref`、`add paths`、`gateway`、`igp table`，以及路由反射器的 cluster 選項。`neighbor … external`（任意遠端 AS）也不支援。

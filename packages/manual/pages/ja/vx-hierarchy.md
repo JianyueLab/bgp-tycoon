@@ -117,6 +117,7 @@ set protocols bgp group core neighbor 185.232.112.2
 |`multihop`|eBGP ネイバーが直結されていない|
 |`cluster A.B.C.D`|internal グループのみ。このルーターがグループのネイバーに経路をリフレクトする（ルートリフレクター）|
 |`family inet unicast`、`family inet6 unicast`|グループをこれらのファミリーに限定する|
+|`family inet unicast prefix-limit maximum N`|各ネイバーがそのファミリーで送ってくるプレフィックスを、隠れた経路も含めて数える。N を超えてもそれだけでは何も変わらない。`prefix-limit teardown` も設定すると、ネイバーが送りすぎている間、ルーターはセッションを閉じる（`show bgp summary` では `Idle`）|
 |`description TEXT`|メモ|
 
 `set … import P` は P をチェーンの末尾に追加するもので、既存のものを置き換えません。チェーンからポリシーを外すには `delete … import OLD` を使い、`show` で確認してください。

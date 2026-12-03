@@ -117,6 +117,7 @@ set protocols bgp group core neighbor 185.232.112.2
 |`multihop`|eBGP neighbor 不是直連的|
 |`cluster A.B.C.D`|僅限 internal 群組：這台路由器把路由反射給群組中的 neighbor（路由反射器）|
 |`family inet unicast`、`family inet6 unicast`|把群組限制在這些位址族|
+|`family inet unicast prefix-limit maximum N`|計算每個鄰居在該位址族送來的前綴數，隱藏路由也算在內。超過 N 本身不會改變任何事；同時設定 `prefix-limit teardown` 時，只要鄰居送來太多前綴，路由器就會關閉該會話（`show bgp summary` 顯示 `Idle`）|
 |`description TEXT`|備註|
 
 `set … import P` 會把 P 加到鏈的尾端，而不是取代原有內容。要從鏈中移除政策，請用 `delete … import OLD`，並以 `show` 檢查。

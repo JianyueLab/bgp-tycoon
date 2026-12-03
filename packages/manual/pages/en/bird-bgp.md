@@ -58,6 +58,38 @@ protocol bgp br2 {
 
 `next hop self` is a channel option. It sets the next hop of every exported route to your own address. On iBGP sessions this is usually what you want; see [iBGP](ibgp.md#next-hop-self). Written outside a channel, BIRD 2 reports an error. `next hop self ebgp`, `next hop self ibgp`, `next hop address` and `next hop keep` are not supported.
 
+## Route limits
+
+A channel can cap the routes a session brings in or sends out:
+
+```bird
+protocol bgp bit {
+  local 185.232.112.1 as 207257;
+  neighbor 212.103.28.48 as 25834;
+  ipv4 {
+    import all;
+    import limit 1000 action block;
+    export none;
+  };
+}
+```
+
+`import limit N` counts the routes the import filter accepts, `receive limit N` every route received (the rejected ones too with `import keep filtered`), and `export limit N` the routes sent. `import limit off` removes a limit. When a session goes over N, the action decides what happens:
+
+|Action|Effect|
+|---|---|
+|`warn`|Nothing changes; BIRD only logs it.|
+|`block`|Routes beyond N are dropped: an `import limit` counts them as filtered, a `receive limit` forgets them, an `export limit` does not send them.|
+|`restart`|The session is shut down and restarts after a delay, only to hit the limit again unless something changed.|
+|`disable`|The default. The session is shut down and stays down.|
+
+BIRD writes each hit to `/var/log/bird.log`, e.g. `Protocol bit hits route import limit (1000), action: block`; a session a receive or import limit shuts down adds `bit: Route limit exceeded, shutting down`. `birdc show protocols` shows such a session as `down` (disable) or `start` and `Idle` (restart), with `Automatic shutdown: Route limit exceeded`; the neighbour sees `Received: Maximum number of prefixes reached`. `birdc show protocols all bit` lists the limits under the channel, marked `[HIT]` once reached:
+
+```text
+    Import limit:   1000 [HIT]
+      Action:       block
+```
+
 ## Templates
 
 A template holds settings shared by several sessions. A protocol takes them with `from`:
@@ -82,4 +114,4 @@ Options in the protocol are added to the template's. A template can itself use `
 
 ## Not supported
 
-`password`, `bfd`, confederations, `neighbor range` (dynamic neighbours), link-local neighbours (`%eth1`), `port`, `vrf`, `disabled`, a per-protocol `router id`, `default bgp_med` and `default bgp_local_pref`, route limits, `add paths`, `gateway`, `igp table`, and route reflector cluster options. `neighbor … external` (any remote AS) is not supported either.
+`password`, `bfd`, confederations, `neighbor range` (dynamic neighbours), link-local neighbours (`%eth1`), `port`, `vrf`, `disabled`, a per-protocol `router id`, `default bgp_med` and `default bgp_local_pref`, `add paths`, `gateway`, `igp table`, and route reflector cluster options. `neighbor … external` (any remote AS) is not supported either.

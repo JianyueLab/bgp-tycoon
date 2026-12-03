@@ -29,7 +29,7 @@ set protocols bgp group bit neighbor 212.103.28.48
 |`hold-time N`|Seconds the session stays up without data, 10–3600 (default 600).|
 |`record-lifetime N`|Seconds records are kept when the session goes down, 60–604800 (default 3600).|
 
-The timers are accepted and have no effect: a cache that answers is always in sync, and when no session is up the database is empty. `local-address`, `preference`, `max-sessions`, static records and named databases are not supported.
+`refresh-time` and `hold-time` are accepted and have no effect: a cache that answers is always in sync. `record-lifetime` counts: when a session goes down, its records stay in the database until that many seconds have passed since its last update. A game day counts as 24 hours, so with the default they are gone the next morning. `local-address`, `preference`, `max-sessions`, static records and named databases are not supported.
 
 ## validation-state
 
