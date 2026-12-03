@@ -15,6 +15,7 @@ import { uiApps } from "./zh-TW/ui-apps.ts";
 import { uiShell } from "./zh-TW/ui-shell.ts";
 import { ix } from "./zh-TW/ix.ts";
 import { ch4 } from "./zh-TW/ch4.ts";
+import { ipam } from "./zh-TW/ipam.ts";
 
 const common: Partial<Messages> = {
   "common.day": "第 {day} 天",
@@ -183,4 +184,5 @@ export const messages: Partial<Messages> = {
   ...errors,
   ...ix,
   ...ch4,
+  ...ipam,
 };

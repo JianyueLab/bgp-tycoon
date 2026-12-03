@@ -17,6 +17,7 @@ import { Settings } from "./apps/Settings.tsx";
 import { Terminal } from "./apps/Terminal.tsx";
 import { Okr } from "./apps/Okr.tsx";
 import { Tickets } from "./apps/Tickets.tsx";
+import { Ipam } from "./apps/Ipam.tsx";
 import type { Client, MailView, View } from "./rpc.ts";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
 import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S } from "./settings.ts";
@@ -41,6 +42,7 @@ const LAUNCHER = [
   { app: "finance", title: "Finance", rect: { w: 820, h: 520 } },
   { app: "okr", title: "OKR", rect: { w: 680, h: 480 } },
   { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
+  { app: "ipam", title: "IPAM", rect: { w: 820, h: 540 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
   { app: "settings", title: "Settings", rect: { w: 340, h: 260 } },
@@ -65,6 +67,7 @@ export const HELP_PAGES: Record<string, string> = {
   tickets: "app-tickets",
   catalogue: "app-catalogue",
   manual: "app-manual",
+  ipam: "app-ipam",
 };
 
 /** Windows of a new game: the inbox with the welcome mail. */
@@ -306,6 +309,8 @@ export function App({
         return <Finance client={client} view={view} />;
       case "tickets":
         return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} />;
+      case "ipam":
+        return <Ipam client={client} view={view} />;
       case "catalogue":
         return <Catalogue client={client} view={view} />;
       case "map":

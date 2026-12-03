@@ -476,3 +476,15 @@ svg text.small, svg .small { font-size: 10px; }
 .okr-grade.grade-A, .okr-grade.grade-B { color: var(--c-ok); }
 .okr-grade.grade-D { color: var(--c-alert); }
 .okr-results { white-space: normal !important; }
+
+/* IPAM. */
+.ipam .mono { font-family: var(--font-pixel); }
+.ipam-form fieldset { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; }
+.ipam-form label { display: flex; flex-direction: column; gap: 2px; }
+.ipam-form .actions { display: flex; gap: 4px; }
+.ipam-assigned { white-space: normal !important; }
+.ipam-actions button + button { margin-left: 4px; }
+.grid tr.ipam-problem td { background: #fff4c0; }
+.ipam-count.bad { color: var(--c-alert); font-weight: bold; }
+.ipam-issues h4 { margin: 6px 0 2px; }
+.ipam-issues ul { margin: 0; padding-left: 18px; }
