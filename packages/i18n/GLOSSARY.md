@@ -64,6 +64,11 @@ word in brackets on its first use in each manual page or mail, e.g. zh-CN `光�
 | hint | 提示 | 提示 | ヒント |
 | save (noun) | 存档 | 存檔 | セーブ |
 | new game | 新游戏 | 新遊戲 | ニューゲーム |
+| Start menu / Start button | 开始菜单 / 开始按钮 | 開始選單 / 開始按鈕 | スタートメニュー / スタートボタン |
+| taskbar | 任务栏 | 工作列 | タスクバー |
+| system tray | 系统托盘 | 系統匣 | タスクトレイ |
+| desktop icon | 桌面图标 | 桌面圖示 | デスクトップアイコン |
+| submenu | 子菜单 | 子選單 | サブメニュー |
 
 ## Style
 

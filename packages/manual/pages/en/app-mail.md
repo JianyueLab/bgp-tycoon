@@ -8,7 +8,7 @@ Mail is how the company, your providers and the datacenter talk to you. New mail
 
 The inbox lists threads, newest first. Unread threads are shown in bold, and a reply is grouped with the message it answers. The number in brackets is the number of messages in the thread. Click a thread to read it.
 
-Mail often contains what you need to configure: link addresses, AS numbers and prefixes. Read it carefully. The **Apps** menu shows the number of unread messages.
+Mail often contains what you need to configure: link addresses, AS numbers and prefixes. Read it carefully. The **NetOS** button, the **Apps** submenu and the Mail desktop icon show the number of unread messages.
 
 Mail you will see:
 
