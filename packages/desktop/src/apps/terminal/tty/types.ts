@@ -29,6 +29,8 @@ export interface TtyEditor {
   render(): string;
   /** The buffer differs from the file as last read or written. */
   dirty(): boolean;
+  /** The buffer as a save would write it; the Terminal's "Exit editor" button saves this. */
+  text(): string;
 }
 
 export type EditorFactory = (file: EditorFile, host: EditorHost, cols: number, rows: number) => TtyEditor;
