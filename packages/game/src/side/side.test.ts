@@ -204,6 +204,19 @@ describe("2. the intern's change: find it in the history and roll it back", () =
       expect(sh(g, st.device!, "birdc show route for 198.51.100.1")).toContain("blackhole");
     }
   });
+
+  test("the player's half-done edit breaks the file: Dana takes Jun's lines out, BIRD refuses it, and her mail says so", () => {
+    const g = game();
+    const st = begin(g, "intern-change");
+    const conf = "/etc/bird/bird.conf";
+    const target = state(g).names.upstreams[1]!.target4;
+    g.writeFile(st.device!, conf, `${g.readFile(st.device!, conf)!}\nprotocol static broken {\n`);
+    g.declineSideStory("intern-change");
+    expect(g.readFile(st.device!, conf)).not.toContain("intern_test");
+    expect(lastSubject(g)).toBe(`Jun's route on ${st.device}: BIRD will not load the file`);
+    expect(english(g.view().mail.at(-1)!.body)).toContain(`${conf}:`);
+    expect(sh(g, st.device!, `birdc show route for ${target}`)).toContain("blackhole");
+  });
 });
 
 describe("3. fibre slowly degrading: replace the patch before LOS", () => {

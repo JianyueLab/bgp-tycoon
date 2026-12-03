@@ -5,6 +5,8 @@ import { createGame, newState, type GameEngine } from "../engine.ts";
 import { apply, cable, kit, m1Done, panel, port, remoteHands, subjects, until } from "../playkit.ts";
 import type { GameState } from "../state.ts";
 import { loopback, playerAddrs } from "../world.ts";
+import { xcIdOf } from "../business/customers.ts";
+import type { Customer } from "../business/types.ts";
 import { allUpstreams, carrierViews, lhTo, orderCircuit, quotesOf, setCircuitCut, unlockSecondCity, US_PER_KM, type Circuit, type CityState } from "./index.ts";
 
 /** Unlocks the second city in a running game, as chapter 6 does. */
@@ -121,6 +123,22 @@ describe("carrier portal", () => {
     const s2 = state(g);
     orderCircuit(s2, carrier.short, "100G");
     expect(s2.dc.crossConnects.find((x) => x.id === s2.city2!.circuits[1]!.xcA)?.panelPort).toEqual({ panel: s.names.panels[0]!, port: 23 });
+  });
+
+  test("long-haul cross-connect numbers never meet a customer's, nor one already in use", () => {
+    const s = newState(5);
+    const city = unlockSecondCity(s);
+    const carrier = city.carriers[0]!;
+    const customerXcs = new Set(Array.from({ length: 200 }, (_, n) => xcIdOf(s.names, { id: `c${n + 1}` } as Customer)));
+    // A stray cross-connect already holds the first long-haul number at home: the order takes the next one.
+    const fresh = newState(5);
+    unlockSecondCity(fresh);
+    const first = orderCircuit(fresh, carrier.short, "10G").xcA;
+    s.dc.crossConnects.push({ id: first, dc: s.names.site, to: "customer:c99", panelPort: null });
+    const c = orderCircuit(s, carrier.short, "10G");
+    expect(c.xcA).not.toBe(first);
+    for (const x of [c.xcA, c.xcB]) expect(customerXcs.has(x)).toBe(false);
+    expect(s.dc.crossConnects.filter((x) => x.id === c.xcA)).toHaveLength(1);
   });
 });
 

@@ -131,7 +131,8 @@ export const CANCEL_LATE_DAYS = 20;
 
 /**
  * Morning: configured customers confirm (live); pending deliveries past due cost reputation each working day
- * until the contract's end; after `CANCEL_LATE_DAYS` late working days the customer cancels.
+ * until the contract's end; after `CANCEL_LATE_DAYS` late working days the customer cancels (except chapter 6's
+ * dual-homed customer while that chapter runs).
  */
 export function provisioningMorning(s: GameState): void {
   for (const c of s.business.customers) {
@@ -143,7 +144,10 @@ export function provisioningMorning(s: GameState): void {
     } else if (c.contract && c.state !== "churned" && c.stage !== "live") {
       const contract = contractOf(s, c.contract);
       if (contract.live !== null || s.day > contract.end) continue;
-      if (contract.lateDays >= CANCEL_LATE_DAYS) cancel(s, c, contract);
+      // Chapter 6's dual-homed customer waits: nobody else can deliver in both cities, and chapter 6 cannot finish without
+      // it. Each late day still costs reputation (and the contract's penalty).
+      const waits = c.id === s.ch6.customer && s.ch6.step < 8;
+      if (contract.lateDays >= CANCEL_LATE_DAYS && !waits) cancel(s, c, contract);
       else if (s.day > contract.deliveryDue && isWorkingDay(s.day)) adjustReputation(s, c, REPUTATION.lateDay);
     }
   }

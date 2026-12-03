@@ -117,7 +117,7 @@ DCIM、{dc}（リモートハンズ、1 件ずつチケット）：
   その後：{router} PSU 1 → 給電系統 A、PSU 2 → 給電系統 B`,
   "hint.city-circuit": `各キャリアのポータルはブラウザのブックマークにあります。{home} と {dc} を結ぶ 10G 回線を発注します。初期費用はすぐに支払い、課金は引き渡しから始まります。キャリアから注文確認と各端の LOA が届き、cross-connect と使うパッチパネルのポートが書かれています。冗長化するなら、別のキャリアにもう 1 本発注します。`,
   "hint.city-circuit.row": "  {site}：{carrier}、{km} km、{rtt} ms、月 {monthly, money}、{days} 営業日",
-  "hint.snippet.city-circuit": `ブラウザ → キャリアのポータル → 発注 → 10G
+  "hint.snippet.city-circuit": `ブラウザ → キャリアのポータル → 注文 → 10G
 {rows, lines}`,
   "hint.city-core": `本拠地の {home} {homePort} と 2 つ目の都市の {router} {cityPort}（リモートハンズ）を LR 光モジュールで回線のパッチパネルのポートにつなぎます。両端に /31 のアドレスを 1 つずつ、{router} にループバックを設定し、回線上でコスト 100 の OSPF を動かし、{router} と本拠地の各ルーターのループバック間に iBGP セッションを追加します。キャリアが回線を引き渡すと "birdc show ospf neighbors" に Full と表示されます。`,
   "hint.snippet.city-core": `DCIM：
@@ -143,7 +143,7 @@ DCIM、{dc}（リモートハンズ、1 件ずつチケット）：
   "hint.snippet.city-dual": `メール：{name} に見積もりを出し、契約したら LOA を送る
 DCIM：{xcA}（本拠地）と {xcB}（2 つ目の都市）を空きパッチパネルポートへ
   光モジュール SFP+-10G-LR を {home} {homePort} と {router} eth2 へ、それぞれの cross-connect が届いた場所につなぐ
-レジストリ：AS{asn} を {asSet} に追加
+RIR ポータル：AS{asn} を {asSet} に追加
 
 {homeFiles}
 
@@ -172,5 +172,5 @@ birdc show route for {probe} all
 birdc show route for {prefix} all
 
 チケット → 仕入先チケット → {carrier}："Circuit {circuit} down, loss of light at both ends"
-任意：ブラウザ → {site} → 発注（2 本目、別ルートの回線）`,
+任意：ブラウザ → {site} → 注文（2 本目、別ルートの回線）`,
 };

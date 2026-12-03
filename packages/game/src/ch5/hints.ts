@@ -89,7 +89,7 @@ export const CH5_HINTS: Record<string, (s: GameState) => StoryHint> = {
     const out = rewritten(s, (conf, dev) => withRov(conf, cachesOf(s, dev)));
     const vx = vxRouters(s).map((d) => tx("hint.ch5-rov.vx", { dev: d.id, groups: ebgpSessions(s, d.id).map((x) => x.name), cache: list[0]?.addr ?? "", port: RTR_PORT }));
     return {
-      approach: tx("hint.ch5-rov", { caches: list.map((c) => `${c.addr} port ${c.port}`), line4: rovLine(4), line6: rovLine(6) }),
+      approach: tx("hint.ch5-rov", { caches: list.map((c) => tx("hint.ch5-rov.cache", { addr: c.addr, port: c.port })), line4: rovLine(4), line6: rovLine(6) }),
       manual: ["incident-response.md#3-rpki-and-rov", "bird-rpki.md#protocol-rpki", "bird-rpki.md#seeing-invalid-routes", "vx-rpki.md#configuration"],
       snippet: tx("hint.snippet.ch5-rov", { files: out.files, manual: out.manual, nManual: out.manual.length, line4: rovLine(4), line6: rovLine(6), vx }),
     };

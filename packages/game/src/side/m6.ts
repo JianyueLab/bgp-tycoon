@@ -10,7 +10,7 @@ import { customerFrom } from "../business/mails.ts";
 import { adjustReputation, REPUTATION } from "../business/tickets.ts";
 import type { Customer } from "../business/types.ts";
 import { addWorkingDays, MONTH_DAYS } from "../calendar.ts";
-import { SCRUB_FEE, scrubbed } from "../ddos/scrubbing.ts";
+import { placeScrub, SCRUB_FEE, scrubbed } from "../ddos/scrubbing.ts";
 import { cabledUpstreams, liveCustomers } from "../faults/kinds.ts";
 import { activeFaults, customerById, floodTarget } from "../faults/overlay.ts";
 import type { Contract } from "../finance/contracts.ts";
@@ -187,7 +187,7 @@ const ixTransit: SideStoryDef = {
     const m = bilateralPeers(s, net())[0]!;
     st.device = memberId(s.names, m);
     st.prefix = m.prefix4;
-    const p = { name: m.name, asn: m.asn, prefix4: m.prefix4, prefix6: m.prefix6, until: addWorkingDays(s.day, TRANSIT_DAYS), fee: TRANSIT_FEE, company: s.company, ix: s.names.ix.short };
+    const p = { name: m.name, asn: m.asn, prefix4: m.prefix4, prefix6: m.prefix6, until: addWorkingDays(s.day, TRANSIT_DAYS), fee: TRANSIT_FEE, company: s.company, ix: s.names.ix.short, playerAsn: s.names.asn };
     send(s, { thread: thread(st), subject: tx("side.ix-transit.offer.subject", p), ...fromMember(s, m, tx("side.ix-transit.offer.body", p)), action: action(st) });
     return true;
   },
@@ -198,15 +198,19 @@ const ixTransit: SideStoryDef = {
     const bgp = { ...cfg.bgp, sessions: cfg.bgp.sessions.map((x) => (x.peerAs !== s.names.asn ? x : { ...x, families: x.families.map((f) => ({ ...f, import: { kind: "all" as const } })) })) };
     return { ...configs, [st.device!]: { ...cfg, bgp } satisfies RunningConfig };
   },
+  // Every step also needs no leak, so a leak found on the last check ends the story as failed, not done.
   steps: [
-    (s, net, st) => transitWorks(s, net, memberOf(s, st)) && importsOnlyTheirs(s, memberOf(s, st)),
-    (s, net, st) => s.day >= addWorkingDays(st.day, TRANSIT_DAYS) && transitWorks(s, net, memberOf(s, st)),
+    (s, net, st) => leakedTo(s, net, memberOf(s, st)) === null && transitWorks(s, net, memberOf(s, st)) && importsOnlyTheirs(s, memberOf(s, st)),
+    (s, net, st) => leakedTo(s, net, memberOf(s, st)) === null && s.day >= addWorkingDays(st.day, TRANSIT_DAYS) && transitWorks(s, net, memberOf(s, st)) && importsOnlyTheirs(s, memberOf(s, st)),
   ],
   fail(s, net, st) {
-    const asn = leakedTo(s, net, memberOf(s, st));
-    if (asn === null) return false;
-    // Recorded for the ending: who saw the leak.
-    st.choice = `leak:${asn}`;
+    const m = memberOf(s, st);
+    const asn = leakedTo(s, net, m);
+    // Recorded for the ending: who saw the leak, or that the transit stopped (or took more than their prefixes)
+    // once it had started. The member cannot wait for it to come back.
+    if (asn !== null) st.choice = `leak:${asn}`;
+    else if (st.step >= 1 && !(transitWorks(s, net, m) && importsOnlyTheirs(s, m))) st.choice = "broke";
+    else return false;
     return true;
   },
   end(s, st, how) {
@@ -223,7 +227,7 @@ const ixTransit: SideStoryDef = {
       const seen = { ...p, at: u ? u.name : s.names.ix.name, peerAsn: leak };
       send(s, { thread: `${thread(st)}-leak`, subject: tx("side.ix-transit.leakNotice.subject", seen), ...(u ? byUpstream(s, u, "upstreamNoc", tx("side.ix-transit.leakNotice.body", seen)) : byCast(s, "ixOps", tx("side.ix-transit.leakNotice.body", seen))) });
     } else if (how === "failed") adjustReputation(s, null, -0.01);
-    const key = leak !== null ? "leak" : how;
+    const key = leak !== null ? "leak" : st.choice === "broke" ? "broke" : how;
     send(s, { thread: thread(st), subject: tx(`side.ix-transit.${key}.subject`, p), ...fromMember(s, m, tx(`side.ix-transit.${key}.body`, p)) });
   },
 };
@@ -319,7 +323,9 @@ const ddosExtortion: SideStoryDef = {
     const u = upstreamOfStory(s, st);
     const p = { name: c.name, addr: formatIp(target(st)), upstream: u.name, fee: EMERGENCY_SCRUB, crew: pickBySeed(s, EXTORTIONISTS) };
     if (how === "declined") {
-      book(s, tx("ledger.scrubEmergency", { name: u.name, prefix: st.prefix! }), -EMERGENCY_SCRUB);
+      // A real order with the upstream, for the customer's whole prefix, through the story's deadline.
+      placeScrub(s, u.id, c.prefix4, st.deadline);
+      book(s, tx("ledger.scrubEmergency", { name: u.name, prefix: c.prefix4 }), -EMERGENCY_SCRUB);
       send(s, { thread: thread(st), subject: tx("side.ddos-extortion.declined.subject", p), ...byCast(s, "cto", tx("side.ddos-extortion.declined.body", p)) });
       return;
     }

@@ -142,10 +142,14 @@ export function potatoOf(s: GameState, net: NetState): Potato | null {
   return customerEntry(net, c, probe) === exit ? "cold" : null;
 }
 
-/** During the cut: the dual-homed customer reaches, and is reached from, every cabled upstream's Internet. */
+/**
+ * During the cut: the dual-homed customer reaches, and is reached from, the Internet of every upstream that is
+ * working today: its link up and no fault of its own (a maintenance day or a random outage is not the drill's).
+ */
 export function dualReachable(s: GameState, net: NetState): boolean {
   const c = dualCustomer(s);
-  const ups = cabledUpstreams(s);
+  const linkUp = (id: string) => s.world.topology.links.some((l) => l.up && l.b.dev === id && s.world.devices.some((d) => d.id === l.a.dev));
+  const ups = cabledUpstreams(s).filter((u) => linkUp(u.id) && !s.faults.faults.some((f) => f.state === "active" && f.upstream === u.id && f.kind !== "longhaul-cut"));
   if (!c?.device || ups.length === 0) return false;
   return ups.every((u) => reaches(net, u.remote, firstHost(c.prefix4)) && reaches(net, c.device!, parseIp(u.target4)!));
 }

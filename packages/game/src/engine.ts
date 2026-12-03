@@ -595,8 +595,12 @@ export function createGame(): GameEngine {
     deleteReminder: (id) => deleteReminder(current(), id),
     carrierView: () => carrierViews(current()),
     carrierOrder(carrier, speed) {
-      orderCircuit(current(), carrier, speed);
-      return carrierViews(current());
+      const s = current();
+      orderCircuit(s, carrier, speed);
+      net = null;
+      // A new order moves chapter 6 on at once (its step waits for an ordered circuit).
+      businessCheck(s, network());
+      return carrierViews(s);
     },
     reviewView: () => reviewView(current()),
     submitReview: (input) => submitReview(current(), input),

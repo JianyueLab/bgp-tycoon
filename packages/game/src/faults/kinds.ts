@@ -574,5 +574,7 @@ export function symptomText(s: GameState, f: Fault, r: Report): { subject: Text;
   const c = r.customer;
   const u = r.upstream;
   const p = { name: c.name, xc: xcIdOf(s.names, c), target: u ? u.target4 : "", specific: u ? u.specific4 : "", addr: formatIp(r.symptom === "flood" ? floodTarget(c) : firstHost(c.prefix4)), probe: s.names.probe4, mtu: f.value ?? 0 };
-  return { subject: tx(`fault.${r.symptom}.subject`, p), body: tx(`fault.${r.symptom}.body`, p) };
+  // A long-haul cut leaves the customer's own link and session up: it saw no maintenance, only the outage.
+  const body = f.kind === "longhaul-cut" && r.symptom === "offline" ? ("fault.offline.backbone.body" as const) : (`fault.${r.symptom}.body` as const);
+  return { subject: tx(`fault.${r.symptom}.subject`, p), body: tx(body, p) };
 }

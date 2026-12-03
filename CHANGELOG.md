@@ -20,10 +20,12 @@ Saves from 27.1.x are refused (save format version 7).
   review is graded.
 - **Side stories 4–6.** A competitor undercutting a renewal, temporary transit for an IX member, and a DDoS
   extortion mail.
-- **BLACKHOLE and scrubbing.** Upstreams accept the BLACKHOLE community (RFC 7999); scrubbing orders from upstreams.
+- **BLACKHOLE and scrubbing.** Upstreams accept the BLACKHOLE community (RFC 7999) on host routes (/32, /128);
+  scrubbing orders from upstreams.
 - **Editors.** Native `vim` and `nano` in the Terminal; an Exit editor button.
 - **Intern rollback.** Declining or missing the intern story removes only Jun's lines and reconfigures BIRD, also
-  when the file was already cleaned but not yet applied.
+  when the file was already cleaned but not yet applied. When the player's own edit keeps the file from loading,
+  Dana's mail quotes BIRD's error and leaves the fix to the player.
 
 ## v27.1.1 — 2026-12-03
 

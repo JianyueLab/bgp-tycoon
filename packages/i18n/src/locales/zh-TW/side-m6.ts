@@ -49,6 +49,8 @@ export const sideM6: { readonly [K in keyof typeof en]: string } = {
   "side.ix-transit.done.body": "我們的新 transit 埠已經開通，出向流量已切回。感謝你們幫忙；約定的 {fee, money} 我們已經付了。",
   "side.ix-transit.failed.subject": "我們在別處找到了 transit",
   "side.ix-transit.failed.body": "我們需要在第 {day} 天前拿到 full table，但一直沒有收到，所以向另一位成員買了 transit。沒關係。",
+  "side.ix-transit.broke.subject": "我們終止這次 transit",
+  "side.ix-transit.broke.body": "你們提供的 transit 在第 {day} 天之前就斷了：我們之間的會話不再傳 full table，或者你們開始接收我們 {prefix4} 和 {prefix6} 以外的路由。我們等不了，已向另一位成員買了 transit，這次的費用不會支付。",
   "side.ix-transit.declined.subject": "明白",
   "side.ix-transit.declined.body": "明白，謝謝告知。我們去問問其他成員。",
   "side.ix-transit.leak.subject": "你們在洩漏我們的前綴",

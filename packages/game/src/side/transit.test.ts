@@ -167,4 +167,31 @@ describe("5. temporary transit for an IX member", () => {
     expect(subjects(late.g)).toContain("We found transit elsewhere");
     expect(late.g.businessView().reputation).toBeLessThan(rep);
   });
+
+  test("the offer names our AS, with no placeholder left", () => {
+    const { g, s } = game();
+    begin(g);
+    const body = english(g.view().mail.at(-1)!.body);
+    expect(body).toContain(`AS${s.names.asn}`);
+    expect(body).not.toContain("{");
+  });
+
+  test("transit that stops after it started, or opens the import again, fails at once and is not paid", () => {
+    for (const broken of [
+      (g: GameEngine, s: GameState, m: IxMemberName, dev: string) => reconfigure(g, s, m, dev, { 4: `import where net ~ [ ${m.prefix4} ]`, 6: `import where net ~ [ ${m.prefix6} ]` }, "export filter announce"),
+      (g: GameEngine, s: GameState, m: IxMemberName, dev: string) => reconfigure(g, s, m, dev, { 4: "import all", 6: "import all" }, "export all"),
+    ]) {
+      const { g, m, dev, s } = game();
+      begin(g);
+      reconfigure(g, s, m, dev, { 4: `import where net ~ [ ${m.prefix4} ]`, 6: `import where net ~ [ ${m.prefix6} ]` }, "export all");
+      expect(story(g, "ix-transit").step).toBe(1);
+      g.endDay();
+      const cash = g.view().cash;
+      broken(g, s, m, dev);
+      expect(story(g, "ix-transit")).toMatchObject({ state: "failed", choice: "broke" });
+      expect(subjects(g).at(-1)).toBe("We are ending the transit");
+      expect(g.view().cash).toBe(cash);
+      expect(state(g).ledger.some((e) => english(e.label) === `Temporary transit: ${m.name}`)).toBe(false);
+    }
+  });
 });

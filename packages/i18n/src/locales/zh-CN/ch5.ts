@@ -1,5 +1,7 @@
+import type { ch5 as en } from "../en/ch5.ts";
+
 /** Chapter 5, the big incident (game `ch5/`): story mail, the review form, its grading and guided-mode hints. */
-export const ch5 = {
+export const ch5: { readonly [K in keyof typeof en]: string } = {
   "mail.ch5.time": "第 {day} 天 {time}",
   "mail.ch5.start.subject": "事件：{name} 无法访问 — 全员处理",
   "mail.ch5.start.body": `出问题了，而且不只是我们的问题。
@@ -32,6 +34,7 @@ export const ch5 = {
 这是应急措施。{upstream} 修好劫持后，我们宣告的东西必须撤回：没人应该永远为 {name} 多背两条路由，而且我们的
 ROA 也不覆盖它们。`,
   "mail.ch5.cache": "  {name}：{v4} 和 {v6}，端口 {port}",
+  "hint.ch5-rov.cache": "{addr} 端口 {port}",
   "mail.ch5.rov.subject": "Re: 事件 — RPKI 与路由起源验证",
   "mail.ch5.rov.body": `ROA 已经建好。现在让我们的路由器用上它们。每个上游都运行一个公开的 RPKI 缓存：
 

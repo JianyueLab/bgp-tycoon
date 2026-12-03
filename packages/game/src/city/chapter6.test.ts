@@ -3,11 +3,13 @@ import { english, tx } from "@bgp-tycoon/i18n";
 import { ARCHETYPES, Player } from "../balance/player.ts";
 import { firstHost } from "../business/customers.ts";
 import { customerFlows } from "../business/flows.ts";
+import { CANCEL_LATE_DAYS } from "../business/provisioning.ts";
 import { marketRate } from "../business/sales.ts";
 import { edit, netOf } from "../business/testkit.ts";
 import { CAST } from "../cast.ts";
 import { decodeState, encodeState } from "../codec.ts";
 import { createGame, newState, type GameEngine } from "../engine.ts";
+import { addFault } from "../faults/index.ts";
 import { storyHint } from "../hints.ts";
 import { freePanelPort } from "../ix/story.ts";
 import { fromCto, send } from "../mail.ts";
@@ -159,8 +161,9 @@ describe("chapter 6: second city", () => {
     const carrier = [...city.carriers].sort((a, b) => a.leadDays - b.leadDays)[0]!;
     expect(snippet(g, "city-circuit")).toContain(`portal.${carrier.domain}`);
     g.carrierOrder(carrier.short, "10G");
-    endDay(g);
+    // The order itself moves the chapter on, without waiting for the morning.
     expect(step(g)).toBe(3);
+    endDay(g);
     const circuit = state(g).city2!.circuits[0]!;
 
     // 3. Patch both ends and configure the backbone with the reference: OSPF and iBGP across the cities.
@@ -245,6 +248,11 @@ describe("chapter 6: second city", () => {
     expect(upCircuits(state(g))).toEqual([]);
     expect(g.mapView().links.find((l) => l.longHaul)?.up).toBe(false);
     expect(dualReachable(state(g), netOf(g))).toBe(true);
+    // An unrelated upstream problem during the cut (an upstream filters the customer by mistake) is not the drill's.
+    const beforeFilter = g.save();
+    edit(g, (x) => void addFault(x, "upstream-filter", { upstream: n.upstreams[0]!.id, victim: dual.id }));
+    expect(dualReachable(state(g), netOf(g))).toBe(true);
+    g.load(beforeFilter);
     expect(g.supplierParties().map((p) => p.id)).toEqual(expect.arrayContaining([u.id, carrier.short]));
     const st = g.raiseSupplierTicket(carrier.short, null, `Circuit ${circuit.id} down, loss of light at both ends`);
     expect(st.id).toMatch(new RegExp(`^${carrier.short}-\\d{4}$`));
@@ -321,6 +329,25 @@ describe("chapter 6: second city", () => {
     for (const c of s.city2!.circuits) setCircuitCut(s, c.id, true);
     settlePhysical(s);
     expect(to(dual.id)).toEqual([a!.remote, b!.remote]);
+  }, 240_000);
+
+  test("the dual-homed customer waits through a late delivery instead of cancelling, so the chapter can still finish", () => {
+    const g = chapter5Done();
+    days(g, START_DELAY + 1, () => step(g) === 1);
+    const s = state(g);
+    const dual = s.business.customers.find((c) => c.id === s.ch6.customer)!;
+    const enquiry = s.business.enquiries.find((e) => e.customer === dual.id)!;
+    const rate = Math.round(marketRate(enquiry.demandMbps) * 85) / 100;
+    g.quote(enquiry.id, { portMbps: 1000, commitMbps: enquiry.demandMbps, commitRate: rate, burstRate: Math.round(rate * 130) / 100, termMonths: enquiry.requestedTermMonths, deliveryDays: enquiry.requestedDays });
+    const customer = () => state(g).business.customers.find((c) => c.id === dual.id)!;
+    days(g, 3, () => customer().contract !== null);
+    const contract = () => state(g).finance.contracts.find((k) => k.id === customer().contract)!;
+    const rep = g.businessView().reputation;
+    // Nothing delivered, well past the late days after which any other customer cancels.
+    days(g, 150, () => contract().lateDays >= CANCEL_LATE_DAYS + 5);
+    expect(customer().state).not.toBe("churned");
+    expect(contract().end).toBeGreaterThan(g.view().day);
+    expect(g.businessView().reputation).toBeLessThan(rep);
   }, 240_000);
 
   test("a new game has no chapter 6; it waits for the previous chapter; a save with a bad chapter 6 state is refused", () => {

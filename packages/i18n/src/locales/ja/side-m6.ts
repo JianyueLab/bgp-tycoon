@@ -49,6 +49,8 @@ export const sideM6: { readonly [K in keyof typeof en]: string } = {
   "side.ix-transit.done.body": "新しい transit のポートが開通したので、アウトバウンドを戻しました。助けていただきありがとうございました。お約束の {fee, money} はお支払いしました。",
   "side.ix-transit.failed.subject": "別のところで transit を確保しました",
   "side.ix-transit.failed.body": "{day} 日目までに full table が必要でしたが届かなかったので、別のメンバーから transit を買いました。お気になさらず。",
+  "side.ix-transit.broke.subject": "transit を終了します",
+  "side.ix-transit.broke.body": "いただいた transit が {day} 日目より前に止まりました。セッションで full table が届かなくなったか、当社から {prefix4} と {prefix6} 以外も受け入れるようになりました。待てないので別のメンバーから transit を買いました。今回の分はお支払いしません。",
   "side.ix-transit.declined.subject": "承知しました",
   "side.ix-transit.declined.body": "承知しました。ご連絡ありがとうございます。ほかのメンバーに当たってみます。",
   "side.ix-transit.leak.subject": "当社のプレフィックスが漏れています",

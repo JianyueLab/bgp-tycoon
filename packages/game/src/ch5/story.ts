@@ -185,6 +185,11 @@ const ticketed = (s: GameState, id: string | null): boolean => !faultActive(s, i
 export function ch5Trace(s: GameState, dst: IpAddr): void {
   const p = cast5(s);
   if (s.ch5.step !== 1 || !p || !faultActive(s, s.ch5.hijack) || !prefixContains(parsePrefix(p.c.prefix4)!, dst)) return;
+  confirm(s, p);
+}
+
+/** Step 1 done: the hijack is confirmed (by a traceroute, or by its end, which the upstream's fix proves). */
+function confirm(s: GameState, p: IncidentCast): void {
   s.ch5.done.confirm = s.day;
   s.ch5.step = 2;
   const own = s.registry.allocations.map((a) => a.prefix);
@@ -222,6 +227,8 @@ export function ch5Check(s: GameState, net: NetState): void {
   const x = s.ch5;
   const p = cast5(s);
   if (x.step === 0 || x.step === 8 || !p) return;
+  // The hijack ended before anyone traced it (an early ticket, or the victim left): nothing left to trace.
+  if (x.step === 1 && !faultActive(s, x.hijack)) confirm(s, p);
   // Our own more-specifics, at any point until the review.
   if (competing(s, net)) {
     x.competed ??= s.day;

@@ -1,5 +1,7 @@
+import type { ch5 as en } from "../en/ch5.ts";
+
 /** Chapter 5, the big incident (game `ch5/`): story mail, the review form, its grading and guided-mode hints. */
-export const ch5 = {
+export const ch5: { readonly [K in keyof typeof en]: string } = {
   "mail.ch5.time": "第 {day} 天 {time}",
   "mail.ch5.start.subject": "事件：{name} 無法連線 — 全員處理",
   "mail.ch5.start.body": `出問題了，而且不只是我們的問題。
@@ -32,6 +34,7 @@ export const ch5 = {
 這是應急措施。{upstream} 修好劫持後，我們宣告的東西必須撤回：沒有人應該永遠為 {name} 多背兩條路由，而且我們的
 ROA 也不涵蓋它們。`,
   "mail.ch5.cache": "  {name}：{v4} 和 {v6}，埠 {port}",
+  "hint.ch5-rov.cache": "{addr} 埠 {port}",
   "mail.ch5.rov.subject": "Re: 事件 — RPKI 與路由起源驗證",
   "mail.ch5.rov.body": `ROA 已經建好。現在讓我們的路由器用上它們。每個上游都運行一個公開的 RPKI 快取：
 

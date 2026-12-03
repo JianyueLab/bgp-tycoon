@@ -36,6 +36,7 @@ equally specific routes to choose from instead of only the hijacker's.
 It is an emergency measure. Whatever we announce we must withdraw once {upstream} has fixed the hijack: nobody
 should carry two extra routes for {name} for ever, and our ROAs do not cover them.`,
   "mail.ch5.cache": "  {name}: {v4} and {v6}, port {port}",
+  "hint.ch5-rov.cache": "{addr} port {port}",
   "mail.ch5.rov.subject": "Re: Incident — RPKI and route origin validation",
   "mail.ch5.rov.body": `The ROAs are in. Now let our routers use them. Each upstream runs a public RPKI cache:
 

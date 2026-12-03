@@ -109,7 +109,7 @@ DCIM，{dc}（远程协助，每项一张工单）：
   然后：{router} PSU 1 → 供电路 A，PSU 2 → 供电路 B`,
   "hint.city-circuit": `每家运营商的门户都在浏览器书签里。订购一条连接 {home} 与 {dc} 的 10G 电路：初装费立即支付，交付后开始计费。运营商会发来订单邮件和每一端的 LOA，写明 cross-connect 和占用的配线架端口。要有冗余，就再向另一家运营商订一条。`,
   "hint.city-circuit.row": "  {site}：{carrier}，{km} km，{rtt} ms，每月 {monthly, money}，{days} 个工作日",
-  "hint.snippet.city-circuit": `浏览器 → 运营商门户 → 订购 → 10G
+  "hint.snippet.city-circuit": `浏览器 → 运营商门户 → 下单 → 10G
 {rows, lines}`,
   "hint.city-core": `用 LR 光模块把本地的 {home} {homePort} 和第二座城市的 {router} {cityPort}（远程协助）接到电路的配线架端口。两端各配一个 /31 地址，在 {router} 上配置环回地址，在电路上以开销 100 运行 OSPF，并在 {router} 与每台本地路由器的环回地址之间添加 iBGP 会话。运营商交付电路后，"birdc show ospf neighbors" 会显示 Full。`,
   "hint.snippet.city-core": `DCIM：
@@ -135,7 +135,7 @@ DCIM，{dc}（远程协助，每项一张工单）：
   "hint.snippet.city-dual": `邮件：给 {name} 报价，签约后发出 LOA
 DCIM：把 {xcA}（本地）和 {xcB}（第二座城市）送到空闲配线架端口
   光模块 SFP+-10G-LR 插入 {home} {homePort} 和 {router} eth2，各自接到对应 cross-connect 实际落地的端口
-注册机构：把 AS{asn} 加入 {asSet}
+RIR 门户：把 AS{asn} 加入 {asSet}
 
 {homeFiles}
 
@@ -164,5 +164,5 @@ birdc show route for {probe} all
 birdc show route for {prefix} all
 
 工单 → 供应商工单 → {carrier}："Circuit {circuit} down, loss of light at both ends"
-可选：浏览器 → {site} → 订购（第二条不同路由的电路）`,
+可选：浏览器 → {site} → 下单（第二条不同路由的电路）`,
 };

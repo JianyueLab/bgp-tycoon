@@ -135,7 +135,7 @@ DCIM，{dc}（遠端協助，每項一張工單）：
   "hint.snippet.city-dual": `郵件：給 {name} 報價，簽約後寄出 LOA
 DCIM：把 {xcA}（本地）和 {xcB}（第二座城市）送到空閒配線架埠
   光模組 SFP+-10G-LR 插入 {home} {homePort} 和 {router} eth2，各自接到對應 cross-connect 實際落地的埠
-註冊機構：把 AS{asn} 加入 {asSet}
+RIR 入口網站：把 AS{asn} 加入 {asSet}
 
 {homeFiles}
 

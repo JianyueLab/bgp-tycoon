@@ -20,6 +20,15 @@ import type { CarrierSpec, Circuit, CircuitSpeed, CityState } from "./types.ts";
 export const US_PER_KM = 5;
 /** Contract term of a long-haul circuit, months. */
 export const CIRCUIT_TERM_MONTHS = 12;
+/**
+ * Long-haul cross-connects are numbered from here: customers take `10 + n` and dual-homed second legs `600 + n`,
+ * so circuits sit in a range neither reaches.
+ */
+const LH_XC_K = 5000;
+/** The first cross-connect number from `k` on that the datacenters do not use yet: two orders never share one. */
+function freeXc(dc: DcState, id: (j: number) => string, k: number): string {
+  for (let j = k; ; j++) if (!dc.crossConnects.some((x) => x.id === id(j))) return id(j);
+}
 const SPEEDS: readonly { speed: CircuitSpeed; port: PortType; mbps: number }[] = [
   { speed: "10G", port: "SFP+", mbps: 10_000 },
   { speed: "100G", port: "QSFP28", mbps: 100_000 },
@@ -163,8 +172,8 @@ export function orderCircuit(s: GameState, short: string, speed: CircuitSpeed): 
     ordered: s.day,
     dueDay: addWorkingDays(s.day, q.leadDays),
     delivered: null,
-    xcA: xcId(s.names, 40 + k),
-    xcB: cityXcId(city.names, 20 + k),
+    xcA: freeXc(s.dc, (j) => xcId(s.names, LH_XC_K + j), k),
+    xcB: freeXc(s.dc, (j) => cityXcId(city.names, LH_XC_K + j), k),
     contract: contract.id,
     cut: false,
   };

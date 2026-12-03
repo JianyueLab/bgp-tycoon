@@ -181,6 +181,31 @@ describe("chapter 5: the big incident", () => {
     expect(body).toContain("we did not do this: We reject RPKI-invalid routes on every eBGP session");
     expect(body).toContain("this would make things worse: Turn RPKI off again");
   }, 90_000);
+
+  test("a hijack fixed before any traceroute (an early ticket) still moves step 1 on", () => {
+    const { g } = ch4Done();
+    until(g, 1);
+    const p = cast5(state(g))!;
+    g.raiseSupplierTicket(p.u.id, null, `AS${p.hijacker.asn} announces ${halvesText(p.c.prefix4).join(", ")}`);
+    for (let i = 0; i < 6 && state(g).faults.faults.find((f) => f.id === state(g).ch5.hijack)!.state === "active"; i++) g.endDay();
+    expect(state(g).faults.faults.find((f) => f.id === state(g).ch5.hijack)!.state).not.toBe("active");
+    expect(step(g)).toBe(2);
+    expect(state(g).ch5.done.confirm).toBeDefined();
+  }, 90_000);
+
+  test("a save with malformed nested chapter 5 state is refused", () => {
+    const { g } = ch4Done();
+    until(g, 1);
+    const bad = (f: (s: GameState) => void) => {
+      const s = state(g);
+      f(s);
+      return () => decodeState(encodeState(s));
+    };
+    expect(bad((s) => Object.assign(s.ch5.times!, { hijackStart: { day: "x" } }))).toThrow();
+    expect(bad((s) => Object.assign(s.ch5.done, { roa: "yes" }))).toThrow();
+    expect(bad((s) => Object.assign(s.ch5, { review: { grade: "Z" } }))).toThrow();
+    expect(bad((s) => Object.assign(s.ch5, { hijacker: { name: 1 } }))).toThrow();
+  }, 90_000);
 });
 
 describe("chapter 5 references and checks", () => {

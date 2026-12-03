@@ -124,6 +124,18 @@ describe("6. DDoS extortion: blackhole at the upstream or buy scrubbing", () => 
     expect(load(g, st.device!)).toBeLessThan(900);
   });
 
+  test("BLACKHOLE on the customer's whole /24 is not honoured: upstreams discard host routes only", () => {
+    const { g, st, router, customer } = attacked();
+    const conf = g.readFile(router, "/etc/bird/bird.conf")!.replace("filter announce { ", `filter announce { if net = ${customer.prefix4} then bgp_community.add((65535, 666)); `);
+    g.writeFile(router, "/etc/bird/bird.conf", conf);
+    sh(g, router, "birdc configure");
+    expect(sh(g, router, `birdc show route all for ${customer.prefix4} export ${st.device}`)).toContain("\tBGP.community: (65535,666)");
+    expect(blackholedText(state(g), netOf(g), st.device!)).toEqual([]);
+    const u = state(g).names.upstreams.find((x) => x.id === st.device)!;
+    expect(forward(netOf(g), u.remote, parseIp(customer.prefix4.replace(/0\/24$/, "1"))!).outcome).toBe("delivered");
+    expect(story(g, "ddos-extortion").state).toBe("active");
+  });
+
   test("scrubbing from the upstream that carries the flood ends it; from the other upstream it does nothing", () => {
     const { g, st, addr } = attacked();
     const s = state(g);
@@ -161,6 +173,8 @@ describe("6. DDoS extortion: blackhole at the upstream or buy scrubbing", () => 
     d.declineSideStory("ddos-extortion");
     expect(lastSubject(d)).toBe(`I ordered scrubbing from ${state(d).names.upstreams.find((u) => u.id === st.device)!.name}`);
     expect(d.view().cash).toBe(cash - EMERGENCY_SCRUB);
+    const c = state(d).business.customers.find((x) => x.id === st.customer)!;
+    expect(d.scrubbingView().orders).toEqual([{ id: "SCR-0001", upstream: st.device!, prefix: c.prefix4, day: st.day, until: st.deadline }]);
     while (d.view().day <= addWorkingDays(st.day, 3)) d.endDay();
     expect(load(d, st.device!)).toBeLessThan(900);
   });

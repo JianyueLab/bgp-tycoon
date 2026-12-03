@@ -1,5 +1,7 @@
+import type { ch5 as en } from "../en/ch5.ts";
+
 /** Chapter 5, the big incident (game `ch5/`): story mail, the review form, its grading and guided-mode hints. */
-export const ch5 = {
+export const ch5: { readonly [K in keyof typeof en]: string } = {
   "mail.ch5.time": "{day} 日目 {time}",
   "mail.ch5.start.subject": "インシデント：{name} に到達不能 — 全員対応",
   "mail.ch5.start.body": `問題が起きています。しかも当社だけの問題ではありません。
@@ -35,6 +37,7 @@ RIR ポータルで ROA が必要です。当社のアドレス空間（{own, li
 これは緊急措置です。{upstream} がハイジャックを直したら、広告したものは必ず取り下げてください。{name} の余分な 2 経路を
 いつまでも皆に持たせるべきではありませんし、当社の ROA もそれをカバーしていません。`,
   "mail.ch5.cache": "  {name}：{v4} と {v6}、ポート {port}",
+  "hint.ch5-rov.cache": "{addr} ポート {port}",
   "mail.ch5.rov.subject": "Re: インシデント — RPKI と経路の発信元検証",
   "mail.ch5.rov.body": `ROA ができました。次はルーターにそれを使わせます。上流はそれぞれ公開の RPKI キャッシュを運用しています。
 

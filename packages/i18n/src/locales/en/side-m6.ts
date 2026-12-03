@@ -47,6 +47,8 @@ We have set our side to accept everything you send. We would pay {fee, money} fo
   "side.ix-transit.done.body": "Our new transit port is up, so we have moved our outbound traffic back. Thank you for helping us out; our invoice of {fee, money} is paid.",
   "side.ix-transit.failed.subject": "We found transit elsewhere",
   "side.ix-transit.failed.body": "We needed the full table by day {day} and never received it, so we bought transit from another member. No hard feelings.",
+  "side.ix-transit.broke.subject": "We are ending the transit",
+  "side.ix-transit.broke.body": "The transit you gave us stopped before day {day}: our sessions with you no longer carried the full table, or you started accepting more from us than {prefix4} and {prefix6}. We could not wait, so we bought transit from another member and will not pay for this one.",
   "side.ix-transit.declined.subject": "Understood",
   "side.ix-transit.declined.body": "Understood, thanks for letting us know. We will ask another member.",
   "side.ix-transit.leak.subject": "You are leaking our prefixes",

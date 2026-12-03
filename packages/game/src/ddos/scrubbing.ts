@@ -25,6 +25,13 @@ export const scrubbed = (s: GameState, upstream: string, dst: IpAddr): boolean =
 /** IPv4 prefixes that may be protected: the player's own and its live customers'. */
 const protectable = (s: GameState): string[] => [s.names.prefix4, ...s.business.customers.filter((c) => c.state === "live").map((c) => c.prefix4)];
 
+/** Records a scrubbing order from today to `until` with the next order number; billing and mail are the caller's. */
+export function placeScrub(s: GameState, upstream: string, prefix: string, until: number): ScrubOrder {
+  const order: ScrubOrder = { id: `SCR-${String(s.ddos.scrubs.length + 1).padStart(4, "0")}`, upstream, prefix, day: s.day, until };
+  s.ddos.scrubs.push(order);
+  return order;
+}
+
 /** Orders scrubbing of `prefix` from upstream `upstream` (its id) for `SCRUB_DAYS` days; throws when not allowed. */
 export function orderScrubbing(s: GameState, upstream: string, prefix: string): ScrubOrder {
   const u = allUpstreams(s).find((x) => x.id === upstream);
@@ -34,8 +41,7 @@ export function orderScrubbing(s: GameState, upstream: string, prefix: string): 
   const text = formatPrefix(p);
   const running = s.ddos.scrubs.find((o) => o.upstream === upstream && s.day <= o.until && (prefixCovers(parsePrefix(o.prefix)!, p) || prefixCovers(p, parsePrefix(o.prefix)!)));
   if (running) throw new TextError(tx("error.scrub.running", { prefix: running.prefix, until: running.until }));
-  const order: ScrubOrder = { id: `SCR-${String(s.ddos.scrubs.length + 1).padStart(4, "0")}`, upstream, prefix: text, day: s.day, until: s.day + SCRUB_DAYS - 1 };
-  s.ddos.scrubs.push(order);
+  const order = placeScrub(s, upstream, text, s.day + SCRUB_DAYS - 1);
   book(s, tx("ledger.scrub", { id: order.id, name: u.name, prefix: text }), -SCRUB_FEE);
   send(s, { thread: `scrub-${order.id}`, subject: tx("mail.scrub.subject", { id: order.id, prefix: text }), ...byUpstream(s, u, "upstreamNoc", tx("mail.scrub.body", { id: order.id, prefix: text, until: order.until, fee: SCRUB_FEE })) });
   return structuredClone(order);

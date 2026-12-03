@@ -470,10 +470,10 @@ const SIDE_NEEDS: Record<string, readonly ("customer" | "fault" | "device" | "pr
   "ddos-extortion": ["customer", "device", "prefix"],
 };
 
-/** M6: what a story's `choice` may hold: the renewal's answer, who saw a transit leak, how an attack was stopped. */
+/** M6: what a story's `choice` may hold: the renewal's answer, who saw a transit leak (or that it broke), how an attack was stopped. */
 const SIDE_CHOICES: Record<string, (v: string) => boolean> = {
   "competitor-undercut": (v) => v === "match" || v === "improve",
-  "ix-transit": (v) => /^leak:\d+$/.test(v),
+  "ix-transit": (v) => v === "broke" || /^leak:\d+$/.test(v),
   "ddos-extortion": (v) => v === "scrub" || v === "blackhole",
 };
 

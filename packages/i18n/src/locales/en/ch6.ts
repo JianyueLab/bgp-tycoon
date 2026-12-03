@@ -140,7 +140,7 @@ DCIM, {dc} (remote hands, one ticket each):
   "hint.snippet.city-dual": `Mail: quote {name}, then send the LOAs once they sign
 DCIM: deliver {xcA} at home and {xcB} in the second city to free panel ports
   optic SFP+-10G-LR in {home} {homePort} and in {router} eth2, each patched to where its cross-connect landed
-Registry: add AS{asn} to {asSet}
+RIR portal: add AS{asn} to {asSet}
 
 {homeFiles}
 
