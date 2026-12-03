@@ -176,4 +176,8 @@ test("IX portal: apply for a port, then request peering per member; declines sho
   await act(async () => fireEvent.click(within(openRow).getByRole("button", { name: `Request peering from ${open.name}` })));
   expect(ui().getByRole("status").textContent).toBe(`Peering request sent to ${open.name}. They answer by mail within two working days.`);
   await waitFor(() => expect(rows("Members").find((x) => x.firstElementChild!.textContent === open.name)!.textContent).toContain("pending"));
+  // The outcome belongs to that page and day: another section shows none, and with a live port no "need a port" note.
+  await section("Peering requests");
+  expect(ui().queryByRole("status")).toBeNull();
+  expect(ui().queryByText(/you need a port on the exchange/)).toBeNull();
 });

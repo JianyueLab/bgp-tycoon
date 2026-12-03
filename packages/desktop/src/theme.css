@@ -243,7 +243,9 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .app-status { margin: 0; padding: 2px 6px; background: var(--c-face); border-top: 2px solid var(--c-shadow); }
 .app-status.error { color: var(--c-alert); }
 .muted { color: var(--c-shadow); }
-.desktop button.link { border: 0; background: none; padding: 0; color: var(--c-title); text-decoration: underline; cursor: pointer; text-align: left; }
+/* Links look like links: no Win95 bevel, not even while pressed. */
+.desktop button.link, .desktop button.link:active:not(:disabled) { border: 0; background: none; box-shadow: none; padding: 0; min-height: 0; color: var(--c-title); text-decoration: underline; cursor: pointer; text-align: left; }
+.desktop button.link:focus-visible { outline-offset: 1px; }
 .desktop button.link[aria-current="page"] { font-weight: bold; text-decoration: none; color: var(--c-ink); }
 .grid { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
 .grid th, .grid td { padding: 1px 6px; border-bottom: 1px dotted var(--c-shadow); text-align: left; white-space: nowrap; }

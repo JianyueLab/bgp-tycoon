@@ -89,7 +89,8 @@ const WRAPPED_MIN = 60;
 /**
  * Joins hard-wrapped prose lines so the window wraps them at its own width. A line continues the one
  * before when that one was long, both are prose (no column gaps of two spaces), and it starts at the
- * paragraph's or list item's text column. Tables, commands, list items and short lines stay as written.
+ * paragraph's or list item's text column. Tables, commands, indented rows (such as one line per upstream),
+ * list items and short lines stay as written.
  */
 export function reflow(body: string): string {
   const out: string[] = [];
@@ -103,7 +104,8 @@ export function reflow(body: string): string {
     if (prose && !item && indent === cont && lastLen >= WRAPPED_MIN) out[out.length - 1] += ` ${line.slice(indent)}`;
     else {
       out.push(line);
-      cont = !prose ? -1 : item ? item[0].length : indent;
+      // Paragraphs start at column 0; an indented line that is not a list item is a row of its own.
+      cont = !prose ? -1 : item ? item[0].length : indent === 0 ? 0 : -1;
     }
     lastLen = line.length;
   }

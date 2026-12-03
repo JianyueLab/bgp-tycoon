@@ -90,16 +90,17 @@ export function IxPortal({ client, view }: { client: IxClient; view: View | null
   const { data: ix, error, reload } = useLoad(() => client.ixView(), view);
   const dc = useLoad(() => client.dcView(), view).data;
   const [section, setSection] = useState<Section>("Members");
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  // An action's outcome, for the day it happened; another section or another day shows none.
+  const [status, setStatus] = useState<{ text: string; error: boolean; day: number | undefined } | null>(null);
 
   /** Runs a portal action, reporting success or the exchange's refusal. */
   const run = async (done: string, f: () => Promise<unknown>) => {
     try {
       await f();
-      setStatus({ text: done, error: false });
+      setStatus({ text: done, error: false, day: view?.day });
       reload();
     } catch (e) {
-      setStatus({ text: errorText(t, e), error: true });
+      setStatus({ text: errorText(t, e), error: true, day: view?.day });
     }
   };
 
@@ -115,9 +116,9 @@ export function IxPortal({ client, view }: { client: IxClient; view: View | null
       sections={SECTIONS}
       label={(s) => t(SECTION_TEXT[s])}
       section={section}
-      onSection={setSection}
+      onSection={(s) => (setSection(s), setStatus(null))}
     >
-      {status && (
+      {status && status.day === view?.day && (
         <p className={`site-status${status.error ? " error" : ""}`} role="status">
           {status.text}
         </p>
@@ -273,7 +274,7 @@ export function IxPortal({ client, view }: { client: IxClient; view: View | null
                 ))}
               </tbody>
             </table>
-            <p className="muted">{t("ix.requestsNote")}</p>
+            {!live && <p className="muted">{t("ix.requestsNote")}</p>}
           </>
         ))}
     </Site>
