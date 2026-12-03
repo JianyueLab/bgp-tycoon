@@ -1,4 +1,4 @@
-import { afOf, comparePrefix, formatIp, formatPrefix, prefixContains, type Af, type IpAddr, type Route } from "@bgp-tycoon/net";
+import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, prefixContains, type Af, type IpAddr, type Route } from "@bgp-tycoon/net";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import { linkLocal, macOf, type IfaceView } from "./netview.ts";
 
@@ -81,22 +81,117 @@ function routeLine(r: Route, ctx: CommandCtx): string {
   return `${dst}${nh.via === null ? "" : ` via ${formatIp(nh.via)}`} dev ${nh.iface} proto bird metric 32`;
 }
 
-/** `ip [-4|-6] [-br] addr|link|route [show] [dev IFACE]`; changes are refused (configuration lives in networkd and BIRD). */
+/** Whether `addr` belongs to this device (`lo`'s loopback addresses included). */
+function isLocal(ctx: CommandCtx, addr: IpAddr): boolean {
+  return addr === 0x7f000001 || addr === 1n || ctx.net.ifaces().some((v) => v.addrs.some((a) => a.addr === addr));
+}
+
+/** The FIB route the kernel picks for `dst`: the longest matching best route, only those out of `dev` when given. */
+export function routeTo(ctx: CommandCtx, dst: IpAddr, dev: string | null = null): Route | null {
+  let best: Route | null = null;
+  for (const r of ctx.net.routes()) {
+    if (!r.best || afOf(r.prefix.addr) !== afOf(dst) || !prefixContains(r.prefix, dst)) continue;
+    if (dev !== null && !(r.nexthop.kind === "iface" && r.nexthop.iface === dev)) continue;
+    if (!best || r.prefix.len > best.prefix.len) best = r;
+  }
+  return best;
+}
+
+/**
+ * The source address the kernel would choose for packets out of `iface` towards `near` (the gateway or destination):
+ * an address of that interface on the same subnet, else any of its addresses, else any global address on the device.
+ */
+export function sourceFor(ctx: CommandCtx, iface: string, near: IpAddr): IpAddr | null {
+  const af = afOf(near);
+  const views = ctx.net.ifaces();
+  const own = (views.find((v) => v.name === iface)?.addrs ?? []).filter((a) => afOf(a.addr) === af);
+  const pick = own.find((a) => prefixContains({ addr: a.addr, len: a.len }, near)) ?? own[0] ?? views.flatMap((v) => v.addrs).find((a) => afOf(a.addr) === af);
+  return pick?.addr ?? null;
+}
+
+/** `ip route get ADDRESS [from ADDRESS]`, printed the way iproute2 prints the kernel's answer. */
+function routeGet(ctx: CommandCtx, words: string[]): CommandOut {
+  const usage = fail(["Usage: ip route get ADDRESS [from ADDRESS]"]);
+  const [target, fromWord, fromValue, ...extra] = words;
+  if (target === undefined || extra.length > 0 || (fromWord !== undefined && (fromWord !== "from" || fromValue === undefined))) return usage;
+  const dst = parseIp(target);
+  if (dst === null) return fail([`Error: any valid prefix is expected rather than "${target}".`]);
+  const from = fromValue === undefined ? null : parseIp(fromValue);
+  if (fromValue !== undefined && from === null) return fail([`Error: inet address is expected rather than "${fromValue}".`]);
+  const v4 = afOf(dst) === 4;
+  if (from !== null && (afOf(from) !== afOf(dst) || !isLocal(ctx, from))) return fail(["RTNETLINK answers: Invalid argument"]);
+  const d = formatIp(dst);
+  const fromPart = from === null ? (v4 ? "" : " from ::") : ` from ${formatIp(from)}`;
+  if (isLocal(ctx, dst)) {
+    const src = formatIp(from ?? dst);
+    return ok(v4 ? [`local ${d}${fromPart} dev lo src ${src} uid 0`, "    cache <local> "] : [`local ${d}${fromPart} dev lo table local proto kernel src ${src} metric 0 pref medium`]);
+  }
+  const r = routeTo(ctx, dst);
+  if (!r) return fail(["RTNETLINK answers: Network is unreachable"]);
+  const nh = r.nexthop;
+  if (nh.kind !== "iface") {
+    if (v4) return fail([nh.kind === "blackhole" ? "RTNETLINK answers: Invalid argument" : "RTNETLINK answers: No route to host"]);
+    return ok([`${nh.kind} ${d}${fromPart} dev lo proto bird metric 32 pref medium`]);
+  }
+  const src = from ?? sourceFor(ctx, nh.iface, nh.via ?? dst);
+  const via = nh.via === null ? "" : ` via ${formatIp(nh.via)}`;
+  const srcPart = src === null ? "" : ` src ${formatIp(src)}`;
+  if (v4) return ok([`${d}${fromPart}${via} dev ${nh.iface}${from === null ? srcPart : ""} uid 0`, "    cache "]);
+  const direct = r.source === "direct";
+  return ok([`${d}${fromPart}${via} dev ${nh.iface} proto ${direct ? "kernel" : "bird"}${srcPart} metric ${direct ? 256 : 32} pref medium`]);
+}
+
+/** Deterministic counter seed per interface and direction, so `ip -s link` shows steady, plausible numbers. */
+function counterSeed(mac: string, dir: number): number {
+  let h = 0x811c9dc5 ^ dir;
+  for (const ch of mac) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  return h;
+}
+
+/**
+ * `ip -s link` counters in iproute2's layout. A configured interface has passed traffic since boot, and its counters
+ * survive losing carrier; without carrier it counts carrier errors on transmit. Marginal light shows as receive (CRC)
+ * errors. An interface never brought up has counted nothing.
+ */
+function statLines(l: Link): string[] {
+  const counts = (dir: number): [number, number] => {
+    if (!l.view.admin && !l.view.oper) return [0, 0];
+    const h = counterSeed(l.view.mac, l.loopback ? 0 : dir);
+    const packets = 20_000 + (h % 900_000);
+    return [packets * (90 + ((h >>> 20) % 400)), packets];
+  };
+  const [rxBytes, rxPackets] = counts(1);
+  const [txBytes, txPackets] = counts(2);
+  const carrier = l.view.admin && !l.view.oper && !l.loopback ? 1 + (counterSeed(l.view.mac, 3) % 9) : 0;
+  const rxErrors = l.view.marginal ? Math.ceil(rxPackets / 50) + (counterSeed(l.view.mac, 4) % 97) : 0;
+  const row = (values: number[]) => `    ${values.map((v, i) => String(v).padStart([10, 8, 7, 8, 8, 8][i]!)).join("")}`;
+  return [
+    "    RX:  bytes packets errors dropped  missed   mcast",
+    row([rxBytes, rxPackets, rxErrors, 0, 0, 0]),
+    "    TX:  bytes packets errors dropped carrier collsns",
+    row([txBytes, txPackets, carrier, 0, carrier, 0]),
+  ];
+}
+
+/** `ip [-4|-6] [-br] [-s] addr|link|route [show] [dev IFACE]` and `ip route get`; changes are refused (configuration lives in networkd and BIRD). */
 export function ip(args: string[], ctx: CommandCtx): CommandOut {
   let af: Af | null = null;
   let brief = false;
+  let stats = false;
   const rest: string[] = [];
   for (const a of args) {
     if (a === "-4") af = 4;
     else if (a === "-6") af = 6;
     else if (/^-br(i(e(f)?)?)?$/.test(a)) brief = true;
+    else if (/^-s(tat(s|istics)?)?$/.test(a) && rest.length === 0) stats = true;
     else if (a.startsWith("-") && rest.length === 0) return fail([`Option "${a}" is unknown, try "ip -help".`]);
     else rest.push(a);
   }
   const [objWord, actionWord = "show", ...more] = rest;
-  if (objWord === undefined) return fail(["Usage: ip [ -4 | -6 ] [ -brief ] { addr | link | route } [ show [ dev IFACE ] ]"]);
+  if (objWord === undefined) return fail(["Usage: ip [ -4 | -6 ] [ -brief ] [ -s ] { addr | link | route } [ show [ dev IFACE ] ]", "       ip route get ADDRESS [ from ADDRESS ]"]);
   const obj = OBJECTS.find((full) => full.startsWith(objWord));
   if (!obj) return fail([`Object "${objWord}" is unknown, try "ip help".`]);
+  if (obj === "route" && actionWord === "get") return routeGet(ctx, more);
   let dev: string | null = null;
   if (actionWord === "dev") dev = more[0] ?? null;
   else if (["show", "list", "ls", "lst", "sh", "s"].includes(actionWord)) {
@@ -123,5 +218,6 @@ export function ip(args: string[], ctx: CommandCtx): CommandOut {
   const shown = dev === null ? all : all.filter((l) => l.name === dev);
   if (dev !== null && shown.length === 0) return fail([`Device "${dev}" does not exist.`]);
   if (brief) return ok(shown.map((l) => briefLine(l, obj, af)));
-  return ok(shown.flatMap((l) => [...linkLines(l), ...(obj === "address" ? addrLines(l, af) : [])]));
+  // iproute2 prints the counters for `ip -s link` only (`do_link && show_stats` in ipaddress.c).
+  return ok(shown.flatMap((l) => [...linkLines(l), ...(obj === "address" ? addrLines(l, af) : []), ...(stats && obj === "link" ? statLines(l) : [])]));
 }

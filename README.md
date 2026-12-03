@@ -148,7 +148,7 @@ The day after M2 ends, the CTO's mail starts the M3 story:
    announce its prefixes upstream. Billing starts the moment the session is up with both prefixes.
 4. **Visible and invoiced.** The customer confirms, looking glasses see its prefix through your
    upstream, and the first invoice goes out on the first day of the next 28-day month.
-5. **Open play.** Enquiries about weekly (more with a better reputation), fault tickets, renewals
+5. **Open play.** Enquiries about weekly (more with a better reputation), real faults (M5), renewals
    30 days before a contract ends, supplier and PDU maintenance, IX peering requests and the yearly
    RIR fee keep coming. A customer whose session accepts more than its own prefixes eventually
    leaks someone else's prefix: a complaint, a security ticket and a security mark.
@@ -156,10 +156,12 @@ The day after M2 ends, the CTO's mail starts the M3 story:
 **The new apps:**
 
 - **Tickets:** provisioning, fault and security tickets with filters, an SLA countdown in working
-  days (2, 3 or 5 by priority), a provisioning checklist with the customer's link details, and for
-  faults two to four handling options with hints on where to check (terminal, Monitor, portals).
-  The right option resolves the ticket; a wrong one waits a day or two for the customer to report
-  back. Breached tickets cost reputation and SLA credits.
+  days (2, 3 or 5 by priority) and a provisioning checklist with the customer's link details.
+  Fault tickets carry the customer's symptom only (M5): diagnose with Terminal, Monitor and DCIM;
+  the ticket closes once the network shows the problem gone. Faults in an upstream's or a
+  customer's network end when you raise a ticket with them (a wrong guess earns "no fault found",
+  and an upstream charges $150 for it), when you route around them, or days later when they notice
+  themselves. Breached tickets cost reputation and SLA credits.
 - **Browser:** an address bar and bookmarks for three kinds of site. `portal.rir.example`:
   allocations and applications for more IPv4/IPv6 space (3–5 working days, or a request for more
   information), ROAs, `route`/`route6` objects with their RPKI state, and your as-set; changes
@@ -251,6 +253,34 @@ least $N" asks to keep today's cash (rounded down to $10,000) instead of half of
 traffic" is only set when they do not; "No customer outage days" and "Zero security incidents" need two live
 customers.
 
+## What M5 contains
+
+- **A realistic world.** Seeded fictional names that read like real ones: cities, datacenters
+  (`Brennick Harbour DC4`), an IX (`Brennick Internet Exchange (BNIX)`), upstreams, customers, public-looking
+  ASNs and address blocks. A fixed cast (CTO, finance lead, datacenter duty manager, upstream NOC, IX operations,
+  an intern) signs its mail. Everything is fictional.
+- **Real faults.** Once open play runs, a generator changes the simulated network: dirty patches losing light day
+  by day, unplugged patches, failed optics, tripped PDU feeds; upstream session resets, an upstream filter dropping
+  your customer's prefix, congestion inside an upstream; customer routers with the wrong AS, an extra prefix or a
+  smaller MTU; full customer ports; hijacks, route leaks and floods from elsewhere. A fault ticket says only what
+  the customer sees and gets its own mail thread. Diagnose with the Terminal, Monitor and DCIM; the ticket closes
+  when the simulation no longer shows the symptom, however that came about.
+- **Supplier tickets.** When the cause sits with an upstream or a customer, raise a ticket with them from Tickets
+  or under their mail: one open ticket per party, an answer in 1–2 working days, and "no fault found" costs $150
+  (upstream) or goodwill (customer).
+- **Chapter 4: join the IX.** Apply for a port on the IX portal, have the cross-connect delivered and patched in
+  DCIM, bring up route-server sessions with import filters, request bilateral peering (a selective member declines
+  a network this small), prefer peering over transit with local-pref, hold the peering share for five days, and
+  read the finance lead's savings.
+- **Side stories.** "Slow internet" (a customer's new equipment has a smaller MTU: find it with
+  `ping -M do -s`, then match it or tell them), "the intern's change" (a test blackhole left on a router: shell
+  history, `diff -u` against his backup, roll back) and "fibre degrading" (replace the patch before the link
+  goes dark). Each comes by mail, can be declined, and fails at its deadline.
+- **Win95 desktop and vi.** The desktop is a Windows 95 look-alike; `vi`/`vim` opens a full-screen editor inside
+  the terminal tab.
+- **More real commands.** `diff [-u]`, `grep -n`, and `birdc show route export NAME` (what a neighbour receives
+  from you), with GNU and BIRD output and errors.
+
 ## Languages
 
 The game is in English, Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`) and Japanese (`ja`).
@@ -313,7 +343,7 @@ apply it.
 | `packages/i18n` | Locales, message catalogues, the formatter for messages, numbers and money, and the translation glossary |
 | `packages/net` | Vendor-neutral network core: addressing, OSPF, BGP, forwarding, traffic |
 | `packages/persona` | Device personalities: `linux-bird` (shell, networkd, BIRD compiler, birdc) and `vendor-x` (Junos-style CLI, set-format configuration, compiler, show commands) |
-| `packages/game` | World, scenario, mail, day loop, saves; `dc/` cables, optics, power, remote hands; `monitor/` samples and alerts; `registry/` RIR, IRR and ROAs; `finance/` contracts, billing, forecast; `business/` customers, sales, provisioning, tickets, the event generator and the M3 story; `okr/` quarterly objectives; `balance/` scripted players |
+| `packages/game` | World, scenario, mail, day loop, saves; `dc/` cables, optics, power, remote hands; `monitor/` samples and alerts; `registry/` RIR, IRR and ROAs; `finance/` contracts, billing, forecast; `business/` customers, sales, provisioning, tickets, the event generator and the M3 story; `faults/` real faults, their schedule and supplier tickets; `okr/` quarterly objectives; `balance/` scripted players |
 | `packages/manual` | The manual: Markdown pages and their index, search, `man` and `--help` lookups |
 | `packages/desktop` | React desktop app (Vite) and the worker hosting the game |
 

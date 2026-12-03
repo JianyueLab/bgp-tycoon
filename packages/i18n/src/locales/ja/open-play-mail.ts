@@ -22,28 +22,20 @@ export const openPlayMail: { readonly [K in keyof typeof en]: string } = {
   "mail.supplierMaintenance.body": `お世話になっております。
 
 {day} 日目に、貴社 transit ポートの収容ラインカードを交換します。当日はポートが終日停止します。
-トラフィックが別の上流へ切り替わるようにしておいてください。
-
-Upstream {label} NOC`,
+トラフィックが別の上流へ切り替わるようにしておいてください。`,
   "mail.peering.subject": "{name} からの peering 申し込み",
   "mail.peering.body": `お世話になっております。
 
-{name} は City1 IX（インターネットエクスチェンジ）に参加しました。{company} 様と peering（相互接続）させていただきたく存じます。弊社は open peering ポリシーで、route server にも接続しています。詳細は IX ポータルをご覧ください。
-
-{name} Peering`,
+{name} は {ix}（インターネットエクスチェンジ）に参加しました。{company} 様と peering（相互接続）させていただきたく存じます。弊社は open peering ポリシーで、route server にも接続しています。詳細は IX ポータルをご覧ください。`,
   "mail.pduMaintenance.subject": "計画メンテナンス：PDU 給電系統 {feed}（{day} 日目）",
   "mail.pduMaintenance.body": `お世話になっております。
 
 {day} 日目に、{racks, list} の {feed} 系統 PDU を点検します。給電系統 {feed} は終日停止します。
-{feed} 系統のみから給電されている機器は電源が落ちます。
-
-City1 Datacenter NOC`,
+{feed} 系統のみから給電されている機器は電源が落ちます。`,
   "mail.rirAnnual.subject": "年会費と登録情報の確認",
   "mail.rirAnnual.body": `年会費 {fee, money} を請求いたしました。
 
-route object と ROA が広報内容と一致しているかご確認ください。{n, plural, =0 {すべての割り当てに ROA があります。} other {次の割り当てには ROA がありません：{without}。}}
-
-RIR Hostmaster`,
+route object と ROA が広報内容と一致しているかご確認ください。{n, plural, =0 {すべての割り当てに ROA があります。} other {次の割り当てには ROA がありません：{without}。}}`,
   "mail.leak.subject": "AS{playerAsn} 経由での弊社 {prefix} のハイジャック",
   "mail.leak.body": `お世話になっております。
 
@@ -51,9 +43,7 @@ RIR Hostmaster`,
 AS{asn}（{name}）へ送っており、同社が弊社のプレフィックスを貴社に広報しています。顧客からの広報をフィルターし、
 登録済みのプレフィックスだけを受け入れてください。
 
-本件は AS{playerAsn} のセキュリティインシデントとして記録されました。
-
-Upstream {label} NOC`,
+本件は AS{playerAsn} のセキュリティインシデントとして記録されました。`,
   "mail.leakFixed.subject": "誤って {prefix} を広報していました",
   "mail.leakFixed.body": `申し訳ありません。ルーター設定の入力ミスにより、弊社のものではない {prefix} を広報していました。現在は修正済みです。
 

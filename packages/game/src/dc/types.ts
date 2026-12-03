@@ -27,6 +27,8 @@ export interface Rack {
 export interface DcPort {
   name: string;
   optic: OpticId | null;
+  /** M5 fault engine: the optic in this port has failed (no light either way); removing it throws it away. */
+  failed?: true;
 }
 
 export interface DcDevice {
@@ -36,6 +38,8 @@ export interface DcDevice {
   rack: string | null;
   /** Lowest U occupied, 1-based. */
   u: number | null;
+  /** Datacenter whose inventory holds the device while it is out of a rack (after `uninstall`). */
+  site?: string;
   psus: (Feed | null)[];
   ports: DcPort[];
 }
@@ -62,6 +66,8 @@ export interface Cable {
   b: End;
   fibre: Fibre;
   lengthM: number;
+  /** M5 fault engine: extra attenuation from a dirty or damaged patch, in dB; a fresh cable has none. */
+  lossDb?: number;
 }
 
 export interface CrossConnect {

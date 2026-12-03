@@ -11,7 +11,7 @@ topics: bird, bird.conf, include
 ファイルを編集してから `birdc configure` を実行します。BIRD はファイル全体を読み込みます。エラーがあれば、行と列を含むメッセージを 1 つ表示して `/var/log/bird.log` に書き込み、以前の設定で動作を続けます。
 
 ```text
-root@r1:~# birdc configure
+root@br1:~# birdc configure
 BIRD 2.15 ready.
 Reading configuration from /etc/bird/bird.conf
 /etc/bird/bird.conf:12:3 syntax error, unexpected '}'
@@ -41,7 +41,7 @@ Reading configuration from /etc/bird/bird.conf
 
 `include "PATH";` という形の行は、ファイル PATH の内容に置き換えられます。その場所に直接書いたのと同じ扱いです。`{ … }` ブロックの中も含めてどこにでも置けますが、1 行に単独で書く必要があります。前に置けるのはスペースだけです。
 
-- 相対パスの PATH は、それをインクルードするファイルがあるディレクトリが基準です。たとえば `/etc/bird/bird.conf` の中の `include "peers/upstream-a.conf";` は `/etc/bird/peers/upstream-a.conf` を読み込みます。
+- 相対パスの PATH は、それをインクルードするファイルがあるディレクトリが基準です。たとえば `/etc/bird/bird.conf` の中の `include "peers/bit.conf";` は `/etc/bird/peers/bit.conf` を読み込みます。
 - PATH にはワイルドカード `*`（任意の文字列）と `?`（任意の 1 文字）を使えます。どちらも `/` や先頭の `.` にはマッチしません。マッチしたファイルは名前順にインクルードされます。何にもマッチしないパターンはエラーになりません。
 - ワイルドカードを含まない PATH は存在しなければならず、存在しないと設定は `Unable to open included file PATH: No such file or directory` で失敗します。
 - インクルードされたファイルからさらに別のファイルをインクルードできます。深さは `bird.conf` を含めて 8 ファイルまでです。それより深い入れ子や、結果的に自分自身をインクルードするファイルは `Max include depth reached` で失敗します。
@@ -49,27 +49,27 @@ Reading configuration from /etc/bird/bird.conf
 
 ```text
 # /etc/bird/bird.conf
-router id 10.255.0.1;
+router id 185.232.112.1;
 protocol device {}
 include "peers/*.conf";
 
-# /etc/bird/peers/upstream-a.conf
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+# /etc/bird/peers/bit.conf
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export none; };
 }
 ```
 
-このファイルで `local as 64512` の後の `;` が抜けていると、次のようになります。
+このファイルで `local as 207257` の後の `;` が抜けていると、次のようになります。
 
 ```text
-root@r1:~# mkdir /etc/bird/peers
-root@r1:~# vi /etc/bird/peers/upstream-a.conf
-root@r1:~# birdc configure
+root@br1:~# mkdir /etc/bird/peers
+root@br1:~# vi /etc/bird/peers/bit.conf
+root@br1:~# birdc configure
 BIRD 2.15 ready.
 Reading configuration from /etc/bird/bird.conf
-/etc/bird/peers/upstream-a.conf:3:3 syntax error, unexpected 'neighbor', expecting ';'
+/etc/bird/peers/bit.conf:3:3 syntax error, unexpected 'neighbor', expecting ';'
 ```
 
 `birdc configure` は実行時にインクルードされたファイルを読み込み、適用した設定と一緒にそれぞれのコピーを保存します。そのため、インクルードされたファイルを編集しても、次に `birdc configure` を実行するまで何も変わりません。
@@ -77,7 +77,7 @@ Reading configuration from /etc/bird/bird.conf
 ## ルーター ID {#router-id}
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 ```
 
 ルーター ID は、ルーターを識別する IPv4 アドレスです。`router id` がない場合、BIRD は `127.0.0.0/8` を除くいずれかのインターフェース上で最も小さい IPv4 アドレスを使います。それもなければ、設定は `Cannot determine router ID, please configure it manually` で失敗します。インターフェースが変わってもルーター ID が変わらないよう、ループバックアドレスを明示的に設定してください。
@@ -88,17 +88,17 @@ router id 10.255.0.1;
 
 |インターフェース|アドレス|
 |---|---|
-|`lo`|`10.255.0.1/32`、`2001:db8:100::1/128`|
-|`eth1`|`198.51.100.1/31`、`2001:db8:ffff::1/127`（upstream A）|
-|`eth2`|`198.51.100.3/31`、`2001:db8:ffff::3/127`（upstream B）|
-|`eth3`|`10.0.12.0/31`、`fd00:12::/127`（r2 へのリンク）|
+|`lo`|`185.232.112.1/32`、`2a0e:b7c0:100::1/128`|
+|`eth1`|`212.103.28.49/31`、`2a00:9e8:11c::31/127`（upstream A）|
+|`eth2`|`213.187.63.49/31`、`2a03:6f0:13f::31/127`（upstream B）|
+|`eth3`|`10.0.12.0/31`、`fd00:12::/127`（br2 へのリンク）|
 
 ## 完全な例 {#a-complete-example}
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 
-define OWN4 = [ 203.0.113.0/24 ];
+define OWN4 = [ 185.232.112.0/24 ];
 
 protocol device {}
 protocol direct { ipv4; ipv6; interface "lo"; }
@@ -106,7 +106,7 @@ protocol kernel { ipv4 { export all; }; }
 
 protocol static {
   ipv4;
-  route 203.0.113.0/24 blackhole;
+  route 185.232.112.0/24 blackhole;
 }
 
 filter to_upstream {
@@ -114,9 +114,9 @@ filter to_upstream {
   reject;
 }
 
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export filter to_upstream; };
 }
 ```

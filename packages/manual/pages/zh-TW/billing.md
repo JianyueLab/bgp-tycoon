@@ -20,7 +20,7 @@ topics: billing, bill, bankruptcy
 
 ## 範例 {#example}
 
-Upstream A 的合約是 600 Mbps commit，每 Mbps $1.85，burst 為 $2.50。若你在這條鏈路上整個月的 95th 百分位為 640 Mbps，帳單就是 commit 600 × $1.85 = $1,110，加上 burst 40 × $2.50 = $100：共 $1,210。
+BIT 的合約是 600 Mbps commit，每 Mbps $1.85，burst 為 $2.50。若你在這條鏈路上整個月的 95th 百分位為 640 Mbps，帳單就是 commit 600 × $1.85 = $1,110，加上 burst 40 × $2.50 = $100：共 $1,210。
 
 ## 客戶合約 {#customer-contracts}
 

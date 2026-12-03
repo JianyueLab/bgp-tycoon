@@ -22,14 +22,14 @@ In BIRD, mark a client on the reflector with `rr client;`. Clients need no speci
 
 ## Next hop self
 
-A route learned from an upstream has the upstream's link address as its next hop. When r1 passes that route to r2 over iBGP, the next hop stays the same by default, and r2 can only use the route if it can reach that address. Your OSPF does not carry other companies' link networks, so r2 cannot reach it. The route is then unusable on r2.
+A route learned from an upstream has the upstream's link address as its next hop. When br1 passes that route to br2 over iBGP, the next hop stays the same by default, and br2 can only use the route if it can reach that address. Your OSPF does not carry other companies' link networks, so br2 cannot reach it. The route is then unusable on br2.
 
-`next hop self` on the iBGP session makes r1 replace the next hop with its own address. r2 reaches r1's loopback through OSPF, and traffic flows r2 → r1 → upstream. In BIRD it is a channel option:
+`next hop self` on the iBGP session makes br1 replace the next hop with its own address. br2 reaches br1's loopback through OSPF, and traffic flows br2 → br1 → upstream. In BIRD it is a channel option:
 
 ```bird
-protocol bgp r2 {
-  local 10.255.0.1 as 64512;
-  neighbor 10.255.0.2 as 64512;
+protocol bgp br2 {
+  local 185.232.112.1 as 207257;
+  neighbor 185.232.112.2 as 207257;
   ipv4 { import all; export all; next hop self; };
 }
 ```

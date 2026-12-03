@@ -4,7 +4,7 @@ section: vendor-x reference
 order: 1
 topics: vendor-x, vx, junos, configure, commit-confirmed, rollback
 ---
-`vendor-x` 是第二种设备系统，一个 Junos 风格的命令行。[vx-edge](ds-vx-edge.md) 运行的就是它。和其他路由器一样访问它：在[终端](app-terminal.md)标签页中 `ssh r3`。它没有 shell：你用命令修改配置，提交（commit）后才生效。`/var/tmp` 中的文件可以让你在[编辑器](app-editor.md)里编写配置再加载；参见[文件](#files)。
+`vendor-x` 是第二种设备系统，一个 Junos 风格的命令行。[vx-edge](ds-vx-edge.md) 运行的就是它。和其他路由器一样访问它：在[终端](app-terminal.md)标签页中 `ssh cr1`。它没有 shell：你用命令修改配置，提交（commit）后才生效。`/var/tmp` 中的文件可以让你在[编辑器](app-editor.md)里编写配置再加载；参见[文件](#files)。
 
 ## 模式 {#modes}
 
@@ -12,17 +12,17 @@ CLI 有两种模式，提示符会显示你处于哪一种：
 
 |提示符|模式|在其中做什么|
 |---|---|---|
-|`noc@r3>`|操作模式|查看路由器：`show bgp summary`、`show route`、`ping`、`traceroute`|
-|`noc@r3#`|配置模式|修改候选配置并提交|
+|`noc@cr1>`|操作模式|查看路由器：`show bgp summary`、`show route`、`ping`、`traceroute`|
+|`noc@cr1#`|配置模式|修改候选配置并提交|
 
-`configure` 进入配置模式；`exit` 离开。在配置模式下，每条命令之后都有一行显示你在[配置层级](vx-hierarchy.md)中的位置，例如顶层为 `[edit]`，`edit` 之后则是 `[edit protocols bgp group upstream-a]`。
+`configure` 进入配置模式；`exit` 离开。在配置模式下，每条命令之后都有一行显示你在[配置层级](vx-hierarchy.md)中的位置，例如顶层为 `[edit]`，`edit` 之后则是 `[edit protocols bgp group bit]`。
 
 ```text
-noc@r3> configure
+noc@cr1> configure
 Entering configuration mode
 
 [edit]
-noc@r3#
+noc@cr1#
 ```
 
 ## 操作命令 {#operational-commands}
@@ -47,7 +47,7 @@ noc@r3#
 关键字在不产生歧义的前提下可以缩写：`sh bgp sum` 就是 `show bgp summary`。CLI 不认识的单词会在其下方用 `^` 标出：
 
 ```text
-noc@r3> shwo version
+noc@cr1> shwo version
         ^
 unknown command.
 ```
@@ -75,13 +75,13 @@ unknown command.
 
 ```text
 [edit]
-noc@r3# edit protocols bgp group upstream-a
+noc@cr1# edit protocols bgp group bit
 
-[edit protocols bgp group upstream-a]
-noc@r3# set peer-as 64600
+[edit protocols bgp group bit]
+noc@cr1# set peer-as 25834
 
-[edit protocols bgp group upstream-a]
-noc@r3# top
+[edit protocols bgp group bit]
+noc@cr1# top
 ```
 
 ## 候选配置与已提交配置 {#candidate-and-committed-configuration}
@@ -91,8 +91,8 @@ noc@r3# top
 `commit` 会先检查整个候选配置。如果有缺失或错误，它会逐条输出问题及其所属的层级，并且不做任何更改：
 
 ```text
-noc@r3# commit
-[edit protocols bgp group upstream-a] 'peer-as' is required
+noc@cr1# commit
+[edit protocols bgp group bit] 'peer-as' is required
 error: configuration check-out failed
 ```
 
@@ -111,7 +111,7 @@ error: configuration check-out failed
 在行末输入 `?` 可以查看后面能接什么：
 
 ```text
-noc@r3# set protocols bgp group upstream-a type ?
+noc@cr1# set protocols bgp group bit type ?
 Possible completions:
   internal
   external
@@ -124,7 +124,7 @@ Tab 补全命令、关键字和固定取值。上下方向键浏览本次会话�
 层级不允许的 `set` 会被拒绝，并给出层级、出错的单词和预期内容：
 
 ```text
-noc@r3# set protocols bgp grop upstream-a
+noc@cr1# set protocols bgp grop bit
 [edit protocols bgp]
   'grop'
     syntax error, expecting <statement>
@@ -136,20 +136,20 @@ noc@r3# set protocols bgp grop upstream-a
 
 每台 vendor-x 路由器都有一个用于存放配置文件的 `/var/tmp` 目录。不含 `/` 的文件名指的就是那里的文件；其他位置的文件会被拒绝。
 
-- `file edit r3.set` 在同一标签页的[编辑器](app-editor.md)中以 vendor-x 高亮打开该文件。用 `:w`（或 Ctrl+S）保存，再用 `:q` 退出，回到 CLI。
-- `load set r3.set`（配置模式）逐行读取文件。每行是一条从层级顶层开始的 `set` 或 `delete` 命令；空行和以 `#` 开头的行会被跳过。只要有一行出错，就什么都不加载，错误信息会指出是哪一行。之后用 `show | compare` 查看结果，再 `commit`。
-- `save r3.set` 把候选配置以 `set` 命令形式写入文件：作为下次编辑的起点。
-- `file show r3.set` 输出文件内容，`file list` 列出所有文件。
+- `file edit cr1.set` 在同一标签页的[编辑器](app-editor.md)中以 vendor-x 高亮打开该文件。用 `:w`（或 Ctrl+S）保存，再用 `:q` 退出，回到 CLI。
+- `load set cr1.set`（配置模式）逐行读取文件。每行是一条从层级顶层开始的 `set` 或 `delete` 命令；空行和以 `#` 开头的行会被跳过。只要有一行出错，就什么都不加载，错误信息会指出是哪一行。之后用 `show | compare` 查看结果，再 `commit`。
+- `save cr1.set` 把候选配置以 `set` 命令形式写入文件：作为下次编辑的起点。
+- `file show cr1.set` 输出文件内容，`file list` 列出所有文件。
 
 ```text
-noc@r3> file edit r3.set
-noc@r3> configure
+noc@cr1> file edit cr1.set
+noc@cr1> configure
 Entering configuration mode
 
 [edit]
-noc@r3# load set r3.set
+noc@cr1# load set cr1.set
 load complete
 
 [edit]
-noc@r3# show | compare
+noc@cr1# show | compare
 ```

@@ -7,7 +7,7 @@ import { tx, type Text } from "@bgp-tycoon/i18n";
 import type { NetState } from "@bgp-tycoon/net";
 import { MONTH_DAYS, streamRand } from "../calendar.ts";
 import { adjustReputation } from "../business/tickets.ts";
-import { cto, send } from "../mail.ts";
+import { fromCto, send } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import { progressText, snapshot, TEMPLATE_BY_ID, TEMPLATES } from "./templates.ts";
 import type { Grade, GradedQuarter, OkrResult, OkrState } from "./types.ts";
@@ -60,9 +60,8 @@ function grade(s: GameState, net: NetState): GradedQuarter {
   const rep = Math.round(fx.reputation * 100);
   send(s, {
     thread: `okr-q${q.quarter}`,
-    from: cto(s),
     subject: tx("mail.okr.grade.subject", { quarter: q.quarter, grade: g }),
-    body: tx("mail.okr.grade.body", {
+    ...fromCto(s, tx("mail.okr.grade.body", {
       quarter: q.quarter,
       results: results.map((r) => tx("mail.okr.grade.result", { mark: r.done ? "x" : " ", title: r.title, progress: progressText(r) })),
       grade: g,
@@ -72,7 +71,7 @@ function grade(s: GameState, net: NetState): GradedQuarter {
       cash: Math.abs(fx.cash),
       rep: rep > 0 ? "rises" : rep < 0 ? "falls" : "same",
       points: Math.abs(rep),
-    }),
+    })),
   });
   return graded;
 }
@@ -97,9 +96,8 @@ function issue(s: GameState, quarter: number): void {
   s.okr.current = { quarter, start, end: start + QUARTER_DAYS - 1, objectives, snapshot: snapshot(s), level3Hints: 0 };
   send(s, {
     thread: `okr-q${quarter}`,
-    from: cto(s),
     subject: tx("mail.okr.issue.subject", { quarter }),
-    body: tx("mail.okr.issue.body", { quarter, start, end: start + QUARTER_DAYS - 1, objectives: objectives.map((o, i) => tx("mail.okr.issue.objective", { n: i + 1, title: o.title })), a: GRADE_EFFECTS.A.cash, b: GRADE_EFFECTS.B.cash, d: -GRADE_EFFECTS.D.cash }),
+    ...fromCto(s, tx("mail.okr.issue.body", { quarter, start, end: start + QUARTER_DAYS - 1, objectives: objectives.map((o, i) => tx("mail.okr.issue.objective", { n: i + 1, title: o.title })), a: GRADE_EFFECTS.A.cash, b: GRADE_EFFECTS.B.cash, d: -GRADE_EFFECTS.D.cash })),
   });
 }
 

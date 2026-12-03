@@ -38,4 +38,4 @@ The filters are rebuilt the moment you change an object, so the effect on the ne
 
 ## Example
 
-You hold `203.0.113.0/24` and are approved for `172.20.0.0/24`. Your upstreams accept `203.0.113.0/24` from day one, but drop `172.20.0.0/24` until you create a `route` object for it with origin AS64512. A ROA for `172.20.0.0/24` with origin AS64512 and maximum length 24 makes it RPKI valid.
+You hold `185.232.112.0/24` and are approved for `172.20.0.0/24`. Your upstreams accept `185.232.112.0/24` from day one, but drop `172.20.0.0/24` until you create a `route` object for it with origin AS207257. A ROA for `172.20.0.0/24` with origin AS207257 and maximum length 24 makes it RPKI valid.

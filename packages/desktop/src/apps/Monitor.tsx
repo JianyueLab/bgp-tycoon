@@ -1,6 +1,7 @@
 import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useState } from "react";
-import type { Alert, Client, Sample } from "../rpc.ts";
+import type { Alert, Client, Sample, TodoLink } from "../rpc.ts";
+import { AddTodoButton } from "./Todo.tsx";
 import { errorText, useLoad } from "./useLoad.ts";
 import { useT, type Translator } from "../i18n.tsx";
 
@@ -28,7 +29,7 @@ export function percentile95(values: readonly number[]): number {
 /** `dev:iface` → `dev iface`. */
 const portText = (p: string) => p.replace(/:(?=[^:]*$)/, " ");
 const linkText = (key: string) => key.split("|").map(portText).join(" ↔ ");
-/** `bgp:r1:upstream_b` → `r1 BGP upstream_b`; `ospf:r1:eth3:v2` → `r1 OSPFv2 eth3`. */
+/** `bgp:br1.hal1:cft` → `br1.hal1 BGP cft`; `ospf:br1.hal1:eth3:v2` → `br1.hal1 OSPFv2 eth3`. */
 function sessionText(key: string): string {
   const [type, dev, name, v] = key.split(":");
   return type === "bgp" ? `${dev} BGP ${name}` : `${dev} OSPF${v ?? ""} ${name}`;
@@ -126,19 +127,38 @@ const TAB_TEXT: Record<Tab, MessageKey> = { Alerts: "monitorApp.tab.alerts", Tra
 
 /**
  * Monitor app: alerts with acknowledge, traffic charts with the 95th percentile, sessions, rack power and optical power.
- * `device` (the Map's Monitor action) opens on Traffic with links and sessions of that device only; a new `nav` applies it again.
+ * `device` (the Map's Monitor action) opens on Traffic with links and sessions of that device only; `alert` (a todo's
+ * link) opens on Alerts with that alert marked; a new `nav` applies them again.
  */
-export function Monitor({ client, view, device, nav }: { client: Pick<Client, "monitorView" | "ackAlert">; view: unknown; device?: string | undefined; nav?: string | undefined }) {
+export function Monitor({
+  client,
+  view,
+  device,
+  alert,
+  nav,
+  onAddTodo,
+}: {
+  client: Pick<Client, "monitorView" | "ackAlert">;
+  view: unknown;
+  device?: string | undefined;
+  alert?: string | undefined;
+  nav?: string | undefined;
+  /** Adds a todo linking back to an alert (its "Add to todo" button). */
+  onAddTodo?: (text: string, link: TodoLink) => Promise<unknown>;
+}) {
   const tr = useT();
   const { data, error } = useLoad(() => client.monitorView(), view);
   const [tab, setTab] = useState<Tab>(device ? "Traffic" : "Alerts");
   const [ackError, setAckError] = useState<string | null>(null);
   const [only, setOnly] = useState(device ?? null);
+  const [marked, setMarked] = useState(alert ?? null);
   const [applied, setApplied] = useState(nav);
   if (nav !== applied) {
     setApplied(nav);
     setOnly(device ?? null);
+    setMarked(alert ?? null);
     if (device) setTab("Traffic");
+    if (alert) setTab("Alerts");
   }
   const samples = data?.samples ?? [];
   const latest = samples.at(-1);
@@ -205,7 +225,7 @@ export function Monitor({ client, view, device, nav }: { client: Pick<Client, "m
               </thead>
               <tbody>
                 {sorted.map((a) => (
-                  <tr key={a.id} className={`alert ${a.state}${a.severity === "critical" && a.state !== "resolved" ? " critical" : ""}`}>
+                  <tr key={a.id} className={`alert ${a.state}${a.severity === "critical" && a.state !== "resolved" ? " critical" : ""}${a.id === marked ? " selected" : ""}`}>
                     <td>{tr("monitorApp.severityValue", { severity: a.severity })}</td>
                     <td>{tr(RULE_NAMES[a.rule])}</td>
                     <td>{targetText(tr, a)}</td>
@@ -218,6 +238,7 @@ export function Monitor({ client, view, device, nav }: { client: Pick<Client, "m
                           {tr("monitorApp.ack")}
                         </button>
                       )}
+                      {onAddTodo && a.state !== "resolved" && <AddTodoButton onAdd={() => onAddTodo(`${tr(RULE_NAMES[a.rule])}: ${targetText(tr, a)}`, { kind: "alert", id: a.id })} />}
                     </td>
                   </tr>
                 ))}

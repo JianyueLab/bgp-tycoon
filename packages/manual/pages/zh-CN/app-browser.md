@@ -9,8 +9,8 @@ topics: browser, portal
 |地址|网站|
 |---|---|
 |`portal.rir.example`|你所在的区域互联网注册管理机构（RIR）：地址、ROA 和 IRR 对象|
-|`portal.upstream-a.net`、`portal.upstream-b.net`|你的 transit（上游互联网接入）供应商的客户门户|
-|`my.city1-ix.net`|City1-IX 成员门户|
+|`portal.bastion-transit.net`、`portal.contfibre-transit.net`|你的 transit（上游互联网接入）供应商的客户门户|
+|`my.amix.net`|AMIX 成员门户|
 
 每个网站都有自己的栏目，列在页头下方。
 

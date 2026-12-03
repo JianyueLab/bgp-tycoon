@@ -11,6 +11,8 @@ import {
   type BgpSession,
   type Interface,
   type IpAddr,
+  type LargeCommunity,
+  type LargeCommunityPattern,
   type Match,
   type OspfInstance,
   type Policy,
@@ -39,6 +41,8 @@ export interface ProtocolInfo {
   proto: "Device" | "Direct" | "Kernel" | "Static" | "OSPF" | "BGP";
   /** OSPF version; `null` for other protocols. */
   version: 2 | 3 | null;
+  /** Static protocols: the routes they installed, so `birdc show route` names the right protocol. */
+  nets?: Prefix[];
 }
 
 /** The routing half of a `RunningConfig`, plus the protocol list for `birdc show protocols`. */
@@ -117,7 +121,7 @@ function clauseKinds(clause: Clause): Set<AttrKind> {
   const out = new Set<AttrKind>();
   for (const m of clause) {
     if (m.kind === "asPath") out.add("path");
-    else if (m.kind === "community") out.add("comm");
+    else if (m.kind === "community" || m.kind === "largeCommunity") out.add("comm");
   }
   return out;
 }
@@ -253,18 +257,26 @@ class Compiler {
     return out;
   }
 
-  pairs(set: PairSet): [number, number][] {
+  /** The entries of a community set: `(a, b)` when `!large`, `(a, b, c)` when `large`; `*` only where `wildcard`. */
+  communityEntries(set: PairSet, large: boolean, wildcard: boolean): (number | null)[][] {
     if (set.k === "sym") {
       const v = this.define(set.name, set.pos);
       if (v.k !== "pairSet") fail(set.pos, `Community expected, '${set.name}' is not a community`);
-      return this.pairs({ k: "pairs", pairs: (v as Value & { k: "pairSet" }).pairs, pos: set.pos });
+      return this.communityEntries({ k: "pairs", pairs: (v as Value & { k: "pairSet" }).pairs, pos: set.pos }, large, wildcard);
     }
     return set.pairs.map((p) => {
-      const a = this.num(p.a);
-      const b = this.num(p.b);
-      if (a > 0xffff || b > 0xffff) fail(p.pos, `Community value out of range: (${a},${b})`);
-      return [a, b];
+      if (p.nums.length !== (large ? 3 : 2)) fail(p.pos, large ? "Large community expected: (ASN, data1, data2)" : "Community expected: (ASN, value); use bgp_large_community for (a, b, c)");
+      if (!wildcard && p.nums.includes(null)) fail(p.pos, "Wildcard '*' is only allowed when matching");
+      if (!large && p.nums.includes(null)) unsupported(p.pos, "community wildcards", "use a large community set, or list the values");
+      const nums = p.nums.map((e) => (e === null ? null : this.num(e)));
+      const max = large ? 0xffffffff : 0xffff;
+      if (nums.some((n) => n !== null && n > max)) fail(p.pos, large ? `Large community value out of range: (${nums.join(",")})` : `Community value out of range: (${nums.join(",")}); a 32-bit AS number needs bgp_large_community`);
+      return nums;
     });
+  }
+
+  pairs(set: PairSet): [number, number][] {
+    return this.communityEntries(set, false, false) as [number, number][];
   }
 
   path(pattern: PathTok[] | { name: string; pos: Pos }): AsPathToken[] {
@@ -325,7 +337,9 @@ class Compiler {
       case "path":
         return [[{ kind: "asPath", pattern: this.path(c.pattern), negate: c.negate !== neg }]];
       case "comm":
-        return [[{ kind: "community", values: this.pairs(c.set), negate: c.negate !== neg }]];
+        return c.large
+          ? [[{ kind: "largeCommunity", values: this.communityEntries(c.set, true, true) as LargeCommunityPattern[], negate: c.negate !== neg }]]
+          : [[{ kind: "community", values: this.pairs(c.set), negate: c.negate !== neg }]];
       case "source": {
         const list = c.sources.map((s) => {
           const src = lookup(RTS, s.name);
@@ -391,7 +405,7 @@ class Compiler {
         out.push({ match: clause, actions: action ? [action] : [], terminal });
       }
       if (action?.kind === "prepend") track.changed.add("path");
-      if (action?.kind === "communityAdd" || action?.kind === "communityDelete") track.changed.add("comm");
+      if (action?.kind === "communityAdd" || action?.kind === "communityDelete" || action?.kind === "largeCommunityAdd" || action?.kind === "largeCommunityDelete") track.changed.add("comm");
     };
     /**
      * Compiles a nested block under `sub`. Tests `sub` shares with `clause` are stale for what this block changed so
@@ -416,7 +430,8 @@ class Compiler {
           push({ kind: "prepend", asn: this.asn(s.asn), count: 1 }, null, s.pos);
           break;
         case "comm":
-          for (const value of this.pairs(s.set)) push({ kind: s.op === "add" ? "communityAdd" : "communityDelete", value }, null, s.pos);
+          if (s.large) for (const value of this.communityEntries(s.set, true, false) as LargeCommunity[]) push({ kind: s.op === "add" ? "largeCommunityAdd" : "largeCommunityDelete", value }, null, s.pos);
+          else for (const value of this.pairs(s.set)) push({ kind: s.op === "add" ? "communityAdd" : "communityDelete", value }, null, s.pos);
           break;
         case "return":
           return unsupported(s.pos, "return outside a function that returns a value");
@@ -648,6 +663,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): BirdConfig {
               }
               if (imports.get(af) === "none") continue;
               statics.push({ net, via, blackhole: it.kind === "blackhole" });
+              (protocols.at(-1)!.nets ??= []).push(net);
               addOrigin(net);
             }
             break;
@@ -713,6 +729,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   let neighbor: (ProtoItem & { k: "neighbor" }) | null = null;
   let multihop: boolean | null = null;
   let rrClient = false;
+  let rsClient = false;
   for (const it of items) {
     if (it.k === "local") {
       if (it.as) localAs = c.asn(it.as);
@@ -721,6 +738,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
     else if (it.k === "source") source = c.ip(it.addr);
     else if (it.k === "multihop") multihop = it.on;
     else if (it.k === "rrClient") rrClient = it.on;
+    else if (it.k === "rsClient") rsClient = it.on;
   }
   const pos = s.namePos;
   if (localAs === null) return fail(pos, "Local AS number must be set");
@@ -733,6 +751,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   else return fail(neighbor.pos, "Remote AS number must be set");
   const ebgp = peerAs !== localAs;
   if (rrClient && ebgp) fail(pos, "Only internal neighbor can be RR client");
+  if (rsClient && !ebgp) fail(pos, "Only external neighbor can be RS client");
   if (source !== null && afOf(source) !== afOf(peer)) fail(pos, `Source address ${formatIp(source)} does not match the neighbor address family`);
   const families: BgpSession["families"] = [];
   const list: [4 | 6, ChannelSettings | null][] = channels.size > 0 ? [...channels] : [[afOf(peer), null]];
@@ -754,6 +773,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
       source,
       multihop: multihop ?? !ebgp,
       rrClient,
+      ...(rsClient && { rsClient: true as const }),
       families,
     },
   };

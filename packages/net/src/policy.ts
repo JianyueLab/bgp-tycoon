@@ -1,4 +1,4 @@
-import type { Action, AsPathPattern, Match, Policy } from "./config.ts";
+import type { Action, AsPathPattern, LargeCommunity, Match, Policy } from "./config.ts";
 import { prefixRangeMatches, type Prefix } from "./ip.ts";
 import type { BgpAttrs, RouteSource } from "./route.ts";
 
@@ -32,10 +32,14 @@ function matches(m: Match, r: PolicyRoute): boolean {
       return matchAsPath(m.pattern, r.attrs.asPath) !== m.negate;
     case "community":
       return m.values.some(([a, b]) => r.attrs.communities.some(([x, y]) => x === a && y === b)) !== m.negate;
+    case "largeCommunity":
+      return m.values.some((p) => r.attrs.largeCommunities.some((c) => p.every((v, i) => v === null || v === c[i]))) !== m.negate;
     case "source":
       return r.source === m.source;
   }
 }
+
+const sameLarge = (a: LargeCommunity, b: LargeCommunity): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
 function apply(a: Action, attrs: BgpAttrs): void {
   switch (a.kind) {
@@ -53,6 +57,12 @@ function apply(a: Action, attrs: BgpAttrs): void {
       return;
     case "communityDelete":
       attrs.communities = attrs.communities.filter(([x, y]) => x !== a.value[0] || y !== a.value[1]);
+      return;
+    case "largeCommunityAdd":
+      if (!attrs.largeCommunities.some((c) => sameLarge(c, a.value))) attrs.largeCommunities = [...attrs.largeCommunities, [...a.value]];
+      return;
+    case "largeCommunityDelete":
+      attrs.largeCommunities = attrs.largeCommunities.filter((c) => !sameLarge(c, a.value));
       return;
   }
 }

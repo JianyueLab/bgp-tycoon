@@ -1,3 +1,4 @@
+import type { LargeCommunity } from "./config.ts";
 import type { IpAddr, Prefix } from "./ip.ts";
 
 export type RouteSource = "direct" | "static" | "ospf" | "bgp";
@@ -16,6 +17,7 @@ export interface BgpAttrs {
   localPref: number;
   med: number | null;
   communities: [number, number][];
+  largeCommunities: LargeCommunity[];
   /** BGP NEXT_HOP as received (after import). */
   nextHop: IpAddr | null;
   /** Route reflection: router id of the originating iBGP speaker. */

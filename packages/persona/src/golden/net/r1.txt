@@ -140,7 +140,7 @@ Table master4:
 Table master6:
 2000::/4             unicast [upstream_a6 00:00:00] * (100) [AS64600?]
 	via 2001:db8:ffff:: on eth1
-2001:db8:100::/48    blackhole [static1 00:00:00] * (200)
+2001:db8:100::/48    blackhole [static6 00:00:00] * (200)
 2001:db8:100::1/128  unicast [direct1 00:00:00] * (240)
 	dev lo
 2001:db8:aaaa::/48   unicast [upstream_a6 00:00:00] * (100) [AS64600?]
@@ -236,3 +236,53 @@ HOST: r1.city1            Loss%   Snt   Last   Avg  Best  Wrst StDev
   3.|-- 100.64.2.1         0.0%    10  11.5  11.4  11.1  11.7   0.2
   4.|-- 192.0.2.1          0.0%    10  13.8  13.5  13.1  13.8   0.2
 @ {"kind":"trace","dst":"192.0.2.1","reached":true}
+$ ip route get 192.0.2.1
+192.0.2.1 via 198.51.100.0 dev eth1 src 198.51.100.1 uid 0
+    cache 
+$ ip route get 10.0.0.1
+10.0.0.1 dev eth2 src 10.0.0.0 uid 0
+    cache 
+$ ip route get 203.0.113.1
+local 203.0.113.1 dev lo src 203.0.113.1 uid 0
+    cache <local> 
+$ ip route get 198.18.0.1
+RTNETLINK answers: Network is unreachable
+$ ip route get 192.0.2.1 from 10.0.0.0
+192.0.2.1 from 10.0.0.0 via 198.51.100.0 dev eth1 uid 0
+    cache 
+$ ip -6 route get 2001:db8:aaaa::1
+2001:db8:aaaa::1 from :: via 2001:db8:ffff:: dev eth1 proto bird src 2001:db8:ffff::1 metric 32 pref medium
+$ ip -s link show dev eth1
+2: eth1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    link/ether 52:54:00:00:01:01 brd ff:ff:ff:ff:ff:ff
+    RX:  bytes packets errors dropped  missed   mcast
+     159932500  492100      0       0       0       0
+    TX:  bytes packets errors dropped carrier collsns
+     170325215  355585      0       0       0       0
+$ ip -s link show eth2
+3: eth2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    link/ether 52:54:00:00:01:02 brd ff:ff:ff:ff:ff:ff
+    RX:  bytes packets errors dropped  missed   mcast
+     158508961  424957      0       0       0       0
+    TX:  bytes packets errors dropped carrier collsns
+     182195768  422728      0       0       0       0
+$ ping -c 1 -I eth1 192.0.2.1
+PING 192.0.2.1 (192.0.2.1) from 198.51.100.1 eth1: 56(84) bytes of data.
+64 bytes from 192.0.2.1: icmp_seq=1 ttl=61 time=13.1 ms
+
+--- 192.0.2.1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 13.079/13.079/13.079/0.000 ms
+$ ping -c 1 -I 203.0.113.1 192.0.2.1
+PING 192.0.2.1 (192.0.2.1) from 203.0.113.1 : 56(84) bytes of data.
+64 bytes from 192.0.2.1: icmp_seq=1 ttl=61 time=13.1 ms
+
+--- 192.0.2.1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 13.079/13.079/13.079/0.000 ms
+$ ping -c 1 -I eth3 192.0.2.1
+ping: connect: Network is unreachable
+$ ping -c 1 -I eth9 192.0.2.1
+ping: SO_BINDTODEVICE eth9: No such device
+$ ping -c 1 -I 192.0.2.99 192.0.2.1
+ping: bind: Cannot assign requested address

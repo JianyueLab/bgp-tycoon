@@ -1,7 +1,8 @@
 import type { Locale, Text } from "@bgp-tycoon/i18n";
 import { page, resolveLink } from "@bgp-tycoon/manual";
-import { useLayoutEffect, useRef, useState } from "react";
-import type { Client, HintView, MailView } from "../rpc.ts";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Client, HintView, MailView, TodoLink } from "../rpc.ts";
+import { AddTodoButton } from "./Todo.tsx";
 import { MailActions, type ActionClient } from "./MailActions.tsx";
 import { useLoad } from "./useLoad.ts";
 import { useT } from "../i18n.tsx";
@@ -89,7 +90,8 @@ const WRAPPED_MIN = 60;
 /**
  * Joins hard-wrapped prose lines so the window wraps them at its own width. A line continues the one
  * before when that one was long, both are prose (no column gaps of two spaces), and it starts at the
- * paragraph's or list item's text column. Tables, commands, list items and short lines stay as written.
+ * paragraph's or list item's text column. Tables, commands, indented rows (such as one line per upstream),
+ * list items and short lines stay as written.
  */
 export function reflow(body: string): string {
   const out: string[] = [];
@@ -103,7 +105,8 @@ export function reflow(body: string): string {
     if (prose && !item && indent === cont && lastLen >= WRAPPED_MIN) out[out.length - 1] += ` ${line.slice(indent)}`;
     else {
       out.push(line);
-      cont = !prose ? -1 : item ? item[0].length : indent;
+      // Paragraphs start at column 0; an indented line that is not a list item is a row of its own.
+      cont = !prose ? -1 : item ? item[0].length : indent === 0 ? 0 : -1;
     }
     lastLen = line.length;
   }
@@ -121,6 +124,9 @@ export function Mail({
   onOpenTicket = () => {},
   onHint,
   onManual = () => {},
+  onAddTodo,
+  message,
+  nav,
 }: {
   mail: readonly MailView[];
   onRead: (id: string) => void;
@@ -130,6 +136,11 @@ export function Mail({
   onHint?: (mailId: string) => void;
   /** Opens a manual link (`slug.md#anchor`). */
   onManual?: (href: string) => void;
+  /** Adds a todo linking back to a message (its "Add to todo" button). */
+  onAddTodo?: (text: string, link: TodoLink) => Promise<unknown>;
+  /** A message to open (a todo's link); a new `nav` opens it again. */
+  message?: string | undefined;
+  nav?: string | undefined;
 }) {
   const tr = useT();
   const biz = useLoad(() => (client ? client.businessView() : Promise.resolve(null)), mail).data;
@@ -154,6 +165,18 @@ export function Mail({
     const el = focus ? pane?.querySelector(`[data-mail="${focus}"]`) : null;
     if (pane && el) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
   }, [selected, focus]);
+
+  // Opens the thread of `message` once per `nav`, as soon as the message is in the list.
+  const shown = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!message || shown.current === nav) return;
+    const t = list.find((x) => x.messages.some((m) => m.id === message));
+    if (!t) return;
+    shown.current = nav;
+    setSelected(t.id);
+    setFocus(message);
+    for (const m of t.messages) if (!m.read) onRead(m.id);
+  });
 
   return (
     <div className="mail">
@@ -186,6 +209,11 @@ export function Mail({
               <pre>{reflow(tr.text(m.body))}</pre>
               {m.action && client && <MailActions action={m.action} day={m.day} biz={biz} contracts={contracts} client={client} onOpenTicket={onOpenTicket} />}
               {m.hint && onHint && <MailHint hint={m.hint} onReveal={() => onHint(m.id)} onManual={onManual} />}
+              {onAddTodo && (
+                <p className="mail-todo">
+                  <AddTodoButton onAdd={() => onAddTodo(tr.text(m.subject), { kind: "mail", id: m.id })} />
+                </p>
+              )}
             </article>
           ))
         ) : (

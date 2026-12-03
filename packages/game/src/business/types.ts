@@ -35,6 +35,8 @@ export interface Customer {
   misannounce: string | null;
   /** Sum of the reputation changes this customer caused. */
   reputationEffect: number;
+  /** The MTU the customer's router keeps on our link once the player matched ours to it (a customer-mtu fault); absent: 1500. */
+  mtu?: number;
 }
 
 export type EnquiryState = "open" | "quoted" | "countered" | "accepted" | "declined" | "expired";
@@ -61,14 +63,6 @@ export type TicketType = "provisioning" | "fault" | "security";
 export type Priority = "low" | "normal" | "high";
 export type TicketState = "open" | "waiting" | "resolved";
 
-export interface TicketOption {
-  id: string;
-  label: Text;
-  /** Where to look to tell whether this is the right thing to do. */
-  hint: Text;
-  tried: boolean;
-}
-
 export interface ServiceTicket {
   /** `T-<n>`. */
   id: string;
@@ -84,10 +78,9 @@ export interface ServiceTicket {
   state: TicketState;
   breached: boolean;
   resolvedDay: number | null;
-  /** Fault template id; null for provisioning and security tickets. */
-  template: string | null;
-  options: TicketOption[];
-  /** Waiting after a wrong option: the day the customer reports back. */
+  /** The fault (`F-<n>`) whose symptom opened this ticket; null for provisioning and security tickets. */
+  fault: string | null;
+  /** Waiting on a supplier or customer ticket: the day they answer. */
   waitUntil: number | null;
   log: { day: number; text: Text }[];
 }

@@ -12,6 +12,8 @@ export interface SyntheticHop {
 export interface NetViewOptions {
   /** Per device id: routers shown (in order) just before the device, e.g. an upstream's path to its remote Internet. */
   synthetic?: Readonly<Record<string, readonly SyntheticHop[]>>;
+  /** This device's interfaces whose received light is barely above the optic's sensitivity: frames arrive damaged. */
+  marginal?: ReadonlySet<string>;
 }
 
 /** `birdc show protocols` detail for a session that is not Established. */
@@ -86,12 +88,14 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
       if (t.outcome === "blackhole" || t.outcome === "delivered" || end.addr === null) hops.pop();
       return { outcome: "timeout", hops };
     }
-    return { outcome: t.outcome === "delivered" ? "reached" : "unreachable", hops };
+    const mtuOf = (d: string, iface: string | null) => net.ifaceState.get(d)?.find((x) => x.name === iface)?.mtu ?? 1500;
+    const mtus = t.hops.slice(0, -1).map((h, i) => ({ egress: mtuOf(h.dev, h.outIface), ingress: mtuOf(t.hops[i + 1]!.dev, t.hops[i + 1]!.inIface), from: h.addr }));
+    return { outcome: t.outcome === "delivered" ? "reached" : "unreachable", hops, mtus };
   }
 
   return {
     ifaces: (): IfaceView[] =>
-      (net.ifaceState.get(dev) ?? []).map((i) => ({ name: i.name, admin: i.admin, oper: i.oper, mtu: i.mtu, addrs: i.addrs, mac: macFor(dev, i.name) })),
+      (net.ifaceState.get(dev) ?? []).map((i) => ({ name: i.name, admin: i.admin, oper: i.oper, mtu: i.mtu, addrs: i.addrs, mac: macFor(dev, i.name), marginal: i.oper && (opts.marginal?.has(i.name) ?? false) })),
     routes: () => net.rib.get(dev) ?? [],
     sessions: (): SessionView[] =>
       net.sessions

@@ -15,6 +15,8 @@ import {
   type BgpSession,
   type Interface,
   type IpAddr,
+  type LargeCommunity,
+  type LargeCommunityPattern,
   type Match,
   type OspfInstance,
   type Policy,
@@ -82,9 +84,20 @@ function range(p: Prefix, mod: string): PrefixRange {
   return { prefix: p, ge: Number(plr[1]), le: Number(plr[2]) };
 }
 
+/** A community member: `a:b`, or `large:a:b:c` (RFC 8092) where `null` is a `*` wildcard. */
+type Member = { large: false; value: [number, number] } | { large: true; value: LargeCommunityPattern };
+
+function member(text: string): Member {
+  if (!text.startsWith("large:")) return { large: false, value: text.split(":").map(Number) as [number, number] };
+  return { large: true, value: text.slice(6).split(":").map((p) => (p === "*" ? null : Number(p))) as LargeCommunityPattern };
+}
+
+/** Every member must be present: one match per member. */
+const memberMatch = (m: Member): Match => (m.large ? { kind: "largeCommunity", values: [m.value], negate: false } : { kind: "community", values: [m.value], negate: false });
+
 interface Defs {
   prefixLists: Map<string, Prefix[]>;
-  communities: Map<string, [number, number][]>;
+  communities: Map<string, Member[]>;
   asPaths: Map<string, AsPathPattern>;
   policies: Map<string, TNode>;
 }
@@ -123,9 +136,10 @@ function termRules(term: TNode, path: string[], defs: Defs, errors: CommitError[
       else set.push(...list.map((p) => range(p, k.values[0]!)));
     } else if (k.kw === "route-filter") set.push(range(parsePrefix(k.value)!, k.values[0]!));
   }
-  const alternatives: Match[][] = [];
+  // Each alternative is a group of matches that must all hold.
+  const alternatives: Match[][][] = [];
   const protocols = listOf(from, "protocol");
-  if (protocols.length) alternatives.push(protocols.map((p) => SOURCES[p]!));
+  if (protocols.length) alternatives.push(protocols.map((p) => [SOURCES[p]!]));
   const communities = listOf(from, "community");
   if (communities.length) {
     // A community with several members matches only when the route carries all of them.
@@ -133,7 +147,7 @@ function termRules(term: TNode, path: string[], defs: Defs, errors: CommitError[
       communities.map((name) => {
         const members = defs.communities.get(name);
         if (!members) errors.push({ path: fromPath, message: `Policy error: community ${name} referenced but not defined` });
-        return { kind: "community", values: members ?? [], negate: false } as Match;
+        return members ? members.map(memberMatch) : [{ kind: "community", values: [], negate: false } as Match];
       }),
     );
   }
@@ -143,7 +157,7 @@ function termRules(term: TNode, path: string[], defs: Defs, errors: CommitError[
       asPaths.map((name) => {
         const pattern = defs.asPaths.get(name);
         if (!pattern) errors.push({ path: fromPath, message: `Policy error: as-path ${name} referenced but not defined` });
-        return { kind: "asPath", pattern: pattern ?? [], negate: false } as Match;
+        return [{ kind: "asPath", pattern: pattern ?? [], negate: false } as Match];
       }),
     );
   }
@@ -158,7 +172,11 @@ function termRules(term: TNode, path: string[], defs: Defs, errors: CommitError[
     const [op, name] = c.value.split(" ") as ["add" | "delete", string];
     const members = defs.communities.get(name);
     if (!members) errors.push({ path: [...path, "then"], message: `Policy error: community ${name} referenced but not defined` });
-    for (const value of members ?? []) actions.push({ kind: op === "add" ? "communityAdd" : "communityDelete", value });
+    for (const m of members ?? []) {
+      if (!m.large) actions.push({ kind: op === "add" ? "communityAdd" : "communityDelete", value: m.value });
+      else if (m.value.includes(null)) errors.push({ path: [...path, "then"], message: `Policy error: community ${name} has a wildcard; it can only be matched in from` });
+      else actions.push({ kind: op === "add" ? "largeCommunityAdd" : "largeCommunityDelete", value: m.value as LargeCommunity });
+    }
   }
   const prepend = leafOf(then, "as-path-prepend");
   if (prepend !== null) {
@@ -167,8 +185,7 @@ function termRules(term: TNode, path: string[], defs: Defs, errors: CommitError[
   }
   const terminal = flagOf(then, "accept") ? "accept" : flagOf(then, "reject") ? "reject" : null;
   const rules = product(alternatives).map((alt): Rule => {
-    // Several members of one community: one match per member, all required.
-    const match = [...prefixMatch, ...alt.flatMap((m): Match[] => (m.kind === "community" && m.values.length > 1 ? m.values.map((v) => ({ kind: "community", values: [v], negate: false })) : [m]))];
+    const match = [...prefixMatch, ...alt.flat()];
     return { match, actions, terminal };
   });
   return { rules, nextHopSelf: leafOf(then, "next-hop") === "self" };
@@ -281,7 +298,7 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
   const po = kid(root, "policy-options");
   const defs: Defs = {
     prefixLists: new Map(namedKids(po, "prefix-list").map((l) => [l.value, l.kids.map((e) => parsePrefix(e.value)!)])),
-    communities: new Map(namedKids(po, "community").map((c) => [c.value, listOf(c, "members").map((m) => m.split(":").map(Number) as [number, number])])),
+    communities: new Map(namedKids(po, "community").map((c) => [c.value, listOf(c, "members").map(member)])),
     asPaths: new Map((po?.kids ?? []).filter((k) => k.kw === "as-path").map((a) => [a.value, asPattern(a.values[0]!)])),
     policies: new Map(namedKids(po, "policy-statement").map((p) => [p.value, p])),
   };

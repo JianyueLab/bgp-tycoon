@@ -3,44 +3,20 @@ import { english } from "@bgp-tycoon/i18n";
 import { decodeState, encodeState } from "./codec.ts";
 import { createGame, newState, type GameEngine } from "./engine.ts";
 import { HINT_IDS, storyHint } from "./hints.ts";
-import { apply, m1Done, r2Racked, step } from "./playkit.ts";
+import { apply, kit, m1Done, namesOf, r2Racked, snippetFiles, step } from "./playkit.ts";
+import { playerAddrs } from "./world.ts";
 import { edit } from "./business/testkit.ts";
 
 const hinted = (g: GameEngine) => g.view().mail.filter((m) => m.hint).map((m) => [english(m.subject), m.hint!.id]);
 const mailWith = (g: GameEngine, id: string) => g.view().mail.findLast((m) => m.hint?.id === id)!;
 
-/**
- * A level-3 snippet's files: sections under `# <dev>: <path>` or `# <path>` headers (whole files) and
- * `# <dev>: add to <path>` (appended to the device's file). Other sections (DCIM, portal steps) are skipped.
- */
-function snippetFiles(g: GameEngine, snippet: string): Record<string, Record<string, string>> {
-  const out: Record<string, Record<string, string>> = {};
-  let target: { dev: string; path: string; add: boolean } | null = null;
-  let body: string[] = [];
-  const flush = () => {
-    if (!target) return;
-    const files = (out[target.dev] ??= {});
-    const text = `${body.join("\n").trim()}\n`;
-    files[target.path] = target.add ? `${files[target.path] ?? g.readFile(target.dev, target.path) ?? ""}\n${text}` : text;
-  };
-  for (const line of snippet.split("\n")) {
-    if (!line.startsWith("# ")) {
-      body.push(line);
-      continue;
-    }
-    flush();
-    body = [];
-    const m = /^# (?:(r\d): )?(add to )?(\/[^\s,]+)(?:,.*)?$/.exec(line);
-    target = m ? { dev: m[1] ?? "r1", path: m[3]!, add: m[2] !== undefined } : null;
-  }
-  flush();
-  return out;
-}
-
 describe("story hints", () => {
-  test("every M1–M3 step has three levels with manual links and a reference", () => {
+  test("every M1–M3 and chapter 4 step has three levels with manual links and a reference", () => {
     const s = newState(1);
-    expect(HINT_IDS).toEqual(["upstream-a", "traceroute", "prefer-b", "r2-order", "r2-core", "move-b", "maintenance", "m3-quote", "m3-deliver", "m3-visible"]);
+    expect(HINT_IDS).toEqual([
+      ...["upstream-a", "traceroute", "prefer-b", "r2-order", "r2-core", "move-b", "maintenance", "m3-quote", "m3-deliver", "m3-visible"],
+      ...["ix-apply", "ix-patch", "ix-rs", "ix-bilateral", "ix-localpref", "ix-share"],
+    ]);
     for (const id of HINT_IDS) {
       const h = storyHint(s, id);
       expect(english(h.approach).length).toBeGreaterThan(40);
@@ -64,7 +40,8 @@ describe("story hints", () => {
     expect(g.revealHint(welcome.id)).toBe(2);
     expect(mailWith(g, "upstream-a").hint!.manual).toContain("first-upstream.md");
     expect(g.revealHint(welcome.id)).toBe(3);
-    expect(english(mailWith(g, "upstream-a").hint!.snippet!)).toContain("neighbor 198.51.100.0 as 64600;");
+    const { a } = kit(g);
+    expect(english(mailWith(g, "upstream-a").hint!.snippet!)).toContain(`neighbor ${playerAddrs(a).peer4} as ${a.asn};`);
     expect(g.revealHint(welcome.id)).toBe(3);
     expect(g.okrView().level3Total).toBe(1);
     // The onboarding quarter has no objectives: nothing to record against yet.
@@ -107,7 +84,7 @@ describe("story hints", () => {
     const s = () => decodeState(g.save());
     for (const [dev, files] of Object.entries(snippetFiles(g, english(storyHint(s(), "upstream-a").snippet)))) apply(g, dev, files);
     expect(step(g)).toBe(3);
-    g.shell("r1", "t", english(storyHint(s(), "traceroute").snippet).split("\n")[1]!);
+    g.shell(kit(g).r1, "t", english(storyHint(s(), "traceroute").snippet).split("\n")[1]!);
     expect(step(g)).toBe(4);
     g.endDay();
     for (const [dev, files] of Object.entries(snippetFiles(g, english(storyHint(s(), "prefer-b").snippet)))) apply(g, dev, files);
@@ -118,19 +95,21 @@ describe("story hints", () => {
     const g = r2Racked(7);
     expect(step(g)).toBe(7);
     const files = snippetFiles(g, english(storyHint(decodeState(g.save()), "r2-core").snippet));
-    expect(Object.keys(files)).toEqual(["r1", "r2"]);
+    const { b, r1, r2 } = kit(g);
+    expect(Object.keys(files)).toEqual([r1, r2]);
     for (const [dev, f] of Object.entries(files)) apply(g, dev, f);
     expect(step(g)).toBe(8);
-    expect(english(mailWith(g, "move-b").subject)).toBe("Re: A second router: r2 — move Upstream B");
+    expect(english(mailWith(g, "move-b").subject)).toBe(`Re: A second router: ${r2} — move ${b.short}`);
   });
 
   test("the M3 reference sessions and filter apply on r1", () => {
     const g = m1Done(9);
     const files = snippetFiles(g, english(storyHint(decodeState(g.save()), "m3-deliver").snippet));
     const announce = /filter announce \{[\s\S]*?\n\}/.exec(english(storyHint(decodeState(g.save()), "m3-deliver").snippet))![0];
-    const bird = files.r1!["/etc/bird/bird.conf"]!.replace(/filter announce \{[^\n]*\}/, announce);
-    expect(() => apply(g, "r1", { ...files.r1, "/etc/bird/bird.conf": bird })).not.toThrow();
-    expect(g.shell("r1", "t", "birdc show protocols").output).toContain("cust_c1");
+    const { r1 } = kit(g);
+    const bird = files[r1]!["/etc/bird/bird.conf"]!.replace(/filter announce \{[^\n]*\}/, announce);
+    expect(() => apply(g, r1, { ...files[r1], "/etc/bird/bird.conf": bird })).not.toThrow();
+    expect(g.shell(r1, "t", "birdc show protocols").output).toContain("cust_c1");
   });
 
   test("a save with an unknown hint or level is refused", () => {
@@ -147,6 +126,6 @@ describe("story hints", () => {
     delete u.guided;
     expect(() => decodeState(encodeState(u as never))).toThrow("save is incomplete");
     const v3 = { ...newState(1), version: 3 };
-    expect(() => decodeState(encodeState(v3))).toThrow("save version 3 is not supported (expected 5)");
+    expect(() => decodeState(encodeState(v3))).toThrow("save version 3 is not supported (expected 6)");
   });
 });

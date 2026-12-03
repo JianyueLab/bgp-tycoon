@@ -4,7 +4,7 @@ import { addWorkingDays, isWorkingDay } from "../calendar.ts";
 import { addSlaCredit, type Contract } from "../finance/contracts.ts";
 import type { GameState } from "../state.ts";
 import { customerOf } from "./customers.ts";
-import type { Customer, Priority, ServiceTicket, TicketOption, TicketType } from "./types.ts";
+import type { Customer, Priority, ServiceTicket, TicketType } from "./types.ts";
 
 /** Reputation changes. */
 export const REPUTATION = { resolved: 0.02, breach: -0.05, lateDay: -0.01, live: 0.03, securityMark: -0.1, churn: -0.02 } as const;
@@ -27,8 +27,8 @@ export interface TicketInput {
   body: Text;
   customer: Customer | null;
   dueDay: number;
-  template?: string;
-  options?: Omit<TicketOption, "tried">[];
+  /** The fault whose symptom this ticket reports. */
+  fault?: string;
 }
 
 export function openTicket(s: GameState, input: TicketInput): ServiceTicket {
@@ -45,8 +45,7 @@ export function openTicket(s: GameState, input: TicketInput): ServiceTicket {
     state: "open",
     breached: false,
     resolvedDay: null,
-    template: input.template ?? null,
-    options: (input.options ?? []).map((o) => ({ ...o, tried: false })),
+    fault: input.fault ?? null,
     waitUntil: null,
     log: [{ day: s.day, text: tx("ticket.log.opened") }],
   };

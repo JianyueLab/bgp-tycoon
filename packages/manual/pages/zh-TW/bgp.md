@@ -29,7 +29,7 @@ topics: bgp
 - **Next hop（下一跳）：**流量要轉送到的位址。
 - **Local preference（local-pref，本地優先權）：**你在匯入時指定的數值，只在你的 AS 內部有效。預設為 100。
 - **MED**（multi-exit discriminator，多出口鑑別值）：鄰居給的提示，告訴你在多條鏈路中該用哪一條進入它的網路。數值越低越好。
-- **Community（路由標記）：**例如 `(64600, 100)` 這類標籤，網路之間用來互相傳遞訊息：路由從哪裡學到，或該如何處理。
+- **Community（路由標記）：**例如 `(25834, 100)` 這類標籤，網路之間用來互相傳遞訊息：路由從哪裡學到，或該如何處理。
 - **Origin（起源）：**路由進入 BGP 的方式：IGP、EGP 或 incomplete。
 
 ## 最佳路徑選擇 {#best-path-selection}

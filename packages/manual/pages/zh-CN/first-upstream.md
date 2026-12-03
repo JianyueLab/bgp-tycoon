@@ -8,19 +8,19 @@ topics: tutorial, walkthrough
 
 假设服务商已把他们的路由器接到你的 `eth1`，并告诉你：
 
-- 链路上他们一侧的地址：`198.51.100.0` 和 `2001:db8:ffff::`，分别在一个 /31 和一个 /127 上；
-- 你这一侧：`198.51.100.1` 和 `2001:db8:ffff::1`；
-- 他们的 AS 号：64600。
+- 链路上他们一侧的地址：`212.103.28.48` 和 `2a00:9e8:11c::30`，分别在一个 /31 和一个 /127 上；
+- 你这一侧：`212.103.28.49` 和 `2a00:9e8:11c::31`；
+- 他们的 AS 号：25834。
 
-你自己的 AS 是 64512，宣告 `203.0.113.0/24` 和 `2001:db8:100::/48`。
+你自己的 AS 是 207257，宣告 `185.232.112.0/24` 和 `2a0e:b7c0:100::/48`。
 
 ## 1. 登录 {#1-log-in}
 
 打开[终端](app-terminal.md)。第一个标签页是你的工作站。用 `ssh` 登录路由器：
 
 ```text
-workstation$ ssh r1
-root@r1:~#
+workstation$ ssh br1
+root@br1:~#
 ```
 
 ## 2. 为接口配置地址 {#2-give-the-interfaces-addresses}
@@ -28,7 +28,7 @@ root@r1:~#
 接口地址写在 `/etc/systemd/network` 下的 systemd-networkd 文件中。参见 [networkd 参考](networkd.md)。为 `eth1` 创建或编辑一个文件：
 
 ```text
-root@r1:~# vi /etc/systemd/network/10-eth1.network
+root@br1:~# vi /etc/systemd/network/10-eth1.network
 ```
 
 ```networkd 10-eth1.network
@@ -36,16 +36,16 @@ root@r1:~# vi /etc/systemd/network/10-eth1.network
 Name=eth1
 
 [Network]
-Address=198.51.100.1/31
-Address=2001:db8:ffff::1/127
+Address=212.103.28.49/31
+Address=2a00:9e8:11c::31/127
 ```
 
 用同样的方式给 loopback 配置路由器自己的地址，然后应用这些文件并检查结果：
 
 ```text
-root@r1:~# networkctl reload
-root@r1:~# ip -br addr
-root@r1:~# ping -c 3 198.51.100.0
+root@br1:~# networkctl reload
+root@br1:~# ip -br addr
+root@br1:~# ping -c 3 212.103.28.48
 ```
 
 如果 ping 不通，用 `ip link` 检查链路是否 up。显示 `NO-CARRIER` 的链路有物理问题：参见[布线](dc-cabling.md)。
@@ -55,30 +55,30 @@ root@r1:~# ping -c 3 198.51.100.0
 路由配置在 `/etc/bird/bird.conf` 中。下面的配置向服务商宣告你的前缀，并接受对方发来的所有路由：
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 
 protocol device {}
 
 # Hold your aggregates in the routing table so BGP has something to announce.
 protocol static {
   ipv4;
-  route 203.0.113.0/24 blackhole;
+  route 185.232.112.0/24 blackhole;
 }
 
 protocol static static6 {
   ipv6;
-  route 2001:db8:100::/48 blackhole;
+  route 2a0e:b7c0:100::/48 blackhole;
 }
 
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export where source = RTS_STATIC; };
 }
 
-protocol bgp upstream_a6 {
-  local as 64512;
-  neighbor 2001:db8:ffff:: as 64600;
+protocol bgp bit6 {
+  local as 207257;
+  neighbor 2a00:9e8:11c::30 as 25834;
   ipv6 { import all; export where source = RTS_STATIC; };
 }
 ```
@@ -90,15 +90,15 @@ export 过滤器很重要。没有它，BIRD 不会向 eBGP 邻居导出任何�
 ## 4. 应用并检查 {#4-apply-and-check}
 
 ```text
-root@r1:~# birdc configure
-root@r1:~# birdc show protocols
-root@r1:~# birdc show route
+root@br1:~# birdc configure
+root@br1:~# birdc show protocols
+root@br1:~# birdc show route
 ```
 
 `birdc configure` 会先检查文件。如果有错误，它会输出行号和列号，并继续运行旧配置。会话显示 `Established` 后，测试通往互联网的路径：
 
 ```text
-root@r1:~# traceroute 192.0.2.1
+root@br1:~# traceroute 212.103.174.1
 ```
 
 ## 5. 第二个上游 {#5-a-second-upstream}
@@ -106,11 +106,11 @@ root@r1:~# traceroute 192.0.2.1
 在 `eth2` 上接入第二个服务商后，再添加两个会话。要让出向流量优先走某个服务商，可以在 import 过滤器中提高其路由的 local-pref：
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 
 protocol static {
   ipv4;
-  route 203.0.113.0/24 blackhole;
+  route 185.232.112.0/24 blackhole;
 }
 
 filter from_b {
@@ -118,15 +118,15 @@ filter from_b {
   accept;
 }
 
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export where source = RTS_STATIC; };
 }
 
-protocol bgp upstream_b {
-  local as 64512;
-  neighbor 198.51.100.2 as 64700;
+protocol bgp cft {
+  local as 207257;
+  neighbor 213.187.63.48 as 44527;
   ipv4 { import filter from_b; export where source = RTS_STATIC; };
 }
 ```

@@ -8,10 +8,10 @@ topics: leak, route-leak, hijack
 
 ## 遊戲中如何發生 {#how-it-happens-in-the-game}
 
-已上線的客戶，若其會話接受的不只是它自己的前綴，遲早會宣告 `192.0.2.0/25`，這是 Upstream A 網路的一部分。發生時：
+已上線的客戶，若其會話接受的不只是它自己的前綴，遲早會宣告 `212.103.174.0/25`，這是 BIT 網路的一部分。發生時：
 
 - 你的路由器會偏好較細的路由，把那段流量送到客戶那裡，
-- Upstream A 的 NOC 會來信抱怨，並開出一張高優先順序的資安工單，
+- BIT 的 NOC 會來信抱怨，並開出一張高優先順序的資安工單，
 - 你會被記一次資安記點，聲譽下降 10%。
 
 洩漏的前綴一旦不再進入你的路由表，工單就會解決。客戶會在 5 個工作日後自己發現並修正筆誤，但那時 SLA（服務等級協議）早就過了。
@@ -24,4 +24,4 @@ topics: leak, route-leak, hijack
 
 ## 修正 {#fixing-it}
 
-補上缺少的過濾器，或把它收緊，然後執行 `birdc configure`。`birdc show route protocol <name>` 會顯示你從客戶那裡接受了什麼，`birdc show route 192.0.2.0/25` 則顯示流量會往哪裡去。
+補上缺少的過濾器，或把它收緊，然後執行 `birdc configure`。`birdc show route protocol <name>` 會顯示你從客戶那裡接受了什麼，`birdc show route 212.103.174.0/25` 則顯示流量會往哪裡去。

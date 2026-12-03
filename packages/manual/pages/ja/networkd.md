@@ -24,8 +24,8 @@ topics: networkd, systemd.network, systemd-networkd
 Name=lo
 
 [Network]
-Address=10.255.0.1/32
-Address=2001:db8:100::1/128
+Address=185.232.112.1/32
+Address=2a0e:b7c0:100::1/128
 ```
 
 ```networkd 20-eth1.network
@@ -33,9 +33,9 @@ Address=2001:db8:100::1/128
 Name=eth1
 
 [Network]
-Description=Upstream A
-Address=198.51.100.1/31
-Address=2001:db8:ffff::1/127
+Description=Bastion IP Transit
+Address=212.103.28.49/31
+Address=2a00:9e8:11c::31/127
 
 [Link]
 MTUBytes=1500
@@ -62,7 +62,7 @@ ActivationPolicy=down
 
 |キー|意味|
 |---|---|
-|`Address=`|プレフィックス長付きのアドレス（例: `198.51.100.1/31`）。複数のアドレスにはキーを繰り返します。長さがなければ IPv4 は /32、IPv6 は /128 になります。空の `Address=` でリストを消去します。|
+|`Address=`|プレフィックス長付きのアドレス（例: `212.103.28.49/31`）。複数のアドレスにはキーを繰り返します。長さがなければ IPv4 は /32、IPv6 は /128 になります。空の `Address=` でリストを消去します。|
 |`Description=`|受け付けるが無視されます。|
 
 サポートされていないもの: `Gateway=`、`DNS=`、`Domains=`、`DHCP=`、`IPv6AcceptRA=`、`LinkLocalAddressing=`、`IPForward=`、VLAN・ブリッジ・ボンディング・VRF・トンネルのキー、LLDP など。キャリアのあるインターフェースには、IPv6 のリンクローカルアドレスが常にあります。
@@ -86,8 +86,8 @@ ActivationPolicy=down
 Name=eth2
 
 [Network]
-Address=198.51.100.3/31
-Gateway=198.51.100.2
+Address=213.187.63.49/31
+Gateway=213.187.63.48
 ```
 
 上の例は `Gateway=` があるため拒否されます。代わりに BIRD の static 経路か BGP を使ってください。

@@ -1,0 +1,17 @@
+# RFC 8092 large communities: a 32-bit AS in members, wildcards in from, standard and large in one community.
+set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set routing-options autonomous-system 207257
+set policy-options community ours members large:207257:1:0
+set policy-options community blackhole members large:207257:666:*
+set policy-options community mixed members [ 25834:100 large:207257:2:1 ]
+set policy-options policy-statement in term drop from community blackhole
+set policy-options policy-statement in term drop then reject
+set policy-options policy-statement in term low from community mixed
+set policy-options policy-statement in term low then local-preference 50
+set policy-options policy-statement in term low then community delete mixed
+set policy-options policy-statement in term tag then community add ours
+set policy-options policy-statement in term tag then accept
+set protocols bgp group upstream type external
+set protocols bgp group upstream peer-as 25834
+set protocols bgp group upstream import in
+set protocols bgp group upstream neighbor 198.51.100.0

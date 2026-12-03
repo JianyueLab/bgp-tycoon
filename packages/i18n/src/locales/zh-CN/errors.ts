@@ -26,6 +26,9 @@ export const errors = {
   "error.dc.noPanelPort": "没有这个配线架端口",
   "error.dc.panelTaken": "该配线架端口已有 cross-connect",
   "error.dc.patchedBoth": "{panel} 端口 {port} 两侧都已接跳线",
+  "error.dc.otherSite": "{dev} 存放在 {dc}",
+  "error.dc.uninstallCabled": "拒绝作业：{dev} {ports} 仍接有线缆",
+  "error.dc.uninstallPowered": "拒绝作业：{dev} 的 PSU {psus} 仍接着电源",
 
   "error.order.noDc": "没有数据中心 {dc}",
   "error.order.lines": "订单明细无效",
@@ -64,11 +67,8 @@ export const errors = {
   "error.customer.none": "没有客户 {id}",
 
   "error.ticket.none": "没有工单 {ticket}",
-  "error.ticket.noOptions": "{ticket} 没有可选的处理方式",
-  "error.ticket.resolved": "{ticket} 已解决",
-  "error.ticket.waiting": "{ticket} 正在等待客户回复",
-  "error.ticket.noOption": "{ticket} 没有选项 {option}",
-  "error.ticket.tried": "{option} 已经尝试过了",
+  "error.supplierTicket.party": "{party}：没有这个 ID 的上游或客户",
+  "error.supplierTicket.open": "与 {party} 的工单 {id} 仍未关闭",
   "error.hint.none": "邮件 {mail} 没有提示",
   "error.hint.off": "引导模式已关闭",
   "error.alert.none": "没有告警 {id}",
@@ -77,4 +77,9 @@ export const errors = {
   "error.save.version": "不支持存档版本 {version}（应为 {expected}）",
   "error.save.incomplete": "存档不完整",
   "error.save.damaged": "存档已损坏：{problem}",
+
+  "error.notes.titleLong": "标题超过 {max} 个字符",
+  "error.notes.bodyLong": "正文超过 {max} 个字符",
+  "error.notes.full": "笔记本已满（{max} 页）",
+  "error.notes.noPage": "没有页面 {id}",
 } as const;

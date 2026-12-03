@@ -20,6 +20,11 @@ import {
   TRANSIT,
   type Quote,
 } from "./index.ts";
+import { DEFAULT_COMPANY, newNames } from "../world/names.ts";
+
+/** World names of `newState(1)`. */
+const N1 = newNames(1, DEFAULT_COMPANY);
+const [R1, R2] = N1.routers as [string, string];
 
 const QUOTE: Quote = { portMbps: 1000, commitMbps: 100, commitRate: 10, burstRate: 15, termMonths: 12, deliveryDays: 10 };
 
@@ -33,13 +38,13 @@ function bare(): GameState {
 /** A link between r1 and `dev` in the topology, up or down. */
 function wire(s: GameState, dev: string, up = true): void {
   s.world.topology.devices.push({ id: dev, asn: 65001, ifaces: ["eth1"] });
-  s.world.topology.links.push({ a: { dev: "r1", iface: "eth5" }, b: { dev, iface: "eth1" }, mbps: 1000, latencyUs: 100, up });
+  s.world.topology.links.push({ a: { dev: R1, iface: "eth5" }, b: { dev, iface: "eth1" }, mbps: 1000, latencyUs: 100, up });
 }
 
 /** Daily samples for `days` on the r1–`dev` link: `ab` towards the customer, `ba` from it. */
 function traffic(s: GameState, dev: string, days: number[], load: (day: number) => { ab: number; ba: number }): void {
   for (const day of days) {
-    const sample: Sample = { day, links: { [`r1:eth5|${dev}:eth1`]: { ...load(day), capacity: 1000 } }, sessions: {}, feeds: {}, rx: {} };
+    const sample: Sample = { day, links: { [`${R1}:eth5|${dev}:eth1`]: { ...load(day), capacity: 1000 } }, sessions: {}, feeds: {}, rx: {} };
     s.monitor.samples.push(sample);
   }
 }
@@ -80,7 +85,7 @@ describe("contracts", () => {
   test("a new game has upstream A as a live supplier contract", () => {
     const s = newState(1);
     expect(s.finance.contracts).toEqual([
-      expect.objectContaining({ id: "C-1", party: "supplier", counterparty: "Upstream A", device: "upa", live: 1, commitMbps: TRANSIT.A.commitMbps, commitRate: TRANSIT.A.commitRate }),
+      expect.objectContaining({ id: "C-1", party: "supplier", counterparty: N1.upstreams[0]!.name, device: N1.upstreams[0]!.id, live: 1, commitMbps: TRANSIT.A.commitMbps, commitRate: TRANSIT.A.commitRate }),
     ]);
   });
 });

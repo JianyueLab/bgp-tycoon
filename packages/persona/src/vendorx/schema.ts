@@ -111,7 +111,12 @@ const AREA: Val = one("<area-id>", (w) => {
 });
 const COMMUNITY: Val = one("<community>", (w) => {
   const m = /^(\d+):(\d+)$/.exec(w);
-  return m && Number(m[1]) <= 65535 && Number(m[2]) <= 65535 ? `${Number(m[1])}:${Number(m[2])}` : null;
+  if (m) return Number(m[1]) <= 65535 && Number(m[2]) <= 65535 ? `${Number(m[1])}:${Number(m[2])}` : null;
+  // RFC 8092 large community, `large:ASN:data1:data2`; `*` matches any number.
+  const l = /^large:(\d+|\*):(\d+|\*):(\d+|\*)$/.exec(w);
+  if (!l) return null;
+  const parts = l.slice(1).map((p) => (p === "*" ? p : Number(p)));
+  return parts.every((p) => p === "*" || p <= 0xffffffff) ? `large:${parts.join(":")}` : null;
 });
 /** AS path regular expression: AS numbers, `.` (any one AS) and `.*` (any run), quoted when it has spaces. */
 const AS_REGEX: Val = one("<regular-expression>", (w) => {

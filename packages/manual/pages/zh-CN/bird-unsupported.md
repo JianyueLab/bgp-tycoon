@@ -24,8 +24,8 @@ ROA 表（`roa4`、`roa6`）、其他路由表（`ipv4 table`、`ipv6 table`）�
 
 ## 过滤器 {#filters}
 
-- 属性：`bgp_large_community`、`bgp_ext_community`、`bgp_next_hop`、`bgp_origin`、`bgp_atomic_aggr`、`bgp_aggregator`、`bgp_originator_id`、`bgp_cluster_list`、`bgp_otc`、`preference`、`gw`、`dest`、`ifname`、`ifindex`、`from`、`scope`、`weight`、`igp_metric`、`ospf_metric1`、`ospf_metric2`、`ospf_tag`、`ospf_router_id`、`krt_prefsrc`、`krt_metric`、`krt_realm`、`mpls_label`。
-- 操作：`roa_check`、`aspa_check`、`defined`、`unset`、`net.len` 及其他 `net.` 访问器、`bgp_path.len` 及除 `prepend` 以外的其他路径方法、`-empty-`、community 通配符和范围、large community、AS path 集合和范围、BIRD 1 的路径掩码（`/ … /`）。
+- 属性：`bgp_ext_community`、`bgp_next_hop`、`bgp_origin`、`bgp_atomic_aggr`、`bgp_aggregator`、`bgp_originator_id`、`bgp_cluster_list`、`bgp_otc`、`preference`、`gw`、`dest`、`ifname`、`ifindex`、`from`、`scope`、`weight`、`igp_metric`、`ospf_metric1`、`ospf_metric2`、`ospf_tag`、`ospf_router_id`、`krt_prefsrc`、`krt_metric`、`krt_realm`、`mpls_label`。
+- 操作：`roa_check`、`aspa_check`、`defined`、`unset`、`net.len` 及其他 `net.` 访问器、`bgp_path.len` 及除 `prepend` 以外的其他路径方法、`-empty-`、标准 community 中的通配符、community 范围、AS path 集合和范围、BIRD 1 的路径掩码（`/ … /`）。
 - 语言：局部变量、函数参数、`case`、`for`、递归、常量表达式和字符串常量。
 
 ## RPKI {#rpki}

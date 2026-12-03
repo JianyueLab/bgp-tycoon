@@ -5,9 +5,9 @@ import { fail, lex, type IncludeSource, type Pos, type Token } from "./lexer.ts"
 
 export type NumExpr = { k: "num"; v: number; pos: Pos } | { k: "sym"; name: string; pos: Pos };
 export type IpExpr = { k: "ip"; v: IpAddr; pos: Pos } | { k: "sym"; name: string; pos: Pos };
+/** `(a, b)` community or `(a, b, c)` large community; `null` is a `*` wildcard. */
 export interface PairExpr {
-  a: NumExpr;
-  b: NumExpr;
+  nums: (NumExpr | null)[];
   pos: Pos;
 }
 /** One prefix-set entry: prefixes sharing the first `len` bits of `addr`, of length `low..high` (BIRD semantics). */
@@ -39,7 +39,7 @@ export type Cond =
   | { k: "const"; v: boolean }
   | { k: "net"; pos: Pos; set: NetSet; negate: boolean }
   | { k: "path"; pos: Pos; pattern: PathTok[] | { name: string; pos: Pos }; negate: boolean }
-  | { k: "comm"; pos: Pos; set: PairSet; negate: boolean }
+  | { k: "comm"; pos: Pos; large: boolean; set: PairSet; negate: boolean }
   | { k: "source"; pos: Pos; sources: { name: string; pos: Pos }[]; negate: boolean }
   | { k: "proto"; pos: Pos; name: string; negate: boolean }
   | { k: "call"; pos: Pos; name: string };
@@ -49,7 +49,7 @@ export type FStmt =
   | { k: "term"; pos: Pos; v: "accept" | "reject" }
   | { k: "set"; pos: Pos; attr: "localPref" | "med"; value: NumExpr }
   | { k: "prepend"; pos: Pos; asn: NumExpr }
-  | { k: "comm"; pos: Pos; op: "add" | "delete"; set: PairSet }
+  | { k: "comm"; pos: Pos; large: boolean; op: "add" | "delete"; set: PairSet }
   | { k: "call"; pos: Pos; name: string }
   | { k: "return"; pos: Pos; value: Cond | null };
 
@@ -77,7 +77,8 @@ export type ProtoItem =
   | { k: "neighbor"; pos: Pos; addr: IpExpr; as: NumExpr | null; kind: "as" | "internal" | "external" | null }
   | { k: "source"; pos: Pos; addr: IpExpr }
   | { k: "multihop"; pos: Pos; on: boolean }
-  | { k: "rrClient"; pos: Pos; on: boolean };
+  | { k: "rrClient"; pos: Pos; on: boolean }
+  | { k: "rsClient"; pos: Pos; on: boolean };
 
 export type ProtoType = "device" | "direct" | "kernel" | "static" | "ospf" | "bgp";
 
@@ -126,7 +127,6 @@ const UNSUPPORTED_PROTOCOLS = new Set(["rpki", "rip", "babel", "bfd", "pipe", "r
 const PROTO_TYPES = new Set<string>(["device", "direct", "kernel", "static", "ospf", "bgp"]);
 /** Route attributes and accessors that exist in BIRD but are outside the policy model. */
 const UNSUPPORTED_ATTRS = new Set([
-  "bgp_large_community",
   "bgp_ext_community",
   "bgp_next_hop",
   "bgp_origin",
@@ -676,6 +676,15 @@ class Parser {
         this.next();
         this.punct(";");
         return { k: "multihop", pos: t, on: false };
+      case "rs":
+        if (this.isW("client", 1)) {
+          this.next();
+          this.next();
+          const on = this.yesNo();
+          this.punct(";");
+          return { k: "rsClient", pos: t, on };
+        }
+        break;
       case "rr":
         if (this.isW("client", 1)) {
           this.next();
@@ -776,14 +785,16 @@ class Parser {
         this.punct(";");
         return { k: "prepend", pos: t, asn };
       }
-      case "bgp_community": {
+      case "bgp_community":
+      case "bgp_large_community": {
         this.next();
+        const attr = t.v;
         let op: string;
         let set: PairSet;
         if (this.optP(".")) {
           const m = this.sym();
           op = m.v;
-          if (op !== "add" && op !== "delete") this.unsupported(m, `bgp_community.${op}`);
+          if (op !== "add" && op !== "delete") this.unsupported(m, `${attr}.${op}`);
           this.punct("(");
           set = this.pairSetArg();
           this.punct(")");
@@ -792,15 +803,15 @@ class Parser {
           if (this.isP("-")) this.unsupported(this.peek(), "-empty-");
           const m = this.sym();
           op = m.v;
-          if (op !== "add" && op !== "delete") this.unsupported(m, `bgp_community = ${op}(…)`);
+          if (op !== "add" && op !== "delete") this.unsupported(m, `${attr} = ${op}(…)`);
           this.punct("(");
-          this.word("bgp_community");
+          this.word(attr);
           this.punct(",");
           set = this.pairSetArg();
           this.punct(")");
         }
         this.punct(";");
-        return { k: "comm", pos: t, op: op as "add" | "delete", set };
+        return { k: "comm", pos: t, large: attr === "bgp_large_community", op: op as "add" | "delete", set };
       }
       case "case":
         return this.unsupported(t, "case statements");
@@ -851,8 +862,9 @@ class Parser {
       if (this.isP(",", 2) || this.isP("*", 1)) {
         const pair = this.pair();
         const { negate } = this.matchOp(false);
-        this.word("bgp_community");
-        return { k: "comm", pos: t, set: { k: "pairs", pairs: [pair], pos: pair.pos }, negate };
+        const large = pair.nums.length === 3;
+        this.word(large ? "bgp_large_community" : "bgp_community");
+        return { k: "comm", pos: t, large, set: { k: "pairs", pairs: [pair], pos: pair.pos }, negate };
       }
       this.next();
       const c = this.cond();
@@ -899,11 +911,12 @@ class Parser {
         if (this.isP("/")) this.unsupported(this.peek(), "BIRD 1 AS path masks (/ … /)");
         return { k: "path", pos: t, pattern: this.pathPattern(), negate };
       }
-      case "bgp_community": {
+      case "bgp_community":
+      case "bgp_large_community": {
         this.next();
-        if (this.isP(".")) this.unsupported(t, `bgp_community.${this.peek(1).text}`);
+        if (this.isP(".")) this.unsupported(t, `${t.v}.${this.peek(1).text}`);
         const { negate } = this.matchOp(false);
-        return { k: "comm", pos: t, set: this.pairSetArg(), negate };
+        return { k: "comm", pos: t, large: t.v === "bgp_large_community", set: this.pairSetArg(), negate };
       }
       case "source": {
         this.next();
@@ -964,18 +977,18 @@ class Parser {
 
   pair(): PairExpr {
     const t = this.punct("(");
-    const comp = (): NumExpr => {
-      if (this.isP("*")) this.unsupported(this.peek(), "community wildcards");
+    const comp = (): NumExpr | null => {
+      if (this.optP("*")) return null;
       const e = this.num();
       if (this.isP(".")) this.unsupported(this.peek(), "community ranges");
       return e;
     };
-    const a = comp();
+    const nums = [comp()];
     this.punct(",");
-    const b = comp();
-    if (this.isP(",")) this.unsupported(this.peek(), "large communities");
+    nums.push(comp());
+    if (this.optP(",")) nums.push(comp());
     this.punct(")");
-    return { a, b, pos: t };
+    return { nums, pos: t };
   }
 
   pairList(): PairExpr[] {

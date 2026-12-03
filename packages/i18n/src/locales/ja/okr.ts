@@ -27,9 +27,7 @@ export const okr: { readonly [K in keyof typeof en]: string } = {
 
 {results, lines}
 
-評価は {grade}、{total} 件中 {done} 件達成です。{effect, select, capital {取締役会から {cash, money} の資本注入があります} cut {取締役会により現金が {cash, money} 削減されます} other {予算に変更はありません}}{rep, select, rises {。評判は {points} ポイント上がります。} falls {。評判は {points} ポイント下がります。} other {。}}
-
-Dana`,
+評価は {grade}、{total} 件中 {done} 件達成です。{effect, select, capital {取締役会から {cash, money} の資本注入があります} cut {取締役会により現金が {cash, money} 削減されます} other {予算に変更はありません}}{rep, select, rises {。評判は {points} ポイント上がります。} falls {。評判は {points} ポイント下がります。} other {。}}`,
   "mail.okr.issue.subject": "Q{quarter} の目標",
   "mail.okr.issue.objective": "  {n}. {title}",
   "mail.okr.issue.body": `Q{quarter}（{start}〜{end} 日目）の目標です。
@@ -37,7 +35,5 @@ Dana`,
 {objectives, lines}
 
 取締役会は次の四半期の初日に評価します。3 つすべて達成で A（資本注入 +{a, money}）、2 つで B
-（+{b, money}）、1 つで C、0 で D（−{d, money}）です。進捗は OKR アプリで確認できます。
-
-Dana`,
+（+{b, money}）、1 つで C、0 で D（−{d, money}）です。進捗は OKR アプリで確認できます。`,
 };

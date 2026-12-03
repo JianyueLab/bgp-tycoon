@@ -1,5 +1,7 @@
 import { afOf, formatIp, parseIp, type IpAddr } from "@bgp-tycoon/net";
 import { hostnameOf, fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
+import type { TraceView } from "./netview.ts";
+import { routeTo, sourceFor } from "./iproute.ts";
 
 const MAX_HOPS = 30;
 
@@ -46,28 +48,132 @@ function stats(v: number[]): { min: number; avg: number; max: number; dev: numbe
   return { min: Math.min(...v), avg, max: Math.max(...v), dev: Math.sqrt(v.reduce((a, b) => a + (b - avg) ** 2, 0) / v.length) };
 }
 
-/** `ping [-4|-6] [-c COUNT] ADDRESS`; without `-c` sends 4 (the game has no Ctrl-C). */
+/** What becomes of one echo of `bytes` (IP packet) along a path's MTUs and back. */
+type Fate = { kind: "ok" } | { kind: "local"; mtu: number } | { kind: "tooBig"; from: IpAddr; mtu: number } | { kind: "lost" };
+type Mtus = NonNullable<TraceView["mtus"]>;
+type PmtuMode = "do" | "want" | "dont" | "probe";
+
+/**
+ * One echo request as Linux sends it. `do` and `want` set DF and use the path MTU learned so far (`learned`): `do`
+ * refuses a bigger packet locally, `want` fragments it locally. `probe` sets DF and ignores what was learned; `dont`
+ * clears DF. IPv6 routers never fragment: whatever the mode, a too-big packet gets "Packet too big".
+ */
+function request(mtus: Mtus, bytes: number, mode: PmtuMode, v6: boolean, learned: number | null): Fate {
+  let size = bytes;
+  for (const l of mtus) {
+    if (l.from === null) {
+      const limit = learned !== null && (mode === "do" || mode === "want") ? Math.min(l.egress, learned) : l.egress;
+      if (size > limit) {
+        if (mode === "do" || mode === "probe") return { kind: "local", mtu: limit };
+        // Fragmented by the sender; the fragments carry no DF.
+        size = limit;
+      }
+    } else if (size > l.egress) {
+      if (v6 || (mode !== "dont" && size === bytes)) return { kind: "tooBig", from: l.from, mtu: l.egress };
+      size = l.egress;
+    }
+    // A frame bigger than the receiving interface's MTU is dropped without a word: the classic MTU mismatch.
+    if (size > l.ingress) return { kind: "lost" };
+  }
+  return { kind: "ok" };
+}
+
+/**
+ * The echo reply, as big as the request, along the same links backwards. The kernel sends replies without DF over
+ * IPv4; over IPv6 only the replying host may fragment, so a smaller link further back loses the reply.
+ */
+function replyArrives(mtus: Mtus, bytes: number, v6: boolean): boolean {
+  let size = bytes;
+  for (const [i, l] of [...mtus].reverse().entries()) {
+    if (size > l.ingress) {
+      if (v6 && i > 0) return false;
+      size = l.ingress;
+    }
+    if (size > l.egress) return false;
+  }
+  return true;
+}
+
+/**
+ * Where `ping -I` binds: an interface (SO_BINDTODEVICE) or a source address of this device. A bound interface
+ * restricts the route lookup to routes out of it.
+ */
+function bindTo(ctx: CommandCtx, value: string): { dev: string | null; src: IpAddr | null } | CommandOut {
+  const addr = parseIp(value);
+  if (addr !== null) {
+    if (!ctx.net.ifaces().some((v) => v.addrs.some((a) => a.addr === addr))) return fail(["ping: bind: Cannot assign requested address"]);
+    return { dev: null, src: addr };
+  }
+  if (value !== "lo" && !ctx.host.ifaces.includes(value)) return fail([`ping: SO_BINDTODEVICE ${value}: No such device`]);
+  return { dev: value, src: null };
+}
+
+/** `ping [-4|-6] [-c COUNT] [-s SIZE] [-M do|want|dont|probe] [-I IFACE|ADDRESS] ADDRESS`; without `-c` sends 4 (the game has no Ctrl-C). */
 export function ping(args: string[], ctx: CommandCtx): CommandOut {
-  const t = target("ping", args, ["-c"], ["-n"]);
+  const m = args.indexOf("-M");
+  const mode = m < 0 ? "want" : args[m + 1];
+  if (mode === undefined || !["do", "want", "dont", "probe"].includes(mode)) return fail([`ping: invalid -M argument: ${mode ?? ""}`]);
+  let rest = m < 0 ? args : [...args.slice(0, m), ...args.slice(m + 2)];
+  const b = rest.indexOf("-I");
+  let bound: { dev: string | null; src: IpAddr | null } | null = null;
+  if (b >= 0) {
+    const value = rest[b + 1];
+    if (value === undefined) return fail(["ping: option requires an argument -- 'I'"]);
+    const r = bindTo(ctx, value);
+    if ("out" in r) return r;
+    bound = r;
+    rest = [...rest.slice(0, b), ...rest.slice(b + 2)];
+  }
+  const t = target("ping", rest, ["-c", "-s"], ["-n"]);
   if ("out" in t) return t;
   const { dst, opts } = t;
   const count = Math.min(Math.max(opts.get("-c") ?? 4, 1), 100);
-  const tr = ctx.net.trace(dst);
+  const size = opts.get("-s") ?? 56;
+  if (size > 65507) return fail([`ping: invalid argument: '${size}': out of range: 0 <= value <= 65507`]);
+  const v4 = afOf(dst) === 4;
+  if (bound?.src != null && afOf(bound.src) !== afOf(dst)) return fail(["ping: bind: Address family for hostname not supported"]);
+  let tr: TraceView;
+  let from = "";
+  if (bound) {
+    const route = routeTo(ctx, dst, bound.dev);
+    if (!route || route.nexthop.kind !== "iface") return fail(["ping: connect: Network is unreachable"]);
+    const src = bound.src ?? sourceFor(ctx, route.nexthop.iface, route.nexthop.via ?? dst);
+    // Bound to an interface the kernel would not choose, the requests leave there and nothing answers them.
+    const usual = routeTo(ctx, dst);
+    const same = usual?.nexthop.kind === "iface" && usual.nexthop.iface === route.nexthop.iface;
+    tr = same ? ctx.net.trace(dst, src ?? undefined) : { outcome: "timeout", hops: [] };
+    from = ` from ${src === null ? (v4 ? "0.0.0.0" : "::") : formatIp(src)} ${bound.dev ?? ""}:`;
+  } else tr = ctx.net.trace(dst);
   if (tr.outcome === "noRoute") return fail(["ping: connect: Network is unreachable"]);
   const d = formatIp(dst);
-  const out = [afOf(dst) === 4 ? `PING ${d} (${d}) 56(84) bytes of data.` : `PING ${d} (${d}) 56 data bytes`];
+  const out = [v4 ? `PING ${d} (${d})${from} ${size}(${size + 28}) bytes of data.` : `PING ${d} (${d})${from} ${size} data bytes`];
   const last = tr.hops[tr.hops.length - 1];
+  const bytes = size + (v4 ? 28 : 48);
+  // The kernel remembers a "too big" answer as the path MTU; later probes in `do`/`want` mode use it.
+  let learned: number | null = null;
   const times: number[] = [];
   let errors = 0;
   for (let seq = 1; seq <= count; seq++) {
-    if (tr.outcome === "reached" && last) {
+    let way: Fate | null = null;
+    if (tr.outcome === "reached") {
+      way = request(tr.mtus ?? [], bytes, mode as PmtuMode, !v4, learned);
+      if (way.kind === "ok" && !replyArrives(tr.mtus ?? [], bytes, !v4)) way = { kind: "lost" };
+      if (way.kind === "tooBig") learned = way.mtu;
+    }
+    if (way?.kind === "ok" && last) {
       const v = sample(last.rttMs, seq);
       times.push(v);
       // iputils prints three significant digits: 0.512, 4.25, 12.5, 102
-      out.push(`64 bytes from ${d}: icmp_seq=${seq} ttl=${64 - tr.hops.length + 1} time=${v.toFixed(v < 1 ? 3 : v < 10 ? 2 : v < 100 ? 1 : 0)} ms`);
+      out.push(`${size + 8} bytes from ${d}: icmp_seq=${seq} ttl=${64 - tr.hops.length + 1} time=${v.toFixed(v < 1 ? 3 : v < 10 ? 2 : v < 100 ? 1 : 0)} ms`);
+    } else if (way?.kind === "local") {
+      errors++;
+      out.push(`ping: local error: message too long, mtu=${way.mtu}`);
+    } else if (way?.kind === "tooBig") {
+      errors++;
+      out.push(`From ${formatIp(way.from)} icmp_seq=${seq} ${v4 ? `Frag needed and DF set (mtu = ${way.mtu})` : `Packet too big: mtu=${way.mtu}`}`);
     } else if (tr.outcome === "unreachable" && last?.addr) {
       errors++;
-      out.push(`From ${formatIp(last.addr)} icmp_seq=${seq} Destination ${afOf(dst) === 4 ? "Net Unreachable" : "unreachable: No route"}`);
+      out.push(`From ${formatIp(last.addr)} icmp_seq=${seq} Destination ${v4 ? "Net Unreachable" : "unreachable: No route"}`);
     }
   }
   const received = times.length;

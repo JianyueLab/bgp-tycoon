@@ -20,7 +20,7 @@ topics: billing, bill, bankruptcy
 
 ## 例 {#example}
 
-Upstream A との契約は、commit 600 Mbps、1 Mbps あたり $1.85、burst は $2.50 です。そのリンクの 95th が 1 か月を通して 640 Mbps なら、請求は commit が 600 × $1.85 = $1,110、burst が 40 × $2.50 = $100 で、合計 $1,210 です。
+BIT との契約は、commit 600 Mbps、1 Mbps あたり $1.85、burst は $2.50 です。そのリンクの 95th が 1 か月を通して 640 Mbps なら、請求は commit が 600 × $1.85 = $1,110、burst が 40 × $2.50 = $100 で、合計 $1,210 です。
 
 ## 顧客との契約 {#customer-contracts}
 

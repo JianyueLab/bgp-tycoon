@@ -1,9 +1,11 @@
+import { DEFAULT_COMPANY } from "@bgp-tycoon/game/names";
 import type { Locale, Text } from "@bgp-tycoon/i18n";
 import { resolveLink } from "@bgp-tycoon/manual";
-import { useCallback, useEffect, useReducer, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import { LocaleContext, translator, useT } from "./i18n.tsx";
 import { Browser } from "./apps/Browser.tsx";
 import { Catalogue } from "./apps/Catalogue.tsx";
+import { Calendar } from "./apps/Calendar.tsx";
 import { Dcim } from "./apps/Dcim.tsx";
 import { Finance } from "./apps/Finance.tsx";
 import { GameOver } from "./apps/GameOver.tsx";
@@ -15,19 +17,26 @@ import { Saves } from "./apps/Saves.tsx";
 import { Settings } from "./apps/Settings.tsx";
 import { Terminal } from "./apps/Terminal.tsx";
 import { Okr } from "./apps/Okr.tsx";
+import { Notes } from "./apps/Notes.tsx";
 import { Tickets } from "./apps/Tickets.tsx";
-import type { Client, MailView, View } from "./rpc.ts";
+import { Todo } from "./apps/Todo.tsx";
+import type { Client, MailView, TodoLink, View } from "./rpc.ts";
+import { Ipam } from "./apps/Ipam.tsx";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
-import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S } from "./settings.ts";
+import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, slotSettings, type Settings as S } from "./settings.ts";
 import { Boot } from "./wm/Boot.tsx";
 import { DesktopIcons } from "./wm/DesktopIcons.tsx";
 import { initialWm, openOrder, wmReducer, type Win, type WmAction, type WmState } from "./wm/state.ts";
 import { Taskbar, type MenuItem } from "./wm/Taskbar.tsx";
 import { Tour, TOUR } from "./wm/Tour.tsx";
 import { isCloseShortcut, Window } from "./wm/Window.tsx";
+import { Confirm } from "./wm/Confirm.tsx";
+import { unsavedFiles } from "./apps/editor/Editor.tsx";
 
 /** Most days one Skip days ends; it stops earlier on new mail or a critical alert. */
 export const SKIP_DAYS = 30;
+
+type Advance = "endDay" | "skipDays";
 
 /** Apps in the Apps menu: window title (stored in English; shown as `app.<app>`) and size. Terminal opens a new window each time; the others focus an open one. */
 const LAUNCHER = [
@@ -40,14 +49,18 @@ const LAUNCHER = [
   { app: "finance", title: "Finance", rect: { w: 820, h: 520 } },
   { app: "okr", title: "OKR", rect: { w: 680, h: 480 } },
   { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
+  { app: "todo", title: "Todo", rect: { w: 600, h: 460 } },
+  { app: "ipam", title: "IPAM", rect: { w: 820, h: 540 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
+  { app: "notes", title: "Notes", rect: { w: 640, h: 460 } },
+  { app: "calendar", title: "Calendar", rect: { w: 860, h: 560 } },
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
   { app: "settings", title: "Settings", rect: { w: 340, h: 260 } },
 ] as const;
 type Launched = (typeof LAUNCHER)[number]["app"];
 
-/** Apps with a desktop icon: the ones a player opens daily; the rest are in Start → Apps. One column fits an 800px-high screen. */
-const DESKTOP_APPS: readonly Launched[] = ["terminal", "mail", "browser", "dcim", "monitor", "map", "finance", "tickets", "manual"];
+/** Apps with a desktop icon: the ones a player opens daily; the rest are in Start → Apps. Icons fill columns top to bottom. */
+const DESKTOP_APPS: readonly Launched[] = ["terminal", "mail", "browser", "dcim", "monitor", "map", "finance", "tickets", "todo", "notes", "manual"];
 
 /** The manual page behind each window's Help button. */
 export const HELP_PAGES: Record<string, string> = {
@@ -62,8 +75,12 @@ export const HELP_PAGES: Record<string, string> = {
   browser: "app-browser",
   finance: "app-finance",
   tickets: "app-tickets",
+  todo: "app-todo",
   catalogue: "app-catalogue",
+  notes: "app-notes",
   manual: "app-manual",
+  ipam: "app-ipam",
+  calendar: "app-calendar",
 };
 
 /** Windows of a new game: the inbox with the welcome mail. */
@@ -100,7 +117,7 @@ export function App({
   initialNotice = null,
   onSettingsChange,
   autosaveDelayMs = 1000,
-  confirm = (message) => window.confirm(message),
+  askCompany = (message, fallback) => window.prompt(message, fallback),
   newSeed = randomSeed,
   boot = false,
 }: {
@@ -116,12 +133,17 @@ export function App({
   onSettingsChange?: (s: S) => void;
   /** Quiet time after a change before the autosave slot is written. */
   autosaveDelayMs?: number;
-  confirm?: (message: string) => boolean;
+  /** Asks to start over and for the company's name; `null` cancels. */
+  askCompany?: (message: string, fallback: string) => string | null;
   newSeed?: () => number;
   /** Shows the NetOS boot screen first (the real page; tests start on the desktop). */
   boot?: boolean;
 }) {
-  const [wm, dispatch] = useReducer(wmReducer, initialLayout);
+  const [wm, wmDispatch] = useReducer(wmReducer, initialLayout);
+  // Where the desktop icon area ends: windows open to the right of it.
+  const iconsWidth = useRef<number | undefined>(undefined);
+  const dispatch = useCallback((a: WmAction) => wmDispatch(a.type === "open" && iconsWidth.current !== undefined ? { ...a, left: iconsWidth.current } : a), []);
+  const onIconsWidth = useCallback((width: number) => void (iconsWidth.current = width), []);
   const [booting, setBooting] = useState(boot);
   const endBoot = useCallback(() => setBooting(false), []);
   // Alt+W with the keyboard focus outside every window (after a click on the taskbar or a desktop icon) closes the
@@ -157,10 +179,11 @@ export function App({
     setLookAround(false);
   };
   const newGame = async () => {
-    if (!confirm(t("notice.confirmNewGame"))) return;
+    const company = askCompany(t("notice.confirmNewGame"), DEFAULT_COMPANY);
+    if (company === null) return;
     try {
       await store.delete(AUTOSAVE);
-      await client.newGame(newSeed());
+      await client.newGame(newSeed(), company);
       switchTo(NEW_GAME_LAYOUT);
     } catch (e) {
       setNotice({ key: "notice.newGameFailed", params: { error: e instanceof Error ? e.message : String(e) } });
@@ -210,6 +233,29 @@ export function App({
     if (app === "terminal") dispatch({ type: "open", app, title, rect });
     else focusOrOpen((w) => w.app === app, { type: "open", app, title, rect });
   };
+  /** End day or Skip days on screen, waiting for OK, with what is still open. */
+  const [confirm, setConfirm] = useState<{ kind: Advance; open: Text[] } | null>(null);
+  const advance = (kind: Advance) => void (kind === "endDay" ? client.endDay() : client.skipDays(SKIP_DAYS));
+  /** Ends the day (or skips days), asking first unless the player turned that off in Settings. */
+  const askAdvance = async (kind: Advance) => {
+    if (!view) return;
+    if (!settings.confirmEndDay) return advance(kind);
+    const [monitor, tickets] = await Promise.all([client.monitorView(), client.ticketsView()]);
+    const counts = [
+      ["confirm.unread", view.unreadMail],
+      ["confirm.alerts", monitor.alerts.filter((a) => a.state === "firing").length],
+      ["confirm.tickets", tickets.filter((x) => x.state !== "resolved" && x.dueDay <= view.day).length],
+    ] as const;
+    const open: Text[] = [
+      ...counts.flatMap(([key, n]) => (n > 0 ? [{ key, params: { n } }] : [])),
+      ...unsavedFiles().map((f) => {
+        const at = f.indexOf(":");
+        const dev = f.slice(0, at);
+        return { key: "confirm.unsaved" as const, params: { file: `${view.devices.find((d) => d.id === dev)?.hostname ?? dev}:${f.slice(at + 1)}` } };
+      }),
+    ];
+    setConfirm({ kind, open });
+  };
   const menu: MenuItem[] = [
     {
       id: "apps",
@@ -239,15 +285,22 @@ export function App({
         { id: "tour", label: t("menu.tour"), icon: "tour", onSelect: () => setTour(0) },
       ],
     },
-    { id: "end-day", label: t("menu.endDay"), icon: "endDay", tour: "end-day", divider: true, onSelect: () => void (view && client.endDay()) },
-    { id: "skip-days", label: t("menu.skipDays"), icon: "skipDays", title: t("menu.skipDaysTitle"), onSelect: () => void (view && client.skipDays(SKIP_DAYS)) },
+    { id: "end-day", label: t("menu.endDay"), icon: "endDay", tour: "end-day", divider: true, onSelect: () => void askAdvance("endDay") },
+    { id: "skip-days", label: t("menu.skipDays"), icon: "skipDays", title: t("menu.skipDaysTitle"), onSelect: () => void askAdvance("skipDays") },
   ];
   /** Shows launcher app `app` with `props` (a fresh `nav` makes it act on them again), opening it when needed. */
-  const showApp = (app: "dcim" | "monitor", props: Record<string, string>) => {
+  const showApp = (app: "dcim" | "monitor" | "mail" | "calendar", props: Record<string, string>) => {
     const l = LAUNCHER.find((x) => x.app === app)!;
     const existing = wm.windows.find((w) => w.app === app);
     const withNav = { ...props, nav: String(Date.now()) };
     dispatch(existing ? { type: "show", id: existing.id, props: withNav } : { type: "open", app, title: l.title, props: withNav, rect: l.rect });
+  };
+  const addTodo = (text: string, link: TodoLink) => client.todoAdd(text, link);
+  /** Opens what a todo links to: the message in Mail, the ticket, or the alert in Monitor. */
+  const openTodoLink = (link: TodoLink) => {
+    if (link.kind === "mail") showApp("mail", { mail: link.id });
+    else if (link.kind === "ticket") openTicket(link.id);
+    else showApp("monitor", { alert: link.id });
   };
 
   const body = (w: Win) => {
@@ -276,6 +329,9 @@ export function App({
               const to = resolveLink(href);
               if (to) openManual(to.slug, to.anchor ?? undefined);
             }}
+            onAddTodo={addTodo}
+            message={w.props.mail}
+            nav={w.props.nav}
           />
         );
       case "settings":
@@ -288,23 +344,28 @@ export function App({
             onLoad={async (slot) => {
               const { layout, settings: restored } = await loadSlot(client, store, slot);
               switchTo(layout);
-              // The tour is per browser: a slot saved before it was done does not bring it back.
-              setSettings({ ...restored, tourDone: restored.tourDone || settings.tourDone });
+              setSettings(slotSettings(restored, settings));
             }}
           />
         );
       case "dcim":
         return <Dcim client={client} view={view} onHelp={openManual} focus={w.props.dev} nav={w.props.nav} />;
       case "monitor":
-        return <Monitor client={client} view={view} device={w.props.dev} nav={w.props.nav} />;
+        return <Monitor client={client} view={view} device={w.props.dev} alert={w.props.alert} nav={w.props.nav} onAddTodo={addTodo} />;
       case "browser":
         return <Browser client={client} view={view} url={w.props.url} />;
       case "finance":
         return <Finance client={client} view={view} />;
       case "tickets":
-        return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} />;
+        return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} onAddTodo={addTodo} />;
+      case "ipam":
+        return <Ipam client={client} view={view} />;
       case "catalogue":
         return <Catalogue client={client} view={view} />;
+      case "notes":
+        return <Notes client={client} fontSize={settings.fontSize} />;
+      case "calendar":
+        return <Calendar client={client} view={view} nav={w.props.nav} />;
       case "map":
         return (
           <MapApp
@@ -317,6 +378,8 @@ export function App({
         );
       case "okr":
         return <Okr client={client} view={view} />;
+      case "todo":
+        return <Todo client={client} view={view} onOpen={openTodoLink} />;
       case "manual":
         return <Manual slug={w.props.slug ?? MANUAL_HOME} anchor={w.props.anchor || null} nav={w.props.nav ?? ""} />;
       default:
@@ -340,6 +403,7 @@ export function App({
         <DesktopIcons
           icons={DESKTOP_APPS.map((app) => ({ app, label: t(`app.${app}`), ...(app === "mail" && { badge: view?.unreadMail ?? 0 }) }))}
           onOpen={(app) => openApp(app as Launched)}
+          onWidth={onIconsWidth}
         />
         {openOrder(wm.windows).map((w) => (
           <Window
@@ -371,6 +435,25 @@ export function App({
         />
       )}
       {!booting && view && tour !== null && <Tour step={tour} onStep={setTour} onDone={endTour} />}
+      {confirm && (
+        <Confirm
+          title={t(confirm.kind === "endDay" ? "menu.endDay" : "menu.skipDays")}
+          onOk={() => (setConfirm(null), advance(confirm.kind))}
+          onCancel={() => setConfirm(null)}
+        >
+          <p>{confirm.kind === "endDay" ? t("confirm.endDay", { day: view?.day ?? 0 }) : t("confirm.skipDays", { n: SKIP_DAYS })}</p>
+          {confirm.open.length > 0 && (
+            <>
+              <p>{t("confirm.open")}</p>
+              <ul>
+                {confirm.open.map((x, i) => (
+                  <li key={i}>{t.text(x)}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Confirm>
+      )}
       <Taskbar
         windows={wm.windows}
         focused={wm.focused}
@@ -378,6 +461,8 @@ export function App({
         menu={menu}
         view={view}
         onAlert={() => openApp("monitor")}
+        onTodo={() => openApp("todo")}
+        onReminders={() => showApp("calendar", {})}
         forceOpen={!booting && view && tour !== null && TOUR[tour]!.menu ? { sub: TOUR[tour]!.menu === "apps" ? "apps" : null } : null}
       />
     </div>

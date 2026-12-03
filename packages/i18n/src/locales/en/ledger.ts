@@ -35,17 +35,12 @@ Thank you for your business.
   "mail.rh.failedSubject": "Remote hands {ticket}: failed",
   "mail.rh.doneBody": `Hello,
 
-Your remote hands ticket {ticket} ({action}) has been completed as requested.
-
-City1 Datacenter NOC
-`,
+Your remote hands ticket {ticket} ({action}) has been completed as requested.`,
   "mail.rh.failedBody": `Hello,
 
-Your remote hands ticket {ticket} ({action}) could not be completed: {error}.
-
-City1 Datacenter NOC
-`,
+Your remote hands ticket {ticket} ({action}) could not be completed: {error}.`,
   "dc.action.install": "install {model} as {dev} in {rack} U{u}",
+  "dc.action.uninstall": "remove {dev} from its rack",
   "dc.action.insertOptic": "insert {optic} into {dev} {port}",
   "dc.action.removeOptic": "remove the optic from {dev} {port}",
   "dc.action.cable": "cable {a} to {b}",

@@ -18,7 +18,7 @@ topics: guided, hints, tour
 
 表示した段階は表示されたままで、メッセージに残ります。レベル 3 を開くと [OKR](app-okr.md) のページでステップごとに 1 回数えられますが、ペナルティはありません。ガイドモードをオフにすると、ボタンと表示済みのヒントは非表示になります。
 
-参考設定では、ファイルを `# r1: /etc/systemd/network/30-eth3.network` に続けてファイル全体で示し、追加分を `# r1: add to /etc/bird/bird.conf` で示します。アプリ（カタログ、DCIM、RIR ポータル）で行うステップは短い指示として書かれています。
+参考設定では、ファイルを `# br1: /etc/systemd/network/30-eth3.network` に続けてファイル全体で示し、追加分を `# br1: add to /etc/bird/bird.conf` で示します。アプリ（カタログ、DCIM、RIR ポータル）で行うステップは短い指示として書かれています。
 
 ## デスクトップツアー {#the-desktop-tour}
 

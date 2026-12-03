@@ -29,7 +29,7 @@ SETUP は、`.network` ファイルがインターフェースに一致すれば
 `networkctl reload` はすべてのファイルをチェックします。成功するとすぐに適用し、何も表示しません。失敗するとそれぞれの問題を表示し、以前の設定を維持します。`up`、`down`、`renew` などの動詞はサポートされていません。ファイルを変更してリロードしてください。[networkd](networkd.md) を参照してください。
 
 ```text
-root@r1:~# networkctl
-root@r1:~# networkctl status eth1
-root@r1:~# networkctl reload
+root@br1:~# networkctl
+root@br1:~# networkctl status eth1
+root@br1:~# networkctl reload
 ```

@@ -81,3 +81,14 @@ test("a TextError reads English as its message and renders in any locale, also a
   expect(errorMessage("en", { text: e.text })).toBe("no rack rack9");
   expect(errorMessage("en", new Error("plain"))).toBe("plain");
 });
+
+test("chapter-4 hints name the IX portal's tabs and buttons as each locale labels them", () => {
+  for (const locale of LOCALES) {
+    expect(template(locale, "hint.snippet.ix-apply")).toContain(`→ ${template(locale, "ix.ports")}\n`);
+    expect(template(locale, "hint.snippet.ix-apply")).toContain(`→ ${template(locale, "ix.apply")}`);
+    expect(template(locale, "hint.ix-apply")).toContain(template(locale, "ix.ports"));
+    expect(template(locale, "hint.ix-bilateral")).toContain(template(locale, "ix.members"));
+    expect(template(locale, "hint.snippet.ix-bilateral")).toContain(`→ ${template(locale, "ix.members")} → ${template(locale, "ix.request")}\n`);
+    if (locale !== "en") expect(t(locale, "ix.policyValue", { policy: "open" })).not.toBe("open");
+  }
+});

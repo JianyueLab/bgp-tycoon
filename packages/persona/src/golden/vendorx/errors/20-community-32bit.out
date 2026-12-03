@@ -1,0 +1,4 @@
+line 1:
+[edit policy-options community ours]
+  '207257:1'
+    syntax error, expecting <community>

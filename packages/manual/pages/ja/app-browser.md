@@ -9,8 +9,8 @@ topics: browser, portal
 |アドレス|サイト|
 |---|---|
 |`portal.rir.example`|地域インターネットレジストリ（RIR）のポータル。アドレス、ROA、IRR オブジェクトを扱います|
-|`portal.upstream-a.net`、`portal.upstream-b.net`|transit（インターネット接続の仕入れ）の仕入先の顧客ポータル|
-|`my.city1-ix.net`|City1-IX のメンバーポータル|
+|`portal.bastion-transit.net`、`portal.contfibre-transit.net`|transit（インターネット接続の仕入れ）の仕入先の顧客ポータル|
+|`my.amix.net`|AMIX のメンバーポータル|
 
 各サイトには独自のセクションがあり、ヘッダーの下に並んでいます。
 

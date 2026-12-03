@@ -9,7 +9,7 @@ topics: birdc
 ```help birdc
 Usage: birdc COMMAND
   show protocols [all] [NAME]        protocol states; all adds BGP details
-  show route [all] [for ADDRESS|PREFIX] [protocol NAME]
+  show route [all] [for ADDRESS|PREFIX] [protocol NAME] [export NAME]
                                      routes in BIRD's table; all adds attributes
   show ospf neighbors [NAME]         OSPF neighbours
   show status                        version and router id
@@ -21,12 +21,12 @@ Words can be shortened while they stay unambiguous: birdc s p, birdc sh ro all.
 ## show protocols {#show-protocols}
 
 ```text
-root@r1:~# birdc show protocols
+root@br1:~# birdc show protocols
 BIRD 2.15 ready.
 Name       Proto      Table      State  Since         Info
 device1    Device     ---        up     00:00:00
 static1    Static     ---        up     00:00:00
-upstream_a BGP        ---        up     00:00:00      Established
+bit BGP        ---        up     00:00:00      Established
 ```
 
 对于 BGP，Info 列显示会话状态，未建立时还显示原因。参见 [BGP](bgp.md#session-states)。`show protocols all NAME` 会额外显示邻居地址和 AS、邻居的 router id、最近一次错误，以及每个 channel 的过滤器和路由计数。
@@ -37,6 +37,7 @@ upstream_a BGP        ---        up     00:00:00      Established
 
 - `for ADDRESS` 显示覆盖该地址的最长前缀，也就是路由器实际使用的路由。
 - `protocol NAME` 只列出某一个协议的路由。
+- `export NAME` 列出 BIRD 经过导出过滤器后发给 BGP 邻居 NAME 的路由，也就是这个邻居从你这里收到的内容。
 - `all` 会显示属性：`BGP.as_path`、`BGP.next_hop`、`BGP.local_pref`、`BGP.med`、`BGP.community` 以及 OSPF metric。
 
 ## show ospf neighbors {#show-ospf-neighbors}
@@ -48,7 +49,7 @@ upstream_a BGP        ---        up     00:00:00      Established
 `birdc configure` 读取 `/etc/bird/bird.conf`。成功时输出 `Reconfigured`；出错时输出带行号和列号的信息，并保留旧配置。`configure check` 只检查文件。`configure soft` 与 `configure` 相同。不支持读取其他文件（`configure "file"`）。
 
 ```text
-root@r1:~# birdc configure check
-root@r1:~# birdc show route for 192.0.2.1 all
-root@r1:~# birdc show protocols all upstream_a
+root@br1:~# birdc configure check
+root@br1:~# birdc show route for 212.103.174.1 all
+root@br1:~# birdc show protocols all bit
 ```

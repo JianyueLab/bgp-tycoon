@@ -1,6 +1,18 @@
 import { createGame } from "@bgp-tycoon/game";
+import { DEFAULT_COMPANY, newNames, type UpstreamSpec } from "@bgp-tycoon/game/names";
 import type { Terminal } from "@xterm/xterm";
 import { MUTATING, type Client, type GameApi, type View } from "../rpc.ts";
+
+/** World names of `testGame()` (seed 1, default company). */
+export const N = newNames(1, DEFAULT_COMPANY);
+/** Device ids of the first, second and third story router. */
+export const [R1, R2, R3] = N.routers as [string, string, string];
+export const UP: UpstreamSpec = N.upstreams[0]!;
+export const UP_B: UpstreamSpec = N.upstreams[1]!;
+/** A player device's hostname (`br1.ald1.northline.net`). */
+export const host = (dev: string) => `${dev}.${N.domain}`;
+/** A device id's short host name, as in the shell prompt (`br1`). */
+export const short = (dev: string) => dev.split(".")[0]!;
 
 /** The real game after `newGame(seed)`; typed as the RPC surface, which the engine must implement. */
 export function testGame(seed = 1): GameApi {

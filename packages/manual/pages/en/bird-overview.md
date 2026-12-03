@@ -11,7 +11,7 @@ topics: bird, bird.conf, include
 Edit the file, then run `birdc configure`. BIRD reads the whole file. If there is an error, it prints one message with the line and column, writes it to `/var/log/bird.log`, and keeps running the previous configuration:
 
 ```text
-root@r1:~# birdc configure
+root@br1:~# birdc configure
 BIRD 2.15 ready.
 Reading configuration from /etc/bird/bird.conf
 /etc/bird/bird.conf:12:3 syntax error, unexpected '}'
@@ -41,7 +41,7 @@ Comments start with `#` and run to the end of the line, or are enclosed in `/* â
 
 A line of the form `include "PATH";` is replaced by the contents of the file PATH, as if you had typed it there. It can stand anywhere, also inside a `{ â€¦ }` block, but it must be on a line of its own: only spaces may come before it.
 
-- A relative PATH is relative to the directory of the file that includes it, so in `/etc/bird/bird.conf`, `include "peers/upstream-a.conf";` reads `/etc/bird/peers/upstream-a.conf`.
+- A relative PATH is relative to the directory of the file that includes it, so in `/etc/bird/bird.conf`, `include "peers/bit.conf";` reads `/etc/bird/peers/bit.conf`.
 - PATH may contain the wildcards `*` (any characters) and `?` (one character); they never match `/` or a leading `.`. Matching files are included in name order. A pattern that matches nothing is not an error.
 - A PATH without wildcards must exist, or the configuration fails with `Unable to open included file PATH: No such file or directory`.
 - Included files may include others, up to 8 files deep counting `bird.conf`. Deeper nesting, or a file that ends up including itself, fails with `Max include depth reached`.
@@ -49,27 +49,27 @@ A line of the form `include "PATH";` is replaced by the contents of the file PAT
 
 ```text
 # /etc/bird/bird.conf
-router id 10.255.0.1;
+router id 185.232.112.1;
 protocol device {}
 include "peers/*.conf";
 
-# /etc/bird/peers/upstream-a.conf
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+# /etc/bird/peers/bit.conf
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export none; };
 }
 ```
 
-With the `;` after `local as 64512` missing in that file:
+With the `;` after `local as 207257` missing in that file:
 
 ```text
-root@r1:~# mkdir /etc/bird/peers
-root@r1:~# vi /etc/bird/peers/upstream-a.conf
-root@r1:~# birdc configure
+root@br1:~# mkdir /etc/bird/peers
+root@br1:~# vi /etc/bird/peers/bit.conf
+root@br1:~# birdc configure
 BIRD 2.15 ready.
 Reading configuration from /etc/bird/bird.conf
-/etc/bird/peers/upstream-a.conf:3:3 syntax error, unexpected 'neighbor', expecting ';'
+/etc/bird/peers/bit.conf:3:3 syntax error, unexpected 'neighbor', expecting ';'
 ```
 
 `birdc configure` reads the included files when it runs and keeps a copy of each with the applied configuration, so editing an included file changes nothing until the next `birdc configure`.
@@ -77,7 +77,7 @@ Reading configuration from /etc/bird/bird.conf
 ## Router id
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 ```
 
 The router id is an IPv4 address that names the router. Without `router id`, BIRD uses the lowest IPv4 address on any interface, ignoring `127.0.0.0/8`. If there is none, the configuration fails with `Cannot determine router ID, please configure it manually`. Set it explicitly to the loopback address, so it does not change when interfaces change.
@@ -88,17 +88,17 @@ The configuration examples in this manual assume a router with these addresses, 
 
 |Interface|Addresses|
 |---|---|
-|`lo`|`10.255.0.1/32`, `2001:db8:100::1/128`|
-|`eth1`|`198.51.100.1/31`, `2001:db8:ffff::1/127` (upstream A)|
-|`eth2`|`198.51.100.3/31`, `2001:db8:ffff::3/127` (upstream B)|
-|`eth3`|`10.0.12.0/31`, `fd00:12::/127` (link to r2)|
+|`lo`|`185.232.112.1/32`, `2a0e:b7c0:100::1/128`|
+|`eth1`|`212.103.28.49/31`, `2a00:9e8:11c::31/127` (BIT)|
+|`eth2`|`213.187.63.49/31`, `2a03:6f0:13f::31/127` (CFT)|
+|`eth3`|`10.0.12.0/31`, `fd00:12::/127` (link to br2)|
 
 ## A complete example
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 
-define OWN4 = [ 203.0.113.0/24 ];
+define OWN4 = [ 185.232.112.0/24 ];
 
 protocol device {}
 protocol direct { ipv4; ipv6; interface "lo"; }
@@ -106,7 +106,7 @@ protocol kernel { ipv4 { export all; }; }
 
 protocol static {
   ipv4;
-  route 203.0.113.0/24 blackhole;
+  route 185.232.112.0/24 blackhole;
 }
 
 filter to_upstream {
@@ -114,9 +114,9 @@ filter to_upstream {
   reject;
 }
 
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export filter to_upstream; };
 }
 ```

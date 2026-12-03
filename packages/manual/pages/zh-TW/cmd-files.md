@@ -2,7 +2,7 @@
 title: 檔案指令
 section: Command reference
 order: 3
-topics: files, touch, mkdir, rmdir, rm, cp, mv
+topics: files, touch, mkdir, rmdir, rm, cp, mv, diff
 ---
 這些指令用來在路由器上建立、複製、移動和刪除檔案與目錄，訊息與 GNU coreutils 相同。要寫入檔案內容，請使用 [vi](cmd-vi.md)。
 
@@ -11,15 +11,15 @@ topics: files, touch, mkdir, rmdir, rm, cp, mv
 常見的用途之一是重新命名 networkd 會忽略的檔案：systemd-networkd 只讀取名稱以 `.network` 結尾的檔案。
 
 ```text
-root@r1:~# mv /etc/systemd/network/upstream-a.conf /etc/systemd/network/20-upstream-a.network
-root@r1:~# networkctl reload
+root@br1:~# mv /etc/systemd/network/bit.conf /etc/systemd/network/20-bit.network
+root@br1:~# networkctl reload
 ```
 
 另一種用途是把 `bird.conf` 拆成多個由它引入的檔案（請參閱 [include](bird-overview.md#include)）：
 
 ```text
-root@r1:~# mkdir /etc/bird/peers
-root@r1:~# vi /etc/bird/peers/upstream-a.conf
+root@br1:~# mkdir /etc/bird/peers
+root@br1:~# vi /etc/bird/peers/bit.conf
 ```
 
 ```help touch
@@ -58,4 +58,18 @@ Usage: mv [-f] SOURCE DEST
   or:  mv [-f] SOURCE... DIRECTORY
 Rename SOURCE to DEST, or move each SOURCE into DIRECTORY.
   -f  accepted; mv never asks before replacing a file
+```
+
+## 比較檔案 {#comparing-files}
+
+`diff` 逐行比較兩個檔案，輸出格式與 GNU diff 相同。加上 `-u` 時輸出 unified 格式，每處變更前後各帶 3 行上下文。要查看和備份相比改了什麼，這是最快的方法：
+
+```text
+root@br1:~# diff -u /etc/bird/bird.conf.bak /etc/bird/bird.conf
+```
+
+```help diff
+Usage: diff [-u] FILE1 FILE2
+Compare FILE1 and FILE2 line by line. Exit status 0 if they are the same, 1 if they differ, 2 on trouble.
+  -u  unified format, with 3 lines of context
 ```

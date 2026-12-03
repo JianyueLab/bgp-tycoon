@@ -46,7 +46,7 @@ topics: quote, sales, enquiry, contract
 |不超过 1 Gbps|$4.50|
 |更多|$3.50|
 
-你自己的 transit 成本是上游 A 每 Mbps $1.85、上游 B 每 Mbps $2.55，各自 commit 600 Mbps，超出 commit 的部分更贵（$2.50 和 $3.50）。市场价在此基础上留有利润空间，但机柜租金和 commit 无论你卖没卖出去都要付。较低的 commit 配合较高的 burst 单价，既能让客户的账单接近市场价，又能在客户用量超过其声称值时保护你。
+你自己的 transit 成本是 BIT 每 Mbps $1.85、CFT 每 Mbps $2.55，各自 commit 600 Mbps，超出 commit 的部分更贵（$2.50 和 $3.50）。市场价在此基础上留有利润空间，但机柜租金和 commit 无论你卖没卖出去都要付。较低的 commit 配合较高的 burst 单价，既能让客户的账单接近市场价，又能在客户用量超过其声称值时保护你。
 
 ## 示例 {#example}
 

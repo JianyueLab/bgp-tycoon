@@ -1,6 +1,7 @@
 import "./test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { decodeState, encodeState } from "@bgp-tycoon/game";
+import { domainOf } from "@bgp-tycoon/game/names";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { App, Fatal, NEW_GAME_LAYOUT, SKIP_DAYS } from "./App.tsx";
 import { editorView } from "./apps/editor/Editor.tsx";
@@ -8,7 +9,7 @@ import { AUTOSAVE, MemorySaveStore, saveSlot } from "./save.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { BOOT_MS } from "./wm/Boot.tsx";
 import { initialWm, wmReducer } from "./wm/state.ts";
-import { directClient, testGame } from "./test/util.ts";
+import { directClient, host, R1, testGame, UP } from "./test/util.ts";
 
 /** Settings of a player who has seen the desktop tour. */
 const TOURED = { ...DEFAULT_SETTINGS, tourDone: true };
@@ -51,11 +52,11 @@ test("the Start button, the Apps submenu and the Mail icon show the unread count
   expect([...start.querySelectorAll("[role^='menuitem']")].map((m) => m.textContent)).toEqual(["Apps2", "New game", "Saves", "Settings", "Help", "End day", "Skip days"]);
   await act(async () => fireEvent.click(entry(start, "Apps")));
   const menu = ui().getByRole("menu", { name: "Apps" });
-  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Catalogue", "Manual", "Settings"]);
+  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Todo", "IPAM", "Catalogue", "Notes", "Calendar", "Manual", "Settings"]);
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });
-  const upstream = within(win).getByText("Your transit port is ready (AS64600)");
+  const upstream = within(win).getByText(`Your transit port is ready (AS${UP.asn})`);
   await act(async () => fireEvent.click(upstream));
   await waitFor(() => expect(badge()).toBe("1"));
   expect(client.calls.filter((c) => c.method === "readMail").map((c) => c.args[0])).toEqual(["m2"]);
@@ -143,22 +144,47 @@ test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual 
   expect(document.querySelector(".window.focused")!.getAttribute("aria-label")).toBe("Monitor");
 });
 
+test("Notes opens from its desktop icon; a page typed in it is in the autosave and comes back after loading it", async () => {
+  const store = new MemorySaveStore();
+  const game = testGame();
+  render(<App client={directClient(game)} store={store} initialSettings={TOURED} autosaveDelayMs={0} />);
+  const icon = await waitFor(() => ui().getByRole("option", { name: "Notes" }));
+  await act(async () => fireEvent.doubleClick(icon));
+  const notes = ui().getByRole("dialog", { name: "Notes" });
+  await act(async () => fireEvent.click(await waitFor(() => within(notes).getByRole("button", { name: "New page" }))));
+  await waitFor(() => within(notes).getByRole("option", { name: "Untitled" }));
+  await act(async () => fireEvent.change(within(notes).getByRole("textbox", { name: "Title" }), { target: { value: "Peering plan" } }));
+  await act(async () => fireEvent.change(within(notes).getByRole("textbox", { name: "Text" }), { target: { value: "ask the IX for a 10G port" } }));
+  // Leaving the text sends it to the game at once; the pushed view then triggers the autosave.
+  await act(async () => fireEvent.blur(within(notes).getByRole("textbox", { name: "Text" })));
+  await waitFor(async () => expect(decodeState((await store.get(AUTOSAVE))!.data).notes.pages).toEqual([{ id: "n1", title: "Peering plan", body: "ask the IX for a 10G port", day: 1 }]));
+  // Help opens the app's manual page.
+  await act(async () => fireEvent.click(within(notes).getByRole("button", { name: "Help" })));
+  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Notes");
+  // Another game in the same worker, then the autosave back: the notebook follows the game.
+  const saved = (await store.get(AUTOSAVE))!.data;
+  game.newGame(2);
+  expect(game.notesView()).toEqual([]);
+  game.load(saved);
+  expect(game.notesView().map((n) => n.title)).toEqual(["Peering plan"]);
+});
+
 test("Map opens from the launcher; its device menu opens DCIM on the router, ssh in a Terminal and Monitor for the router", async () => {
   const store = new MemorySaveStore();
   render(<App client={directClient(testGame())} store={store} autosaveDelayMs={0} />);
   await launch("Map");
   const map = ui().getByRole("dialog", { name: "Map" });
   const pick = async (item: string) => {
-    const r1 = await waitFor(() => within(map).getByRole("button", { name: "r1.city1" }));
+    const r1 = await waitFor(() => within(map).getByRole("button", { name: host(R1) }));
     await act(async () => fireEvent.click(r1));
     await act(async () => fireEvent.click(within(map).getByRole("menuitem", { name: item })));
   };
   await pick("DCIM");
   const dcim = ui().getByRole("dialog", { name: "DCIM" });
-  await waitFor(() => within(dcim).getByRole("group", { name: "r1 front panel" }));
+  await waitFor(() => within(dcim).getByRole("group", { name: `${R1} front panel` }));
   await pick("ssh");
   const term = ui().getByRole("dialog", { name: "Terminal" });
-  await waitFor(() => expect(within(term).getByRole("tab").textContent).toBe("r1.city1"));
+  await waitFor(() => expect(within(term).getByRole("tab").textContent).toBe(host(R1)));
   // The ssh request is consumed: a saved layout reopens the Terminal without logging in again.
   await waitFor(async () => {
     const layout = (await store.get(AUTOSAVE))!.layout;
@@ -167,10 +193,10 @@ test("Map opens from the launcher; its device menu opens DCIM on the router, ssh
   });
   await pick("Monitor");
   const monitor = ui().getByRole("dialog", { name: "Monitor" });
-  await waitFor(() => within(monitor).getByText("Device: r1"));
+  await waitFor(() => within(monitor).getByText(`Device: ${R1}`));
   expect(within(monitor).getByRole("tab", { name: "Traffic" }).getAttribute("aria-selected")).toBe("true");
   await act(async () => fireEvent.click(within(monitor).getByRole("button", { name: "All devices" })));
-  expect(within(monitor).queryByText("Device: r1")).toBeNull();
+  expect(within(monitor).queryByText(`Device: ${R1}`)).toBeNull();
   await act(async () => fireEvent.click(within(map).getByRole("button", { name: "Help" })));
   expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Map");
 });
@@ -225,10 +251,10 @@ test("vi in a terminal opens the file inside that terminal's tab, not in a windo
   await launch("Terminal");
   const term = ui().getByRole("dialog", { name: "Terminal" });
   const run = shell(term);
-  await run("ssh r1.city1");
+  await run(`ssh ${host(R1)}`);
   await run("vi /etc/bird/bird.conf");
   const view = await waitFor(() => editorView(term)!);
-  expect(view.state.doc.toString()).toBe(game.readFile("r1", "/etc/bird/bird.conf")!);
+  expect(view.state.doc.toString()).toBe(game.readFile(R1, "/etc/bird/bird.conf")!.replace(/\n$/, ""));
   expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Terminal"]);
   expect(term.querySelector(".vi-flags")!.textContent).toBe("BIRD");
 });
@@ -250,7 +276,7 @@ test("focusing, minimising and restoring windows never moves or remounts them; t
   fireEvent.click(within(manual).getByRole("button", { name: "DCIM" }));
   article.scrollTop = 300;
   const run = shell(win("Terminal"));
-  await run("ssh r1.city1");
+  await run(`ssh ${host(R1)}`);
   await run("vi /etc/bird/bird.conf");
   const editor = await waitFor(() => editorView(win("Terminal"))!);
   // happy-dom fires selectionchange synchronously while a focused view writes its DOM selection; unfocused, it does not.
@@ -285,17 +311,61 @@ test("focusing, minimising and restoring windows never moves or remounts them; t
   expect(editor.state.selection.main.head).toBe(4);
 });
 
-test("End day and Skip days advance the game; the autosave slot follows", async () => {
+/** The End day / Skip days message box on screen. */
+const confirmBox = () => waitFor(() => ui().getByRole("alertdialog"));
+
+test("End day and Skip days ask first, then advance the game; the autosave slot follows", async () => {
   const store = new MemorySaveStore();
   render(<App client={directClient(testGame())} store={store} autosaveDelayMs={0} />);
   const date = () => document.querySelector(".tray-date")?.textContent;
   await waitFor(() => expect(date()).toBe("Day 1"));
   await pick("End day");
+  const box = await confirmBox();
+  expect(box.getAttribute("aria-label")).toBe("End day");
+  expect(box.querySelector("p")!.textContent).toBe("End day 1?");
+  // The welcome mail is unread.
+  expect([...box.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["2 unread messages"]);
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "OK" })));
   await waitFor(() => expect(date()).toBe("Day 2"));
-  // Nothing is scheduled before the session with Upstream A is up, so every skipped day runs.
+  expect(ui().queryByRole("alertdialog")).toBeNull();
+  // Nothing is scheduled before the session with the first upstream is up, so every skipped day runs.
   await pick("Skip days");
+  const skip = await confirmBox();
+  expect(skip.querySelector("p")!.textContent).toBe(`Skip up to ${SKIP_DAYS} days? Stops early on new mail, critical alerts or reminders.`);
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Enter" }));
   await waitFor(() => expect(date()).toBe(`Day ${2 + SKIP_DAYS}`));
   await waitFor(async () => expect((await store.get(AUTOSAVE))?.day).toBe(2 + SKIP_DAYS));
+});
+
+test("Cancel, Escape and the close button keep the day; unsaved vi files are listed; Settings can turn the question off", async () => {
+  const layout = wmReducer(initialWm, { type: "open", app: "terminal", title: "Terminal" });
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} />);
+  const date = () => document.querySelector(".tray-date")?.textContent;
+  await waitFor(() => expect(date()).toBe("Day 1"));
+  const term = () => ui().getByRole("dialog", { name: "Terminal" });
+  await shell(term())(`ssh ${host(R1)}`);
+  await shell(term())("vi /etc/bird/bird.conf");
+  const editor = await waitFor(() => editorView(term())!);
+  editor.contentDOM.blur();
+  await act(async () => editor.dispatch({ changes: { from: 0, insert: "# mine\n" } }));
+  await pick("End day");
+  let box = await confirmBox();
+  expect([...box.querySelectorAll("li")].map((li) => li.textContent)).toContain(`Unsaved in vi: ${host(R1)}:/etc/bird/bird.conf`);
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Cancel" })));
+  expect(ui().queryByRole("alertdialog")).toBeNull();
+  await pick("Skip days");
+  box = await confirmBox();
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }));
+  expect(ui().queryByRole("alertdialog")).toBeNull();
+  await pick("End day");
+  box = await confirmBox();
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Close" })));
+  expect(date()).toBe("Day 1");
+  await pick("Settings");
+  await act(async () => fireEvent.click(within(ui().getByRole("dialog", { name: "Settings" })).getByRole("checkbox", { name: "Confirm before ending the day" })));
+  await pick("End day");
+  await waitFor(() => expect(date()).toBe("Day 2"));
+  expect(ui().queryByRole("alertdialog")).toBeNull();
 });
 
 test("loading a slot reopens its windows on the loaded game, even where window ids match", async () => {
@@ -304,24 +374,24 @@ test("loading a slot reopens its windows on the loaded game, even where window i
   const store = new MemorySaveStore();
   const path = "/etc/bird/bird.conf";
   const layout = wmReducer(initialWm, { type: "open", app: "terminal", title: "Terminal" });
-  const saved = game.readFile("r1", path)!;
+  const saved = game.readFile(R1, path)!;
   await saveSlot(client, store, "old", layout, DEFAULT_SETTINGS);
-  game.writeFile("r1", path, "# changed after the save\n");
+  game.writeFile(R1, path, "# changed after the save\n");
   render(<App client={client} store={store} initialLayout={layout} />);
   const term = () => ui().getByRole("dialog", { name: "Terminal" });
   const editorText = () => editorView(term())?.state.doc.toString();
-  await shell(term())("ssh r1.city1");
+  await shell(term())(`ssh ${host(R1)}`);
   await shell(term())(`vi ${path}`);
-  await waitFor(() => expect(editorText()).toBe("# changed after the save\n"));
+  await waitFor(() => expect(editorText()).toBe("# changed after the save"));
   await pick("Saves");
   const saves = ui().getByRole("dialog", { name: "Saves" });
   await act(async () => fireEvent.click(await waitFor(() => within(saves).getByRole("button", { name: "Load" }))));
   // The Terminal starts over on the workstation: no session and no open file from the other game.
   await waitFor(() => expect(editorText()).toBeUndefined());
   await waitFor(() => expect(ui().getByRole("tab").textContent).toBe("workstation"));
-  await shell(term())("ssh r1.city1");
+  await shell(term())(`ssh ${host(R1)}`);
   await shell(term())(`vi ${path}`);
-  await waitFor(() => expect(editorText()).toBe(saved));
+  await waitFor(() => expect(editorText()).toBe(saved.replace(/\n$/, "")));
 });
 
 test("New game asks first, then clears the autosave and starts over on the inbox", async () => {
@@ -331,22 +401,23 @@ test("New game asks first, then clears the autosave and starts over on the inbox
   const layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
   await saveSlot(client, store, AUTOSAVE, layout, DEFAULT_SETTINGS);
   game.endDay();
-  let answer = false;
+  let answer: string | null = null;
   const asked: string[] = [];
   render(
-    <App client={client} store={store} initialLayout={layout} initialSettings={TOURED} autosaveDelayMs={60_000} confirm={(m) => (asked.push(m), answer)} newSeed={() => 5} />,
+    <App client={client} store={store} initialLayout={layout} initialSettings={TOURED} autosaveDelayMs={60_000} askCompany={(m, d) => (asked.push(`${m}|${d}`), answer)} newSeed={() => 5} />,
   );
   const date = () => document.querySelector(".tray-date")?.textContent;
   await waitFor(() => expect(date()).toBe("Day 2"));
   await pick("New game");
-  expect(asked.length).toBe(1);
+  expect(asked).toEqual(["Start a new game? The current game is lost unless it is in a save slot; save slots are kept. Your company's name:|Northline Networks"]);
   expect(date()).toBe("Day 2");
   expect(await store.get(AUTOSAVE)).not.toBeNull();
-  answer = true;
+  answer = "Kestrel Fibre";
   await pick("New game");
   await waitFor(() => expect(date()).toBe("Day 1"));
   expect(await store.get(AUTOSAVE)).toBeNull();
-  expect(client.calls.filter((c) => c.method === "newGame").map((c) => c.args)).toEqual([[5]]);
+  expect(client.calls.filter((c) => c.method === "newGame").map((c) => c.args)).toEqual([[5, "Kestrel Fibre"]]);
+  expect(decodeState(game.save()).names.domain).toBe(domainOf("Kestrel Fibre"));
   expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Mail"]);
 });
 
@@ -409,7 +480,7 @@ test("guided mode: story mail has a Hint button with three levels; manual links 
   await act(async () => fireEvent.click(within(hint()).getByRole("button", { name: "Hint: manual pages" })));
   const link = await waitFor(() => within(hint()).getByRole("button", { name: "Walkthrough - your first upstream" }));
   await act(async () => fireEvent.click(within(hint()).getByRole("button", { name: "Hint: reference configuration" })));
-  await waitFor(() => expect(within(hint()).getByLabelText("Reference configuration").textContent).toContain("neighbor 198.51.100.0 as 64600;"));
+  await waitFor(() => expect(within(hint()).getByLabelText("Reference configuration").textContent).toContain(`neighbor ${UP.link4.split("/")[0]} as ${UP.asn};`));
   expect(within(hint()).queryByRole("button", { name: /^Hint:/ })).toBeNull();
   expect(game.okrView().level3Total).toBe(1);
   await act(async () => fireEvent.click(link));
@@ -449,7 +520,7 @@ test("desktop icons: a click selects, a double click or Enter opens, arrows move
   render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
   const icons = await waitFor(() => ui().getByRole("listbox", { name: "Desktop" }));
   const icon = (name: string) => within(icons).getByRole("option", { name: new RegExp(`^${name}`) });
-  expect(within(icons).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Terminal", "Mail 2 unread", "Browser", "DCIM", "Monitor", "Map", "Finance", "Tickets", "Manual"]);
+  expect(within(icons).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Terminal", "Mail 2 unread", "Browser", "DCIM", "Monitor", "Map", "Finance", "Tickets", "Todo", "Notes", "Manual"]);
   // One tab stop: the first icon until another is selected.
   expect(within(icons).getAllByRole("option").filter((o) => o.tabIndex === 0).map((o) => o.textContent)).toEqual(["Terminal"]);
   await act(async () => fireEvent.click(icon("DCIM")));
@@ -474,6 +545,23 @@ test("desktop icons: a click selects, a double click or Enter opens, arrows move
   // Help → Manual opens the Manual on its home page.
   await pick("Help", "Manual");
   expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Getting started");
+});
+
+test("desktop icons at 800px: two columns above the taskbar, and an app opened from them opens right of both", async () => {
+  const height = window.innerHeight;
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+  try {
+    render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
+    const icons = await waitFor(() => ui().getByRole("listbox", { name: "Desktop" }));
+    expect(icons.style.gridTemplateRows).toMatch(/^repeat\(9, \d+px\)$/);
+    expect(icons.style.width).toBe("190px");
+    const dcim = within(icons).getByRole("option", { name: "DCIM" });
+    await act(async () => fireEvent.doubleClick(dcim));
+    const win = ui().getByRole("dialog", { name: "DCIM" });
+    expect(parseFloat(win.style.left)).toBeGreaterThan(190);
+  } finally {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+  }
 });
 
 test("window buttons: the focused window's taskbar button is pressed; minimise, maximise/restore and close work from the title bar", async () => {
@@ -527,4 +615,23 @@ test("the boot screen shows first and goes on its own, on a key or on a click", 
   // Waits out the boot time for real, inside act so the timer's state update is flushed.
   await act(() => Bun.sleep(BOOT_MS + 200));
   expect(ui().queryByRole("status", { name: "Starting NetOS" })).toBeNull();
+});
+
+test("Calendar opens from Start → Apps; a reminder due today shows in the tray and opens Calendar", async () => {
+  const client = directClient(testGame());
+  render(<App client={client} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  await launch("Calendar");
+  const win = await waitFor(() => ui().getByRole("dialog", { name: "Calendar" }));
+  await waitFor(() => within(win).getByText("Month 1 · Q1 · days 1–28"));
+  await act(async () => void (await client.addReminder(2, "renew the transit contract")));
+  const tray = ui().getByRole("group", { name: "System tray" });
+  expect(within(tray).queryByRole("button", { name: /reminder/ })).toBeNull();
+  await act(async () => fireEvent.click(within(win).getByRole("button", { name: "Close" })));
+  await pick("End day");
+  await act(async () => fireEvent.click(within(await confirmBox()).getByRole("button", { name: "OK" })));
+  const notice = await waitFor(() => within(tray).getByRole("status", { name: "Reminders for today" }));
+  expect(notice.textContent).toContain("renew the transit contract");
+  await act(async () => fireEvent.click(within(tray).getByRole("button", { name: "1 reminder for today" })));
+  const reopened = await waitFor(() => ui().getByRole("dialog", { name: "Calendar" }));
+  await waitFor(() => expect(within(reopened).getByRole("region", { name: "Day 2" }).textContent).toContain("renew the transit contract"));
 });

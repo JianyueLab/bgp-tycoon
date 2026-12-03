@@ -7,12 +7,13 @@ topics: grep, head, tail, pipe
 這三個指令讀取檔案，或讀取管線中前一個指令的輸出。
 
 ```help grep
-Usage: grep [-ivEc] PATTERN [FILE]...
+Usage: grep [-ivEcn] PATTERN [FILE]...
 Print lines containing PATTERN.
   -i  ignore case
   -v  print lines that do not match
   -E  PATTERN is a regular expression
   -c  print the number of matching lines
+  -n  start each line with its line number
 ```
 
 ```help head
@@ -30,9 +31,9 @@ Print the last N lines (default 10). -N is short for -n N.
 ## 範例 {#examples}
 
 ```text
-root@r1:~# birdc show route | grep 203.0.113
-root@r1:~# grep -i error /var/log/bird.log
-root@r1:~# birdc show protocols | grep -v Established
-root@r1:~# tail -n 5 /var/log/bird.log
-root@r1:~# birdc show route all | head -20
+root@br1:~# birdc show route | grep 185.232.112
+root@br1:~# grep -i error /var/log/bird.log
+root@br1:~# birdc show protocols | grep -v Established
+root@br1:~# tail -n 5 /var/log/bird.log
+root@br1:~# birdc show route all | head -20
 ```

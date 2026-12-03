@@ -25,11 +25,11 @@ export function irrImportPolicy(reg: RegistryState, af: Af): Policy {
   return { kind: "rules", rules, default: "reject" };
 }
 
-/** Rewrites the import filters of every upstream and route-server session facing the player. */
+/** Rewrites the import filters of every upstream, route-server and IX member session facing the player. */
 export function regenerateFilters(world: World, reg: RegistryState): void {
   const policy = { 4: irrImportPolicy(reg, 4), 6: irrImportPolicy(reg, 6) };
   for (const d of world.ai) {
-    if ((d.role !== "upstream" && d.role !== "routeserver") || !d.config.bgp) continue;
+    if ((d.role !== "upstream" && d.role !== "routeserver" && d.role !== "member") || !d.config.bgp) continue;
     for (const s of d.config.bgp.sessions) {
       if (s.peerAs !== reg.asn) continue;
       for (const f of s.families) f.import = policy[f.af];

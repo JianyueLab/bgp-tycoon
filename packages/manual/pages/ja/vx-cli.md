@@ -4,7 +4,7 @@ section: vendor-x reference
 order: 1
 topics: vendor-x, vx, junos, configure, commit-confirmed, rollback
 ---
-`vendor-x` は 2 つ目の機器パーソナリティで、Junos 風のコマンドラインです。[vx-edge](ds-vx-edge.md) で動作しています。ほかのルーターと同じく、[ターミナル](app-terminal.md) のタブから `ssh r3` で接続します。シェルはありません。設定はコマンドで変更し、commit した時点で反映されます。`/var/tmp` のファイルを使えば、[エディタ](app-editor.md) で設定を書いて読み込むこともできます。[ファイル](#files) を参照してください。
+`vendor-x` は 2 つ目の機器パーソナリティで、Junos 風のコマンドラインです。[vx-edge](ds-vx-edge.md) で動作しています。ほかのルーターと同じく、[ターミナル](app-terminal.md) のタブから `ssh cr1` で接続します。シェルはありません。設定はコマンドで変更し、commit した時点で反映されます。`/var/tmp` のファイルを使えば、[エディタ](app-editor.md) で設定を書いて読み込むこともできます。[ファイル](#files) を参照してください。
 
 ## モード {#modes}
 
@@ -12,17 +12,17 @@ CLI には 2 つのモードがあり、プロンプトで現在のモードが�
 
 |プロンプト|モード|そこで行うこと|
 |---|---|---|
-|`noc@r3>`|運用モード|ルーターの状態を見る: `show bgp summary`、`show route`、`ping`、`traceroute`|
-|`noc@r3#`|設定モード|候補設定を変更して commit する|
+|`noc@cr1>`|運用モード|ルーターの状態を見る: `show bgp summary`、`show route`、`ping`、`traceroute`|
+|`noc@cr1#`|設定モード|候補設定を変更して commit する|
 
-`configure` で設定モードに入り、`exit` で抜けます。設定モードでは、各コマンドの後に [階層](vx-hierarchy.md) 内の現在位置を示す行が表示されます。たとえば最上位では `[edit]`、`edit` の後では `[edit protocols bgp group upstream-a]` です。
+`configure` で設定モードに入り、`exit` で抜けます。設定モードでは、各コマンドの後に [階層](vx-hierarchy.md) 内の現在位置を示す行が表示されます。たとえば最上位では `[edit]`、`edit` の後では `[edit protocols bgp group bit]` です。
 
 ```text
-noc@r3> configure
+noc@cr1> configure
 Entering configuration mode
 
 [edit]
-noc@r3#
+noc@cr1#
 ```
 
 ## 運用コマンド {#operational-commands}
@@ -47,7 +47,7 @@ noc@r3#
 キーワードは曖昧にならない限り省略できます。`sh bgp sum` は `show bgp summary` です。CLI が知らない単語には、その下に `^` が付きます。
 
 ```text
-noc@r3> shwo version
+noc@cr1> shwo version
         ^
 unknown command.
 ```
@@ -75,13 +75,13 @@ unknown command.
 
 ```text
 [edit]
-noc@r3# edit protocols bgp group upstream-a
+noc@cr1# edit protocols bgp group bit
 
-[edit protocols bgp group upstream-a]
-noc@r3# set peer-as 64600
+[edit protocols bgp group bit]
+noc@cr1# set peer-as 25834
 
-[edit protocols bgp group upstream-a]
-noc@r3# top
+[edit protocols bgp group bit]
+noc@cr1# top
 ```
 
 ## 候補設定と commit 済みの設定 {#candidate-and-committed-configuration}
@@ -91,8 +91,8 @@ noc@r3# top
 `commit` はまず候補設定全体をチェックします。何かが欠けていたり誤っていたりすると、すべての問題を所属する階層レベルとともに表示し、何も変更しません。
 
 ```text
-noc@r3# commit
-[edit protocols bgp group upstream-a] 'peer-as' is required
+noc@cr1# commit
+[edit protocols bgp group bit] 'peer-as' is required
 error: configuration check-out failed
 ```
 
@@ -111,7 +111,7 @@ commit のたびに、置き換えられた設定が保存されます。最大 
 行末に `?` を付けると、次に入力できるものが表示されます。
 
 ```text
-noc@r3# set protocols bgp group upstream-a type ?
+noc@cr1# set protocols bgp group bit type ?
 Possible completions:
   internal
   external
@@ -124,7 +124,7 @@ Tab でコマンド、キーワード、固定値を補完します。上下キ�
 階層が許さない `set` は、レベル、単語、期待されていたものとともに拒否されます。
 
 ```text
-noc@r3# set protocols bgp grop upstream-a
+noc@cr1# set protocols bgp grop bit
 [edit protocols bgp]
   'grop'
     syntax error, expecting <statement>
@@ -136,20 +136,20 @@ noc@r3# set protocols bgp grop upstream-a
 
 vendor-x の各ルーターには、設定ファイル用の `/var/tmp` ディレクトリがあります。`/` を含まないファイル名はそこにあるファイルを指し、ほかの場所のファイルは拒否されます。
 
-- `file edit r3.set` は、同じタブの中に vendor-x のハイライト付きで [エディタ](app-editor.md) を開きます。`:w`（または Ctrl+S）で保存し、`:q` で終了すると CLI に戻ります。
-- `load set r3.set`（設定モード）はファイルを 1 行ずつ読み込みます。各行は階層の最上位からの `set` または `delete` コマンドで、空行と `#` で始まる行は飛ばされます。どれか 1 行でも誤っていれば何も読み込まれず、エラーがその行を示します。読み込んだら `show | compare` で結果を確認し、`commit` します。
-- `save r3.set` は、候補設定を `set` コマンドとしてファイルに書き出します。次の編集の出発点になります。
-- `file show r3.set` はファイルを表示し、`file list` はファイルを一覧します。
+- `file edit cr1.set` は、同じタブの中に vendor-x のハイライト付きで [エディタ](app-editor.md) を開きます。`:w`（または Ctrl+S）で保存し、`:q` で終了すると CLI に戻ります。
+- `load set cr1.set`（設定モード）はファイルを 1 行ずつ読み込みます。各行は階層の最上位からの `set` または `delete` コマンドで、空行と `#` で始まる行は飛ばされます。どれか 1 行でも誤っていれば何も読み込まれず、エラーがその行を示します。読み込んだら `show | compare` で結果を確認し、`commit` します。
+- `save cr1.set` は、候補設定を `set` コマンドとしてファイルに書き出します。次の編集の出発点になります。
+- `file show cr1.set` はファイルを表示し、`file list` はファイルを一覧します。
 
 ```text
-noc@r3> file edit r3.set
-noc@r3> configure
+noc@cr1> file edit cr1.set
+noc@cr1> configure
 Entering configuration mode
 
 [edit]
-noc@r3# load set r3.set
+noc@cr1# load set cr1.set
 load complete
 
 [edit]
-noc@r3# show | compare
+noc@cr1# show | compare
 ```

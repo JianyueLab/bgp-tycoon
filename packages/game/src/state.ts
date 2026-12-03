@@ -8,9 +8,20 @@ import type { FinanceState } from "./finance/index.ts";
 import type { BusinessState } from "./business/types.ts";
 import type { OkrState } from "./okr/types.ts";
 import type { GuidedState } from "./hints.ts";
+import type { WorldNames } from "./world/names.ts";
+import type { IxState } from "./ix/types.ts";
+import type { FaultsState } from "./faults/types.ts";
+import type { SideState } from "./side/types.ts";
+import type { NotesState } from "./notes/index.ts";
+import type { TodoState } from "./todo/index.ts";
+import type { IpamState } from "./ipam/index.ts";
+import type { AgendaState } from "./agenda/index.ts";
 
-/** Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`). */
-export const STATE_VERSION = 5;
+/**
+ * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
+ * 6: seeded world names (`names`), real-style identifiers, the cast.
+ */
+export const STATE_VERSION = 6;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
@@ -24,16 +35,18 @@ export interface PlayerDevice {
   vx?: VxState;
 }
 
-/** A device the game configures and the player never sees: an upstream, its remote Internet, or an IX route server. */
+/** A device the game configures and the player never sees: an upstream, its remote Internet, an IX route server, member or fabric. */
 export interface AiDevice {
   id: string;
-  role: "upstream" | "remote" | "routeserver" | "customer";
+  role: "upstream" | "remote" | "routeserver" | "customer" | "member" | "fabric";
   config: RunningConfig;
 }
 
 export interface World {
   topology: Topology;
   devices: PlayerDevice[];
+  /** Player devices out of their rack (DCIM `uninstall`): not on the network; files and applied config wait for re-install. */
+  stored?: PlayerDevice[];
   ai: AiDevice[];
 }
 
@@ -61,7 +74,11 @@ export type MailAction =
   | { kind: "acceptCounter"; enquiry: string }
   | { kind: "sendLoa"; contract: string }
   | { kind: "ticket"; ticket: string }
-  | { kind: "renew"; contract: string };
+  | { kind: "renew"; contract: string }
+  /** M5 Task 2: raise a ticket with an upstream or customer (`raiseSupplierTicket`); the form is the desktop's. */
+  | { kind: "supplierTicket"; party: string }
+  /** M5 Task 5: decline a running side story (`declineSideStory`). */
+  | { kind: "sideStory"; story: string };
 
 /** One cash movement; costs are negative. */
 export interface LedgerEntry {
@@ -78,8 +95,8 @@ export interface LedgerEntry {
 
 /**
  * The story (M1 plan decision 11, M2 plan decision 7). `step` is the objective in progress:
- * 2 session with upstream A, 3 traceroute, 4 second upstream preferred by local-pref,
- * 5 M1 done (M2 starts next morning), 6 rack r2, 7 OSPF and iBGP, 8 upstream B moved to r2,
+ * 2 session with the first upstream, 3 traceroute, 4 second upstream preferred by local-pref,
+ * 5 M1 done (M2 starts next morning), 6 rack the second router, 7 OSPF and iBGP, 8 second upstream moved to it,
  * 9 waiting for the A-feed maintenance, 10 done.
  */
 export interface Scenario {
@@ -94,6 +111,8 @@ export interface Scenario {
 export interface GameState {
   version: number;
   seed: number;
+  /** M5: the seeded city, datacenter, IX, upstreams, the player's resources and story identifiers. */
+  names: WorldNames;
   company: string;
   day: number;
   /** Dollars. */
@@ -120,6 +139,20 @@ export interface GameState {
   okr: OkrState;
   /** M4 Task 5: guided mode and the hint levels revealed. */
   guided: GuidedState;
+  /** M5 Task 3 (IX): the player's port and peering requests. */
+  ix: IxState;
+  /** M5 Task 2 (faults): real faults in the network, their schedule, and tickets raised with suppliers and customers. */
+  faults: FaultsState;
+  /** M5 Task 5 (side stories): stories started so far and how they ended. */
+  side: SideState;
+  /** M5 Notes app: the player's own pages of text. */
+  notes: NotesState;
+  /** The player's own todos, in their order (the Todo app); system todos are derived, not saved. */
+  todos: TodoState;
+  /** M5 IPAM app: the player's address records (prefix, purpose, assigned to, status). */
+  ipam: IpamState;
+  /** M5 Calendar app: the player's reminders (events are derived, not saved). */
+  agenda: AgendaState;
 }
 
 export interface OrderLine {

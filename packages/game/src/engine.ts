@@ -1,24 +1,32 @@
 import { TextError, tx, type Locale } from "@bgp-tycoon/i18n";
-import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
+import type { NetState } from "@bgp-tycoon/net";
 import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
-import { send, upstreamA, welcome } from "./mail.ts";
+import { provisioning, send, welcome } from "./mail.ts";
 import { checkScenario, morning, onPower, onTrace } from "./scenario.ts";
 import { catalogue, dcAct, dcView, initialDc, morningPhysical, placeOrder, settlePhysical, type CatalogueEntry, type DcActResult, type DcView } from "./physical.ts";
 import type { DcAction } from "./dc/index.ts";
 import { ackAlert, emptyMonitor, monitorDay, type Alert, type Sample } from "./monitor/monitor.ts";
 import { emptyFinance, financeMorning, forecast, profitAndLoss, signTransit, type Bill, type Contract, type ForecastMonth, type GameOver, type PnlMonth } from "./finance/index.ts";
 import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerEntry, type Mail, type PlayerDevice } from "./state.ts";
-import { companyName, newWorld, PLAYER, synthetic, UPSTREAM_A } from "./world.ts";
+import { newWorld, synthetic } from "./world.ts";
+import { DEFAULT_COMPANY, newNames } from "./world/names.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { mapView, type MapView } from "./api-map.ts";
-import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketAction, ticketsView, type BusinessView, type Enquiry, type ServiceTicket, type TicketActionResult } from "./business/index.ts";
+import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
+import { faultsStrike, faultSynthetic, marginalPorts, newFaults, raiseSupplierTicket, supplierParties, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
+import { declineSideStory, newSide, sideStoriesView, type SideStory } from "./side/index.ts";
+import { emptyIpam, ipamImport, ipamRemove, ipamSave, ipamView, type IpamEntry, type IpamInput, type IpamView } from "./ipam/index.ts";
+import { addReminder, calendarView, deleteReminder, newAgenda, remindersDue, type CalendarView, type Reminder } from "./agenda/index.ts";
 import type { Quote } from "./finance/index.ts";
 import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
+import { addIx, applyPort, emptyIx, ixFlows, ixMorning, ixView, requestPeering, type IxSpeed, type IxView } from "./ix/index.ts";
+import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } from "./notes/index.ts";
+import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -37,6 +45,10 @@ export interface GameView {
   gameOver: boolean;
   /** Guided mode: story mail offers hints (M4 Task 5). */
   guided: boolean;
+  /** Open todos: the player's unchecked ones plus every system todo (the tray's count). */
+  openTodos: number;
+  /** M5 Calendar: the player's reminders for today (the tray notice). */
+  remindersDue: Reminder[];
 }
 
 export type GameEffect =
@@ -55,7 +67,8 @@ export interface GameShellResult {
 
 /** The simulation behind the desktop's worker RPC (implements the desktop's `GameApi`). */
 export interface GameEngine extends RegistryFinanceApi {
-  newGame(seed: number): GameView;
+  /** A new game; `company` names the player's company (default `DEFAULT_COMPANY`). */
+  newGame(seed: number, company?: string): GameView;
   load(data: string): GameView;
   save(): string;
   /** Runs one line in a device session; `""` opens the session and returns its prompt. */
@@ -66,7 +79,7 @@ export interface GameEngine extends RegistryFinanceApi {
   /** Throws for paths the player may not write (`/run`, `/var/log`, missing directories). */
   writeFile(devId: string, path: string, content: string): void;
   endDay(): GameView;
-  /** Ends up to `max` days, stopping after a morning that brought new mail or a critical alert. */
+  /** Ends up to `max` days, stopping after a morning that brought new mail, a critical alert or a reminder. */
   skipDays(max: number): GameView;
   view(): GameView;
   readMail(id: string): void;
@@ -91,8 +104,19 @@ export interface GameEngine extends RegistryFinanceApi {
   sendLoa(contractId: string): void;
   /** Service tickets, newest first. */
   ticketsView(): ServiceTicket[];
-  /** Takes a handling option on an open fault ticket: the right one resolves it, a wrong one waits for the customer. */
-  ticketAction(ticketId: string, optionId: string): TicketActionResult;
+  /** M5 Task 2: tickets raised with upstreams and customers, newest first. */
+  supplierTickets(): SupplierTicketView[];
+  /** M5 Task 6: who a supplier ticket can go to (upstreams, connected customers), with display names. */
+  supplierParties(): { id: string; name: string }[];
+  /**
+   * M5 Task 2: raises a ticket with upstream or customer `party` (its id) about a problem on their side, optionally
+   * for service ticket `ticket`; they answer by mail. Throws for an unknown party or one with a ticket still open.
+   */
+  raiseSupplierTicket(party: string, ticket: string | null, note: string): SupplierTicketView;
+  /** M5 Task 5: side stories started so far, with how they ended. */
+  sideStories(): SideStory[];
+  /** M5 Task 5 (mail action): declines a running side story. */
+  declineSideStory(id: string): void;
   /** Mail action: renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
   /** M4 Task 1: this quarter's objectives with live progress, and graded quarters. */
@@ -103,8 +127,42 @@ export interface GameEngine extends RegistryFinanceApi {
   revealHint(mailId: string): HintLevel;
   /** M4 Task 5: turns guided mode on or off. */
   setGuided(on: boolean): void;
+  /** M5 Task 3: the IX portal: exchange, route servers, members, the player's port, peering requests and share. */
+  ixView(): IxView;
+  /** Applies for an IX port for a router interface: LAN addresses, route-server sessions, a cross-connect to order. */
+  ixApplyPort(dev: string, iface: string, speed: IxSpeed): IxView;
+  /** Sends a member a bilateral peering request (needs a live port); it answers by mail in two working days. */
+  ixRequestPeering(asn: number): IxView;
+  /** IPAM app: the player's address records and the consistency check against the network. */
+  ipamView(): IpamView;
+  /** Adds an IPAM entry, or edits the one with `id`; throws on a malformed prefix or an unknown id. */
+  ipamSave(entry: IpamInput): IpamEntry;
+  ipamRemove(id: string): void;
+  /** Records what the network uses (interfaces, BGP neighbours, customer assignments, RIR allocations) that no entry has yet; returns how many were added. */
+  ipamImport(): number;
   /** Language of `man` and `--help` in every terminal; not part of the save. */
   setLocale(locale: Locale): void;
+  /** M5 Notes app: every page, in creation order. */
+  notesView(): Note[];
+  /** Adds an empty page; throws once the notebook is full. */
+  noteCreate(title: string): Note;
+  /** Replaces a page's title and text; throws when too long. */
+  noteUpdate(id: string, title: string, body: string): Note;
+  noteDelete(id: string): void;
+  /** The Todo app: the player's todos and the system todos derived from the game now. */
+  todoView(): TodoView;
+  /** Adds a todo, optionally linked to a mail, ticket or alert; an open todo with the same link is returned instead. */
+  todoAdd(text: string, link: TodoLink | null): Todo;
+  /** Checks, unchecks or rewords a todo. */
+  todoSet(id: string, patch: { text?: string; done?: boolean }): Todo;
+  /** Moves a todo to position `index` in the list. */
+  todoMove(id: string, index: number): void;
+  todoRemove(id: string): void;
+  /** M5 Calendar: billing month `month` (default today's) with derived events and reminders. */
+  calendarView(month?: number): CalendarView;
+  /** Adds a reminder for `day` (today or later); throws on a past day or an empty or long note. */
+  addReminder(day: number, note: string): Reminder;
+  deleteReminder(id: string): void;
 }
 
 /** What the Finance app shows. */
@@ -125,34 +183,48 @@ export interface MonitorView {
   alerts: Alert[];
 }
 
-export function newState(seed: number): GameState {
+/** The longest company name a new game accepts. */
+export const COMPANY_MAX = 60;
+
+export function newState(seed: number, company: string = DEFAULT_COMPANY): GameState {
+  const name = company.trim().replace(/\s+/g, " ").slice(0, COMPANY_MAX) || DEFAULT_COMPANY;
+  const names = newNames(seed, name);
   const state: GameState = {
     version: STATE_VERSION,
     seed,
-    company: companyName(seed),
+    names,
+    company: name,
     day: 1,
     cash: STARTING_CASH,
-    world: newWorld(),
+    world: newWorld(names),
     mail: [],
     scenario: { step: 2, maintenanceDay: null, hit: [] },
     ledger: [{ day: 1, label: tx("ledger.opening"), amount: STARTING_CASH, capital: true }],
-    dc: initialDc(),
+    dc: initialDc(names),
     rng: { remoteHands: { state: (seed ^ 0x9e3779b9) >>> 0 } },
     tickets: [],
     orders: [],
     maintenance: [],
     monitor: emptyMonitor(),
-    registry: newRegistry({ asn: PLAYER.asn, prefixes: [PLAYER.prefix4, PLAYER.prefix6], seed }),
+    registry: newRegistry({ asn: names.asn, prefixes: [names.prefix4, names.prefix6], seed }),
     finance: emptyFinance(),
     business: newBusiness(seed),
     okr: emptyOkr(seed),
     guided: newGuided(),
+    ix: emptyIx(),
+    faults: newFaults(seed),
+    side: newSide(),
+    notes: newNotes(),
+    todos: emptyTodos(),
+    ipam: emptyIpam(),
+    agenda: newAgenda(),
   };
+  addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
   settlePhysical(state);
   send(state, welcome(state));
-  send(state, upstreamA());
-  signTransit(state, UPSTREAM_A);
+  send(state, provisioning(state, names.upstreams[0]!));
+  signTransit(state, names.upstreams[0]!);
   return state;
 }
 
@@ -164,6 +236,7 @@ function viewOf(s: GameState): GameView {
     alert: s.monitor.alerts.some((a) => a.state === "firing"),
     gameOver: s.finance.gameOver !== null,
     guided: s.guided.on,
+    openTodos: openTodos(s),
     unreadMail: s.mail.filter((m) => !m.read).length,
     devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
     mail: s.mail.map((m) => {
@@ -171,14 +244,8 @@ function viewOf(s: GameState): GameView {
       const hint = s.guided.on ? hintView(s, m) : undefined;
       return hint ? { ...rest, hint } : rest;
     }),
+    remindersDue: remindersDue(s),
   };
-}
-
-function computeWorld(s: GameState): NetState {
-  const configs: Record<string, RunningConfig | null> = {};
-  for (const d of s.world.devices) configs[d.id] = d.applied;
-  for (const d of s.world.ai) configs[d.id] = d.config;
-  return computeNet(s.world.topology, configs);
 }
 
 export function createGame(): GameEngine {
@@ -188,7 +255,6 @@ export function createGame(): GameEngine {
   let locale: Locale = "en";
   /** M4 Task 3: CLI sessions on vendor-x devices, keyed like `sessions`. */
   let vxSessions = new Map<string, VxSession>();
-  const hops = synthetic();
 
   const current = (): GameState => {
     if (!state) throw new TextError(tx("error.noGame"));
@@ -218,11 +284,11 @@ export function createGame(): GameEngine {
     return s;
   };
   /** The computed network; recomputed after configs or cabling change. */
-  const network = (): NetState => (net ??= computeWorld(current()));
+  const network = (): NetState => (net ??= worldNet(current()));
   /** Switches to `s` only once its view and network have been built, so a bad save leaves the current game intact. */
   const reset = (s: GameState): GameView => {
     const v = viewOf(s);
-    const n = computeWorld(s);
+    const n = worldNet(s);
     state = s;
     net = n;
     sessions = new Map();
@@ -246,11 +312,17 @@ export function createGame(): GameEngine {
     businessMorning(s);
     const power = settlePhysical(s);
     onPower(s, power);
+    ixMorning(s);
     net = null;
     checkScenario(s, network());
     businessCheck(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), flows: customerFlows(s) });
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: ixFlows(s, network(), customerFlows(s)) });
     financeMorning(s);
+    // M5 Task 2: faults strike during the working day, after the morning sample; the check below opens their tickets.
+    if (faultsStrike(s)) {
+      settlePhysical(s);
+      net = null;
+    }
     // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
     businessCheck(s, network());
     okrMorning(s, network());
@@ -263,13 +335,13 @@ export function createGame(): GameEngine {
   }
 
   return {
-    newGame: (seed) => reset(newState(seed)),
+    newGame: (seed, company) => reset(newState(seed, company)),
     load: (data) => reset(decodeState(data)),
     save: () => encodeState(current()),
     shell(devId, sessionId, line) {
       const s = current();
       const device = deviceOf(devId);
-      const view = netView(network(), devId, { synthetic: hops });
+      const view = netView(network(), devId, { synthetic: faultSynthetic(s, synthetic(s.names)), marginal: marginalPorts(s, devId) });
       let res: ShellResult;
       let promptText: () => string;
       // The device's personality (M4 plan decision 4) decides who reads the line.
@@ -337,7 +409,8 @@ export function createGame(): GameEngine {
       for (let i = 0; i < max && !s.finance.gameOver; i++) {
         const before = s.mail.length;
         const critical = closeAndMonitor();
-        if (critical || s.mail.length > before) break;
+        // A morning with mail, a critical alert or a reminder for the player stops the skip.
+        if (critical || s.mail.length > before || s.agenda.reminders.some((r) => r.day === s.day)) break;
       }
       return view();
     },
@@ -380,7 +453,15 @@ export function createGame(): GameEngine {
       net = null;
     },
     ticketsView: () => ticketsView(current()),
-    ticketAction: (ticketId, optionId) => ticketAction(current(), ticketId, optionId),
+    supplierTickets: () => supplierTicketsView(current()),
+    supplierParties: () => supplierParties(current()),
+    raiseSupplierTicket: (party, ticket, note) => raiseSupplierTicket(current(), party, ticket, note),
+    sideStories: () => sideStoriesView(current()),
+    declineSideStory(id) {
+      declineSideStory(current(), id);
+      // Declining may roll a change back (the intern's): recompute the network.
+      net = null;
+    },
     renew: (contractId) => structuredClone(renew(current(), contractId)),
     okrView: () => okrView(current(), network()),
     mapView: () => mapView(current(), network()),
@@ -388,8 +469,36 @@ export function createGame(): GameEngine {
     setGuided(on) {
       current().guided.on = on;
     },
+    ixView: () => ixView(current()),
+    ixApplyPort(dev, iface, speed) {
+      const s = current();
+      applyPort(s, dev, iface, speed);
+      net = null;
+      businessCheck(s, network());
+      return ixView(s);
+    },
+    ixRequestPeering(asn) {
+      requestPeering(current(), asn);
+      return ixView(current());
+    },
+    notesView: () => notesView(current()),
+    noteCreate: (title) => createNote(current(), title),
+    noteUpdate: (id, title, body) => updateNote(current(), id, title, body),
+    noteDelete: (id) => deleteNote(current(), id),
+    ipamView: () => ipamView(current(), network()),
+    ipamSave: (entry) => ipamSave(current(), entry),
+    ipamRemove: (id) => ipamRemove(current(), id),
+    ipamImport: () => ipamImport(current(), network()),
     setLocale(l) {
       locale = l;
     },
+    todoView: () => todoView(current()),
+    todoAdd: (text, link) => addTodo(current(), text, link),
+    todoSet: (id, patch) => setTodo(current(), id, patch),
+    todoMove: (id, index) => moveTodo(current(), id, index),
+    todoRemove: (id) => removeTodo(current(), id),
+    calendarView: (month) => calendarView(current(), month),
+    addReminder: (day, note) => addReminder(current(), day, note),
+    deleteReminder: (id) => deleteReminder(current(), id),
   };
 }

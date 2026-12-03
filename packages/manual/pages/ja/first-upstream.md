@@ -8,19 +8,19 @@ topics: tutorial, walkthrough
 
 事業者が自社ルーターをあなたの `eth1` にケーブル接続し、次の情報を送ってきたとします。
 
-- 先方のリンクアドレス: `198.51.100.0` と `2001:db8:ffff::`（/31 と /127）
-- あなたのリンクアドレス: `198.51.100.1` と `2001:db8:ffff::1`
-- 先方の AS 番号: 64600
+- 先方のリンクアドレス: `212.103.28.48` と `2a00:9e8:11c::30`（/31 と /127）
+- あなたのリンクアドレス: `212.103.28.49` と `2a00:9e8:11c::31`
+- 先方の AS 番号: 25834
 
-自社の AS は 64512 で、`203.0.113.0/24` と `2001:db8:100::/48` を広報します。
+自社の AS は 207257 で、`185.232.112.0/24` と `2a0e:b7c0:100::/48` を広報します。
 
 ## 1. ログイン {#1-log-in}
 
 [ターミナル](app-terminal.md) を開きます。最初のタブはワークステーションです。`ssh` でルーターにログインします。
 
 ```text
-workstation$ ssh r1
-root@r1:~#
+workstation$ ssh br1
+root@br1:~#
 ```
 
 ## 2. インターフェースにアドレスを付ける {#2-give-the-interfaces-addresses}
@@ -28,7 +28,7 @@ root@r1:~#
 インターフェースのアドレスは、`/etc/systemd/network` 以下の systemd-networkd ファイルに書きます。[networkd リファレンス](networkd.md) を参照してください。`eth1` 用のファイルを作成または編集します。
 
 ```text
-root@r1:~# vi /etc/systemd/network/10-eth1.network
+root@br1:~# vi /etc/systemd/network/10-eth1.network
 ```
 
 ```networkd 10-eth1.network
@@ -36,16 +36,16 @@ root@r1:~# vi /etc/systemd/network/10-eth1.network
 Name=eth1
 
 [Network]
-Address=198.51.100.1/31
-Address=2001:db8:ffff::1/127
+Address=212.103.28.49/31
+Address=2a00:9e8:11c::31/127
 ```
 
 同じ方法でループバックにルーター自身のアドレスを付けたら、ファイルを適用して結果を確認します。
 
 ```text
-root@r1:~# networkctl reload
-root@r1:~# ip -br addr
-root@r1:~# ping -c 3 198.51.100.0
+root@br1:~# networkctl reload
+root@br1:~# ip -br addr
+root@br1:~# ping -c 3 212.103.28.48
 ```
 
 ping が失敗したら、`ip link` でリンクがアップしているか確認してください。`NO-CARRIER` のリンクには物理的な問題があります。[ケーブル配線](dc-cabling.md) を参照してください。
@@ -55,30 +55,30 @@ ping が失敗したら、`ip link` でリンクがアップしているか確�
 ルーティングの設定は `/etc/bird/bird.conf` にあります。次の設定は、自社のプレフィックスを事業者に広報し、事業者から送られてくるものをすべて受け入れます。
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 
 protocol device {}
 
 # Hold your aggregates in the routing table so BGP has something to announce.
 protocol static {
   ipv4;
-  route 203.0.113.0/24 blackhole;
+  route 185.232.112.0/24 blackhole;
 }
 
 protocol static static6 {
   ipv6;
-  route 2001:db8:100::/48 blackhole;
+  route 2a0e:b7c0:100::/48 blackhole;
 }
 
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export where source = RTS_STATIC; };
 }
 
-protocol bgp upstream_a6 {
-  local as 64512;
-  neighbor 2001:db8:ffff:: as 64600;
+protocol bgp bit6 {
+  local as 207257;
+  neighbor 2a00:9e8:11c::30 as 25834;
   ipv6 { import all; export where source = RTS_STATIC; };
 }
 ```
@@ -90,15 +90,15 @@ protocol bgp upstream_a6 {
 ## 4. 適用して確認する {#4-apply-and-check}
 
 ```text
-root@r1:~# birdc configure
-root@r1:~# birdc show protocols
-root@r1:~# birdc show route
+root@br1:~# birdc configure
+root@br1:~# birdc show protocols
+root@br1:~# birdc show route
 ```
 
 `birdc configure` はまずファイルをチェックします。エラーがあれば行と列を表示し、古い設定のまま動作を続けます。セッションが `Established` になったら、インターネットへの経路をテストします。
 
 ```text
-root@r1:~# traceroute 192.0.2.1
+root@br1:~# traceroute 212.103.174.1
 ```
 
 ## 5. 2 つ目の上流 {#5-a-second-upstream}
@@ -106,11 +106,11 @@ root@r1:~# traceroute 192.0.2.1
 `eth2` に 2 つ目の事業者がいる場合は、セッションを 2 つ追加します。送信方向のトラフィックで一方の事業者を優先するには、インポートフィルターでその経路の local preference を上げます。
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 
 protocol static {
   ipv4;
-  route 203.0.113.0/24 blackhole;
+  route 185.232.112.0/24 blackhole;
 }
 
 filter from_b {
@@ -118,15 +118,15 @@ filter from_b {
   accept;
 }
 
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export where source = RTS_STATIC; };
 }
 
-protocol bgp upstream_b {
-  local as 64512;
-  neighbor 198.51.100.2 as 64700;
+protocol bgp cft {
+  local as 207257;
+  neighbor 213.187.63.48 as 44527;
   ipv4 { import filter from_b; export where source = RTS_STATIC; };
 }
 ```

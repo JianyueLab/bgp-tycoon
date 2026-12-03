@@ -1,6 +1,6 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { tx } from "@bgp-tycoon/i18n";
 import type { BusinessView, Customer, ServiceTicket } from "../rpc.ts";
 import { slaText, Tickets, workingDaysLeft } from "./Tickets.tsx";
@@ -19,27 +19,22 @@ const customer = (over: Partial<Customer> = {}): Customer => ({
 });
 const ticket = (over: Partial<ServiceTicket>): ServiceTicket => ({
   id: "T-1", type: "provisioning", priority: "normal", subject: tx("ticket.provision.subject", { name: "Brightlane Hosting", port: 1000, asn: 65011 }), body: tx("ticket.provision.body", { name: "Brightlane Hosting", port: 1000, due: 12 }), customer: "c1", devices: ["cust-c1"],
-  opened: 3, dueDay: 12, state: "open", breached: false, resolvedDay: null, template: null, options: [], waitUntil: null, log: [{ day: 3, text: tx("ticket.log.opened") }], ...over,
+  opened: 3, dueDay: 12, state: "open", breached: false, resolvedDay: null, fault: null, waitUntil: null, log: [{ day: 3, text: tx("ticket.log.opened") }], ...over,
 });
 const biz = (customers: Customer[]): BusinessView => ({ reputation: 0.55, securityMarks: 1, story: 2, customers, enquiries: [], market: [] });
 
 function setup(tickets: ServiceTicket[], props: { ticket?: string } = {}) {
-  const actions: [string, string][] = [];
   const client = {
     ticketsView: async () => structuredClone(tickets),
     businessView: async () => biz([customer()]),
-    ticketAction: async (id: string, option: string) => {
-      actions.push([id, option]);
-      const t = tickets.find((x) => x.id === id)!;
-      t.options.find((o) => o.id === option)!.tried = true;
-      if (option === "rebalance") return { correct: true, text: tx("fault.peak-loss.fixed") };
-      t.state = "waiting";
-      t.waitUntil = 11;
-      return { correct: false, text: tx("ticket.result.wrong", { option: tx("fault.peak-loss.restart.label"), name: "Brightlane Hosting", day: 11 }) };
+    supplierTickets: async () => [],
+    supplierParties: async () => [],
+    raiseSupplierTicket: async (): Promise<never> => {
+      throw new Error("not in this test");
     },
   };
   const r = render(<Tickets client={client} view={{ day: 8 }} {...props} />);
-  return { ...r, actions, refresh: (day: number) => r.rerender(<Tickets client={client} view={{ day }} {...props} />) };
+  return { ...r, refresh: (day: number) => r.rerender(<Tickets client={client} view={{ day }} {...props} />) };
 }
 
 test("SLA countdown counts working days only", () => {
@@ -59,7 +54,7 @@ test("SLA countdown counts working days only", () => {
 test("list filters by state and type; a provisioning ticket shows the checklist and the link", async () => {
   setup([
     ticket({ id: "T-3", type: "security", priority: "high", subject: tx("ticket.leak.subject", { asn: 65011, prefix: "192.0.2.0/25" }), state: "resolved", resolvedDay: 6 }),
-    ticket({ id: "T-2", type: "fault", priority: "high", subject: tx("fault.peak-loss.subject"), dueDay: 7, breached: true }),
+    ticket({ id: "T-2", type: "fault", priority: "high", subject: tx("fault.full.subject"), dueDay: 7, breached: true }),
     ticket({ id: "T-1" }),
   ]);
   await waitFor(() => expect(rows().length).toBe(2));
@@ -80,42 +75,31 @@ test("list filters by state and type; a provisioning ticket shows the checklist 
   expect(detail.textContent).toContain("customer router 10.255.1.1 and fd00:c:1::1, AS65011");
 });
 
-test("fault options show hints; a wrong option waits for the customer, the right one resolves", async () => {
+test("a fault ticket shows the symptom only and says how it closes; waiting on a supplier shows the answer day", async () => {
   const fault = ticket({
     id: "T-2",
     type: "fault",
     priority: "high",
-    subject: tx("fault.peak-loss.subject"),
-    template: "peak-loss",
-    options: [
-      { id: "restart", label: tx("fault.peak-loss.restart.label"), hint: tx("fault.peak-loss.restart.hint"), tried: false },
-      { id: "rebalance", label: tx("fault.peak-loss.rebalance.label"), hint: tx("fault.peak-loss.rebalance.hint"), tried: false },
-    ],
+    subject: tx("ticket.fault.subject", { name: "Brightlane Hosting", subject: tx("fault.remote.subject", { target: "87.247.140.1" }) }),
+    body: tx("fault.remote.body", { target: "87.247.140.1", specific: "87.247.140.0/24" }),
+    fault: "F-1",
   });
-  const { actions, refresh } = setup([fault], { ticket: "T-2" });
-  const options = await waitFor(() => within(ui().getByRole("region", { name: "Options" })).getAllByRole("listitem"));
-  expect(options[1]!.textContent).toContain("Hint: Loss that comes only at the evening peak");
-  await act(async () => fireEvent.click(within(options[0]!).getByRole("button", { name: "Do this" })));
-  expect(ui().getByRole("status").textContent).toBe("You tried: Restart BIRD on the customer's router. Brightlane Hosting will report back on day 11.");
+  const { refresh } = setup([fault], { ticket: "T-2" });
+  const detail = await waitFor(() => ui().getByRole("article", { name: "Ticket T-2" }));
+  expect(detail.textContent).toContain("Since this morning we cannot reach 87.247.140.1 (and the rest of 87.247.140.0/24)");
+  expect(detail.textContent).toContain("The ticket closes by itself once the network shows the problem gone.");
+  expect(within(detail).queryAllByRole("button")).toEqual([]);
+  fault.state = "waiting";
+  fault.waitUntil = 11;
+  fault.log.push({ day: 8, text: tx("ticket.log.supplierRaised", { id: "MGN-0001", party: "Meridian Global Networks", day: 11 }) });
   refresh(9);
-  await waitFor(() => expect(ui().getByRole("article", { name: "Ticket T-2" }).textContent).toContain("Waiting for the customer until day 11."));
-  // The answer was news yesterday; the log keeps it.
-  expect(ui().queryByRole("status")).toBeNull();
-  const again = within(ui().getByRole("region", { name: "Options" })).getAllByRole("button") as HTMLButtonElement[];
-  expect(again.map((b) => [b.textContent, b.disabled])).toEqual([
-    ["Tried", true],
-    ["Do this", true],
-  ]);
-  fault.state = "open";
+  await waitFor(() => expect(ui().getByRole("article", { name: "Ticket T-2" }).textContent).toContain("Waiting for an answer until day 11."));
+  expect(ui().getByRole("article", { name: "Ticket T-2" }).textContent).toContain("day 8: Ticket MGN-0001 raised with Meridian Global Networks; they answer by day 11");
+  fault.state = "resolved";
+  fault.resolvedDay = 11;
   fault.waitUntil = null;
   refresh(11);
-  await waitFor(() => expect((within(ui().getByRole("region", { name: "Options" })).getAllByRole("button")[1] as HTMLButtonElement).disabled).toBe(false));
-  await act(async () => fireEvent.click(within(ui().getByRole("region", { name: "Options" })).getByRole("button", { name: "Do this" })));
-  expect(actions).toEqual([
-    ["T-2", "restart"],
-    ["T-2", "rebalance"],
-  ]);
-  expect(ui().getByRole("status").textContent).toBe("Since your change last night the evening loss is gone. Thanks!");
+  await waitFor(() => expect(ui().getByRole("article", { name: "Ticket T-2" }).textContent).not.toContain("closes by itself"));
 });
 
 test("no tickets yet", async () => {

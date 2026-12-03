@@ -46,7 +46,7 @@ topics: quote, sales, enquiry, contract
 |1 Gbps 以下|$4.50|
 |更高|$3.50|
 
-你自己的 transit 成本是 Upstream A 每 Mbps $1.85、Upstream B 每 Mbps $2.55，各自 600 Mbps commit，超出 commit 的部分更貴（$2.50 與 $3.50）。市場價格在此之上留有利潤，但機櫃租金和 commit 不論賣不賣得出去都要付。低 commit 搭配高 burst 單價，能讓客戶帳單貼近市場價格，又能在客戶用量超出聲明時保護你。
+你自己的 transit 成本是 BIT 每 Mbps $1.85、CFT 每 Mbps $2.55，各自 600 Mbps commit，超出 commit 的部分更貴（$2.50 與 $3.50）。市場價格在此之上留有利潤，但機櫃租金和 commit 不論賣不賣得出去都要付。低 commit 搭配高 burst 單價，能讓客戶帳單貼近市場價格，又能在客戶用量超出聲明時保護你。
 
 ## 範例 {#example}
 

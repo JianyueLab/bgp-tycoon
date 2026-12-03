@@ -24,8 +24,8 @@ ROA テーブル（`roa4`、`roa6`）、ほかのルーティングテーブル�
 
 ## フィルター {#filters}
 
-- 属性: `bgp_large_community`、`bgp_ext_community`、`bgp_next_hop`、`bgp_origin`、`bgp_atomic_aggr`、`bgp_aggregator`、`bgp_originator_id`、`bgp_cluster_list`、`bgp_otc`、`preference`、`gw`、`dest`、`ifname`、`ifindex`、`from`、`scope`、`weight`、`igp_metric`、`ospf_metric1`、`ospf_metric2`、`ospf_tag`、`ospf_router_id`、`krt_prefsrc`、`krt_metric`、`krt_realm`、`mpls_label`。
-- 操作: `roa_check`、`aspa_check`、`defined`、`unset`、`net.len` などの `net.` アクセサー、`prepend` 以外の `bgp_path.len` などのパスメソッド、`-empty-`、community のワイルドカードと範囲、large community、AS path のセットと範囲、BIRD 1 のパスマスク（`/ … /`）。
+- 属性: `bgp_ext_community`、`bgp_next_hop`、`bgp_origin`、`bgp_atomic_aggr`、`bgp_aggregator`、`bgp_originator_id`、`bgp_cluster_list`、`bgp_otc`、`preference`、`gw`、`dest`、`ifname`、`ifindex`、`from`、`scope`、`weight`、`igp_metric`、`ospf_metric1`、`ospf_metric2`、`ospf_tag`、`ospf_router_id`、`krt_prefsrc`、`krt_metric`、`krt_realm`、`mpls_label`。
+- 操作: `roa_check`、`aspa_check`、`defined`、`unset`、`net.len` などの `net.` アクセサー、`prepend` 以外の `bgp_path.len` などのパスメソッド、`-empty-`、標準 community のワイルドカード、community の範囲、AS path のセットと範囲、BIRD 1 のパスマスク（`/ … /`）。
 - 言語: ローカル変数、関数の引数、`case`、`for`、再帰、定数式、文字列定数。
 
 ## RPKI {#rpki}

@@ -12,7 +12,7 @@ function route(prefix: string, source: RouteSource, extra: Partial<Route> = {}):
 }
 
 function bgpInfo(igpMetric: number | null): BgpRouteInfo {
-  return { asPath: [], origin: "igp", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [], ebgp: true, peerAddr: 1, peerRouterId: 1, peerAs: 1, igpMetric };
+  return { asPath: [], origin: "igp", localPref: 100, med: null, communities: [], largeCommunities: [], nextHop: null, originatorId: null, clusterList: [], ebgp: true, peerAddr: 1, peerRouterId: 1, peerAs: 1, igpMetric };
 }
 
 describe("FIB", () => {

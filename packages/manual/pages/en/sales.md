@@ -46,7 +46,7 @@ A little chance is added, so a quote right at a boundary can go either way. An e
 |up to 1 Gbps|$4.50|
 |more|$3.50|
 
-Your own transit costs $1.85 per Mbps from Upstream A and $2.55 from Upstream B, each on a 600 Mbps commit, and more above the commit ($2.50 and $3.50). The market price leaves a margin over that, but rack rent and the commits are paid whether you sell them or not. A low commit with a high burst rate keeps the customer's bill near the market price while protecting you when it uses more than it said.
+Your own transit costs $1.85 per Mbps from BIT and $2.55 from CFT, each on a 600 Mbps commit, and more above the commit ($2.50 and $3.50). The market price leaves a margin over that, but rack rent and the commits are paid whether you sell them or not. A low commit with a high burst rate keeps the customer's bill near the market price while protecting you when it uses more than it said.
 
 ## Example
 

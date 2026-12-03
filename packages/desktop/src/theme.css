@@ -243,7 +243,9 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .app-status { margin: 0; padding: 2px 6px; background: var(--c-face); border-top: 2px solid var(--c-shadow); }
 .app-status.error { color: var(--c-alert); }
 .muted { color: var(--c-shadow); }
-.desktop button.link { border: 0; background: none; padding: 0; color: var(--c-title); text-decoration: underline; cursor: pointer; text-align: left; }
+/* Links look like links: no Win95 bevel, not even while pressed. */
+.desktop button.link, .desktop button.link:active:not(:disabled) { border: 0; background: none; box-shadow: none; padding: 0; min-height: 0; color: var(--c-title); text-decoration: underline; cursor: pointer; text-align: left; }
+.desktop button.link:focus-visible { outline-offset: 1px; }
 .desktop button.link[aria-current="page"] { font-weight: bold; text-decoration: none; color: var(--c-ink); }
 .grid { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
 .grid th, .grid td { padding: 1px 6px; border-bottom: 1px dotted var(--c-shadow); text-align: left; white-space: nowrap; }
@@ -377,12 +379,14 @@ svg text.small, svg .small { font-size: 10px; }
 .site-ix .site-header { background: #b45f06; }
 .site-home, .site-error { padding: 10px 16px; }
 .bookmarks { list-style: none; padding: 0; display: grid; gap: 6px; }
-.site-status { margin: 4px 0; padding: 2px 6px; background: #e6f4e6; border: 1px solid #5a5; }
-.site-status.error { background: #ffe6e6; border-color: var(--c-alert); color: #a00000; }
-.site-form { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: flex-end; margin: 6px 0 10px; padding: 6px 8px; background: #f6f6f6; border: 1px solid #ccc; }
+.site-status { margin: 4px 0; padding: 2px 6px; background: var(--c-light); box-shadow: var(--bevel-sunken); }
+.site-status.error { color: #a00000; }
+/* Portal and mail forms are Win95 group boxes: etched frame, the form's label as caption, face-coloured body. */
+.site-form { position: relative; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: flex-end; margin: 14px 0 10px; padding: 14px 10px 10px; background: var(--c-face); border: 1px solid var(--c-shadow); box-shadow: 1px 1px var(--c-light), inset 1px 1px var(--c-light); }
+.site-form::before { content: attr(aria-label); position: absolute; top: -0.7em; left: 8px; padding: 0 3px; background: var(--c-face); line-height: 1.4; }
+.site-form .site-status { flex-basis: 100%; }
 .site-form label.wide { display: flex; flex-direction: column; flex-basis: 100%; }
 .site-form textarea, .site-form label.wide input { width: 100%; font: inherit; }
-.desktop .site-form button { background: var(--c-face); padding: 0 8px; cursor: pointer; }
 .site-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; }
 .site-facts dt { font-weight: bold; }
 .site-facts dd { margin: 0; }
@@ -393,14 +397,15 @@ svg text.small, svg .small { font-size: 10px; }
 .desktop .game-over button { background: var(--c-face); padding: 2px 10px; cursor: pointer; }
 /* Tickets and mail actions. */
 .tickets-list { max-height: 42%; min-height: 70px; overflow: auto; border-bottom: 2px solid var(--c-dark); }
+.tickets-supplier > .muted { margin: 4px 8px; }
+/* Inside a desktop app the supplier-ticket form is a group box, like Settings' fieldsets; web portals keep .site-form. */
+.tickets-supplier .site-form, .mail-action .site-form { margin: 6px 8px; background: var(--c-face); border: 1px solid var(--c-shadow); box-shadow: 1px 1px var(--c-light), inset 1px 1px var(--c-light); }
 .grid tr.ticket.resolved td { color: var(--c-shadow); }
 .grid tr.ticket.breached td { background: #ffd6d6; color: #a00000; }
 .grid tr.ticket.selected td { background: #e0e0ff; }
 .ticket-detail h3 { margin: 2px 0 4px; }
 .ticket-detail pre { white-space: pre-wrap; font: inherit; margin: 4px 0; }
-.ticket-options { list-style: none; padding: 0; display: grid; gap: 6px; }
-.ticket-options li.tried > span { text-decoration: line-through; color: var(--c-shadow); }
-.desktop .ticket-options button, .desktop .mail-action button { background: var(--c-face); padding: 0 8px; cursor: pointer; }
+.desktop .mail-action button { background: var(--c-face); padding: 0 8px; cursor: pointer; }
 .ticket-log { margin: 2px 0; padding-left: 18px; }
 .checklist { margin: 2px 0; padding-left: 22px; }
 .checklist li.done { color: var(--c-shadow); text-decoration: line-through; }
@@ -440,6 +445,7 @@ svg text.small, svg .small { font-size: 10px; }
 .map-dev { cursor: pointer; }
 .map-dev rect { fill: #303030; stroke: #000; stroke-width: 1; }
 .map-dev.player rect:first-child { fill: #000080; }
+.map-dev.fabric rect:first-child { fill: #806000; }
 .map-dev .map-dev-led { fill: #33ff33; stroke: none; }
 .map-dev:focus { outline: none; }
 .map-dev:focus rect:first-child, .map-dev:hover rect:first-child { stroke: #ffff00; stroke-width: 2; }
@@ -475,3 +481,96 @@ svg text.small, svg .small { font-size: 10px; }
 .okr-grade.grade-A, .okr-grade.grade-B { color: var(--c-ok); }
 .okr-grade.grade-D { color: var(--c-alert); }
 .okr-results { white-space: normal !important; }
+/* Message boxes (End day, Skip days): a modal Win95 window over the desktop. */
+.modal-backdrop { position: absolute; inset: 0; z-index: 25000; display: flex; align-items: center; justify-content: center; }
+.message-box { position: static; min-width: 300px; max-width: 30em; }
+.message-body { display: flex; gap: 12px; padding: 12px 12px 6px; }
+.message-icon { flex: none; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: bold 22px serif; color: var(--c-light); background: #000080; box-shadow: 1px 1px var(--c-dark); }
+.message-text p { margin: 0 0 6px; }
+.message-text ul { margin: 0; padding-left: 18px; }
+.message-buttons { display: flex; justify-content: center; gap: 6px; padding: 6px 12px 10px; }
+.message-buttons button { min-width: 75px; }
+/* Notes: page list on the left, title and monospace text on the right. */
+.notes-search { width: 14em; }
+.notes-split { flex: 1; min-height: 0; display: flex; }
+.notes-list { list-style: none; margin: 0; padding: 0; width: 13em; flex: none; overflow: auto; background: var(--c-light); border-right: 2px solid var(--c-dark); }
+.notes-row { padding: 1px 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: default; }
+.notes-row.untitled { font-style: italic; }
+.notes-row.selected, .notes-row:focus-visible { background: var(--c-title); color: var(--c-light); outline: 0; }
+.notes-empty { padding: 6px; color: var(--c-shadow); white-space: normal; }
+.notes-page { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 4px; }
+.notes-head { display: flex; gap: 6px; }
+.notes-title { flex: 1; min-width: 0; font-weight: bold; }
+.desktop .notes-text { flex: 1; min-height: 0; resize: none; font-family: var(--font-pixel); line-height: 1.3; tab-size: 4; }
+
+/* Todo app. */
+.todo h3 { margin: 6px 0 4px; }
+.todo .todo-new { flex: 1; min-width: 0; }
+.todo-list { list-style: none; margin: 4px 0; padding: 0; }
+.todo-item { display: flex; align-items: center; gap: 6px; padding: 2px 2px; border-bottom: 1px dotted var(--c-shadow); }
+.todo-item:focus-visible { outline: 1px dotted var(--c-ink); outline-offset: -1px; }
+.todo-item.drop { border-top: 2px solid var(--c-title); }
+.todo-item.done .todo-text { color: var(--c-shadow); text-decoration: line-through; }
+.todo-item.system.alert .todo-text { color: var(--c-alert); }
+.todo-grip { flex: none; width: 1em; text-align: center; color: var(--c-shadow); cursor: grab; }
+.todo-item.system .todo-grip { cursor: default; }
+.todo-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.todo-edit { flex: 1; display: flex; gap: 4px; }
+.todo-edit input { flex: 1; min-width: 0; }
+.todo-day { flex: none; white-space: nowrap; }
+.desktop .todo-item button:not(.link) { background: var(--c-face); padding: 0 8px; cursor: pointer; }
+.desktop .tray-todo { display: flex; align-items: center; gap: 2px; min-height: 0; padding: 0; background: none; box-shadow: none; }
+.desktop .tray-todo:active:not(:disabled) { box-shadow: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.grid tr.alert.selected td { outline: 1px dotted var(--c-ink); outline-offset: -1px; }
+.mail-todo { margin: 4px 0; }
+
+/* IPAM. */
+.ipam .mono { font-family: var(--font-pixel); }
+.ipam-form fieldset { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; }
+.ipam-form label { display: flex; flex-direction: column; gap: 2px; }
+.ipam-form .actions { display: flex; gap: 4px; }
+.ipam-assigned { white-space: normal !important; }
+.ipam-actions button + button { margin-left: 4px; }
+.grid tr.ipam-problem td { background: #fff4c0; }
+.ipam-count.bad { color: var(--c-alert); font-weight: bold; }
+.ipam-issues h4 { margin: 6px 0 2px; }
+.ipam-issues ul { margin: 0; padding-left: 18px; }
+
+/* M5 Calendar: a billing month as four Monday-first weeks, day details, and the tray's reminder notice. */
+.cal-title { margin-left: 4px; font-weight: bold; }
+.cal-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 260px; align-items: start; gap: 6px; padding: 4px 6px; overflow: auto; }
+.cal-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.cal-grid th { padding: 1px 2px; background: var(--c-face); border-bottom: 2px solid var(--c-shadow); font-weight: normal; }
+.cal-grid th.weekend { color: var(--c-shadow); }
+.cal-grid td { padding: 1px; vertical-align: top; }
+.desktop .cal-day { display: flex; flex-direction: column; align-items: stretch; gap: 1px; width: 100%; height: 76px; padding: 2px 3px; background: var(--c-light); box-shadow: var(--bevel-well); text-align: left; overflow: hidden; cursor: pointer; }
+.desktop .cal-day.weekend { background: #ececec; }
+.desktop .cal-day.past .cal-num { color: var(--c-shadow); }
+.desktop .cal-day.today { outline: 2px solid var(--c-title); outline-offset: -2px; }
+.desktop .cal-day[aria-pressed="true"] { background: #e0e0ff; box-shadow: var(--bevel-sunken); }
+.cal-num { font-weight: bold; }
+.cal-chip { display: inline-block; padding: 0 3px; border: 1px solid var(--c-dark); background: var(--c-face); font-size: 0.85em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-day .cal-chip { display: block; }
+.cal-more { font-size: 0.85em; color: var(--c-shadow); }
+.cal-kind-contractEnd.cal-chip, .cal-kind-contractEnd .cal-chip { background: #ffe0c0; }
+.cal-kind-delivery.cal-chip, .cal-kind-delivery .cal-chip { background: #d8f0d8; }
+.cal-kind-maintenance.cal-chip, .cal-kind-maintenance .cal-chip { background: #ffd6d6; }
+.cal-kind-bill.cal-chip, .cal-kind-bill .cal-chip { background: #ffffc0; }
+.cal-kind-quarterEnd.cal-chip, .cal-kind-quarterEnd .cal-chip { background: #d0d0ff; }
+.cal-kind-ticket.cal-chip, .cal-kind-ticket .cal-chip { background: #c0f0f0; }
+.cal-kind-sideStory.cal-chip, .cal-kind-sideStory .cal-chip { background: #f0d0f0; }
+.cal-kind-reminder.cal-chip, .cal-kind-reminder .cal-chip { background: var(--c-title); color: var(--c-light); }
+.cal-details h3 { margin: 2px 0 6px; }
+.cal-events { list-style: none; margin: 0 0 6px; padding: 0; }
+.cal-events li { padding: 3px 0; border-bottom: 1px dotted var(--c-shadow); }
+.desktop .cal-events button { margin-left: 4px; padding: 0 6px; min-height: 18px; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px 6px; background: var(--c-face); border-top: 2px solid var(--c-shadow); }
+.desktop .tray-reminder { display: flex; min-height: 0; padding: 0; background: none; box-shadow: none; }
+.desktop .tray-reminder:active:not(:disabled) { box-shadow: none; }
+.tray-balloon { position: fixed; right: 6px; bottom: 34px; z-index: 15000; width: 240px; padding: 4px 6px 6px; background: #ffffe0; border: 1px solid var(--c-dark); box-shadow: 2px 2px 0 var(--c-dark); white-space: normal; }
+.tray-balloon-head { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.tray-balloon-head b { flex: 1; }
+.desktop .tray-balloon-close { min-height: 0; width: 16px; height: 14px; padding: 0; line-height: 1; }
+.desktop .tray-balloon-body { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 0; background: none; box-shadow: none; text-align: left; cursor: pointer; }
+.desktop .tray-balloon-body:active:not(:disabled) { box-shadow: none; }

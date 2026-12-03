@@ -1,11 +1,9 @@
 /** The engine method behind the Map app (M4 Task 4): sites, devices, links with load, BGP sessions and AS relations. */
 import { formatIp, routeFlows, type LinkEnd, type NetState, type RunningConfig, type SessionInfo, type SessionStateName } from "@bgp-tycoon/net";
-import { IX } from "./api-registry-finance.ts";
 import { customerFlows } from "./business/index.ts";
+import { ixFlows } from "./ix/index.ts";
 import { demand } from "./monitor/monitor.ts";
-import { HOME_DC } from "./physical.ts";
 import type { GameState } from "./state.ts";
-import { UPSTREAMS } from "./world.ts";
 
 export type MapSiteKind = "datacenter" | "ix" | "upstream" | "customer";
 
@@ -20,7 +18,7 @@ export interface MapSite {
   connected: boolean;
 }
 
-export type MapDeviceRole = "player" | "upstream" | "customer" | "routeserver";
+export type MapDeviceRole = "player" | "upstream" | "customer" | "routeserver" | "member" | "fabric";
 
 export interface MapDevice {
   id: string;
@@ -91,12 +89,12 @@ export interface MapView {
 
 const CITY = { w: 48, h: 30 };
 /** Fixed places in the city (plan decision 6): the home datacenter in the centre, upstream PoPs north, the IX east. */
-const PLACES: Record<string, { x: number; y: number }> = {
-  [HOME_DC]: { x: 22, y: 14 },
-  ix: { x: 40, y: 13 },
-  "upstream-a": { x: 10, y: 4 },
-  "upstream-b": { x: 34, y: 4 },
-};
+const HOME_PLACE = { x: 22, y: 14 };
+const IX_PLACE = { x: 40, y: 13 };
+const UPSTREAM_PLACES: readonly { x: number; y: number }[] = [
+  { x: 10, y: 4 },
+  { x: 34, y: 4 },
+];
 /** Customer sites fill these lots, mostly south of the datacenter (clear of the map legend in the south-west), then wrap. */
 const CUSTOMER_LOTS: readonly { x: number; y: number }[] = [
   { x: 6, y: 21 }, { x: 16, y: 25 }, { x: 28, y: 25 }, { x: 38, y: 24 }, { x: 4, y: 16 }, { x: 44, y: 21 },
@@ -105,16 +103,14 @@ const CUSTOMER_LOTS: readonly { x: number; y: number }[] = [
 /** Further datacenters (multiple cities, later) line up west of the home one. */
 const extraDc = (i: number) => ({ x: 4 + i * 6, y: 2 });
 
-const upstreamSite = (label: string) => `upstream-${label.toLowerCase()}`;
-
 export function mapView(s: GameState, net: NetState): MapView {
   const sites: MapSite[] = [];
   const devices: MapDevice[] = [];
   const configs = new Map<string, RunningConfig | null>();
 
-  s.dc.datacenters.forEach((dc, i) => sites.push({ id: dc.id, kind: "datacenter", name: dc.name, ...(PLACES[dc.id] ?? extraDc(i)), connected: false }));
-  sites.push({ id: "ix", kind: "ix", name: IX.name, ...PLACES.ix!, connected: false });
-  for (const u of UPSTREAMS) sites.push({ id: upstreamSite(u.label), kind: "upstream", name: `Upstream ${u.label}`, ...PLACES[upstreamSite(u.label)]!, connected: false });
+  s.dc.datacenters.forEach((dc, i) => sites.push({ id: dc.id, kind: "datacenter", name: dc.name, ...(dc.id === s.names.site ? HOME_PLACE : extraDc(i)), connected: false }));
+  sites.push({ id: "ix", kind: "ix", name: `${s.names.ix.name} (${s.names.ix.short})`, ...IX_PLACE, connected: false });
+  s.names.upstreams.forEach((u, i) => sites.push({ id: `upstream:${u.id}`, kind: "upstream", name: u.name, ...UPSTREAM_PLACES[i % UPSTREAM_PLACES.length]!, connected: false }));
   const customers = s.business.customers.filter((c) => c.device !== null && c.state !== "churned" && s.world.ai.some((d) => d.id === c.device));
   const customerSite = new Map(customers.map((c) => [c.device!, `customer:${c.id}`]));
   customers.forEach((c, i) => {
@@ -124,23 +120,24 @@ export function mapView(s: GameState, net: NetState): MapView {
 
   for (const d of s.world.devices) {
     const placed = s.dc.devices.find((x) => x.id === d.id);
-    const site = s.dc.racks.find((r) => r.id === placed?.rack)?.dc ?? HOME_DC;
+    const site = s.dc.racks.find((r) => r.id === placed?.rack)?.dc ?? s.names.site;
     devices.push({ id: d.id, label: d.hostname, site, role: "player", asn: s.registry.asn, model: placed?.model ?? null });
     configs.set(d.id, d.applied);
   }
   for (const d of s.world.ai) {
-    const asn = d.config.bgp?.localAs ?? 0;
+    // The fabric is a switch without BGP: it belongs to the exchange's AS.
+    const asn = d.role === "fabric" ? s.names.ix.rsAsn : (d.config.bgp?.localAs ?? 0);
     let site: string | null = null;
-    if (d.role === "upstream") site = upstreamSite(UPSTREAMS.find((u) => u.id === d.id)?.label ?? d.id);
+    if (d.role === "upstream") site = `upstream:${d.id}`;
     else if (d.role === "customer") site = customerSite.get(d.id) ?? null;
-    else if (d.role === "routeserver") site = "ix";
+    else if (d.role === "routeserver" || d.role === "member" || d.role === "fabric") site = "ix";
     if (site === null) continue;
     devices.push({ id: d.id, label: d.config.hostname, site, role: d.role as MapDeviceRole, asn, model: null });
     configs.set(d.id, d.config);
   }
 
   const onMap = new Set(devices.map((d) => d.id));
-  const traffic = routeFlows(net, [...demand(), ...customerFlows(s)]);
+  const traffic = routeFlows(net, [...demand(s.names), ...ixFlows(s, net, customerFlows(s))]);
   const links: MapLink[] = [];
   net.l2.topology.links.forEach((l, i) => {
     if (!onMap.has(l.a.dev) || !onMap.has(l.b.dev)) return;
@@ -149,22 +146,23 @@ export function mapView(s: GameState, net: NetState): MapView {
     const ba = Math.round(t.bToA);
     links.push({ a: { ...l.a }, b: { ...l.b }, up: l.up, capacity: l.mbps, ab, ba, utilisation: l.mbps > 0 ? Math.max(ab, ba) / l.mbps : 0 });
   });
+  // A site is connected once one of its devices has an up link to a player router (the IX's own links do not count).
   const siteOf = new Map(devices.map((d) => [d.id, d.site]));
+  const players = new Set(s.world.devices.map((d) => d.id));
   for (const l of links) {
-    if (!l.up) continue;
+    if (!l.up || !(players.has(l.a.dev) || players.has(l.b.dev))) continue;
     for (const site of sites) if (site.id === siteOf.get(l.a.dev) || site.id === siteOf.get(l.b.dev)) site.connected = true;
   }
 
   /** Interface address → device, to place a session whose neighbour does not answer. */
   const owner = new Map<string, string>();
   for (const [id, cfg] of configs) for (const iface of cfg?.interfaces ?? []) for (const a of iface.addrs) owner.set(formatIp(a.addr), id);
-  const players = new Set(s.world.devices.map((d) => d.id));
   const sessions: MapSession[] = net.sessions
     .filter((x) => players.has(x.dev))
     .map((x) => {
       const peer = formatIp(x.peer);
-      const sum = (k: "imported" | "filtered" | "exported") => x.families.reduce((t, f) => t + f[k], 0);
-      return { dev: x.dev, name: x.name, peerDev: x.peerDev ?? owner.get(peer) ?? null, peer, peerAs: x.peerAs, ebgp: x.ebgp, state: x.state, info: x.info.code, received: sum("imported"), filtered: sum("filtered"), sent: sum("exported") };
+      const sum = (count: (f: (typeof x.families)[number]) => number) => x.families.reduce((t, f) => t + count(f), 0);
+      return { dev: x.dev, name: x.name, peerDev: x.peerDev ?? owner.get(peer) ?? null, peer, peerAs: x.peerAs, ebgp: x.ebgp, state: x.state, info: x.info.code, received: sum((f) => f.imported), filtered: sum((f) => f.filtered), sent: sum((f) => f.exported.length) };
     });
 
   const ases: MapAs[] = [];
@@ -173,9 +171,10 @@ export function mapView(s: GameState, net: NetState): MapView {
     ases.push({ asn, name, relation, devices: devices.filter((d) => d.asn === asn).map((d) => d.id), sessions: towards.length, established: towards.filter((x) => x.state === "Established").length });
   };
   addAs(s.registry.asn, s.company, "self");
-  for (const u of UPSTREAMS) addAs(u.asn, `Upstream ${u.label}`, "upstream");
+  for (const u of s.names.upstreams) addAs(u.asn, u.name, "upstream");
   for (const c of customers) addAs(c.asn, c.name, "customer");
-  for (const asn of new Set(devices.filter((d) => d.role === "routeserver").map((d) => d.asn))) addAs(asn, `${IX.name} route servers`, "peer");
+  for (const asn of new Set(devices.filter((d) => d.role === "routeserver").map((d) => d.asn))) addAs(asn, `${s.names.ix.short} route servers`, "peer");
+  for (const m of s.names.ix.members) addAs(m.asn, m.name, "peer");
 
   return { day: s.day, asn: s.registry.asn, size: { ...CITY }, sites, devices, links, sessions, ases };
 }

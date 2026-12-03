@@ -4,7 +4,7 @@ import type { NetState } from "@bgp-tycoon/net";
 import { monthOf } from "../calendar.ts";
 import { profitAndLoss } from "../finance/index.ts";
 import type { GameState } from "../state.ts";
-import { isCabled, UPSTREAMS } from "../world.ts";
+import { isCabled } from "../world.ts";
 import type { OkrProgress, OkrQuarter, OkrResult, OkrSnapshot } from "./types.ts";
 
 export type Params = Record<string, number>;
@@ -63,7 +63,7 @@ export function snapshot(s: GameState): OkrSnapshot {
 function upstreamsCarrying(s: GameState): number {
   const sample = s.monitor.samples.at(-1);
   if (!sample) return 0;
-  return UPSTREAMS.filter((u) =>
+  return s.names.upstreams.filter((u) =>
     Object.entries(sample.links).some(([key, l]) => key.split("|").some((end) => end.split(":")[0] === u.id) && l.ab + l.ba > 0),
   ).length;
 }
@@ -106,8 +106,8 @@ export const TEMPLATES: readonly OkrTemplate[] = [
     id: "both-upstreams",
     title: () => tx("okr.both-upstreams.title"),
     // A repair objective: once both carry traffic it would pass by itself (M4 Task 6 balance).
-    applies: (s) => UPSTREAMS.every((u) => isCabled(s.world, u)) && upstreamsCarrying(s) < UPSTREAMS.length,
-    target: () => ({ n: UPSTREAMS.length }),
+    applies: (s) => s.names.upstreams.every((u) => isCabled(s.world, u)) && upstreamsCarrying(s) < s.names.upstreams.length,
+    target: (s) => ({ n: s.names.upstreams.length }),
     progress: ({ s }, _snap, p) => atLeast(upstreamsCarrying(s), p.n!),
   },
   {
@@ -156,7 +156,8 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   {
     id: "ix-peering",
     title: () => tx("okr.ix-peering.title"),
-    applies: (s) => routeServers(s).size > 0,
+    // Only once the player has an IX port (M5 Task 3: the route servers exist in every world).
+    applies: (s) => s.ix.port !== null,
     target: () => ({ n: 1 }),
     progress: ({ s, net }, _snap, p) => {
       const player = new Set(s.world.devices.map((d) => d.id));

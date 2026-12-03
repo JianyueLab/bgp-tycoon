@@ -3,6 +3,6 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./dc": "./src/dc/index.ts" },
+  "exports": { ".": "./src/index.ts", "./dc": "./src/dc/index.ts", "./names": "./src/world/names.ts", "./notes": "./src/notes/index.ts" },
   "dependencies": { "@bgp-tycoon/i18n": "workspace:*", "@bgp-tycoon/net": "workspace:*", "@bgp-tycoon/persona": "workspace:*" }
 }

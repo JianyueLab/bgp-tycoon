@@ -8,7 +8,7 @@ export const businessMail: Partial<Messages> = {
   "mail.enquiry.subject": "詢價：{mbps} Mbps IP transit（含 BGP）",
   "mail.enquiry.body": `{company} 您好：
 
-{what}我們正在 City1 資料中心尋找 IP transit（上游網際網路接入）：
+{what}我們正在 {dc} 尋找 IP transit（上游網際網路接入）：
 
   預期流量：   尖峰約 {mbps} Mbps
   BGP：        需要，我們有自己的 AS（AS{asn}）和前綴
@@ -52,9 +52,7 @@ export const businessMail: Partial<Messages> = {
 我們已收到 {company} 為 {name} 開立的 LOA。他們的線路位於我們的 meet-me room，編號為
 cross-connect {xc}，尚未交付給您。
 
-請在 DCIM 中將它訂到您機櫃內配線架的空埠（遠端協助作業）。接著把光模組（optic）插入路由器埠，並跳線到該配線架埠。
-
-City1 Datacenter NOC`,
+請在 DCIM 中將它訂到您機櫃內配線架的空埠（遠端協助作業）。接著把光模組（optic）插入路由器埠，並跳線到該配線架埠。`,
   "mail.cabled.subject": "我方 BGP 資料（AS{asn}）",
   "mail.cabled.body": `您好：
 

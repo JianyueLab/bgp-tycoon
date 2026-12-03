@@ -4,7 +4,7 @@ section: vendor-x reference
 order: 1
 topics: vendor-x, vx, junos, configure, commit-confirmed, rollback
 ---
-`vendor-x` 是第二種設備系統，一種 Junos 風格的命令列。[vx-edge](ds-vx-edge.md) 執行的就是它。登入方式跟其他路由器一樣：在[終端機](app-terminal.md)分頁中執行 `ssh r3`。這裡沒有 shell：你用指令修改設定，在 commit 之後才生效。`/var/tmp` 中的檔案讓你能在[編輯器](app-editor.md)中撰寫設定再載入；請參閱[檔案](#files)。
+`vendor-x` 是第二種設備系統，一種 Junos 風格的命令列。[vx-edge](ds-vx-edge.md) 執行的就是它。登入方式跟其他路由器一樣：在[終端機](app-terminal.md)分頁中執行 `ssh cr1`。這裡沒有 shell：你用指令修改設定，在 commit 之後才生效。`/var/tmp` 中的檔案讓你能在[編輯器](app-editor.md)中撰寫設定再載入；請參閱[檔案](#files)。
 
 ## 模式 {#modes}
 
@@ -12,17 +12,17 @@ CLI 有兩種模式，提示字元會顯示你目前所在的模式：
 
 |提示字元|模式|可以做什麼|
 |---|---|---|
-|`noc@r3>`|操作模式|查看路由器：`show bgp summary`、`show route`、`ping`、`traceroute`|
-|`noc@r3#`|設定模式|修改候選設定並 commit|
+|`noc@cr1>`|操作模式|查看路由器：`show bgp summary`、`show route`、`ping`、`traceroute`|
+|`noc@cr1#`|設定模式|修改候選設定並 commit|
 
-`configure` 進入設定模式；`exit` 離開。在設定模式中，每個指令之後都會有一行顯示你在[階層](vx-hierarchy.md)中的位置，例如頂層的 `[edit]`，或 `edit` 之後的 `[edit protocols bgp group upstream-a]`。
+`configure` 進入設定模式；`exit` 離開。在設定模式中，每個指令之後都會有一行顯示你在[階層](vx-hierarchy.md)中的位置，例如頂層的 `[edit]`，或 `edit` 之後的 `[edit protocols bgp group bit]`。
 
 ```text
-noc@r3> configure
+noc@cr1> configure
 Entering configuration mode
 
 [edit]
-noc@r3#
+noc@cr1#
 ```
 
 ## 操作指令 {#operational-commands}
@@ -47,7 +47,7 @@ noc@r3#
 關鍵字只要不產生歧義就可以縮寫：`sh bgp sum` 就是 `show bgp summary`。CLI 不認得的字，下方會以 `^` 標出：
 
 ```text
-noc@r3> shwo version
+noc@cr1> shwo version
         ^
 unknown command.
 ```
@@ -75,13 +75,13 @@ unknown command.
 
 ```text
 [edit]
-noc@r3# edit protocols bgp group upstream-a
+noc@cr1# edit protocols bgp group bit
 
-[edit protocols bgp group upstream-a]
-noc@r3# set peer-as 64600
+[edit protocols bgp group bit]
+noc@cr1# set peer-as 25834
 
-[edit protocols bgp group upstream-a]
-noc@r3# top
+[edit protocols bgp group bit]
+noc@cr1# top
 ```
 
 ## 候選設定與已 commit 設定 {#candidate-and-committed-configuration}
@@ -91,8 +91,8 @@ noc@r3# top
 `commit` 會先檢查整份候選設定。若有缺漏或錯誤，它會列出每個問題及其所屬的階層層級，且不做任何變更：
 
 ```text
-noc@r3# commit
-[edit protocols bgp group upstream-a] 'peer-as' is required
+noc@cr1# commit
+[edit protocols bgp group bit] 'peer-as' is required
 error: configuration check-out failed
 ```
 
@@ -111,7 +111,7 @@ error: configuration check-out failed
 在行尾輸入 `?` 可查看接下來能輸入什麼：
 
 ```text
-noc@r3# set protocols bgp group upstream-a type ?
+noc@cr1# set protocols bgp group bit type ?
 Possible completions:
   internal
   external
@@ -124,7 +124,7 @@ Tab 可自動完成指令、關鍵字和固定值。上、下方向鍵可瀏覽�
 階層不允許的 `set` 會被拒絕，並顯示層級、出錯的字和預期的內容：
 
 ```text
-noc@r3# set protocols bgp grop upstream-a
+noc@cr1# set protocols bgp grop bit
 [edit protocols bgp]
   'grop'
     syntax error, expecting <statement>
@@ -136,20 +136,20 @@ noc@r3# set protocols bgp grop upstream-a
 
 每台 vendor-x 路由器都有一個存放設定檔的 `/var/tmp` 目錄。不含 `/` 的檔名就是指該目錄中的檔案；其他位置的檔案會被拒絕。
 
-- `file edit r3.set` 會在同一個分頁的[編輯器](app-editor.md)中開啟檔案，並套用 vendor-x 語法標示。用 `:w`（或 Ctrl+S）儲存，再用 `:q` 離開，就會回到 CLI。
-- `load set r3.set`（設定模式）會逐行讀取檔案。每一行都是從階層頂層開始的 `set` 或 `delete` 指令；空行和以 `#` 開頭的行會略過。只要有任何一行錯誤，就什麼都不載入，錯誤訊息會指出是哪一行。之後用 `show | compare` 查看結果，再 `commit`。
-- `save r3.set` 把候選設定以 `set` 指令寫入檔案：可作為下次編輯的起點。
-- `file show r3.set` 印出檔案內容，`file list` 列出所有檔案。
+- `file edit cr1.set` 會在同一個分頁的[編輯器](app-editor.md)中開啟檔案，並套用 vendor-x 語法標示。用 `:w`（或 Ctrl+S）儲存，再用 `:q` 離開，就會回到 CLI。
+- `load set cr1.set`（設定模式）會逐行讀取檔案。每一行都是從階層頂層開始的 `set` 或 `delete` 指令；空行和以 `#` 開頭的行會略過。只要有任何一行錯誤，就什麼都不載入，錯誤訊息會指出是哪一行。之後用 `show | compare` 查看結果，再 `commit`。
+- `save cr1.set` 把候選設定以 `set` 指令寫入檔案：可作為下次編輯的起點。
+- `file show cr1.set` 印出檔案內容，`file list` 列出所有檔案。
 
 ```text
-noc@r3> file edit r3.set
-noc@r3> configure
+noc@cr1> file edit cr1.set
+noc@cr1> configure
 Entering configuration mode
 
 [edit]
-noc@r3# load set r3.set
+noc@cr1# load set cr1.set
 load complete
 
 [edit]
-noc@r3# show | compare
+noc@cr1# show | compare
 ```

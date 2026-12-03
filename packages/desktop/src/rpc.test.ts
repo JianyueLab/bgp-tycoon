@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createGame } from "@bgp-tycoon/game";
 import { createClient, serve, type GameApi, type Port, type View } from "./rpc.ts";
+import { host, R1, short } from "./test/util.ts";
 
 function harness(game: GameApi = createGame()) {
   const ch = new MessageChannel();
@@ -21,17 +22,17 @@ test("RPC round trip with an in-process worker running the game; view pushed aft
   const { client, close } = harness();
   const views: View[] = [];
   client.onView((v) => views.push(v));
-  const v = await client.newGame(42);
-  expect(v.devices).toEqual([{ id: "r1", hostname: "r1.city1" }]);
-  expect(await client.shell("r1", "s1", "")).toEqual({ output: "", effects: [], prompt: "root@r1:~# " });
-  expect(await client.shell("r1", "s1", "echo hello")).toEqual({ output: "hello", effects: [], prompt: "root@r1:~# " });
-  expect((await client.shell("r1", "s1", "vi /etc/bird/bird.conf")).effects).toEqual([{ kind: "openEditor", devId: "r1", path: "/etc/bird/bird.conf", readOnly: false }]);
-  expect(await client.complete("r1", "s1", "cat /etc/b")).toEqual(["/etc/bird/"]);
-  expect(await client.complete("r1", "s1", "bir")).toEqual(["birdc"]);
-  await client.writeFile("r1", "/etc/systemd/network/10-eth1.network", "[Match]\nName=eth1\n");
-  expect(await client.readFile("r1", "/etc/systemd/network/10-eth1.network")).toBe("[Match]\nName=eth1\n");
-  expect(await client.readFile("r1", "/nope")).toBeNull();
-  expect(await rejection(client.writeFile("r1", "/run/bird/bird.conf", "x"))).toContain("read-only");
+  const v = await client.newGame(1);
+  expect(v.devices).toEqual([{ id: R1, hostname: host(R1) }]);
+  expect(await client.shell(R1, "s1", "")).toEqual({ output: "", effects: [], prompt: `root@${short(R1)}:~# ` });
+  expect(await client.shell(R1, "s1", "echo hello")).toEqual({ output: "hello", effects: [], prompt: `root@${short(R1)}:~# ` });
+  expect((await client.shell(R1, "s1", "vi /etc/bird/bird.conf")).effects).toEqual([{ kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", readOnly: false }]);
+  expect(await client.complete(R1, "s1", "cat /etc/b")).toEqual(["/etc/bird/"]);
+  expect(await client.complete(R1, "s1", "bir")).toEqual(["birdc"]);
+  await client.writeFile(R1, "/etc/systemd/network/10-eth1.network", "[Match]\nName=eth1\n");
+  expect(await client.readFile(R1, "/etc/systemd/network/10-eth1.network")).toBe("[Match]\nName=eth1\n");
+  expect(await client.readFile(R1, "/nope")).toBeNull();
+  expect(await rejection(client.writeFile(R1, "/run/bird/bird.conf", "x"))).toContain("read-only");
   const saved = await client.save();
   const next = await client.endDay();
   expect(next.day).toBe(2);
@@ -49,7 +50,7 @@ test("RPC round trip with an in-process worker running the game; view pushed aft
   await Bun.sleep(0);
   expect(views.at(-1)?.day).toBe(5);
   expect((await client.load(saved)).day).toBe(1);
-  expect(await client.readFile("r1", "/etc/systemd/network/10-eth1.network")).toBe("[Match]\nName=eth1\n");
+  expect(await client.readFile(R1, "/etc/systemd/network/10-eth1.network")).toBe("[Match]\nName=eth1\n");
   close();
 });
 
@@ -91,5 +92,12 @@ test("a failing view push does not fail the call", async () => {
   expect((await client.endDay()).day).toBe(2);
   expect((await client.view()).day).toBe(2);
   console.error = original;
+  close();
+});
+
+test("the client exposes every method of the game engine (the tests' direct client takes them from the engine)", () => {
+  const { client, close } = harness();
+  const methods = Object.keys(client).filter((k) => k !== "onView");
+  expect(new Set(methods)).toEqual(new Set(Object.keys(createGame())));
   close();
 });

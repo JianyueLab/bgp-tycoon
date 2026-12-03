@@ -9,8 +9,8 @@ The Browser opens the web portals of the companies you deal with. Type an addres
 |Address|Site|
 |---|---|
 |`portal.rir.example`|your regional Internet registry (RIR): addresses, ROAs and IRR objects|
-|`portal.upstream-a.net`, `portal.upstream-b.net`|your transit suppliers' customer portals|
-|`my.city1-ix.net`|the City1-IX member portal|
+|`portal.bastion-transit.net`, `portal.contfibre-transit.net`|your transit suppliers' customer portals|
+|`my.amix.net`|the AMIX member portal|
 
 Each site has its own sections, listed under its header.
 

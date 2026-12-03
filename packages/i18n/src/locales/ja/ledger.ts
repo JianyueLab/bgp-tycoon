@@ -37,17 +37,12 @@ export const ledger: { readonly [K in keyof typeof en]: string } = {
   "mail.rh.failedSubject": "リモートハンズ {ticket}：失敗",
   "mail.rh.doneBody": `お世話になっております。
 
-リモートハンズのチケット {ticket}（{action}）はご依頼どおり完了しました。
-
-City1 Datacenter NOC
-`,
+リモートハンズのチケット {ticket}（{action}）はご依頼どおり完了しました。`,
   "mail.rh.failedBody": `お世話になっております。
 
-リモートハンズのチケット {ticket}（{action}）は完了できませんでした：{error}。
-
-City1 Datacenter NOC
-`,
+リモートハンズのチケット {ticket}（{action}）は完了できませんでした：{error}。`,
   "dc.action.install": "{model} を {dev} として {rack} の U{u} に設置",
+  "dc.action.uninstall": "{dev} をラックから取り外し",
   "dc.action.insertOptic": "{optic} を {dev} {port} に挿入",
   "dc.action.removeOptic": "{dev} {port} から光モジュールを取り外し",
   "dc.action.cable": "{a} と {b} を配線",

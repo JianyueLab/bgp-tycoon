@@ -55,6 +55,7 @@ export function mistakeFor(dc: DcState, a: DcAction, pick: number): DcAction | n
     case "install":
       return { ...a, u: a.u + dir };
     case "uncable":
+    case "uninstall":
     case "resetFeed":
       return null;
   }

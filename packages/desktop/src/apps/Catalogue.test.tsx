@@ -1,7 +1,7 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { directClient, testGame } from "../test/util.ts";
+import { directClient, N, testGame } from "../test/util.ts";
 import { Catalogue } from "./Catalogue.tsx";
 
 afterEach(cleanup);
@@ -22,11 +22,11 @@ test("lists the catalogue by group; ordering charges cash and lists the order wi
   fireEvent.change(ui().getByLabelText("Quantity of SFP+-10G-LR"), { target: { value: "3" } });
   expect(ui().getByText("Total $6,180")).toBeTruthy();
   await act(async () => fireEvent.click(order));
-  expect(ui().getByRole("status").textContent).toBe("Order o1 placed: $6,180, delivery to City1 Datacenter on day 4.");
+  expect(ui().getByRole("status").textContent).toBe(`Order o1 placed: $6,180, delivery to ${N.dc.name} on day 4.`);
   expect(game.view().cash).toBe(cash - 6180);
   r.rerender(<Catalogue client={client} view={game.view()} />);
   const orders = await waitFor(() => ui().getByRole("table", { name: "Orders" }));
-  expect(within(orders).getAllByRole("row")[1]!.textContent).toBe("o1City1 Datacenter1 × r-small router (1U, 8×SFP+) and 3 × SFP+-10G-LR$6,180Due day 4");
+  expect(within(orders).getAllByRole("row")[1]!.textContent).toBe(`o1${N.dc.name}1 × r-small router (1U, 8×SFP+) and 3 × SFP+-10G-LR$6,180Due day 4`);
   // Cleared after ordering: empty, showing the 0 placeholder.
   const cleared = ui().getByLabelText("Quantity of SFP+-10G-LR") as HTMLInputElement;
   expect([cleared.value, cleared.placeholder]).toEqual(["", "0"]);

@@ -26,6 +26,9 @@ export const errors = {
   "error.dc.noPanelPort": "no such panel port",
   "error.dc.panelTaken": "panel port has a cross-connect",
   "error.dc.patchedBoth": "{panel} port {port} is patched on both sides",
+  "error.dc.otherSite": "{dev} is stored in {dc}",
+  "error.dc.uninstallCabled": "refused: cables still attached to {dev} {ports}",
+  "error.dc.uninstallPowered": "refused: {dev} PSU {psus} still plugged in",
 
   "error.order.noDc": "no datacenter {dc}",
   "error.order.lines": "order lines are invalid",
@@ -64,11 +67,8 @@ export const errors = {
   "error.customer.none": "no customer {id}",
 
   "error.ticket.none": "no ticket {ticket}",
-  "error.ticket.noOptions": "{ticket} has no handling options",
-  "error.ticket.resolved": "{ticket} is resolved",
-  "error.ticket.waiting": "{ticket} is waiting for the customer",
-  "error.ticket.noOption": "{ticket} has no option {option}",
-  "error.ticket.tried": "{option} was already tried",
+  "error.supplierTicket.party": "{party}: no upstream or customer with that id",
+  "error.supplierTicket.open": "ticket {id} with {party} is still open",
   "error.hint.none": "mail {mail} has no hint",
   "error.hint.off": "guided mode is off",
   "error.alert.none": "no alert {id}",
@@ -77,4 +77,9 @@ export const errors = {
   "error.save.version": "save version {version} is not supported (expected {expected})",
   "error.save.incomplete": "save is incomplete",
   "error.save.damaged": "save is damaged: {problem}",
+
+  "error.notes.titleLong": "the title is longer than {max} characters",
+  "error.notes.bodyLong": "the text is longer than {max} characters",
+  "error.notes.full": "the notebook is full ({max} pages)",
+  "error.notes.noPage": "no page {id}",
 } as const;

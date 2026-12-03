@@ -24,8 +24,8 @@ ROA 表（`roa4`、`roa6`）、其他路由表（`ipv4 table`、`ipv6 table`）�
 
 ## 過濾器 {#filters}
 
-- 屬性：`bgp_large_community`、`bgp_ext_community`、`bgp_next_hop`、`bgp_origin`、`bgp_atomic_aggr`、`bgp_aggregator`、`bgp_originator_id`、`bgp_cluster_list`、`bgp_otc`、`preference`、`gw`、`dest`、`ifname`、`ifindex`、`from`、`scope`、`weight`、`igp_metric`、`ospf_metric1`、`ospf_metric2`、`ospf_tag`、`ospf_router_id`、`krt_prefsrc`、`krt_metric`、`krt_realm`、`mpls_label`。
-- 運算：`roa_check`、`aspa_check`、`defined`、`unset`、`net.len` 及其他 `net.` 存取子、`bgp_path.len` 及 `prepend` 以外的其他路徑方法、`-empty-`、community 萬用字元與範圍、large community、AS path 集合與範圍、BIRD 1 的路徑遮罩（`/ … /`）。
+- 屬性：`bgp_ext_community`、`bgp_next_hop`、`bgp_origin`、`bgp_atomic_aggr`、`bgp_aggregator`、`bgp_originator_id`、`bgp_cluster_list`、`bgp_otc`、`preference`、`gw`、`dest`、`ifname`、`ifindex`、`from`、`scope`、`weight`、`igp_metric`、`ospf_metric1`、`ospf_metric2`、`ospf_tag`、`ospf_router_id`、`krt_prefsrc`、`krt_metric`、`krt_realm`、`mpls_label`。
+- 運算：`roa_check`、`aspa_check`、`defined`、`unset`、`net.len` 及其他 `net.` 存取子、`bgp_path.len` 及 `prepend` 以外的其他路徑方法、`-empty-`、標準 community 中的萬用字元、community 範圍、AS path 集合與範圍、BIRD 1 的路徑遮罩（`/ … /`）。
 - 語言：區域變數、函式參數、`case`、`for`、遞迴、常數運算式和字串常數。
 
 ## RPKI {#rpki}

@@ -10,7 +10,7 @@ Both personalities compile to the same network model, so a vx-edge and a linux-b
 
 | |linux-bird|vendor-x|
 |---|---|---|
-|Login|bash-like shell, `root@r1:~#`|CLI, `noc@r3>`|
+|Login|bash-like shell, `root@br1:~#`|CLI, `noc@cr1>`|
 |Addresses|`/etc/systemd/network/*.network`, `networkctl reload`|`set interfaces … family inet address`|
 |Routing|`/etc/bird/bird.conf`, `birdc configure`|`set routing-options …`, `set protocols …`, `commit`|
 |Applying|each file on its own; a broken file is refused|one `commit` for everything; a broken candidate is refused|
@@ -28,25 +28,25 @@ Both personalities compile to the same network model, so a vx-edge and a linux-b
 A BIRD session and its vendor-x equivalent:
 
 ```text
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export filter announce; };
 }
 ```
 
 ```vendorx
-set routing-options autonomous-system 64512
-set routing-options static route 203.0.113.0/24 discard
+set routing-options autonomous-system 207257
+set routing-options static route 185.232.112.0/24 discard
 set policy-options policy-statement accept-all then accept
 set policy-options policy-statement announce term own from protocol static
 set policy-options policy-statement announce term own then accept
 set policy-options policy-statement announce then reject
-set protocols bgp group upstream-a type external
-set protocols bgp group upstream-a peer-as 64600
-set protocols bgp group upstream-a import accept-all
-set protocols bgp group upstream-a export announce
-set protocols bgp group upstream-a neighbor 198.51.100.0
+set protocols bgp group bit type external
+set protocols bgp group bit peer-as 25834
+set protocols bgp group bit import accept-all
+set protocols bgp group bit export announce
+set protocols bgp group bit neighbor 212.103.28.48
 ```
 
 ## Where the game differs from real vendor-x

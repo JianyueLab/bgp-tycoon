@@ -65,8 +65,8 @@ export interface RegistryState {
 export type Result<T> = { ok: true; value: T } | { ok: false; error: Text };
 const fail = (key: MessageKey, params?: Params): { ok: false; error: Text } => ({ ok: false, error: tx(key, params) });
 
-/** Fictional RIR space handed out to the player. */
-export const RIR_POOLS: Record<Af, string> = { 4: "172.20.0.0/14", 6: "2001:db8:4000::/34" };
+/** RIR allocations to the player come from these: ordinary-looking RIPE-style space, clear of `world/exclusions.ts` and the world pools. */
+export const RIR_POOLS: Record<Af, string> = { 4: "45.140.0.0/14", 6: "2a0f:c000::/34" };
 /** Allowed request sizes and the "one block" unit of the approval rule (plan decision 6). */
 export const RIR_LENS: Record<Af, { min: number; max: number; block: number }> = { 4: { min: 20, max: 24, block: 24 }, 6: { min: 32, max: 48, block: 48 } };
 export const MIN_JUSTIFICATION = 40;

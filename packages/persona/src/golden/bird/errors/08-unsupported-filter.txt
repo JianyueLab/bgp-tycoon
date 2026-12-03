@@ -1,1 +1,1 @@
-5:5 [unsupported] bgp_large_community: not supported by the game
+5:5 [unsupported] bgp_ext_community: not supported by the game

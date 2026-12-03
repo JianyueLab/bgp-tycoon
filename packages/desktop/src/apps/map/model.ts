@@ -52,8 +52,9 @@ export function siteBox(v: MapView, site: MapSite): Box {
 const spread = (n: number, from: number, to: number) => Array.from({ length: n }, (_, i) => from + ((i + 0.5) * (to - from)) / n);
 
 /**
- * Logical view (plan decision 6): player routers in the middle row, upstreams above, customers below,
- * IX route servers in a column on the right. Order within a row follows the view.
+ * Logical view (plan decision 6): player routers in the middle row, upstreams above, customers below, the IX route
+ * servers and the members the player has sessions with in a column on the right. Order within a row follows the
+ * view. Other IX members and the fabric (a switch, no BGP) get no position: the logical view leaves them out.
  */
 export function logicalPositions(v: MapView, w: number, h: number): Map<string, Point> {
   const out = new Map<string, Point>();
@@ -65,8 +66,9 @@ export function logicalPositions(v: MapView, w: number, h: number): Map<string, 
   row("upstream", h * 0.16);
   row("player", h * 0.5);
   row("customer", h * 0.84);
-  const rs = v.devices.filter((d) => d.role === "routeserver");
-  spread(rs.length, h * 0.3, h * 0.7).forEach((y, i) => out.set(rs[i]!.id, { x: w * 0.92, y }));
+  const peered = new Set(v.sessions.map((s) => s.peerDev));
+  const ix = v.devices.filter((d) => d.role === "routeserver" || (d.role === "member" && peered.has(d.id)));
+  spread(ix.length, h * 0.2, h * 0.8).forEach((y, i) => out.set(ix[i]!.id, { x: w * 0.92, y }));
   return out;
 }
 
@@ -126,7 +128,7 @@ export function logicalLabels(v: MapView, pos: Map<string, Point>, w: number, h:
 
 /**
  * A logical-view edge as an SVG path and the point for its label: straight, or bowed upwards when another router sits on
- * the straight line between its ends (r1–r3 with r2 between them), which would otherwise hide it under two other edges.
+ * the straight line between its ends (the first and third router with the second between them), which would otherwise hide it under two other edges.
  */
 export function edgeGeometry(v: MapView, pos: Map<string, Point>, a: string, b: string): { d: string; label: Point } {
   const p = pos.get(a)!;

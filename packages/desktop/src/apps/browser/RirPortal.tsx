@@ -115,11 +115,12 @@ function ReplyForm({ app, reg, onSubmit }: { app: Application; reg: RegistryView
 }
 
 /** `portal.rir.example`: allocations and applications, ROAs, IRR route objects and the as-set. */
-export function RirPortal({ client, view }: { client: RirClient; view: unknown }) {
+export function RirPortal({ client, view }: { client: RirClient; view: { day: number } | null }) {
   const t = useT();
   const { data: reg, error, reload } = useLoad(() => client.registryView(), view);
   const [section, setSection] = useState<Section>("Resources");
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  // An action's outcome, for the day it happened; another section or another day shows none.
+  const [status, setStatus] = useState<{ text: string; error: boolean; day: number | undefined } | null>(null);
   const [roa, setRoa] = useState({ prefix: "", maxLen: "", asn: "" });
   const [route, setRoute] = useState({ prefix: "", origin: "" });
   const [members, setMembers] = useState<string | null>(null);
@@ -128,11 +129,11 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
   const run = async (done: string, f: () => Promise<unknown>): Promise<boolean> => {
     try {
       await f();
-      setStatus({ text: done, error: false });
+      setStatus({ text: done, error: false, day: view?.day });
       reload();
       return true;
     } catch (e) {
-      setStatus({ text: errorText(t, e), error: true });
+      setStatus({ text: errorText(t, e), error: true, day: view?.day });
       return false;
     }
   };
@@ -143,8 +144,8 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
   const missing = <span className="badge down">{t("rir.missing")}</span>;
 
   return (
-    <Site name={t("rir.name")} tagline={t("rir.tagline", { asn: reg.asn })} theme="rir" sections={SECTIONS} label={(s) => t(SECTION_TEXT[s])} section={section} onSection={setSection}>
-      {status && (
+    <Site name={t("rir.name")} tagline={t("rir.tagline", { asn: reg.asn })} theme="rir" sections={SECTIONS} label={(s) => t(SECTION_TEXT[s])} section={section} onSection={(s) => (setSection(s), setStatus(null))}>
+      {status && status.day === view?.day && (
         <p className={`site-status${status.error ? " error" : ""}`} role="status">
           {status.text}
         </p>
@@ -321,7 +322,7 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
             onSubmit={(e) => {
               e.preventDefault();
               const asns = parseAsns(members ?? "");
-              if (asns === null) return setStatus({ text: t("rir.badMembers"), error: true });
+              if (asns === null) return setStatus({ text: t("rir.badMembers"), error: true, day: view?.day });
               void run(t("rir.asSetSaved", { name: reg.asSet.name }), () => client.asSetSet(asns)).then((ok) => ok && setMembers(null));
             }}
           >

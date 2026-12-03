@@ -5,7 +5,8 @@ import { ARCHETYPES, Player } from "./balance/player.ts";
 import { netOf } from "./business/testkit.ts";
 import { decodeState } from "./codec.ts";
 import type { GameEngine } from "./engine.ts";
-import { m2Done, subjects } from "./playkit.ts";
+import { m2Done, namesOf, subjects } from "./playkit.ts";
+import type { WorldNames } from "./world/names.ts";
 
 const STOCK = [
   { item: { kind: "optic" as const, optic: "SFP+-10G-LR" as const }, qty: 4 },
@@ -17,26 +18,27 @@ const competent = (g: GameEngine) => new Player(g, ARCHETYPES.cautious);
 
 const story = (g: GameEngine) => g.businessView().story;
 /** The upstream device has `prefix` from the player's AS. */
-const fromUs = (net: NetState, dev: string, prefix: string) => (net.rib.get(dev) ?? []).some((r) => r.bgp?.peerAs === 64512 && formatPrefix(r.prefix) === prefix);
+const fromUs = (net: NetState, n: WorldNames, dev: string, prefix: string) => (net.rib.get(dev) ?? []).some((r) => r.bgp?.peerAs === n.asn && formatPrefix(r.prefix) === prefix);
 
 describe("M3 story", () => {
   test("hosting enquiry → signed → LOA, cross-connect, cabling → IRR, session and filter → live, visible, invoiced", () => {
     const g = m2Done(11);
+    const n = namesOf(g);
     expect(story(g)).toBe(0);
     g.endDay();
     expect(subjects(g).slice(-2)).toEqual(["Time to sell: our first customer", "Enquiry: 200 Mbps IP transit with BGP"]);
     expect(story(g)).toBe(1);
     const enquiry = g.businessView().enquiries[0]!;
     expect(g.view().mail.at(-1)!.action).toEqual({ kind: "quote", enquiry: enquiry.id });
-    expect(g.businessView().customers[0]).toMatchObject({ name: "Brightlane Hosting", kind: "hosting", demandMbps: 200 });
+    expect(g.businessView().customers[0]).toMatchObject({ name: n.recurring.hosting, kind: "hosting", demandMbps: 200 });
 
     // 1. Quote at the market price.
-    g.order("city1", STOCK);
+    g.order(n.site, STOCK);
     g.quote(enquiry.id, { portMbps: 1000, commitMbps: 200, commitRate: 6, burstRate: 7.8, termMonths: 12, deliveryDays: 15 });
     g.endDay();
     if (g.businessView().enquiries[0]!.state === "countered") g.acceptCounter(enquiry.id);
     expect(story(g)).toBe(2);
-    expect(subjects(g)).toContain("Re: Time to sell — Brightlane Hosting signed");
+    expect(subjects(g)).toContain(`Re: Time to sell — ${n.recurring.hosting} signed`);
 
     // 2. LOA, cross-connect, cabling.
     const player = competent(g);
@@ -56,9 +58,9 @@ describe("M3 story", () => {
     expect(g.businessView().customers[0]).toMatchObject({ state: "live", stage: "configured", filtered: true });
     // 4. Billing has started; their prefixes are visible through upstream A, and through B via r2's iBGP.
     expect(story(g)).toBe(4);
-    expect(subjects(g).slice(-2)).toEqual(["Re: Time to sell — Brightlane Hosting is live", "We are visible worldwide"]);
+    expect(subjects(g).slice(-2)).toEqual([`Re: Time to sell — ${n.recurring.hosting} is live`, "We are visible worldwide"]);
     const net = netOf(g);
-    for (const p of [c.prefix4, c.prefix6]) for (const up of ["upa", "upb"]) expect(fromUs(net, up, p)).toBe(true);
+    for (const p of [c.prefix4, c.prefix6]) for (const up of n.upstreams) expect(fromUs(net, n, up.id, p)).toBe(true);
     const k = g.financeView().contracts.find((x) => x.id === c.contract)!;
     expect(k.live).toBe(g.view().day);
     g.endDay();
@@ -77,6 +79,7 @@ describe("M3 story", () => {
 
   test("a lost story enquiry brings another hosting company the next morning", () => {
     const g = m2Done(11);
+    const n = namesOf(g);
     g.endDay();
     const first = g.businessView().enquiries[0]!;
     g.quote(first.id, { portMbps: 1000, commitMbps: 200, commitRate: 12, burstRate: 15, termMonths: 24, deliveryDays: 40 });
@@ -84,18 +87,19 @@ describe("M3 story", () => {
     expect(g.businessView().enquiries[0]!.state).toBe("declined");
     g.endDay();
     expect(story(g)).toBe(1);
-    expect(subjects(g).slice(-2)).toEqual(["Re: Time to sell: Brightlane Hosting went elsewhere", "Enquiry: 200 Mbps IP transit with BGP"]);
+    expect(subjects(g).slice(-2)).toEqual([`Re: Time to sell: ${n.recurring.hosting} went elsewhere`, "Enquiry: 200 Mbps IP transit with BGP"]);
     expect(g.businessView().customers[1]).toMatchObject({ kind: "hosting", state: "prospect" });
     expect(decodeState(g.save()).business.storyCustomer).toBe("c2");
   });
 
   test("a story customer that cancels a late delivery brings another hosting company", () => {
     const g = m2Done(11);
+    const n = namesOf(g);
     g.endDay();
     g.quote(g.businessView().enquiries[0]!.id, { portMbps: 1000, commitMbps: 200, commitRate: 6, burstRate: 7.8, termMonths: 12, deliveryDays: 15 });
     g.endDay();
     expect(story(g)).toBe(2);
-    for (let i = 0; i < 60 && !subjects(g).includes("Re: Time to sell: Brightlane Hosting went elsewhere"); i++) g.endDay();
+    for (let i = 0; i < 60 && !subjects(g).includes(`Re: Time to sell: ${n.recurring.hosting} went elsewhere`); i++) g.endDay();
     expect(subjects(g)).toContain("Cancelled: C-3");
     expect(story(g)).toBe(1);
     expect(decodeState(g.save()).business.storyCustomer).toBe("c2");
@@ -103,6 +107,7 @@ describe("M3 story", () => {
 
   test("60 days of open play with a competent player: no errors, customers live and billed, the network holds", () => {
     const g = m2Done(11);
+    const n = namesOf(g);
     const player = competent(g);
     g.endDay();
     for (let i = 0; i < 25 && story(g) < 3; i++) player.day();
@@ -121,10 +126,10 @@ describe("M3 story", () => {
     // Every live customer's sessions are up (on whichever router has its port) and its prefixes reach upstream A.
     const net = netOf(g);
     for (const c of live) {
-      expect(net.sessions.filter((x) => ["r1", "r2"].includes(x.dev) && x.peerDev === c.device).map((x) => x.state)).toEqual(["Established", "Established"]);
-      // iBGP carries both families, so a customer on r2 reaches upstream A (on r1) in IPv4 and IPv6.
-      expect(fromUs(net, "upa", c.prefix4)).toBe(true);
-      expect(fromUs(net, "upa", c.prefix6)).toBe(true);
+      expect(net.sessions.filter((x) => n.routers.includes(x.dev) && x.peerDev === c.device).map((x) => x.state)).toEqual(["Established", "Established"]);
+      // iBGP carries both families, so a customer on the second router reaches the first upstream (on the first) in IPv4 and IPv6.
+      expect(fromUs(net, n, n.upstreams[0]!.id, c.prefix4)).toBe(true);
+      expect(fromUs(net, n, n.upstreams[0]!.id, c.prefix6)).toBe(true);
     }
     // Customers are invoiced; open play brought more than enquiries.
     const f = g.financeView();

@@ -7,27 +7,18 @@ import { afOf, formatIp, parseCidr, parseIp, parsePrefix, type IpAddr, type Poli
 import { compileSet } from "@bgp-tycoon/persona";
 import { addRoa, addRoute, regenerateFilters } from "../registry/index.ts";
 import type { AiDevice, GameState } from "../state.ts";
-import { PLAYER } from "../world.ts";
+import { CUSTOMER_COMPANIES, xcId, type WorldNames } from "../world/names.ts";
 import type { Customer, CustomerKind } from "./types.ts";
 
-const ENTERPRISES = ["Orchard Logistics", "Pemberton & Hale", "Granary Insurance", "Wexley Engineering", "Northmoor University", "Ashgrove Clinics"];
-const NAMES: Record<CustomerKind, readonly string[]> = {
-  hosting: ["Brightlane Hosting", "Ferncloud Servers", "Quayside Hosting", "Rookery Cloud", "Saltmarsh Hosting", "Ironbark Hosting"],
-  eyeball: ["Larkspur Broadband", "Millpond Fibre", "Hollowway Broadband", "Tidewater Fibre", "Elmstead Broadband", "Copperfield Fibre"],
-  enterprise: ENTERPRISES,
-  "enterprise-vx": ENTERPRISES,
-};
+const companies = (kind: CustomerKind): readonly string[] => CUSTOMER_COMPANIES[kind === "enterprise-vx" ? "enterprise" : kind];
 
 /** The customer router's port to the player: `xe-0/0/0` on the vendor-x router, `eth1` otherwise. */
 export const customerPort = (c: Pick<Customer, "kind">): string => (c.kind === "enterprise-vx" ? "xe-0/0/0" : "eth1");
 
-/** Customer `n` (1-based): ASN, provider-independent space and the link nets the player assigns. */
-export function customerResources(n: number) {
+/** The link nets the player assigns to customer `n` (1-based). */
+export function customerLink(n: number) {
   const hex = n.toString(16);
   return {
-    asn: 65010 + n,
-    prefix4: `198.19.${n}.0/24`,
-    prefix6: `2001:db8:c${hex.padStart(3, "0")}::/48`,
     link4: `10.255.${n}.0/31`,
     link6: `fd00:c:${hex}::/127`,
     peer4: `10.255.${n}.1`,
@@ -35,13 +26,20 @@ export function customerResources(n: number) {
   };
 }
 
+/** Customer `n` (1-based): ASN and provider-independent space from the world's pool, and its link nets. */
+export function customerResources(names: WorldNames, n: number) {
+  const block = names.customers[(n - 1) % names.customers.length]!;
+  return { asn: block.asn, prefix4: block.prefix4, prefix6: block.prefix6, ...customerLink(n) };
+}
+
 /** A new prospect of `kind` with the `n`th resources; `pick` (0–1) chooses its name. */
 export function newCustomer(s: GameState, kind: CustomerKind, demandMbps: number, pick: number): Customer {
   const n = s.business.customers.length + 1;
-  const r = customerResources(n);
+  const r = customerResources(s.names, n);
   const taken = new Set(s.business.customers.map((c) => c.name));
-  const names = NAMES[kind].filter((x) => !taken.has(x));
-  const name = names.length ? names[Math.floor(pick * names.length)]! : `${NAMES[kind][0]} ${n}`;
+  const recurring = kind === "hosting" ? s.names.recurring.hosting : kind === "eyeball" ? s.names.recurring.eyeball : null;
+  const names = companies(kind).filter((x) => !taken.has(x));
+  const name = recurring && !taken.has(recurring) ? recurring : names.length ? names[Math.floor(pick * names.length)]! : `${companies(kind)[0]} ${n}`;
   const c: Customer = {
     id: `c${n}`,
     name,
@@ -73,7 +71,8 @@ export const customerOf = (s: GameState, id: string): Customer => {
 };
 
 export const deviceIdOf = (c: Customer): string => `cust-${c.id}`;
-export const xcIdOf = (c: Customer): string => `xc-cust-${c.id}`;
+/** The customer circuit's cross-connect order number. */
+export const xcIdOf = (names: WorldNames, c: Customer): string => xcId(names, 10 + Number(c.id.slice(1)));
 /** Cross-connect `to` of a customer's circuit; `physical.ts` maps it to the customer router's eth1. */
 export const providerOf = (c: Customer): string => `customer:${c.id}`;
 
@@ -95,8 +94,8 @@ const hostnameOf = (c: Customer): string => `border1.${c.name.toLowerCase().repl
  * The vendor-x customer's router configuration as set commands: what its provisioning mail shows (without a
  * mis-announcement) and what its router runs. `up: false` disables its port (churn).
  */
-export function customerVxSnippet(c: Customer, up = true): string {
-  const r = customerResources(Number(c.id.slice(1)));
+export function customerVxSnippet(c: Customer, playerAsn: number, up = true): string {
+  const r = customerLink(Number(c.id.slice(1)));
   const route = (p: string) => (afOf(pfx(p).addr) === 4 ? `set routing-options static route ${p} discard` : `set routing-options rib inet6.0 static route ${p} discard`);
   return [
     `set system host-name ${hostnameOf(c)}`,
@@ -113,7 +112,7 @@ export function customerVxSnippet(c: Customer, up = true): string {
     "set policy-options policy-statement to-transit term own then accept",
     "set policy-options policy-statement to-transit then reject",
     "set protocols bgp group transit type external",
-    `set protocols bgp group transit peer-as ${PLAYER.asn}`,
+    `set protocols bgp group transit peer-as ${playerAsn}`,
     "set protocols bgp group transit import from-transit",
     "set protocols bgp group transit export to-transit",
     `set protocols bgp group transit neighbor ${formatIp(pfx(r.link4).addr)}`,
@@ -122,15 +121,21 @@ export function customerVxSnippet(c: Customer, up = true): string {
   ].join("\n");
 }
 
-/** The customer router's running config: its prefixes (plus a mis-announced one), one session per family to the player. */
-export function customerConfig(c: Customer, up = true): RunningConfig {
+/** The customer router's running config, with the MTU its router keeps on our link (`Customer.mtu`). */
+export function customerConfig(c: Customer, playerAsn: number, up = true): RunningConfig {
+  const cfg = baseConfig(c, playerAsn, up);
+  return c.mtu === undefined ? cfg : { ...cfg, interfaces: cfg.interfaces.map((i) => (i.name === customerPort(c) ? { ...i, mtu: c.mtu! } : i)) };
+}
+
+/** The customer router's config as generated: its prefixes (plus a mis-announced one), one session per family to the player. */
+function baseConfig(c: Customer, playerAsn: number, up: boolean): RunningConfig {
   if (c.kind === "enterprise-vx") {
-    const res = compileSet(customerVxSnippet(c, up), { hostname: hostnameOf(c) });
+    const res = compileSet(customerVxSnippet(c, playerAsn, up), { hostname: hostnameOf(c) });
     if (!res.ok) throw new Error(`customer ${c.id} vendor-x config: ${res.errors.join("; ")}`);
     return res.config;
   }
   const n = Number(c.id.slice(1));
-  const r = customerResources(n);
+  const r = customerLink(n);
   const nets = [c.prefix4, c.prefix6, ...(c.misannounce ? [c.misannounce] : [])].map(pfx);
   const ours4 = pfx(r.link4).addr;
   const ours6 = pfx(r.link6).addr;
@@ -146,8 +151,8 @@ export function customerConfig(c: Customer, up = true): RunningConfig {
     bgp: {
       localAs: c.asn,
       sessions: [
-        { name: "transit4", peer: ours4, peerAs: PLAYER.asn, source: null, multihop: false, rrClient: false, families: [{ af: 4, import: ALL, export: OWN_ROUTES, nextHopSelf: false }] },
-        { name: "transit6", peer: ours6, peerAs: PLAYER.asn, source: null, multihop: false, rrClient: false, families: [{ af: 6, import: ALL, export: OWN_ROUTES, nextHopSelf: false }] },
+        { name: "transit4", peer: ours4, peerAs: playerAsn, source: null, multihop: false, rrClient: false, families: [{ af: 4, import: ALL, export: OWN_ROUTES, nextHopSelf: false }] },
+        { name: "transit6", peer: ours6, peerAs: playerAsn, source: null, multihop: false, rrClient: false, families: [{ af: 6, import: ALL, export: OWN_ROUTES, nextHopSelf: false }] },
       ],
     },
     originate: nets,
@@ -161,7 +166,7 @@ export const aiOf = (s: GameState, c: Customer): AiDevice | undefined => s.world
 /** Rewrites the customer router's config after a change (mis-announcement, churn). */
 export function refreshCustomer(s: GameState, c: Customer): void {
   const d = aiOf(s, c);
-  if (d) d.config = customerConfig(c, c.state !== "churned");
+  if (d) d.config = customerConfig(c, s.names.asn, c.state !== "churned");
 }
 
 /**
@@ -170,14 +175,14 @@ export function refreshCustomer(s: GameState, c: Customer): void {
  */
 export function generateCustomerDevice(s: GameState, c: Customer): void {
   const n = Number(c.id.slice(1));
-  const r = customerResources(n);
+  const r = customerLink(n);
   c.device = deviceIdOf(c);
   c.link4 = r.link4;
   c.link6 = r.link6;
   c.peer4 = r.peer4;
   c.peer6 = r.peer6;
   if (!s.world.ai.some((d) => d.id === c.device)) {
-    s.world.ai.push({ id: c.device, role: "customer", config: customerConfig(c) });
+    s.world.ai.push({ id: c.device, role: "customer", config: customerConfig(c, s.names.asn) });
     s.world.topology.devices.push({ id: c.device, asn: c.asn, ifaces: [customerPort(c)] });
   }
   for (const prefix of [c.prefix4, c.prefix6]) {
@@ -189,6 +194,6 @@ export function generateCustomerDevice(s: GameState, c: Customer): void {
 
 /** Player-side and customer-side addresses as text, for mail. */
 export function linkText(c: Customer): { ours4: string; ours6: string; peer4: string; peer6: string } {
-  const r = customerResources(Number(c.id.slice(1)));
+  const r = customerLink(Number(c.id.slice(1)));
   return { ours4: formatIp(pfx(r.link4).addr), ours6: formatIp(pfx(r.link6).addr), peer4: r.peer4, peer6: r.peer6 };
 }

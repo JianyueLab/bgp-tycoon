@@ -29,7 +29,7 @@ SETUP is `configured` when a `.network` file matches the interface and `unmanage
 `networkctl reload` checks every file. On success it applies them at once and prints nothing. On failure it prints each problem and keeps the previous configuration. `up`, `down`, `renew` and other verbs are not supported; change the files and reload. See [networkd](networkd.md).
 
 ```text
-root@r1:~# networkctl
-root@r1:~# networkctl status eth1
-root@r1:~# networkctl reload
+root@br1:~# networkctl
+root@br1:~# networkctl status eth1
+root@br1:~# networkctl reload
 ```

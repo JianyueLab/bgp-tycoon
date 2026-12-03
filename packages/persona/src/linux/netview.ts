@@ -1,4 +1,4 @@
-import type { IpAddr, Route } from "@bgp-tycoon/net";
+import type { IpAddr, Prefix, Route } from "@bgp-tycoon/net";
 
 /**
  * What the network-dependent commands (`ip`, `ping`, `traceroute`, `mtr`, `networkctl`, `birdc show`)
@@ -27,6 +27,8 @@ export interface IfaceView {
   addrs: { addr: IpAddr; len: number }[];
   /** `52:54:00:xx:xx:xx`; the IPv6 link-local address derives from it. */
   mac: string;
+  /** Carrier, but received light barely above sensitivity: frames arrive with CRC errors (`ip -s link` counts them). */
+  marginal?: boolean;
 }
 
 export interface SessionView {
@@ -36,8 +38,8 @@ export interface SessionView {
   info: string;
   /** Neighbour's router id once Established. */
   neighborId: number | null;
-  /** Route counts per negotiated family; empty unless Established. */
-  routes: { af: 4 | 6; imported: number; filtered: number; exported: number; preferred: number }[];
+  /** Route counts per negotiated family, and the prefixes exported to the neighbour; empty unless Established. */
+  routes: { af: 4 | 6; imported: number; filtered: number; exported: Prefix[]; preferred: number }[];
 }
 
 export interface OspfNeighborView {
@@ -58,6 +60,11 @@ export interface TraceView {
   outcome: "reached" | "noRoute" | "unreachable" | "timeout";
   /** Routers in order, ending with `dst` when reached; `addr: null` for one that did not answer. Round-trip time from this device. */
   hops: { addr: IpAddr | null; rttMs: number }[];
+  /**
+   * Each link the packets cross, in order: the sender's egress MTU and the receiver's ingress MTU, with the address
+   * the sending router answers from (null for this device). `ping -s`/`-M do` reads it; absent on stub views.
+   */
+  mtus?: { egress: number; ingress: number; from: IpAddr | null }[];
 }
 
 /** A device whose network has not been computed: nothing up, nothing routed. */

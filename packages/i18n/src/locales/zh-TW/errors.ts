@@ -28,6 +28,9 @@ export const errors: Partial<Messages> = {
   "error.dc.noPanelPort": "沒有這個配線架埠",
   "error.dc.panelTaken": "配線架埠已有 cross-connect",
   "error.dc.patchedBoth": "{panel} 埠 {port} 兩側都已跳線",
+  "error.dc.otherSite": "{dev} 存放在 {dc}",
+  "error.dc.uninstallCabled": "拒絕作業：{dev} {ports} 仍接著線纜",
+  "error.dc.uninstallPowered": "拒絕作業：{dev} 的 PSU {psus} 仍接著電源",
 
   "error.order.noDc": "沒有資料中心 {dc}",
   "error.order.lines": "訂單項目無效",
@@ -66,11 +69,8 @@ export const errors: Partial<Messages> = {
   "error.customer.none": "沒有客戶 {id}",
 
   "error.ticket.none": "沒有工單 {ticket}",
-  "error.ticket.noOptions": "{ticket} 沒有處理選項",
-  "error.ticket.resolved": "{ticket} 已解決",
-  "error.ticket.waiting": "{ticket} 正在等待客戶回覆",
-  "error.ticket.noOption": "{ticket} 沒有選項 {option}",
-  "error.ticket.tried": "{option} 已經試過了",
+  "error.supplierTicket.party": "{party}：沒有這個 ID 的上游或客戶",
+  "error.supplierTicket.open": "與 {party} 的工單 {id} 仍未結案",
   "error.hint.none": "郵件 {mail} 沒有提示",
   "error.hint.off": "引導模式已關閉",
   "error.alert.none": "沒有告警 {id}",
@@ -79,4 +79,9 @@ export const errors: Partial<Messages> = {
   "error.save.version": "不支援存檔版本 {version}（應為 {expected}）",
   "error.save.incomplete": "存檔不完整",
   "error.save.damaged": "存檔已損毀：{problem}",
+
+  "error.notes.titleLong": "標題超過 {max} 個字元",
+  "error.notes.bodyLong": "內文超過 {max} 個字元",
+  "error.notes.full": "筆記本已滿（{max} 頁）",
+  "error.notes.noPage": "沒有頁面 {id}",
 };

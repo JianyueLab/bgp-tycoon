@@ -10,8 +10,9 @@ import { translator, windowTitle } from "../i18n.tsx";
 import { initialWm, wmReducer } from "./state.ts";
 import { Taskbar } from "./Taskbar.tsx";
 import { isCloseShortcut } from "./Window.tsx";
+import { iconLayout } from "./DesktopIcons.tsx";
 
-const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true };
+const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true, openTodos: 3, remindersDue: [] };
 
 test("the tray shows date, cash, the alert light and the guided-mode bulb; the Start button carries the company in its menu", () => {
   const html = renderToString(<Taskbar windows={[]} focused={null} onWindow={() => {}} menu={[{ id: "console", label: "Console", onSelect: () => {} }]} view={view} />);
@@ -19,6 +20,7 @@ test("the tray shows date, cash, the alert light and the guided-mode bulb; the S
   expect(html).toContain("-$1,234");
   expect(html).toContain("tray-alert on");
   expect(html).toContain('aria-label="Guided mode is on"');
+  expect(html).toMatch(/class="tray-todo"[^>]*aria-label="3 open todos"[^>]*>.*?<span>3<\/span>/);
   expect(html).toMatch(/class="start-btn"[^>]*aria-expanded="false"/);
   // Closed until pressed (or held open by the tour).
   expect(html).not.toContain("Console");
@@ -54,7 +56,7 @@ test("taskbar lists windows in open order, marks focus and minimised", () => {
 });
 
 test("settings shows current scale, font size and language", () => {
-  const html = renderToString(<Settings settings={{ scale: 1.5, fontSize: 18, tourDone: true }} onChange={() => {}} locale="zh-TW" onLocale={() => {}} />);
+  const html = renderToString(<Settings settings={{ scale: 1.5, fontSize: 18, tourDone: true, confirmEndDay: true }} onChange={() => {}} locale="zh-TW" onLocale={() => {}} />);
   expect(html).toContain('value="zh-TW" lang="zh-TW" selected=""');
   expect(html).toContain('value="1.5" selected=""');
   expect(html).toContain('value="18"');
@@ -65,7 +67,7 @@ test("desktop applies settings as CSS variables and renders windows as labelled 
   let layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
   layout = wmReducer(layout, { type: "open", app: "saves", title: "Saves" });
   const html = renderToString(
-    <App client={createClient(port)} store={new MemorySaveStore()} initialLayout={layout} initialSettings={{ scale: 2, fontSize: 16, tourDone: true }} />,
+    <App client={createClient(port)} store={new MemorySaveStore()} initialLayout={layout} initialSettings={{ scale: 2, fontSize: 16, tourDone: true, confirmEndDay: true }} />,
   );
   expect(html).toContain("--ui-scale:2");
   expect(html).toContain("--ui-font:16px");
@@ -81,4 +83,21 @@ test("Alt+W is the close shortcut", () => {
   expect(isCloseShortcut(k)).toBe(true);
   expect(isCloseShortcut({ ...k, altKey: false })).toBe(false);
   expect(isCloseShortcut({ ...k, ctrlKey: true })).toBe(false);
+});
+
+test("desktop icons: columns fit the workspace above the taskbar; windows open right of them", () => {
+  // An 800px-high window leaves 768px above the 32px taskbar.
+  const l = iconLayout(11, 800 - 32, 14);
+  expect(l.perColumn).toBe(9);
+  expect(l.columns).toBe(2);
+  // The last icon of a column ends above the taskbar (8px padding at the top).
+  expect(8 + l.perColumn * l.row + (l.perColumn - 1) * 4).toBeLessThanOrEqual(768);
+  expect(l.width).toBe(8 + 84 + 6 + 84 + 8);
+  // A larger label size takes more height per icon, so fewer fit in a column.
+  expect(iconLayout(11, 768, 20).perColumn).toBeLessThan(9);
+  // Tall enough for every icon: one column, and windows open where they always did.
+  expect(iconLayout(11, 1200, 14)).toMatchObject({ columns: 1, width: 100 });
+  expect(wmReducer(initialWm, { type: "open", app: "mail", title: "Mail" }).windows[0]!.x).toBe(112);
+  expect(wmReducer(initialWm, { type: "open", app: "mail", title: "Mail", left: l.width }).windows[0]!.x).toBeGreaterThan(l.width);
+  expect(wmReducer(initialWm, { type: "open", app: "mail", title: "Mail", left: l.width, rect: { x: 40 } }).windows[0]!.x).toBe(40);
 });

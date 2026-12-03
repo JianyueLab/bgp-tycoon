@@ -28,6 +28,9 @@ export const errors: { readonly [K in keyof typeof en]: string } = {
   "error.dc.noPanelPort": "該当するパネルポートがありません",
   "error.dc.panelTaken": "そのパネルポートには cross-connect が接続されています",
   "error.dc.patchedBoth": "{panel} のポート {port} は両側ともパッチ済みです",
+  "error.dc.otherSite": "{dev} は {dc} に保管されています",
+  "error.dc.uninstallCabled": "作業不可: {dev} {ports} にケーブルが接続されたままです",
+  "error.dc.uninstallPowered": "作業不可: {dev} の PSU {psus} が電源に接続されたままです",
 
   "error.order.noDc": "データセンター {dc} は存在しません",
   "error.order.lines": "注文明細が不正です",
@@ -66,11 +69,8 @@ export const errors: { readonly [K in keyof typeof en]: string } = {
   "error.customer.none": "顧客 {id} は存在しません",
 
   "error.ticket.none": "チケット {ticket} は存在しません",
-  "error.ticket.noOptions": "{ticket} には対応の選択肢がありません",
-  "error.ticket.resolved": "{ticket} は解決済みです",
-  "error.ticket.waiting": "{ticket} は顧客の返答待ちです",
-  "error.ticket.noOption": "{ticket} に選択肢 {option} はありません",
-  "error.ticket.tried": "{option} は試行済みです",
+  "error.supplierTicket.party": "{party}：その ID の上流または顧客は存在しません",
+  "error.supplierTicket.open": "{party} へのチケット {id} はまだ回答待ちです",
   "error.hint.none": "メール {mail} にはヒントがありません",
   "error.hint.off": "ガイドモードがオフです",
   "error.alert.none": "アラート {id} は存在しません",
@@ -79,4 +79,9 @@ export const errors: { readonly [K in keyof typeof en]: string } = {
   "error.save.version": "セーブのバージョン {version} には対応していません（想定：{expected}）",
   "error.save.incomplete": "セーブが不完全です",
   "error.save.damaged": "セーブが破損しています：{problem}",
+
+  "error.notes.titleLong": "タイトルが {max} 文字を超えています",
+  "error.notes.bodyLong": "本文が {max} 文字を超えています",
+  "error.notes.full": "メモ帳がいっぱいです（{max} ページ）",
+  "error.notes.noPage": "ページ {id} はありません",
 };

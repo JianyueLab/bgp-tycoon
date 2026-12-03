@@ -22,6 +22,8 @@ export function describeAction(t: Translator, a: DcAction): string {
   switch (a.kind) {
     case "install":
       return t("dcim.do.install", { model: a.model, dev: a.dev, rack: a.rack, u: a.u });
+    case "uninstall":
+      return t("dcim.do.uninstall", { dev: a.dev });
     case "insertOptic":
       return t("dcim.do.insertOptic", { optic: a.optic, dev: a.dev, port: a.port });
     case "removeOptic":
@@ -47,11 +49,11 @@ export function portLink(dc: DcState, links: readonly DcLink[], dev: string, por
   return links.find((l) => l.key === key) ?? null;
 }
 
-/** Where a device port's cable path ends: `r2 eth3`, or the cross-connect's provider. */
-export function farEnd(dc: DcState, dev: string, port: string): string | null {
+/** Where a device port's cable path ends: `r2 eth3`, or the cross-connect's provider by name (`xcNames`). */
+export function farEnd(dc: DcState, dev: string, port: string, xcNames: Record<string, string>): string | null {
   const path = resolvePath(dc, dev, port);
   if (!path) return null;
-  return path.far.kind === "port" ? `${path.far.dev} ${path.far.port}` : `${path.far.to} (${path.far.xc})`;
+  return path.far.kind === "port" ? `${path.far.dev} ${path.far.port}` : `${xcNames[path.far.to] ?? path.far.to} (${path.far.xc})`;
 }
 
 /** Each cable on a complete path between device ports or to a provider, with that link's state. */
@@ -68,12 +70,12 @@ export function cableLinks(dc: DcState, links: readonly DcLink[]): Map<string, D
 
 export const cablesAt = (dc: DcState, e: End) => dc.cables.filter((c) => endKey(c.a) === endKey(e) || endKey(c.b) === endKey(e));
 
-/** The suggested name for a new router: the next free `rN`. */
-export function nextDeviceId(dc: DcState): string {
+/** The suggested name for a new router in datacenter `site`: the next free border router name, `brN.<site>`. */
+export function nextDeviceId(dc: DcState, site: string): string {
   const used = new Set(dc.devices.map((d) => d.id));
   let n = 1;
-  while (used.has(`r${n}`)) n++;
-  return `r${n}`;
+  while (used.has(`br${n}.${site}`)) n++;
+  return `br${n}.${site}`;
 }
 
 /** A cable id not in use yet. */

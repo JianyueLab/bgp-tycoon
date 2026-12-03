@@ -24,9 +24,9 @@ import where CONDITION;         # accept the routes that match
 
 ```bird
 filter from_customer {
-  if net ~ [ 192.0.2.0/24{24,24} ] then {
+  if net ~ [ 31.172.1.0/24{24,24} ] then {
     bgp_local_pref = 150;
-    bgp_community.add((64512, 100));
+    bgp_large_community.add((207257, 0, 100));
     accept;
   }
   reject;
@@ -44,6 +44,7 @@ filter from_customer {
 |`bgp_community.add((A, B));`|加上一個 community（路由標記）；也可以是 `[ … ]` 清單或常數|
 |`bgp_community.delete((A, B));`|移除一個 community|
 |`bgp_community = add(bgp_community, (A, B));`|與 `.add` 相同；`delete(…)` 亦同|
+|`bgp_large_community.add((A, B, C));`|加入一個 large community（RFC 8092）；`.delete`、`= add(…)` 與 `= delete(…)` 的用法與 `bgp_community` 相同|
 |`NAME();`|執行函式|
 |`print …;`|接受但忽略|
 
@@ -54,12 +55,13 @@ filter from_customer {
 |條件|成立時機|
 |---|---|
 |`net ~ [ … ]`|前綴符合前綴集合|
-|`net ~ 203.0.113.0/24`|前綴位於 203.0.113.0/24 之內（任何更長的長度）|
-|`net = 203.0.113.0/24`|前綴恰好是 203.0.113.0/24|
+|`net ~ 185.232.112.0/24`|前綴位於 185.232.112.0/24 之內（任何更長的長度）|
+|`net = 185.232.112.0/24`|前綴恰好是 185.232.112.0/24|
 |`net ~ NAME`|前綴符合某個常數前綴集合|
-|`bgp_path ~ [= 64600 * =]`|AS path 符合該樣式|
+|`bgp_path ~ [= 25834 * =]`|AS path 符合該樣式|
 |`bgp_community ~ (A, B)`|路由帶有該 community；也可以是 `[ (A,B), … ]`|
 |`(A, B) ~ bgp_community`|同上|
+|`bgp_large_community ~ (A, B, C)`|路由帶有該 large community；也可以寫成 `[ (A,B,C), … ]`，其中 `*` 符合任意數字，例如 `(207257, 666, *)`|
 |`source = RTS_STATIC`|路由來自該類協定|
 |`source ~ [ RTS_STATIC, RTS_DEVICE ]`|路由來自其中任一類|
 |`proto = "name"`|路由來自指定名稱的 static、direct 或 OSPF 協定|
@@ -92,28 +94,30 @@ filter from_customer {
 |樣式|符合|
 |---|---|
 |`[= =]`|空路徑：你自己的路由|
-|`[= 64600 =]`|鄰居 64600 自己發起的路由|
-|`[= 64600 * =]`|經由 64600 學到的路由|
+|`[= 25834 =]`|鄰居 25834 自己發起的路由|
+|`[= 25834 * =]`|經由 25834 學到的路由|
 |`[= * 64999 =]`|由 64999 發起的路由|
 |`[= ? =]`|恰好只有一個 AS 的路徑|
 
 ## 常數 {#constants}
 
 ```bird
-define MY_AS = 64512;
+define MY_AS = 207257;
 define BOGONS = [ 0.0.0.0/8+, 10.0.0.0/8+, 127.0.0.0/8+, 169.254.0.0/16+, 172.16.0.0/12+, 192.168.0.0/16+, 224.0.0.0/3+ ];
-define NO_EXPORT_UP = (64512, 666);
-define UPSTREAM_PATH = [= 64600 * =];
+define NO_EXPORT_UP = (207257, 0, 666);
+define UPSTREAM_PATH = [= 25834 * =];
 
 filter from_upstream {
   if net ~ BOGONS then reject;
   if bgp_path ~ UPSTREAM_PATH then bgp_local_pref = 120;
-  if bgp_community ~ NO_EXPORT_UP then reject;
+  if bgp_large_community ~ NO_EXPORT_UP then reject;
   accept;
 }
 ```
 
-常數可以是數字、IP 位址、前綴、前綴集合、community 或 community 清單，或 AS path 樣式。不支援 `64512 + 1` 這類常數運算式及字串常數。
+常數可以是數字、IP 位址、前綴、前綴集合、community 或 community 清單，或 AS path 樣式。不支援 `207257 + 1` 這類常數運算式及字串常數。
+
+32 位元 ASN 使用 large community（RFC 8092）。標準 community 由兩個 16 位元數字組成，放不下 207257 這樣的 32 位元 AS 號碼；large community 由三個 32 位元數字組成，即 `(ASN, data1, data2)`，本頁的範例就用它來標記路由。
 
 ## 函式 {#functions}
 
@@ -139,7 +143,7 @@ filter in4 {
 
 ```bird
 function tag_customer() {
-  bgp_community.add((64512, 100));
+  bgp_large_community.add((207257, 0, 100));
   bgp_local_pref = 150;
 }
 

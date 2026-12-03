@@ -59,7 +59,7 @@ export function financeMorning(s: GameState): void {
   f.belowZeroDays = s.cash < 0 ? f.belowZeroDays + 1 : 0;
   if (f.belowZeroDays >= BANKRUPTCY_DAYS) {
     f.gameOver = { day: s.day, reason: tx("gameOver.cash", { days: BANKRUPTCY_DAYS }) };
-    send(s, { thread: "bankruptcy", from: tx("sender.board"), subject: tx("mail.bankrupt.subject"), body: tx("mail.bankrupt.body", { days: BANKRUPTCY_DAYS }) });
+    send(s, { thread: "bankruptcy", from: tx("sender.board", { domain: s.names.domain }), subject: tx("mail.bankrupt.subject"), body: tx("mail.bankrupt.body", { days: BANKRUPTCY_DAYS }) });
   }
 }
 

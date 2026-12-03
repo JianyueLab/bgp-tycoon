@@ -1,7 +1,9 @@
 import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useEffect, useState } from "react";
-import type { BusinessView, Client, Customer, ServiceTicket } from "../rpc.ts";
-import { errorText, useLoad } from "./useLoad.ts";
+import type { BusinessView, Client, Customer, ServiceTicket, TodoLink } from "../rpc.ts";
+import { AddTodoButton } from "./Todo.tsx";
+import { useLoad } from "./useLoad.ts";
+import { SupplierTicketForm, SupplierTicketList } from "./SupplierTickets.tsx";
 import { useT, type Translator } from "../i18n.tsx";
 
 /** Day 1 is a Monday; Saturdays and Sundays are not working days (the game's calendar). */
@@ -63,15 +65,29 @@ function Provisioning({ c }: { c: Customer }) {
   );
 }
 
-/** Tickets app: provisioning, fault and security tickets with their SLA, handling options and log. */
-export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<Client, "ticketsView" | "businessView" | "ticketAction">; view: { day: number } | null; ticket?: string | undefined; nav?: string | undefined }) {
+/** Tickets app: provisioning, fault and security tickets with their SLA and log. Fault tickets close when the network shows them fixed. */
+export function Tickets({
+  client,
+  view,
+  ticket = "",
+  nav = "",
+  onAddTodo,
+}: {
+  client: Pick<Client, "ticketsView" | "businessView" | "supplierTickets" | "supplierParties" | "raiseSupplierTicket">;
+  view: { day: number } | null;
+  ticket?: string | undefined;
+  nav?: string | undefined;
+  /** Adds a todo linking back to a ticket (its "Add to todo" button). */
+  onAddTodo?: (text: string, link: TodoLink) => Promise<unknown>;
+}) {
   const tr = useT();
   const tickets = useLoad(() => client.ticketsView(), view);
   const biz = useLoad<BusinessView>(() => client.businessView(), view);
+  const supplier = useLoad(() => client.supplierTickets(), view);
+  const parties = useLoad(() => client.supplierParties(), view).data ?? [];
   const [state, setState] = useState<StateFilter>("active");
   const [type, setType] = useState<TypeFilter>("all");
   const [selected, setSelected] = useState<string | null>(ticket || null);
-  const [result, setResult] = useState<{ ticket: string; text: string; error: boolean } | null>(null);
   // A Mail button asks for a ticket: show it even when the filters would hide it.
   useEffect(() => {
     if (!ticket) return;
@@ -79,22 +95,12 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
     setState("all");
     setType("all");
   }, [ticket, nav]);
-  // An answer is news for the day it was given; the ticket's log keeps it.
   const day = view?.day ?? 1;
-  useEffect(() => setResult(null), [day]);
 
   const all = tickets.data ?? [];
   const shown = all.filter((t) => matches(t, state, type));
   const t = all.find((x) => x.id === selected) ?? null;
   const customer = (id: string | null) => biz.data?.customers.find((c) => c.id === id) ?? null;
-  const act = async (id: string, option: string) => {
-    try {
-      const r = await client.ticketAction(id, option);
-      setResult({ ticket: id, text: tr.text(r.text), error: false });
-    } catch (e) {
-      setResult({ ticket: id, text: errorText(tr, e), error: true });
-    }
-  };
 
   return (
     <div className="tickets app-col">
@@ -165,10 +171,16 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
           </table>
         )}
       </div>
+      <details className="tickets-supplier">
+        <summary>{tr("supplierTicket.title")}</summary>
+        <SupplierTicketList tickets={supplier.data ?? []} parties={parties} />
+        <SupplierTicketForm client={client} parties={parties} tickets={tickets.data ?? []} onRaised={supplier.reload} />
+      </details>
       <div className="app-scroll tickets-detail" aria-label={tr("tickets.ticket")}>
         {t ? (
           <article className="ticket-detail" aria-label={tr("tickets.ticketLabel", { id: t.id })}>
             <h3>{tr("tickets.heading", { id: t.id, subject: t.subject })}</h3>
+            {onAddTodo && <AddTodoButton key={t.id} onAdd={() => onAddTodo(tr("tickets.heading", { id: t.id, subject: t.subject }), { kind: "ticket", id: t.id })} />}
             <p className="muted">
               {tr("tickets.meta", {
                 type: tr("tickets.type", { type: t.type }),
@@ -182,27 +194,12 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
             </p>
             <pre>{tr.text(t.body)}</pre>
             {t.type === "provisioning" && customer(t.customer) && <Provisioning c={customer(t.customer)!} />}
-            {t.options.length > 0 && (
-              <section aria-label={tr("tickets.options")}>
-                <h4>{tr("tickets.whatToDo")}</h4>
-                <p className="muted">{tr("tickets.optionsNote")}</p>
-                <ul className="ticket-options">
-                  {t.options.map((o) => (
-                    <li key={o.id} className={o.tried ? "tried" : undefined}>
-                      <button type="button" disabled={o.tried || t.state !== "open"} onClick={() => void act(t.id, o.id)}>
-                        {tr(o.tried ? "tickets.tried" : "tickets.doThis")}
-                      </button>{" "}
-                      <span>{tr.text(o.label)}</span>
-                      <div className="muted">{tr("tickets.hint", { hint: o.hint })}</div>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {result?.ticket === t.id && (
-              <p className={`site-status${result.error ? " error" : ""}`} role="status">
-                {result.text}
-              </p>
+            {t.type === "fault" && t.state !== "resolved" && <p className="muted">{tr("tickets.diagnose")}</p>}
+            {(supplier.data ?? []).some((x) => x.ticket === t.id) && (
+              <>
+                <h4>{tr("supplierTicket.history")}</h4>
+                <SupplierTicketList tickets={supplier.data!.filter((x) => x.ticket === t.id)} parties={parties} />
+              </>
             )}
             <h4>{tr("tickets.log")}</h4>
             <ul className="ticket-log">

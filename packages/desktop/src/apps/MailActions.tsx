@@ -1,10 +1,44 @@
 import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useState, type ReactNode } from "react";
-import { useT } from "../i18n.tsx";
+import { useT, type Translator } from "../i18n.tsx";
 import type { BusinessView, Client, Contract, Enquiry, MailAction, Quote } from "../rpc.ts";
-import { errorText } from "./useLoad.ts";
+import { errorText, useLoad } from "./useLoad.ts";
+import { SupplierTicketForm } from "./SupplierTickets.tsx";
 
-export type ActionClient = Pick<Client, "quote" | "acceptCounter" | "sendLoa" | "renew">;
+export type ActionClient = Pick<
+  Client,
+  "quote" | "acceptCounter" | "sendLoa" | "renew" | "raiseSupplierTicket" | "supplierParties" | "ticketsView" | "supplierTickets" | "sideStories" | "declineSideStory"
+>;
+
+/**
+ * The supplier-ticket form under a party's mail: the party is fixed, the service ticket and note are the player's.
+ * While a ticket with the party is open (one at a time), the mail says when they answer instead.
+ */
+function SupplierAction({ client, party, stamp }: { client: ActionClient; party: string; stamp: unknown }) {
+  const t = useT();
+  const parties = useLoad(() => client.supplierParties(), party).data;
+  const tickets = useLoad(() => client.ticketsView(), stamp).data;
+  const supplier = useLoad(() => client.supplierTickets(), stamp);
+  if (!parties || !tickets || !supplier.data) return null;
+  const open = supplier.data.find((x) => x.party === party && x.state === "open");
+  const name = parties.find((p) => p.id === party)?.name ?? party;
+  if (open) return <p className="muted">{t("supplierTicket.pending", { id: open.id, name, day: open.answerDay })}</p>;
+  return <SupplierTicketForm client={client} parties={parties} party={party} tickets={tickets} onRaised={supplier.reload} />;
+}
+
+/** Decline a running side story; once it has ended, how it ended. */
+function SideStoryAction({ client, story, stamp, run }: { client: ActionClient; story: string; stamp: unknown; run: (f: () => Promise<(t: Translator) => string>) => Promise<void> }) {
+  const t = useT();
+  const stories = useLoad(() => client.sideStories(), stamp);
+  const st = stories.data?.find((x) => x.id === story);
+  if (!st) return null;
+  if (st.state !== "active") return <p className="muted">{t("side.ended", { state: st.state })}</p>;
+  return (
+    <button type="button" onClick={() => void run(async () => (await client.declineSideStory(story), stories.reload(), (tr) => tr("side.declined")))}>
+      {t("side.decline")}
+    </button>
+  );
+}
 
 /** Port speeds the quote form offers, Mbps. */
 export const PORTS = [100, 1000, 10000] as const;
@@ -116,12 +150,13 @@ export function MailActions({
   onOpenTicket: (id: string) => void;
 }) {
   const t = useT();
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
-  const run = async (f: () => Promise<string>) => {
+  // Kept as a function of the translator, so the message follows a language switch.
+  const [status, setStatus] = useState<{ text: (t: Translator) => string; error: boolean } | null>(null);
+  const run = async (f: () => Promise<(t: Translator) => string>) => {
     try {
       setStatus({ text: await f(), error: false });
     } catch (e) {
-      setStatus({ text: errorText(t, e), error: true });
+      setStatus({ text: (tr) => errorText(tr, e), error: true });
     }
   };
   const enquiry = "enquiry" in action ? biz?.enquiries.find((x) => x.id === action.enquiry) : undefined;
@@ -136,7 +171,7 @@ export function MailActions({
             key={`${enquiry.id}:${enquiry.state}`}
             e={enquiry}
             biz={biz}
-            onQuote={(q) => void run(async () => (await client.quote(enquiry.id, q), t("quote.sent", { id: enquiry.id })))}
+            onQuote={(q) => void run(async () => (await client.quote(enquiry.id, q), (tr) => tr("quote.sent", { id: enquiry.id })))}
           />
         );
       else if (enquiry) body = <p className="muted">{t("enquiry.status", { id: enquiry.id, state: t(ENQUIRY_STATE[enquiry.state]) })}</p>;
@@ -144,7 +179,15 @@ export function MailActions({
     case "acceptCounter":
       body =
         enquiry?.state === "countered" ? (
-          <button type="button" onClick={() => void run(async () => t("counter.signed", { id: (await client.acceptCounter(enquiry.id)).id }))}>
+          <button
+            type="button"
+            onClick={() =>
+              void run(async () => {
+                const id = (await client.acceptCounter(enquiry.id)).id;
+                return (tr) => tr("counter.signed", { id });
+              })
+            }
+          >
             {t("counter.accept")}
           </button>
         ) : enquiry ? (
@@ -154,7 +197,7 @@ export function MailActions({
     case "sendLoa":
       body =
         customer?.stage === "signed" ? (
-          <button type="button" onClick={() => void run(async () => (await client.sendLoa(action.contract), t("loa.sentDc")))}>
+          <button type="button" onClick={() => void run(async () => (await client.sendLoa(action.contract), (tr) => tr("loa.sentDc")))}>
             {t("loa.send")}
           </button>
         ) : customer ? (
@@ -168,6 +211,12 @@ export function MailActions({
         </button>
       );
       break;
+    case "supplierTicket":
+      body = <SupplierAction client={client} party={action.party} stamp={biz} />;
+      break;
+    case "sideStory":
+      body = <SideStoryAction client={client} story={action.story} stamp={biz} run={run} />;
+      break;
     case "renew": {
       const k = contracts?.find((x) => x.id === action.contract);
       // This request belongs to the contract's current term until it is renewed (its end moves on) or ends.
@@ -177,7 +226,15 @@ export function MailActions({
       else if (!current) body = <p className="muted">{t("renew.until", { day: k.end })}</p>;
       else
         body = (
-          <button type="button" onClick={() => void run(async () => t("renew.done", { contract: action.contract, day: (await client.renew(action.contract)).end }))}>
+          <button
+            type="button"
+            onClick={() =>
+              void run(async () => {
+                const end = (await client.renew(action.contract)).end;
+                return (tr) => tr("renew.done", { contract: action.contract, day: end });
+              })
+            }
+          >
             {t("renew.button", { contract: action.contract })}
           </button>
         );
@@ -189,7 +246,7 @@ export function MailActions({
       {body}
       {status && (
         <p className={`site-status${status.error ? " error" : ""}`} role="status">
-          {status.text}
+          {status.text(t)}
         </p>
       )}
     </div>

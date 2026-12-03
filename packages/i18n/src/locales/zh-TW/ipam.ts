@@ -1,0 +1,40 @@
+import type { ipam as en } from "../en/ipam.ts";
+
+/** IPAM 應用程式：位址紀錄、匯入、一致性檢查與錯誤。 */
+export const ipam: { readonly [K in keyof typeof en]: string } = {
+  "app.ipam": "IPAM",
+
+  "ipam.import": "從網路匯入",
+  "ipam.importTitle": "記錄介面、BGP 會話、客戶指派與 RIR 分配實際使用的位址；你自己的項目保持不變",
+  "ipam.imported": "{n, plural, =0 {沒有新內容：網路使用的每個前綴都已記錄。} other {已匯入 # 個前綴。}}",
+  "ipam.add": "新增",
+  "ipam.edit": "編輯",
+  "ipam.delete": "刪除",
+  "ipam.save": "儲存",
+  "ipam.cancel": "取消",
+  "ipam.table": "前綴",
+  "ipam.prefix": "前綴",
+  "ipam.purpose": "用途",
+  "ipam.assignedTo": "指派給",
+  "ipam.status": "狀態",
+  "ipam.actions": "操作",
+  "ipam.problems": "問題",
+  "ipam.formAdd": "新項目",
+  "ipam.formEdit": "編輯 {prefix}",
+  "ipam.empty": "還沒有記錄任何前綴。新增一筆，或匯入網路正在使用的位址。",
+  "ipam.purposeValue": "{purpose, select, allocation {RIR 分配} loopback {Loopback} link {鏈路} customer {客戶} ix {IX LAN} other {其他}}",
+  "ipam.statusValue": "{status, select, allocated {已分配} assigned {已指派} reserved {保留} other {可用}}",
+  "ipam.check": "一致性檢查",
+  "ipam.issueCount": "{n, plural, =0 {沒有問題} other {# 個問題}}",
+  "ipam.noIssues": "紀錄與網路一致。",
+  "ipam.issue.sameAddress": "{prefix} 同時設定在兩個地方：{where, list}。",
+  "ipam.issue.recordedTwice": "{prefix} 被記錄了兩次。",
+  "ipam.issue.overlap": "{prefix} 與 {where, list} 重疊。",
+  "ipam.issue.unused": "{prefix} 已指派{n, plural, =0 {} other {給 {where, list}}}，但網路中沒有任何地方使用它。",
+  "ipam.issue.unrecorded": "{prefix} 正被 {where, list} 使用，但沒有記錄。",
+  "ipam.issue.outside": "{prefix} 不在你的 RIR 分配範圍內。",
+
+  "error.ipam.prefix": "{prefix} 不是網路前綴（例如 45.140.0.0/24，主機位元須為零）",
+  "error.ipam.field": "未知的用途或狀態",
+  "error.ipam.noEntry": "沒有 IPAM 項目 {id}",
+};

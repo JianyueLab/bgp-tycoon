@@ -37,6 +37,13 @@ export function Settings({ settings, onChange, locale, onLocale }: { settings: S
           </select>
         </label>
       </fieldset>
+      <fieldset>
+        <legend>{t("settings.game")}</legend>
+        <label>
+          <input type="checkbox" checked={settings.confirmEndDay} onChange={(e) => onChange({ ...settings, confirmEndDay: e.target.checked })} />
+          {t("settings.confirmEndDay")}
+        </label>
+      </fieldset>
     </form>
   );
 }

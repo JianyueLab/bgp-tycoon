@@ -7,9 +7,9 @@ topics: bird-bgp
 Each BGP neighbour is one protocol block. For what BGP does, see [BGP](bgp.md).
 
 ```bird
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 {
     import all;
     export where source = RTS_STATIC;
@@ -28,6 +28,7 @@ protocol bgp upstream_a {
 |`multihop [N];`|The neighbour is not on a directly connected network.|
 |`direct;`|The neighbour must be on a directly connected network.|
 |`rr client;`|This iBGP neighbour is a route reflector client. See [iBGP](ibgp.md#route-reflectors).|
+|`rs client;`|This eBGP neighbour is a route server client: routes go to it without our AS in the path and with the next hop unchanged. IX route servers use it; your own routers do not need it.|
 
 eBGP sessions are direct and iBGP sessions are multihop unless you say otherwise. Every BGP protocol must use the same local AS. The session's address family follows the neighbour address: an IPv6 neighbour carries the `ipv6` channel.
 
@@ -47,9 +48,9 @@ An eBGP session with no filters comes up but exchanges no routes. Always write b
 ## next hop self
 
 ```bird
-protocol bgp r2 {
-  local 10.255.0.1 as 64512;
-  neighbor 10.255.0.2 as 64512;
+protocol bgp br2 {
+  local 185.232.112.1 as 207257;
+  neighbor 185.232.112.2 as 207257;
   ipv4 { import all; export all; next hop self; };
   ipv6 { import all; export all; };
 }
@@ -63,16 +64,16 @@ A template holds settings shared by several sessions. A protocol takes them with
 
 ```bird
 template bgp ibgp {
-  local 10.255.0.1 as 64512;
+  local 185.232.112.1 as 207257;
   ipv4 { import all; export all; next hop self; };
 }
 
-protocol bgp r2 from ibgp {
-  neighbor 10.255.0.2 internal;
+protocol bgp br2 from ibgp {
+  neighbor 185.232.112.2 internal;
 }
 
-protocol bgp r3 from ibgp {
-  neighbor 10.255.0.3 internal;
+protocol bgp cr1 from ibgp {
+  neighbor 185.232.112.3 internal;
   rr client;
 }
 ```

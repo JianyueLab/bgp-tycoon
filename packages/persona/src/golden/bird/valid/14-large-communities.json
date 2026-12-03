@@ -1,0 +1,76 @@
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "device1 Device",
+    "static1 Static",
+    "upstream_a BGP"
+  ],
+  "statics": [
+    "203.0.113.0/24 blackhole"
+  ],
+  "ospf": [],
+  "bgp": {
+    "localAs": 207257,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [
+                    "bgp_large_community ~ [(207257,666,*)]"
+                  ],
+                  "actions": [],
+                  "terminal": "reject"
+                },
+                {
+                  "match": [
+                    "bgp_large_community ~ [(207257,2,1)]"
+                  ],
+                  "actions": [
+                    "bgp_local_pref = 50"
+                  ],
+                  "terminal": null
+                },
+                {
+                  "match": [],
+                  "actions": [
+                    "large community delete (207257,2,1)",
+                    "large community add (207257,100,0)"
+                  ],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "!bgp_large_community ~ [(*,0,25834)]",
+                    "source = static"
+                  ],
+                  "actions": [
+                    "large community add (207257,1,0)"
+                  ],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "203.0.113.0/24"
+  ],
+  "originateOspf": false
+}

@@ -2,20 +2,28 @@
 import { TextError, type Locale, type Text } from "@bgp-tycoon/i18n";
 import type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
-  IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
-  TicketActionResult,
+  IxMember, IxPortView, IxRequestView, IxSpeed, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
+  SupplierTicketView, SideStory,
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
+  Note,
+  SystemTodo, Todo, TodoLink, TodoView,
+  IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
+  CalendarEvent, CalendarView, Reminder,
 } from "@bgp-tycoon/game";
 
 export type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
-  IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
-  TicketActionResult,
+  IxMember, IxPortView, IxRequestView, IxSpeed, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
+  SupplierTicketView, SideStory,
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
+  Note,
+  SystemTodo, Todo, TodoLink, TodoView,
+  IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
+  CalendarEvent, CalendarView, Reminder,
 };
 
 export interface DeviceView {
@@ -54,6 +62,10 @@ export interface View {
   gameOver: boolean;
   /** Guided mode: story mail offers hints. */
   guided: boolean;
+  /** Open todos: the player's unchecked ones plus every system todo. */
+  openTodos: number;
+  /** The player's reminders for today: shown as a tray notice. */
+  remindersDue: Reminder[];
 }
 
 export type Effect =
@@ -69,13 +81,14 @@ export interface ShellResult {
   /** Output lines joined by `\n`; a trailing newline is optional. */
   output: string;
   effects: Effect[];
-  /** The session's prompt after the command, e.g. `root@r1:~# `. */
+  /** The session's prompt after the command, e.g. `root@br1:~# `. */
   prompt: string;
 }
 
 /** Methods the worker exposes (decision 14). Implementations may be sync or async. */
 export interface GameApi {
-  newGame(seed: number): View;
+  /** Starts over; `company` is the player's company name (the game defaults it). */
+  newGame(seed: number, company?: string): View;
   load(data: string): View;
   save(): string;
   /** Runs one line in a device session; `""` opens the session and returns its prompt. */
@@ -88,7 +101,7 @@ export interface GameApi {
   readFile(devId: string, path: string): string | null;
   writeFile(devId: string, path: string, content: string): void;
   endDay(): View;
-  /** Ends up to `max` days, stopping after a morning that brought new mail or a critical alert. */
+  /** Ends up to `max` days, stopping after a morning that brought new mail, a critical alert or a reminder. */
   skipDays(max: number): View;
   view(): View;
   /** Marks one message read. */
@@ -111,6 +124,17 @@ export interface GameApi {
   suppliersView(): SupplierView[];
   /** IX portal: the exchange, its route servers, members and port prices. */
   ixView(): IxView;
+  /** Applies for an IX port for a router interface: LAN addresses, route-server sessions, a cross-connect to patch. Throws when refused. */
+  ixApplyPort(dev: string, iface: string, speed: IxSpeed): IxView;
+  /** Sends an IX member a bilateral peering request (needs a live port); it answers by mail in two working days. */
+  ixRequestPeering(asn: number): IxView;
+  /** IPAM app: the player's address records and the consistency check against the network. */
+  ipamView(): IpamView;
+  /** Adds an entry, or edits the one with `id`. Throws on a malformed prefix. */
+  ipamSave(entry: IpamInput): IpamEntry;
+  ipamRemove(id: string): void;
+  /** Records what the network uses and no entry has yet; returns how many were added. */
+  ipamImport(): number;
   /** RIR portal: allocations, applications, ROAs, IRR route objects (with RPKI state) and the as-set. */
   registryView(): RegistryView;
   /** Applies for a prefix (family, length, justification); the RIR answers by mail in 3–5 working days. Throws when refused. */
@@ -134,8 +158,16 @@ export interface GameApi {
   sendLoa(contractId: string): void;
   /** Service tickets, newest first. */
   ticketsView(): ServiceTicket[];
-  /** Takes a handling option on an open fault ticket: the right one resolves it, a wrong one waits for the customer. Throws when not allowed. */
-  ticketAction(ticketId: string, optionId: string): TicketActionResult;
+  /** Tickets raised with upstreams and customers, newest first. */
+  supplierTickets(): SupplierTicketView[];
+  /** Who a supplier ticket can go to: upstreams and connected customers, by id with display name. */
+  supplierParties(): { id: string; name: string }[];
+  /** Raises a ticket with upstream or customer `party` (its id), optionally for a service ticket; they answer by mail. Throws when not allowed. */
+  raiseSupplierTicket(party: string, ticket: string | null, note: string): SupplierTicketView;
+  /** Side stories started so far, with how they ended. */
+  sideStories(): SideStory[];
+  /** Declines a running side story (its offer mail's button). Throws when it has ended. */
+  declineSideStory(id: string): void;
   /** Renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
   /** OKR app: this quarter's objectives with live progress, and graded quarters. */
@@ -148,6 +180,27 @@ export interface GameApi {
   setGuided(on: boolean): void;
   /** Language of `man` and `--help` in the terminals; the desktop calls it when the locale changes. */
   setLocale(locale: Locale): void;
+  /** Notes app: every page, in creation order. */
+  notesView(): Note[];
+  /** Adds an empty page titled `title`; throws once the notebook is full. */
+  noteCreate(title: string): Note;
+  /** Replaces a page's title and text (saved with the game); throws when too long. */
+  noteUpdate(id: string, title: string, body: string): Note;
+  noteDelete(id: string): void;
+  /** Todo app: the player's todos and the system todos derived from the game now. */
+  todoView(): TodoView;
+  /** Adds a todo, optionally linked to a mail, ticket or alert; an open todo with the same link is returned instead. Throws for empty or too long text. */
+  todoAdd(text: string, link: TodoLink | null): Todo;
+  /** Checks, unchecks or rewords a todo. */
+  todoSet(id: string, patch: { text?: string; done?: boolean }): Todo;
+  /** Moves a todo to position `index` in the list. */
+  todoMove(id: string, index: number): void;
+  todoRemove(id: string): void;
+  /** Calendar: billing month `month` (default today's) with derived events and the player's reminders. */
+  calendarView(month?: number): CalendarView;
+  /** Adds a reminder for `day` (today or later). Throws on a past day or an empty or too long note. */
+  addReminder(day: number, note: string): Reminder;
+  deleteReminder(id: string): void;
 }
 
 export type Method = keyof GameApi;
@@ -155,9 +208,13 @@ export type Method = keyof GameApi;
 /** Methods after which the worker pushes a fresh view. */
 export const MUTATING: readonly Method[] = [
   "newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert",
-  "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
-  "quote", "acceptCounter", "sendLoa", "ticketAction", "renew",
+  "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet", "ixApplyPort", "ixRequestPeering",
+  "quote", "acceptCounter", "sendLoa", "raiseSupplierTicket", "declineSideStory", "renew",
   "revealHint", "setGuided",
+  "noteCreate", "noteUpdate", "noteDelete",
+  "todoAdd", "todoSet", "todoMove", "todoRemove",
+  "ipamSave", "ipamRemove", "ipamImport",
+  "addReminder", "deleteReminder",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -183,12 +240,16 @@ export interface Port {
 
 const METHODS: readonly Method[] = [
   "newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
-  "financeView", "suppliersView", "ixView", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
-  "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "ticketAction", "renew",
+  "financeView", "suppliersView", "ixView", "ixApplyPort", "ixRequestPeering", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
+  "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "supplierTickets", "supplierParties", "raiseSupplierTicket", "sideStories", "declineSideStory", "renew",
   "okrView",
   "mapView",
   "revealHint", "setGuided",
+  "ipamView", "ipamSave", "ipamRemove", "ipamImport",
   "setLocale",
+  "notesView", "noteCreate", "noteUpdate", "noteDelete",
+  "todoView", "todoAdd", "todoSet", "todoMove", "todoRemove",
+  "calendarView", "addReminder", "deleteReminder",
 ];
 
 export function createClient(port: Port): Client {

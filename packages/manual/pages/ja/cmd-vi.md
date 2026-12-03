@@ -19,6 +19,6 @@ Edit FILE full-screen in this terminal. Save with :w or Ctrl+S, quit with :q.
 ファイルはちょうど 1 つ指定してください。変更できないファイルは読み取り専用で開きます。保存しても変更は適用されません。その後 `networkctl reload` または `birdc configure` を実行してください。
 
 ```text
-root@r1:~# vi /etc/bird/bird.conf
-root@r1:~# vi /etc/systemd/network/30-eth3.network
+root@br1:~# vi /etc/bird/bird.conf
+root@br1:~# vi /etc/systemd/network/30-eth3.network
 ```

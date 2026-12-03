@@ -67,7 +67,8 @@ describe("sessions", () => {
     const { lab } = upstream();
     const n = net(lab);
     expect(sess(n, "r1", "a")).toMatchObject({ state: "Established", info: { code: "established" }, ebgp: true, peerDev: "a", peerAs: 64600, localAddr: ip("198.51.100.1") });
-    expect(sess(n, "r1", "a").families).toEqual([{ af: 4, imported: 1, filtered: 0, exported: 1, preferred: 1 }]);
+    const fam = sess(n, "r1", "a").families;
+    expect(fam.map((f) => ({ ...f, exported: f.exported.map(formatPrefix) }))).toEqual([{ af: 4, imported: 1, filtered: 0, exported: ["203.0.113.0/24"], preferred: 1 }]);
     const [r] = bgpRoutes(n, "r1");
     expect(r).toMatchObject({ proto: "a", best: true, nexthop: { kind: "iface", iface: "eth1", via: ip("198.51.100.0") }, bgp: { asPath: [64600], localPref: 100, ebgp: true, nextHop: ip("198.51.100.0"), igpMetric: 0 } });
     expect(bgpRoutes(n, "a", "203.0.113.0/24")[0]?.bgp?.asPath).toEqual([64512]);
@@ -153,7 +154,7 @@ describe("policies", () => {
     setExport(aSide, { kind: "none" });
     let n = net(lab);
     expect(sess(n, "r1", "a")).toMatchObject({ state: "Established", families: [{ imported: 0, filtered: 0 }] });
-    expect(sess(n, "a", "r1").families[0]!.exported).toBe(0);
+    expect(sess(n, "a", "r1").families[0]!.exported).toEqual([]);
     setExport(aSide, { kind: "all" });
     setImport(r1Side, { kind: "none" });
     n = net(lab);
@@ -165,11 +166,12 @@ describe("policies", () => {
     const { lab, r1Side } = upstream();
     lab.iface("r1:lo", "10.255.0.1/32");
     lab.originate("r1", "10.255.0.1/32");
-    setExport(r1Side, rules({ match: [{ kind: "source", source: "static" }], actions: [{ kind: "communityAdd", value: [64512, 100] }] }));
+    setExport(r1Side, rules({ match: [{ kind: "source", source: "static" }], actions: [{ kind: "communityAdd", value: [64512, 100] }, { kind: "largeCommunityAdd", value: [207257, 1, 2] }] }));
     const n = net(lab);
     const got = (n.rib.get("a") ?? []).filter((r) => r.source === "bgp");
     expect(got.map((r) => formatPrefix(r.prefix))).toEqual(["203.0.113.0/24"]);
     expect(got[0]!.bgp!.communities).toEqual([[64512, 100]]);
+    expect(got[0]!.bgp!.largeCommunities).toEqual([[207257, 1, 2]]);
   });
 
   test("originate needs a matching non-BGP route", () => {
@@ -225,7 +227,7 @@ describe("best path", () => {
 
   test("lowest origin wins (bestPath)", () => {
     const cand = (origin: Origin, peerRouterId: number): PathCandidate => ({
-      attrs: { asPath: [64600], origin, localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] },
+      attrs: { asPath: [64600], origin, localPref: 100, med: null, communities: [], largeCommunities: [], nextHop: null, originatorId: null, clusterList: [] },
       ebgp: true,
       igpMetric: 0,
       peerRouterId,
@@ -449,7 +451,7 @@ describe("loops and convergence", () => {
     setImport(lab.cfg("x2").bgp!.sessions.find((s) => s.name === "x3")!, rules({ actions: [{ kind: "localPref", value: 200 }] }));
     const n = net(lab);
     expect(bgpRoutes(n, "x2")[0]!.bgp!.asPath).toEqual([65003, 65001]);
-    expect(sess(n, "x2", "x1").families[0]!.exported).toBe(1);
+    expect(sess(n, "x2", "x1").families[0]!.exported.map(formatPrefix)).toEqual([P]);
     expect(bgpRoutes(n, "x1")).toEqual([]);
     expect(sess(n, "x1", "x2").families[0]).toMatchObject({ imported: 0, filtered: 0 });
     expect(n.oscillating).toBe(false);

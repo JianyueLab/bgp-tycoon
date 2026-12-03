@@ -27,9 +27,7 @@ export const okr: Partial<Messages> = {
 
 {results, lines}
 
-評級 {grade}：{total} 項完成 {done} 項。{effect, select, capital {董事會將注資 {cash, money}} cut {董事會將從我們的現金中扣減 {cash, money}} other {預算不變}}{rep, select, rises {，聲譽提升 {points} 點。} falls {，聲譽下降 {points} 點。} other {。}}
-
-Dana`,
+評級 {grade}：{total} 項完成 {done} 項。{effect, select, capital {董事會將注資 {cash, money}} cut {董事會將從我們的現金中扣減 {cash, money}} other {預算不變}}{rep, select, rises {，聲譽提升 {points} 點。} falls {，聲譽下降 {points} 點。} other {。}}`,
   "mail.okr.issue.subject": "Q{quarter} 目標",
   "mail.okr.issue.objective": "  {n}. {title}",
   "mail.okr.issue.body": `我們 Q{quarter}（第 {start}–{end} 天）的目標：
@@ -37,7 +35,5 @@ Dana`,
 {objectives, lines}
 
 董事會在下一季第一天評級：三項全完成為 A（注資 +{a, money}），兩項為 B（+{b, money}），一項為 C，
-全未完成為 D（−{d, money}）。進度請看 OKR 應用程式。
-
-Dana`,
+全未完成為 D（−{d, money}）。進度請看 OKR 應用程式。`,
 };

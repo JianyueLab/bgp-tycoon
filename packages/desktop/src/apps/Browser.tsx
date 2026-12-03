@@ -11,7 +11,7 @@ export const RIR_SITE = "portal.rir.example";
 
 export type BrowserClient = Pick<
   Client,
-  "suppliersView" | "ixView" | "financeView" | "registryView" | "rirApply" | "rirReply" | "roaAdd" | "roaRemove" | "routeAdd" | "routeRemove" | "asSetSet"
+  "suppliersView" | "ixView" | "ixApplyPort" | "ixRequestPeering" | "dcView" | "financeView" | "registryView" | "rirApply" | "rirReply" | "roaAdd" | "roaRemove" | "routeAdd" | "routeRemove" | "asSetSet"
 >;
 
 /** What the address bar shows for typed text: lower case, without scheme, path or trailing dot. */
@@ -59,7 +59,7 @@ export function Browser({ client, view, url = HOME }: { client: BrowserClient; v
     );
   else if (current === RIR_SITE) page = <RirPortal client={client} view={view} />;
   else if (supplier) page = <SupplierPortal key={supplier.site} client={client} view={view} supplier={supplier} />;
-  else if (ix && current === ix.site) page = <IxPortal ix={ix} />;
+  else if (ix && current === ix.site) page = <IxPortal client={client} view={view} />;
   else
     page = (
       <article className="site site-error" aria-label={t("browser.notFound")}>

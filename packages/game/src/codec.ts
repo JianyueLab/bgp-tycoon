@@ -2,11 +2,18 @@ import { isText, TextError, tx } from "@bgp-tycoon/i18n";
 import { parseCidr, parseIp, parsePrefix } from "@bgp-tycoon/net";
 import { appliedVx, vxStateProblem } from "@bgp-tycoon/persona";
 import { STATE_VERSION, type GameState } from "./state.ts";
-import { FAULTS } from "./business/faults.ts";
+import { KINDS } from "./faults/kinds.ts";
 import { quoteProblem, type Quote } from "./finance/contracts.ts";
 import { OBJECTIVES } from "./okr/index.ts";
 import { TEMPLATE_BY_ID } from "./okr/templates.ts";
 import { HINT_IDS } from "./hints.ts";
+import { newNotes, notesProblem } from "./notes/index.ts";
+import { emptyTodos, todosProblem } from "./todo/index.ts";
+import { emptyIpam, ipamProblem } from "./ipam/index.ts";
+import { agendaProblem, newAgenda } from "./agenda/index.ts";
+import { newFaults } from "./faults/index.ts";
+import { newSide } from "./side/index.ts";
+import { emptyIx } from "./ix/index.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -36,8 +43,18 @@ export function decodeState(data: string): GameState {
     throw new TextError(tx("error.save.incomplete"));
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new TextError(tx("error.save.incomplete"));
-  if (!isObject(s.okr) || !isObject(s.guided)) throw new TextError(tx("error.save.incomplete"));
+  // Saves from before these parts existed start them empty rather than being refused.
+  if (s.ix === undefined) s.ix = emptyIx();
+  if (s.faults === undefined) s.faults = newFaults(typeof s.seed === "number" ? s.seed : 0);
+  if (s.side === undefined) s.side = newSide();
+  if (s.notes === undefined) s.notes = newNotes();
+  if (s.todos === undefined) s.todos = emptyTodos();
+  if (s.ipam === undefined) s.ipam = emptyIpam();
+  if (s.agenda === undefined) s.agenda = newAgenda();
+  if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
+  if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =
+    namesProblem(s.names) ??
     worldProblem(s.world) ??
     (s.mail.every(isMail) ? null : "a mail message is malformed") ??
     (s.ledger.every((e: unknown) => isObject(e) && typeof e.day === "number" && isText(e.label) && typeof e.amount === "number") ? null : "a ledger entry is malformed") ??
@@ -52,18 +69,70 @@ export function decodeState(data: string): GameState {
     registryProblem(s.registry) ??
     businessProblem(s.business, s.finance) ??
     okrProblem(s.okr) ??
-    guidedProblem(s.guided);
+    guidedProblem(s.guided) ??
+    ixProblem(s.ix) ??
+    faultsProblem(s.faults, s.business) ??
+    sideProblem(s.side, s) ??
+    notesProblem(s.notes) ??
+    todosProblem(s.todos) ??
+    ipamProblem(s.ipam) ??
+    agendaProblem(s.agenda);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
-  for (const d of state.world.devices) if (d.vx && d.applied !== null) d.applied = appliedVx({ hostname: d.hostname, state: d.vx });
+  for (const d of [...state.world.devices, ...(state.world.stored ?? [])]) if (d.vx && d.applied !== null) d.applied = appliedVx({ hostname: d.hostname, state: d.vx });
   return state;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+const isAsn = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0 && v < 2 ** 32;
+const isPrefixText = (v: unknown): boolean => typeof v === "string" && parsePrefix(v) !== null;
+const isIpText = (v: unknown): boolean => typeof v === "string" && parseIp(v) !== null;
+
+const UPSTREAM_STRINGS = ["id", "remote", "name", "short", "domain", "hostname", "remoteHostname", "xc", "playerIface"] as const;
+const UPSTREAM_PREFIXES = ["link4", "link6", "core4", "core6", "specific4", "specific6"] as const;
+
+function isUpstream(u: unknown, label: "A" | "B"): boolean {
+  if (!isObject(u) || u.label !== label || !UPSTREAM_STRINGS.every((k) => typeof u[k] === "string" && u[k] !== "")) return false;
+  if (!["open", "selective", "restrictive"].includes(u.policy as string) || !isAsn(u.asn) || typeof u.linkLatencyUs !== "number") return false;
+  if (!UPSTREAM_PREFIXES.every((k) => isPrefixText(u[k])) || !isIpText(u.target4) || !isIpText(u.target6)) return false;
+  return Array.isArray(u.synthetic) && u.synthetic.every((h: unknown) => Array.isArray(h) && h.length === 2 && isIpText(h[0]) && isIpText(h[1]));
+}
+
+/** M5: the seeded world names every identifier and check derives from. */
+function namesProblem(n: Record<string, unknown>): string | null {
+  if (!["domain", "city", "site", "siteCode"].every((k) => typeof n[k] === "string" && n[k] !== "")) return "the world names are malformed";
+  const dc = n.dc;
+  if (!isObject(dc) || !["name", "operator", "domain"].every((k) => typeof dc[k] === "string")) return "the datacenter name is malformed";
+  const ix = n.ix;
+  if (!isObject(ix) || !["name", "short", "domain"].every((k) => typeof ix[k] === "string") || !isPrefixText(ix.lan4) || !isPrefixText(ix.lan6) || !isAsn(ix.rsAsn)) return "the IX names are malformed";
+  const member = (m: unknown) => isObject(m) && typeof m.name === "string" && isAsn(m.asn);
+  const ixMember = (m: unknown) => member(m) && isObject(m) && ["open", "selective", "restrictive"].includes(m.policy as string) && typeof m.routeServer === "boolean" && isPrefixText(m.prefix4) && isPrefixText(m.prefix6) && [m.host, m.mbps, m.minMbps].every((x) => Number.isInteger(x) && (x as number) >= 0);
+  if (!Array.isArray(ix.members) || ix.members.length === 0 || !ix.members.every(ixMember)) return "an IX member is malformed";
+  if (!Array.isArray(ix.joiners) || ix.joiners.length === 0 || !ix.joiners.every(member)) return "an IX member is malformed";
+  const rir = n.rir;
+  if (!isObject(rir) || !["name", "short", "domain"].every((k) => typeof rir[k] === "string")) return "the RIR name is malformed";
+  if (!isAsn(n.asn) || !isPrefixText(n.prefix4) || !isPrefixText(n.prefix6) || !isIpText(n.probe4)) return "the player's resources are malformed";
+  if (!isStrings(n.routers) || n.routers.length < 3 || !isStrings(n.racks) || n.racks.length < 2 || !isStrings(n.panels) || n.panels.length !== n.racks.length) return "the story identifiers are malformed";
+  if (!Array.isArray(n.upstreams) || n.upstreams.length !== 2 || !isUpstream(n.upstreams[0], "A") || !isUpstream(n.upstreams[1], "B")) return "an upstream is malformed";
+  if (!Array.isArray(n.customers) || n.customers.length === 0 || !n.customers.every((c: unknown) => isObject(c) && isAsn(c.asn) && isPrefixText(c.prefix4) && isPrefixText(c.prefix6))) return "a customer block is malformed";
+  const rec = n.recurring;
+  if (!isObject(rec) || typeof rec.hosting !== "string" || typeof rec.eyeball !== "string") return "the recurring customers are malformed";
+  return Number.isInteger(n.xcBase) && Number.isInteger(n.rhBase) ? null : "the order numbering is malformed";
+}
+/** M5 Tasks 3–4: the player's IX port, peering requests and the chapter 4 step. */
+function ixProblem(ix: unknown): string | null {
+  if (!isObject(ix) || !Array.isArray(ix.requests)) return "the IX state is malformed";
+  if (!Number.isInteger(ix.story) || (ix.story as number) < 0 || (ix.story as number) > 7) return "the chapter 4 step is malformed";
+  const p = ix.port;
+  const int = (v: unknown) => Number.isInteger(v);
+  if (p !== null && !(isObject(p) && (p.speed === "10G" || p.speed === "100G") && ["dev", "iface", "xc", "contract"].every((k) => typeof p[k] === "string") && int(p.host) && int(p.applied) && (p.live === null || int(p.live)))) return "the IX port is malformed";
+  const reqOk = (r: unknown) => isObject(r) && isAsn(r.asn) && int(r.day) && int(r.answerDay) && ["pending", "accepted", "declined"].includes(r.status as string) && (r.reason === null || r.reason === "small" || r.reason === "restrictive");
+  return ix.requests.every(reqOk) ? null : "an IX peering request is malformed";
+}
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
-const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract" };
+const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract", supplierTicket: "party", sideStory: "story" };
 
 function isMail(m: unknown): boolean {
   if (!isObject(m) || !["id", "thread", "to"].every((k) => typeof m[k] === "string") || !isText(m.from) || !isText(m.subject) || !isText(m.body) || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
@@ -103,8 +172,10 @@ function worldProblem(w: unknown): string | null {
   if (!topo.devices.every((d) => isObject(d) && typeof d.id === "string" && isStrings(d.ifaces))) return "a topology device is malformed";
   const end = (e: unknown): boolean => isObject(e) && typeof e.dev === "string" && typeof e.iface === "string";
   if (!topo.links.every((l) => isObject(l) && end(l.a) && end(l.b) && typeof l.up === "boolean")) return "a topology link is malformed";
-  if (!Array.isArray(w.devices) || w.devices.length === 0) return "no player devices";
-  for (const d of w.devices) {
+  if (!Array.isArray(w.devices) || (w.stored !== undefined && !Array.isArray(w.stored))) return "player devices are malformed";
+  const all: unknown[] = [...w.devices, ...((w.stored as unknown[] | undefined) ?? [])];
+  if (all.length === 0) return "no player devices";
+  for (const d of all) {
     if (!isObject(d) || typeof d.id !== "string" || typeof d.hostname !== "string" || (d.persona !== "linux-bird" && d.persona !== "vendor-x")) return "a player device is malformed";
     // M4 Task 3 (vendor-x): the device's stored configurations must read back, and its commits compile. Its running
     // config is rebuilt from the committed one on load (decodeState), so only its presence is checked here.
@@ -216,7 +287,8 @@ const isCustomer = (c: unknown): boolean =>
   (c.stage === null || c.contract !== null) &&
   orNull(c.filtered, (v) => typeof v === "boolean") &&
   orNull(c.misannounce, isPrefix) &&
-  isNum(c.reputationEffect);
+  isNum(c.reputationEffect) &&
+  (c.mtu === undefined || isNum(c.mtu));
 
 const isEnquiry = (e: unknown): boolean =>
   isObject(e) &&
@@ -245,8 +317,7 @@ const isServiceTicket = (t: unknown): boolean =>
   isNum(t.dueDay) &&
   typeof t.breached === "boolean" &&
   orNull(t.resolvedDay, isNum) &&
-  orNull(t.template, (v) => typeof v === "string" && Object.hasOwn(FAULTS, v)) &&
-  listOf(t.options, (o) => isObject(o) && isStr(o.id) && isText(o.label) && isText(o.hint) && typeof o.tried === "boolean") &&
+  orNull(t.fault, isStr) &&
   orNull(t.waitUntil, isNum) &&
   listOf(t.log, (l) => isObject(l) && isNum(l.day) && isText(l.text));
 
@@ -299,5 +370,74 @@ function guidedProblem(g: Record<string, unknown>): string | null {
   const revealed = g.revealed;
   if (typeof g.on !== "boolean" || typeof g.level3 !== "number" || !Number.isInteger(g.level3) || g.level3 < 0 || !isObject(revealed)) return "the guided mode state is malformed";
   if (!Object.entries(revealed).every(([id, level]) => HINT_IDS.includes(id) && oneOf(level, [1, 2, 3]))) return "a revealed hint is malformed";
+  return null;
+}
+
+const FAULT_STRINGS = ["reporter", "upstream", "customer", "victim", "circuit", "cable", "port", "feed", "ticket"] as const;
+const SYMPTOMS = ["linkDown", "linkErrors", "remote", "inbound", "offline", "unreachable", "slow", "stall", "full", "flood"];
+
+const isFault = (f: unknown): boolean =>
+  isObject(f) &&
+  isStr(f.id) &&
+  typeof f.kind === "string" &&
+  Object.hasOwn(KINDS, f.kind) &&
+  isNum(f.day) &&
+  oneOf(f.state, ["active", "fixed", "expired"]) &&
+  orNull(f.endDay, isNum) &&
+  (f.state === "active") === (f.endDay === null) &&
+  FAULT_STRINGS.every((k) => orNull(f[k], isStr)) &&
+  orNull(f.symptom, (v) => isObject(v) && oneOf(v.kind, SYMPTOMS) && orNull(v.upstream, isStr)) &&
+  orNull(f.patch, (v) => isObject(v) && isStr(v.id) && isObject(v.far) && v.far.kind === "panel" && isStr(v.far.panel) && isNum(v.far.port) && oneOf(v.fibre, ["SMF", "MMF"]) && isNum(v.lengthM)) &&
+  orNull(f.value, isNum) &&
+  orNull(f.actor, (v) => isObject(v) && isStr(v.name) && isAsn(v.asn)) &&
+  orNull(f.selfFixDay, isNum);
+
+const isSupplierTicket = (t: unknown): boolean =>
+  isObject(t) && isStr(t.id) && isStr(t.party) && isNum(t.day) && orNull(t.ticket, isStr) && isStr(t.note) && oneOf(t.state, ["open", "fixed", "noFault"]) && isNum(t.answerDay) && orNull(t.fault, isStr);
+
+/** M5 Task 2: faults and supplier tickets, and their references to service tickets and customers. */
+function faultsProblem(f: Record<string, unknown>, b: Record<string, unknown>): string | null {
+  if (!isStream(f.rng) || !orNull(f.start, isNum) || !orNull(f.nextDay, isNum)) return "the fault schedule is malformed";
+  if (!listOf(f.faults, isFault)) return "a fault is malformed";
+  if (!listOf(f.supplierTickets, isSupplierTicket)) return "a supplier ticket is malformed";
+  const tickets = new Set((b.tickets as { id: string }[]).map((t) => t.id));
+  const customers = new Set((b.customers as { id: string }[]).map((c) => c.id));
+  const faults = f.faults as { id: string; ticket: string | null; reporter: string | null; customer: string | null }[];
+  if (faults.some((x) => x.ticket !== null && !tickets.has(x.ticket))) return "a fault's ticket is missing";
+  if (faults.some((x) => [x.reporter, x.customer].some((c) => c !== null && !customers.has(c)))) return "a fault's customer is missing";
+  const ids = new Set(faults.map((x) => x.id));
+  if ((f.supplierTickets as { ticket: string | null; fault: string | null }[]).some((t) => (t.ticket !== null && !tickets.has(t.ticket)) || (t.fault !== null && !ids.has(t.fault)))) return "a supplier ticket's reference is missing";
+  return null;
+}
+
+const SIDE_IDS = ["slow-internet", "intern-change", "fibre-degrading"];
+
+/** References each running story dereferences: slow-internet its customer and fault, intern-change its router, fibre-degrading its fault (with its circuit) and port. */
+const SIDE_NEEDS: Record<string, readonly ("customer" | "fault" | "device")[]> = { "slow-internet": ["customer", "fault"], "intern-change": ["device"], "fibre-degrading": ["fault", "device"] };
+
+/** M5 Task 5: side stories, each at most once, their references present. */
+function sideProblem(side: Record<string, unknown>, s: Partial<GameState>): string | null {
+  const ok = (st: unknown) =>
+    isObject(st) &&
+    oneOf(st.id, SIDE_IDS) &&
+    oneOf(st.state, ["active", "declined", "done", "failed"]) &&
+    [st.day, st.deadline, st.step].every(isNum) &&
+    orNull(st.endDay, isNum) &&
+    (st.state === "active") === (st.endDay === null) &&
+    [st.customer, st.fault, st.device, st.prefix].every((v) => orNull(v, isStr));
+  if (!listOf(side.stories, ok)) return "a side story is malformed";
+  const stories = side.stories as { id: string; state: string; customer: string | null; fault: string | null; device: string | null }[];
+  const ids = stories.map((x) => x.id);
+  if (new Set(ids).size !== ids.length) return "a side story repeats";
+  const customers = new Set(s.business!.customers.map((c) => c.id));
+  const faults = new Map(s.faults!.faults.map((f) => [f.id, f]));
+  const devices = new Set(s.world!.devices.map((d) => d.id));
+  for (const st of stories) {
+    if ((st.customer !== null && !customers.has(st.customer)) || (st.fault !== null && !faults.has(st.fault))) return "a side story's reference is missing";
+    if (st.state !== "active") continue;
+    if (SIDE_NEEDS[st.id]!.some((k) => st[k] === null)) return "a side story's reference is missing";
+    if (st.id === "intern-change" && !devices.has(st.device!)) return "a side story's reference is missing";
+    if (st.id === "fibre-degrading" && faults.get(st.fault!)!.circuit === null) return "a side story's reference is missing";
+  }
   return null;
 }

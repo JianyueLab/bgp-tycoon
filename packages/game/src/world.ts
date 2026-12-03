@@ -2,93 +2,28 @@ import { formatIp, parseCidr, parseIp, parsePrefix, type IpAddr, type Link, type
 import type { SyntheticHop } from "@bgp-tycoon/persona";
 import { DEVICE_MODELS } from "./dc/catalogue.ts";
 import type { AiDevice, PlayerDevice, World } from "./state.ts";
+import type { UpstreamSpec, WorldNames } from "./world/names.ts";
 
-/** The player's router (plan decision 11). */
-export const PLAYER = {
-  id: "r1",
-  hostname: "r1.city1",
-  asn: 64512,
-  ifaces: ["eth1", "eth2"],
-  prefix4: "203.0.113.0/24",
-  prefix6: "2001:db8:100::/48",
-} as const;
-
-export interface UpstreamSpec {
-  /** Device ids: the upstream's border router and its remote Internet device. */
+/** The player's first router and resources in this world (plan decision 11, M5 decision 2). */
+export interface PlayerSpec {
   id: string;
-  remote: string;
-  label: "A" | "B";
+  hostname: string;
   asn: number;
-  /** The player's interface the upstream is cabled to. */
-  playerIface: string;
-  /** Link nets to the player: the upstream takes the first address, the player the second. */
-  link4: string;
-  link6: string;
-  /** Internal link between upstream and remote. */
-  core4: string;
-  core6: string;
-  /** Traceroute targets on the remote, inside prefixes only that remote announces. */
-  target4: string;
-  target6: string;
-  specific4: string;
-  specific6: string;
-  /** Routers shown between the upstream and its remote. */
-  synthetic: [string, string][];
-  linkLatencyUs: number;
+  ifaces: readonly string[];
+  prefix4: string;
+  prefix6: string;
 }
 
-export const UPSTREAM_A: UpstreamSpec = {
-  id: "upa",
-  remote: "rema",
-  label: "A",
-  asn: 64600,
-  playerIface: "eth1",
-  link4: "198.51.100.0/31",
-  link6: "2001:db8:ffff::/127",
-  core4: "100.64.0.0/31",
-  core6: "fd00:a::/127",
-  target4: "192.0.2.1",
-  target6: "2001:db8:aaaa::1",
-  specific4: "192.0.2.0/24",
-  specific6: "2001:db8:aaaa::/48",
-  synthetic: [
-    ["100.64.10.1", "2001:db8:aaaa:ff::1"],
-    ["100.64.10.5", "2001:db8:aaaa:ff::5"],
-  ],
-  linkLatencyUs: 450,
-};
+/** A player device's fully qualified hostname: `br1.hal1.northline.net`. */
+export const fqdn = (n: WorldNames, id: string): string => `${id}.${n.domain}`;
 
-export const UPSTREAM_B: UpstreamSpec = {
-  id: "upb",
-  remote: "remb",
-  label: "B",
-  asn: 64700,
-  playerIface: "eth2",
-  link4: "198.51.100.2/31",
-  link6: "2001:db8:ffff::2/127",
-  core4: "100.64.0.2/31",
-  core6: "fd00:b::/127",
-  target4: "198.18.0.1",
-  target6: "2001:db8:bbbb::1",
-  specific4: "198.18.0.0/24",
-  specific6: "2001:db8:bbbb::/48",
-  synthetic: [
-    ["100.64.20.1", "2001:db8:bbbb:ff::1"],
-    ["100.64.20.5", "2001:db8:bbbb:ff::5"],
-  ],
-  linkLatencyUs: 600,
-};
-
-export const UPSTREAMS = [UPSTREAM_A, UPSTREAM_B] as const;
+export const playerOf = (n: WorldNames): PlayerSpec => ({ id: n.routers[0]!, hostname: fqdn(n, n.routers[0]!), asn: n.asn, ifaces: ["eth1", "eth2"], prefix4: n.prefix4, prefix6: n.prefix6 });
 
 /** The remote Internet's "full table": 16 aggregates per family (plan decision 6). */
 export const AGGREGATES: readonly string[] = [
   ...Array.from({ length: 16 }, (_, i) => `${i * 16}.0.0.0/4`),
   ...Array.from({ length: 16 }, (_, i) => `2${i.toString(16)}00::/8`),
 ];
-
-/** A remote IPv4 destination both remotes announce only through an aggregate (step 4 checks its FIB entry). */
-export const PROBE4 = "8.8.8.8";
 
 const ip = (s: string): IpAddr => parseIp(s)!;
 const pfx = (s: string): Prefix => parsePrefix(s)!;
@@ -102,21 +37,24 @@ const cidr = (net: string, n: number) => ({ addr: nth(net, n), len: pfx(net).len
 /** Player-side addresses of an upstream link. */
 export const playerAddrs = (u: UpstreamSpec) => ({ v4: formatIp(nth(u.link4, 1)), v6: formatIp(nth(u.link6, 1)), peer4: formatIp(nth(u.link4, 0)), peer6: formatIp(nth(u.link6, 0)) });
 
-export function synthetic(): Record<string, SyntheticHop[]> {
+/** Loopback addresses of story router `k` (1-based): the `k`th address of each player prefix. */
+export const loopback = (n: WorldNames, k: number) => ({ v4: formatIp(nth(n.prefix4, k)), v6: formatIp(nth(n.prefix6, k)) });
+
+export function synthetic(n: WorldNames): Record<string, SyntheticHop[]> {
   return Object.fromEntries(
-    UPSTREAMS.map((u) => [u.remote, u.synthetic.map(([v4, v6]) => ({ v4: ip(v4) as number, v6: ip(v6) as bigint, latencyUs: 2500 }))]),
+    n.upstreams.map((u) => [u.remote, u.synthetic.map(([v4, v6]) => ({ v4: ip(v4) as number, v6: ip(v6) as bigint, latencyUs: 2500 }))]),
   );
 }
 
 const ALL: Policy = { kind: "all" };
 
-function upstreamConfig(u: UpstreamSpec): RunningConfig {
+function upstreamConfig(n: WorldNames, u: UpstreamSpec): RunningConfig {
   // Accept the player's prefixes and nothing else, as an upstream with an IRR-built filter would.
   const customer: Policy = {
     kind: "rules",
     rules: [
       {
-        match: [{ kind: "prefix", set: [{ prefix: pfx(PLAYER.prefix4), ge: 24, le: 24 }, { prefix: pfx(PLAYER.prefix6), ge: 48, le: 48 }], negate: false }],
+        match: [{ kind: "prefix", set: [{ prefix: pfx(n.prefix4), ge: 24, le: 24 }, { prefix: pfx(n.prefix6), ge: 48, le: 48 }], negate: false }],
         actions: [],
         terminal: "accept",
       },
@@ -124,7 +62,7 @@ function upstreamConfig(u: UpstreamSpec): RunningConfig {
     default: "reject",
   };
   return {
-    hostname: `border1.upstream-${u.label.toLowerCase()}`,
+    hostname: u.hostname,
     routerId: nth(u.link4, 0) as number,
     interfaces: [
       { name: "eth1", up: true, mtu: 1500, addrs: [cidr(u.link4, 0), cidr(u.link6, 0)] },
@@ -139,7 +77,7 @@ function upstreamConfig(u: UpstreamSpec): RunningConfig {
         {
           name: "customer",
           peer: nth(u.link4, 1),
-          peerAs: PLAYER.asn,
+          peerAs: n.asn,
           source: null,
           multihop: false,
           rrClient: false,
@@ -148,7 +86,7 @@ function upstreamConfig(u: UpstreamSpec): RunningConfig {
             { af: 6, import: customer, export: ALL, nextHopSelf: false },
           ],
         },
-        { name: "customer6", peer: nth(u.link6, 1), peerAs: PLAYER.asn, source: null, multihop: false, rrClient: false, families: [{ af: 6, import: customer, export: ALL, nextHopSelf: false }] },
+        { name: "customer6", peer: nth(u.link6, 1), peerAs: n.asn, source: null, multihop: false, rrClient: false, families: [{ af: 6, import: customer, export: ALL, nextHopSelf: false }] },
         {
           name: "core",
           peer: nth(u.core4, 1),
@@ -169,10 +107,24 @@ function upstreamConfig(u: UpstreamSpec): RunningConfig {
   };
 }
 
-function remoteConfig(u: UpstreamSpec): RunningConfig {
-  const announced = [...AGGREGATES, u.specific4, u.specific6].map(pfx);
+/**
+ * The remote Internet behind upstream `u`: the aggregates, its own specifics, and the IX members' prefixes (members buy
+ * transit too), passed on with the member's AS in the path, so the player learns them as `[upstream, member]`.
+ */
+function remoteConfig(n: WorldNames, u: UpstreamSpec): RunningConfig {
+  const members = n.ix.members.map((m) => ({ asn: m.asn, prefixes: [m.prefix4, m.prefix6].map(pfx) }));
+  const announced = [...[...AGGREGATES, u.specific4, u.specific6].map(pfx), ...members.flatMap((m) => m.prefixes)];
+  const viaMember: Policy = {
+    kind: "rules",
+    rules: members.map((m) => ({
+      match: [{ kind: "prefix" as const, set: m.prefixes.map((prefix) => ({ prefix, ge: prefix.len, le: prefix.len })), negate: false }],
+      actions: [{ kind: "prepend" as const, asn: m.asn, count: 1 }],
+      terminal: "accept" as const,
+    })),
+    default: "accept",
+  };
   return {
-    hostname: `internet.upstream-${u.label.toLowerCase()}`,
+    hostname: u.remoteHostname,
     routerId: ip(u.target4) as number,
     interfaces: [
       { name: "eth1", up: true, mtu: 9000, addrs: [cidr(u.core4, 1), cidr(u.core6, 1)] },
@@ -191,8 +143,8 @@ function remoteConfig(u: UpstreamSpec): RunningConfig {
           multihop: false,
           rrClient: false,
           families: [
-            { af: 4, import: ALL, export: ALL, nextHopSelf: false },
-            { af: 6, import: ALL, export: ALL, nextHopSelf: false },
+            { af: 4, import: ALL, export: viaMember, nextHopSelf: false },
+            { af: 6, import: ALL, export: viaMember, nextHopSelf: false },
           ],
         },
       ],
@@ -202,7 +154,8 @@ function remoteConfig(u: UpstreamSpec): RunningConfig {
   };
 }
 
-export const BIRD_CONF_STUB = `# /etc/bird/bird.conf: BIRD 2 configuration for r1.city1.
+/** The stub bird.conf of a new linux-bird router. */
+export const birdStub = (hostname: string): string => `# /etc/bird/bird.conf: BIRD 2 configuration for ${hostname}.
 # Apply changes with: birdc configure
 
 log syslog all;
@@ -211,14 +164,15 @@ protocol device {
 }
 `;
 
-function playerDevice(): PlayerDevice {
+/** A new linux-bird player device. */
+export function linuxDevice(id: string, hostname: string): PlayerDevice {
   return {
-    id: PLAYER.id,
-    hostname: PLAYER.hostname,
+    id,
+    hostname,
     persona: "linux-bird",
     fs: {
-      "/etc/hostname": `${PLAYER.hostname}\n`,
-      "/etc/bird/bird.conf": BIRD_CONF_STUB,
+      "/etc/hostname": `${hostname}\n`,
+      "/etc/bird/bird.conf": birdStub(hostname),
       "/var/log/bird.log": "<INFO> Started\n",
     },
     applied: null,
@@ -226,25 +180,26 @@ function playerDevice(): PlayerDevice {
 }
 
 /** Day-1 world without player-side links: those come from the DC layer (`physical.ts`). */
-export function newWorld(): World {
-  const ai: AiDevice[] = UPSTREAMS.flatMap((u) => [
-    { id: u.id, role: "upstream" as const, config: upstreamConfig(u) },
-    { id: u.remote, role: "remote" as const, config: remoteConfig(u) },
+export function newWorld(n: WorldNames): World {
+  const player = playerOf(n);
+  const ai: AiDevice[] = n.upstreams.flatMap((u) => [
+    { id: u.id, role: "upstream" as const, config: upstreamConfig(n, u) },
+    { id: u.remote, role: "remote" as const, config: remoteConfig(n, u) },
   ]);
   return {
     topology: {
       devices: [
-        { id: PLAYER.id, asn: PLAYER.asn, ifaces: DEVICE_MODELS["r-small"].ports.map((p) => p.name) },
-        ...UPSTREAMS.flatMap((u) => [
+        { id: player.id, asn: player.asn, ifaces: DEVICE_MODELS["r-small"].ports.map((p) => p.name) },
+        ...n.upstreams.flatMap((u) => [
           { id: u.id, asn: u.asn, ifaces: ["eth1", "eth2"] },
           { id: u.remote, asn: u.asn, ifaces: ["eth1"] },
         ]),
       ],
       links: [
-        ...UPSTREAMS.map((u): Link => ({ a: { dev: u.id, iface: "eth2" }, b: { dev: u.remote, iface: "eth1" }, mbps: 100_000, latencyUs: 1000, up: true })),
+        ...n.upstreams.map((u): Link => ({ a: { dev: u.id, iface: "eth2" }, b: { dev: u.remote, iface: "eth1" }, mbps: 100_000, latencyUs: 1000, up: true })),
       ],
     },
-    devices: [playerDevice()],
+    devices: [linuxDevice(player.id, player.hostname)],
     ai,
   };
 }
@@ -252,22 +207,4 @@ export function newWorld(): World {
 /** Whether upstream `u` is cabled to a player router (to `dev` when given). */
 export function isCabled(world: World, u: UpstreamSpec, dev?: string): boolean {
   return world.topology.links.some((l) => (dev === undefined ? world.devices.some((d) => d.id === l.a.dev) : l.a.dev === dev) && l.b.dev === u.id);
-}
-
-/** Small seeded PRNG (mulberry32): same seed, same world. */
-export function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const COMPANIES = ["Harbourline Networks", "Copperleaf Telecom", "Northgate Internet", "Bluefin Transit", "Lanternfish Networks", "Stonebridge Telecom", "Kitefield Internet", "Riverside Data"];
-
-export function companyName(seed: number): string {
-  return COMPANIES[Math.floor(rng(seed)() * COMPANIES.length)]!;
 }

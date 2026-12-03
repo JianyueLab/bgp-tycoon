@@ -37,17 +37,12 @@ export const ledger: Partial<Messages> = {
   "mail.rh.failedSubject": "遠端協助 {ticket}：失敗",
   "mail.rh.doneBody": `您好：
 
-您的遠端協助工單 {ticket}（{action}）已依要求完成。
-
-City1 Datacenter NOC
-`,
+您的遠端協助工單 {ticket}（{action}）已依要求完成。`,
   "mail.rh.failedBody": `您好：
 
-您的遠端協助工單 {ticket}（{action}）無法完成：{error}。
-
-City1 Datacenter NOC
-`,
+您的遠端協助工單 {ticket}（{action}）無法完成：{error}。`,
   "dc.action.install": "將 {model} 以 {dev} 為名安裝在 {rack} U{u}",
+  "dc.action.uninstall": "將 {dev} 從機櫃取下",
   "dc.action.insertOptic": "將 {optic} 插入 {dev} {port}",
   "dc.action.removeOptic": "從 {dev} {port} 拔除光模組",
   "dc.action.cable": "將 {a} 接到 {b}",

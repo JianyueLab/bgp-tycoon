@@ -24,8 +24,8 @@ Edit the files, then run `networkctl reload` (or `systemctl reload systemd-netwo
 Name=lo
 
 [Network]
-Address=10.255.0.1/32
-Address=2001:db8:100::1/128
+Address=185.232.112.1/32
+Address=2a0e:b7c0:100::1/128
 ```
 
 ```networkd 20-eth1.network
@@ -33,9 +33,9 @@ Address=2001:db8:100::1/128
 Name=eth1
 
 [Network]
-Description=Upstream A
-Address=198.51.100.1/31
-Address=2001:db8:ffff::1/127
+Description=Bastion IP Transit
+Address=212.103.28.49/31
+Address=2a00:9e8:11c::31/127
 
 [Link]
 MTUBytes=1500
@@ -62,7 +62,7 @@ Every file must have a `Name=`. Negative patterns (`!eth1`) and `[…]` characte
 
 |Key|Meaning|
 |---|---|
-|`Address=`|An address with its prefix length, such as `198.51.100.1/31`. Repeat the key for several addresses. Without a length, IPv4 gets /32 and IPv6 /128. An empty `Address=` clears the list.|
+|`Address=`|An address with its prefix length, such as `212.103.28.49/31`. Repeat the key for several addresses. Without a length, IPv4 gets /32 and IPv6 /128. An empty `Address=` clears the list.|
 |`Description=`|Accepted and ignored.|
 
 Not supported: `Gateway=`, `DNS=`, `Domains=`, `DHCP=`, `IPv6AcceptRA=`, `LinkLocalAddressing=`, `IPForward=`, VLAN, bridge, bond, VRF and tunnel keys, LLDP, and similar. IPv6 link-local addresses are always present on interfaces with carrier.
@@ -86,8 +86,8 @@ Not supported: `Gateway=`, `DNS=`, `Domains=`, `DHCP=`, `IPv6AcceptRA=`, `LinkLo
 Name=eth2
 
 [Network]
-Address=198.51.100.3/31
-Gateway=198.51.100.2
+Address=213.187.63.49/31
+Gateway=213.187.63.48
 ```
 
 The example above is refused because of `Gateway=`. Use a static route or BGP in BIRD instead.

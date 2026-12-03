@@ -29,7 +29,7 @@ Usage: networkctl [list [IFACE...] | status [IFACE...] | reload]
 `networkctl reload` 會檢查每個檔案。成功時立即套用，不印出任何東西。失敗時印出每個問題，並保留先前的設定。不支援 `up`、`down`、`renew` 等其他動詞；請修改檔案後重新載入。請參閱 [networkd](networkd.md)。
 
 ```text
-root@r1:~# networkctl
-root@r1:~# networkctl status eth1
-root@r1:~# networkctl reload
+root@br1:~# networkctl
+root@br1:~# networkctl status eth1
+root@br1:~# networkctl reload
 ```

@@ -16,7 +16,7 @@ topics: terminal
 
 |指令|功能|
 |---|---|
-|`ssh <host>`|登入設備。主機可以是完整主機名稱（`r1.city1`）、短名稱（`r1`）或其 id。|
+|`ssh <host>`|登入設備。主機可以是完整主機名稱（`br1.ald1`）、短名稱（`br1`）或其 id。|
 |`help`|列出指令和你的設備。|
 |`clear`|清除畫面。|
 |`exit`|關閉分頁。|
@@ -25,9 +25,9 @@ topics: terminal
 
 ## 路由器 shell {#router-shells}
 
-`ssh` 之後，你就是路由器上的 root，位於一個類似 bash 的 shell 中。提示字元會顯示短主機名稱和工作目錄，例如 `root@r1:~#`。`exit` 或 `logout` 會回到工作站。[指令參考](cmd-shell.md)列出了所有指令。
+`ssh` 之後，你就是路由器上的 root，位於一個類似 bash 的 shell 中。提示字元會顯示短主機名稱和工作目錄，例如 `root@br1:~#`。`exit` 或 `logout` 會回到工作站。[指令參考](cmd-shell.md)列出了所有指令。
 
-[vx-edge](ds-vx-edge.md) 沒有 shell：`ssh` 會開啟它的 [vendor-x CLI](vx-cli.md)，提示字元是 `noc@r3>`（設定模式中為 `noc@r3#`）。在操作模式中輸入 `exit` 會回到工作站。
+[vx-edge](ds-vx-edge.md) 沒有 shell：`ssh` 會開啟它的 [vendor-x CLI](vx-cli.md)，提示字元是 `noc@cr1>`（設定模式中為 `noc@cr1#`）。在操作模式中輸入 `exit` 會回到工作站。
 
 ## 行編輯 {#line-editing}
 
