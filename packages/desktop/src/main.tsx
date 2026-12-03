@@ -32,6 +32,7 @@ try {
         onSettingsChange={persistSettings}
         initialLocale={loadLocale(localStorage, navigator.languages.length > 0 ? navigator.languages : [navigator.language])}
         onLocaleChange={persistLocale}
+        boot
       />
     </StrictMode>,
   );

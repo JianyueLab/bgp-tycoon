@@ -95,7 +95,8 @@ export function wmReducer(s: WmState, a: WmAction): WmState {
       const offset = (s.windows.length % 8) * 24;
       const w: Win = {
         id: s.nextId, app: a.app, title: a.title, props: a.props ?? {},
-        x: a.rect?.x ?? 40 + offset, y: a.rect?.y ?? 40 + offset,
+        // Right of the desktop icon column, so new windows leave the icons visible.
+        x: a.rect?.x ?? 112 + offset, y: a.rect?.y ?? 16 + offset,
         w: Math.max(MIN_W, a.rect?.w ?? 520), h: Math.max(MIN_H, a.rect?.h ?? 340),
         minimized: false, maximized: false, restore: null,
       };
