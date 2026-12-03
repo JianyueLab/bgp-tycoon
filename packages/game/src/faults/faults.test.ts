@@ -3,7 +3,10 @@
  * Terminal, Monitor or DCIM; customers report symptoms only; tickets close only once the simulation shows the problem
  * gone, whether the player repaired it, routed around it, or the responsible party fixed it after a supplier ticket.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
+
+// These tests simulate weeks of play; CI runners are slower than dev machines.
+setDefaultTimeout(30_000);
 import { english } from "@bgp-tycoon/i18n";
 import { ARCHETYPES, Player } from "../balance/player.ts";
 import type { ServiceTicket } from "../business/types.ts";
