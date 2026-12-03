@@ -3,6 +3,13 @@ import type { UpstreamSpec } from "../world/names.ts";
 
 export type CircuitSpeed = "10G" | "100G";
 
+/**
+ * Where a long-haul circuit runs: home (A end) to the second city (B end), or (M7) home or the second city (A end) to
+ * the acquired company's site (B end).
+ */
+export const CIRCUIT_ROUTES = ["city", "home-acq", "city-acq"] as const;
+export type CircuitRoute = (typeof CIRCUIT_ROUTES)[number];
+
 /** The second city and its remote datacenter, seeded at unlock. */
 export interface CityNames {
   city: string;
@@ -30,11 +37,12 @@ export interface CarrierSpec {
   leadDays: number;
 }
 
-/** A long-haul circuit between the home datacenter (A end) and the second city's (B end). */
+/** A long-haul circuit between two of the player's datacenters, on `route`. */
 export interface Circuit {
   id: string;
   /** The carrier's `short`. */
   carrier: string;
+  route: CircuitRoute;
   speed: CircuitSpeed;
   /** Fibre route length, km. */
   km: number;
@@ -44,7 +52,7 @@ export interface Circuit {
   /** Working day the carrier hands the circuit over. */
   dueDay: number;
   delivered: number | null;
-  /** Cross-connects at the A end (home) and B end (second city). */
+  /** Cross-connects at the A end and the B end of its route. */
   xcA: string;
   xcB: string;
   /** Supplier contract for the monthly fee; billing starts on delivery. */

@@ -7,7 +7,7 @@
 import type { Link, LinkEnd } from "@bgp-tycoon/net";
 import { OPTICS, portLinkState, resolvePath, type DcState, type LinkState } from "../dc/index.ts";
 import type { GameState } from "../state.ts";
-import type { Circuit, CircuitSpeed } from "./types.ts";
+import type { Circuit, CircuitRoute, CircuitSpeed } from "./types.ts";
 
 /**
  * Whether circuit `c` is cut: by hand (`setCircuitCut`), or by an active `longhaul-cut` fault, which the carrier
@@ -18,7 +18,7 @@ export const circuitCut = (s: GameState, c: Circuit): boolean => c.cut || s.faul
 const LH = "lh:";
 export const CIRCUIT_GBPS: Record<CircuitSpeed, number> = { "10G": 10, "100G": 100 };
 
-/** The cross-connect `to` of a circuit's A end (home) or B end (second city). */
+/** The cross-connect `to` of a circuit's A end or B end. */
 export const lhTo = (id: string, end: "a" | "b"): string => `${LH}${id}:${end}`;
 export const isLongHaulTo = (to: string): boolean => to.startsWith(LH);
 /** The circuit and end behind a long-haul `to`, or null. */
@@ -56,8 +56,8 @@ export function circuitUp(s: GameState, c: Circuit): boolean {
   return a !== null && b !== null && s.world.topology.links.some((l) => l.up && ((sameEnd(l.a, a) && sameEnd(l.b, b)) || (sameEnd(l.a, b) && sameEnd(l.b, a))));
 }
 
-/** Up long-haul circuits: the backbone between the two cities. */
-export const upCircuits = (s: GameState): Circuit[] => (s.city2?.circuits ?? []).filter((c) => circuitUp(s, c));
+/** Up long-haul circuits on `route`: by default the backbone between the home and the second city. */
+export const upCircuits = (s: GameState, route: CircuitRoute = "city"): Circuit[] => (s.city2?.circuits ?? []).filter((c) => c.route === route && circuitUp(s, c));
 
 /**
  * Links of handed-over circuits, from the per-end link states that `linkStates` keyed `<dev>:<port>|lh:…`. An end

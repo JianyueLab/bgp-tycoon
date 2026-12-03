@@ -15,7 +15,7 @@ import { newDdos } from "./ddos/types.ts";
 import { newFaults } from "./faults/index.ts";
 import { newSide } from "./side/index.ts";
 import { emptyIx, memberId } from "./ix/index.ts";
-import { emptyCh6 } from "./city/types.ts";
+import { CIRCUIT_ROUTES, emptyCh6 } from "./city/types.ts";
 import { allUpstreams } from "./city/index.ts";
 import { ch5Problem, emptyCh5 } from "./ch5/index.ts";
 import { acqProblem } from "./acq/problem.ts";
@@ -159,7 +159,7 @@ function cityProblem(c: unknown): string | null {
   if (!c.carriers.every(carrier)) return "a carrier is malformed";
   const int = (v: unknown) => Number.isInteger(v);
   const circuit = (x: unknown) =>
-    isObject(x) && ["id", "carrier", "xcA", "xcB", "contract"].every((k) => typeof x[k] === "string") && (x.speed === "10G" || x.speed === "100G") && [x.km, x.latencyUs, x.ordered, x.dueDay].every(int) && (x.delivered === null || int(x.delivered)) && typeof x.cut === "boolean";
+    isObject(x) && ["id", "carrier", "xcA", "xcB", "contract"].every((k) => typeof x[k] === "string") && (CIRCUIT_ROUTES as readonly unknown[]).includes(x.route) && (x.speed === "10G" || x.speed === "100G") && [x.km, x.latencyUs, x.ordered, x.dueDay].every(int) && (x.delivered === null || int(x.delivered)) && typeof x.cut === "boolean";
   return c.circuits.every(circuit) ? null : "a long-haul circuit is malformed";
 }
 /** M6 Task 4: chapter 6's step, customer and long-haul cut, against the second city and the customers they name. */

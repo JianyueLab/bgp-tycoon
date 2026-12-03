@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { MapView } from "./api-map.ts";
 import { generateCustomerDevice, newCustomer } from "./business/customers.ts";
-import { encodeState } from "./codec.ts";
+import { acqDistances, transferOwnership, unlockAcquisition } from "./acq/index.ts";
+import { unlockSecondCity } from "./city/index.ts";
+import { decodeState, encodeState } from "./codec.ts";
 import { createGame, newState } from "./engine.ts";
 import type { UpstreamSpec } from "./world/names.ts";
 import { apply, coreUp, kit, m1Done, namesOf, r2Racked } from "./playkit.ts";
@@ -123,5 +125,33 @@ describe("mapView", () => {
     c.state = "churned";
     g.load(encodeState(s));
     expect(g.mapView().sites.some((x) => x.kind === "customer")).toBe(false);
+  });
+
+  test("the acquired company: nothing of it before the closing; then its city, routers at its site, upstream and customers", () => {
+    const g = fresh();
+    const s = decodeState(g.save());
+    unlockSecondCity(s);
+    unlockAcquisition(s);
+    g.load(encodeState(s));
+    const a = s.acq!;
+    const before = g.mapView();
+    expect(before.cities.map((c) => c.id)).toEqual([s.names.site, s.city2!.names.site]);
+    expect(before.devices.some((d) => a.routers.some((r) => r.id === d.id) || d.id.startsWith("acq-"))).toBe(false);
+    transferOwnership(s);
+    g.load(encodeState(s));
+    const v = g.mapView();
+    expect(v.cities.at(-1)).toEqual({ id: a.names.site, name: a.names.city, km: acqDistances(s.seed, s.names).home });
+    const site = (id: string) => v.sites.find((x) => x.id === id)!;
+    expect([site(a.names.site).kind, site(a.names.site).city]).toEqual(["datacenter", a.names.site]);
+    for (const r of a.routers) expect(v.devices.find((d) => d.id === r.id)).toMatchObject({ site: a.names.site, role: "player", model: "vx-edge" });
+    const up = v.devices.find((d) => d.id === a.upstream.spec.id)!;
+    expect([up.role, site(up.site).city]).toEqual(["upstream", a.names.site]);
+    for (const c of a.customers) {
+      const d = v.devices.find((x) => x.id === c.device)!;
+      expect([d.role, d.site, site(d.site).city, d.asn]).toEqual(["customer", `customer:${c.id}`, a.names.site, c.asn]);
+    }
+    expect(v.ases.find((x) => x.asn === a.upstream.spec.asn)!.relation).toBe("upstream");
+    // The routers' own link and the customer links are drawn inside the acquired city.
+    expect(linkOf(v, a.routers[0]!.id, a.routers[1]!.id)!.up).toBe(true);
   });
 });

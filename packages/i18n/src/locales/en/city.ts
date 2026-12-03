@@ -64,6 +64,7 @@ Test results: RTD {rtt} ms, loss within specification.
   "ledger.circuitSetup": "Circuit setup {circuit}, {carrier}",
 
   "error.carrier.noCity": "There is no second datacenter to connect yet",
+  "error.carrier.route": "We do not reach that datacenter of yours yet",
   "error.carrier.unknown": "{carrier} is not a carrier",
   "error.carrier.speed": "{speed} is not a circuit speed",
   "error.carrier.noPort": "No free patch panel port in {dc} for the cross-connect",
@@ -74,7 +75,7 @@ Test results: RTD {rtt} ms, loss within specification.
   "carrier.circuits": "Circuits",
   "carrier.route": "Route",
   "carrier.routeRow": "{a} – {b}, {km} km apart",
-  "carrier.quoteLabel": "{name} price list",
+  "carrier.quoteLabel": "{name} price list, {a} – {b}",
   "carrier.speed": "Speed",
   "carrier.handoff": "Handoff",
   "carrier.routeKm": "Route length",

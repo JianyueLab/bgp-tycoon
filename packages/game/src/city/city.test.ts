@@ -7,6 +7,7 @@ import type { GameState } from "../state.ts";
 import { loopback, playerAddrs } from "../world.ts";
 import { xcIdOf } from "../business/customers.ts";
 import type { Customer } from "../business/types.ts";
+import { acqDistances, transferOwnership, unlockAcquisition } from "../acq/index.ts";
 import { allUpstreams, carrierViews, lhTo, orderCircuit, quotesOf, setCircuitCut, unlockSecondCity, US_PER_KM, type Circuit, type CityState } from "./index.ts";
 
 /** Unlocks the second city in a running game, as chapter 6 does. */
@@ -86,8 +87,38 @@ describe("carrier portal", () => {
     expect(quotesOf(far, city.carriers[0]!)[0]!.monthly).toBeGreaterThan(q[0]!.monthly);
     const views = carrierViews(s);
     expect(views.map((v) => v.site)).toEqual(city.carriers.map((c) => `portal.${c.domain}`));
-    expect(views[0]!.quotes.map((x) => x.speed)).toEqual(["10G", "100G"]);
+    expect(views[0]!.routes.map((r) => r.route)).toEqual(["city"]);
+    expect(views[0]!.routes[0]!.quotes.map((x) => x.speed)).toEqual(["10G", "100G"]);
     expect(carrierViews(newState(11))).toEqual([]);
+  });
+
+  test("once the acquired site is the player's, carriers sell home and second city to it, priced by real distances", () => {
+    const s = newState(7);
+    const city = unlockSecondCity(s);
+    unlockAcquisition(s);
+    expect(carrierViews(s)[0]!.routes.map((r) => r.route)).toEqual(["city"]);
+    expect(() => orderCircuit(s, city.carriers[0]!.short, "10G", "home-acq")).toThrow("We do not reach that datacenter of yours yet");
+    transferOwnership(s);
+    const a = s.acq!;
+    const km = acqDistances(s.seed, s.names);
+    // A triangle: no side longer than the other two together.
+    expect(km.home + km.city).toBeGreaterThanOrEqual(city.names.distanceKm);
+    expect(Math.abs(km.home - km.city)).toBeLessThanOrEqual(city.names.distanceKm);
+    const routes = carrierViews(s)[0]!.routes;
+    expect(routes.map((r) => [r.route, r.aEnd, r.bEnd, r.distanceKm])).toEqual([
+      ["city", s.names.dc.name, city.names.dc.name, city.names.distanceKm],
+      ["home-acq", s.names.dc.name, a.names.dc.name, km.home],
+      ["city-acq", city.names.dc.name, a.names.dc.name, km.city],
+    ]);
+    const c = orderCircuit(s, city.carriers[0]!.short, "10G", "city-acq");
+    expect(c.route).toBe("city-acq");
+    expect(c.km).toBe(routes[2]!.quotes[0]!.km);
+    const xa = s.dc.crossConnects.find((x) => x.id === c.xcA)!;
+    const xb = s.dc.crossConnects.find((x) => x.id === c.xcB)!;
+    expect([xa.dc, xa.to]).toEqual([city.names.site, lhTo(c.id, "a")]);
+    expect([xb.dc, xb.to, xb.panelPort]).toEqual([a.names.site, lhTo(c.id, "b"), { panel: a.names.panel, port: 48 }]);
+    expect(xb.id.startsWith(`XC-${a.names.siteCode}-`)).toBe(true);
+    expect(carrierViews(s)[0]!.circuits.map((x) => x.route)).toEqual(["city-acq"]);
   });
 
   test("an order charges setup, signs the contract and reserves a cross-connect in each datacenter, with LOA mails", () => {
@@ -100,7 +131,7 @@ describe("carrier portal", () => {
     expect(() => g.carrierOrder(carrier.short, "40G" as "10G")).toThrow("40G is not a circuit speed");
     const cash = g.view().cash;
     const view = g.carrierOrder(carrier.short, "10G").find((v) => v.short === carrier.short)!;
-    const q = view.quotes[0]!;
+    const q = view.routes[0]!.quotes[0]!;
     expect(g.view().cash).toBe(cash - q.setup);
     const s = state(g);
     const c = s.city2!.circuits[0]!;

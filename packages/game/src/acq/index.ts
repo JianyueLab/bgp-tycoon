@@ -14,9 +14,11 @@ import { settlePhysical } from "../physical.ts";
 import { addRoa, addRoute, regenerateFilters } from "../registry/index.ts";
 import type { AiDevice, GameState, PlayerDevice } from "../state.ts";
 import { remoteConfig, synthetic } from "../world.ts";
+import { acqXcId } from "./geo.ts";
 import { ACQ_USER, CORE_PORT, CUSTOMER_IFACE, customerAddrs, newAcquisition, UPSTREAM_PORT } from "./generate.ts";
 import type { AcqCustomer, AcqMonth, AcqState, Target } from "./types.ts";
 
+export { acqDistances, acqXcId } from "./geo.ts";
 export { ACQ_USER, ACQ_V4, ACQ_V6, CORE_PORT, newAcquisition, REGIONAL_ISPS, UPSTREAM_PORT } from "./generate.ts";
 export { FINDING_KINDS, type AcqCustomer, type AcqMonth, type AcqNames, type AcqRouter, type AcqState, type AcqUpstream, type FindingKind, type Target, type TargetCustomer, type TargetFlaw, type TargetSupplier } from "./types.ts";
 
@@ -175,8 +177,6 @@ export function transferOwnership(s: GameState): void {
     ports: DEVICE_MODELS["vx-edge"].ports.map((p) => ({ name: p.name, optic: used.get(r.id)!.has(p.name) ? "SFP+-10G-LR" : null })),
   }));
   s.dc.devices.push(...devices);
-  const xcBase = Number(a.upstream.spec.xc.slice(-6));
-  const xcId = (k: number) => `XC-${n.siteCode}-${String(xcBase + k * 37).padStart(6, "0")}`;
   const cables: Cable[] = [{ id: `c-${n.site}-core`, a: { kind: "port", dev: a.routers[0]!.id, port: CORE_PORT }, b: { kind: "port", dev: a.routers[1]!.id, port: CORE_PORT }, fibre: "SMF", lengthM: 3 }];
   const xcs: CrossConnect[] = [];
   const land = (k: number, dev: string, port: string, to: string, xc: string) => {
@@ -184,7 +184,7 @@ export function transferOwnership(s: GameState): void {
     xcs.push({ id: xc, dc: n.site, to, panelPort: { panel: n.panel, port: k } });
   };
   land(1, a.routers[0]!.id, UPSTREAM_PORT, `${a.upstream.spec.id}:eth1`, a.upstream.spec.xc);
-  a.customers.forEach((c, i) => land(i + 2, c.router, c.port, `${c.device}:${CUSTOMER_IFACE}`, xcId(i + 1)));
+  a.customers.forEach((c, i) => land(i + 2, c.router, c.port, `${c.device}:${CUSTOMER_IFACE}`, acqXcId(a, i + 1)));
   s.dc.cables.push(...cables);
   s.dc.crossConnects.push(...xcs);
   // The cabling now carries these links.

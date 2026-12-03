@@ -29,7 +29,7 @@ import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
 import { addIx, applyPort, emptyIx, ixFlows, ixMorning, ixView, requestPeering, type IxSpeed, type IxView } from "./ix/index.ts";
 import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } from "./notes/index.ts";
-import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitSpeed } from "./city/index.ts";
+import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitRoute, type CircuitSpeed } from "./city/index.ts";
 import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
 import { ch5Morning, ch5Trace, emptyCh5, reviewView, submitReview, type ReviewInput, type ReviewResult, type ReviewView } from "./ch5/index.ts";
 import { acqFlows, acqShellDevices, acqSynthetic, dataRoomView, returnAsn, rirAsns, type AsnView, type DataRoomView } from "./acq/index.ts";
@@ -181,8 +181,8 @@ export interface GameEngine extends RegistryFinanceApi {
   deleteReminder(id: string): void;
   /** M6 Task 3: the long-haul carriers' portals (empty until the second city is unlocked). */
   carrierView(): CarrierView[];
-  /** Orders a long-haul circuit between the two datacenters from carrier `short`; throws when refused. */
-  carrierOrder(carrier: string, speed: CircuitSpeed): CarrierView[];
+  /** Orders a long-haul circuit from carrier `short` on `route` (default home to the second city); throws when refused. */
+  carrierOrder(carrier: string, speed: CircuitSpeed, route?: CircuitRoute): CarrierView[];
   /** M6 chapter 5: the post-incident review form: options, the timeline's days, and the graded review once sent. */
   reviewView(): ReviewView;
   /** Sends the post-incident review: graded at once, with the CTO's and the finance lead's answers by mail. */
@@ -632,9 +632,9 @@ export function createGame(): GameEngine {
     addReminder: (day, note) => addReminder(current(), day, note),
     deleteReminder: (id) => deleteReminder(current(), id),
     carrierView: () => carrierViews(current()),
-    carrierOrder(carrier, speed) {
+    carrierOrder(carrier, speed, route) {
       const s = current();
-      orderCircuit(s, carrier, speed);
+      orderCircuit(s, carrier, speed, route);
       net = null;
       // A new order moves chapter 6 on at once (its step waits for an ordered circuit).
       businessCheck(s, network());

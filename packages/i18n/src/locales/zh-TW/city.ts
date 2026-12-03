@@ -65,6 +65,7 @@ export const city: { readonly [K in keyof typeof en]: string } = {
   "ledger.circuitSetup": "電路開通費 {circuit}，{carrier}",
 
   "error.carrier.noCity": "還沒有可以連接的第二個資料中心",
+  "error.carrier.route": "我們還沒有通往您那個資料中心的路由",
   "error.carrier.unknown": "{carrier} 不是電信業者",
   "error.carrier.speed": "{speed} 不是可選的電路速率",
   "error.carrier.noPort": "{dc} 沒有可供 cross-connect 使用的空閒配線架埠",
@@ -75,7 +76,7 @@ export const city: { readonly [K in keyof typeof en]: string } = {
   "carrier.circuits": "電路",
   "carrier.route": "路由",
   "carrier.routeRow": "{a} – {b}，相距 {km} km",
-  "carrier.quoteLabel": "{name} 價目表",
+  "carrier.quoteLabel": "{name} 價目表：{a} – {b}",
   "carrier.speed": "速率",
   "carrier.handoff": "交付介面",
   "carrier.routeKm": "路由長度",

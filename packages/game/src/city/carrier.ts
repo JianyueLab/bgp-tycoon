@@ -1,6 +1,7 @@
 /**
  * Long-haul carriers' portals (M6 Task 3): quotes priced and timed by distance, orders, LOA-CFA mails for both ends
- * and the handover, after which the circuit's cross-connects carry light and billing starts.
+ * and the handover, after which the circuit's cross-connects carry light and billing starts. Routes: home to the
+ * second city; once the acquired company's site is the player's (M7), home to it and the second city to it.
  */
 import { TextError, tx } from "@bgp-tycoon/i18n";
 import { byTeam } from "../cast.ts";
@@ -10,11 +11,12 @@ import type { CrossConnect, DcState } from "../dc/index.ts";
 import { signContract, startBilling } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
+import { acqDistances, acqXcId } from "../acq/geo.ts";
 import { xcId } from "../world/names.ts";
 import { circuitCut, lhTo } from "./longhaul.ts";
 import { cityXcId } from "./names.ts";
 import { dcNameOf } from "./sender.ts";
-import type { CarrierSpec, Circuit, CircuitSpeed, CityState } from "./types.ts";
+import { CIRCUIT_ROUTES, type CarrierSpec, type Circuit, type CircuitRoute, type CircuitSpeed, type CityState } from "./types.ts";
 
 /** One-way latency of light in fibre per km of route, µs. */
 export const US_PER_KM = 5;
@@ -57,6 +59,7 @@ export interface CircuitEndView {
 
 export interface CircuitView {
   id: string;
+  route: CircuitRoute;
   speed: CircuitSpeed;
   km: number;
   rttMs: number;
@@ -69,26 +72,35 @@ export interface CircuitView {
   b: CircuitEndView;
 }
 
-/** A carrier's customer portal: the route between the player's datacenters, its price list and the player's circuits. */
+/** A route the carrier sells between two of the player's datacenters, and its price list. */
+export interface CarrierRouteView {
+  route: CircuitRoute;
+  /** Datacenter names of the A and B ends, and the straight-line distance. */
+  aEnd: string;
+  bEnd: string;
+  distanceKm: number;
+  quotes: CircuitQuote[];
+}
+
+/** A carrier's customer portal: the routes between the player's datacenters, their price lists and the player's circuits. */
 export interface CarrierView {
   name: string;
   short: string;
   /** Browser address. */
   site: string;
-  /** Datacenter names of the A end (home) and B end (second city), and the straight-line distance. */
-  aEnd: string;
-  bEnd: string;
-  distanceKm: number;
-  quotes: CircuitQuote[];
+  routes: CarrierRouteView[];
   circuits: CircuitView[];
 }
 
 const rtt = (latencyUs: number) => Math.round((latencyUs * 2) / 100) / 10;
 const round = (x: number, step: number) => Math.round(x / step) * step;
 
-/** Carrier `c`'s price list between the two datacenters. */
-export function quotesOf(city: CityState, c: CarrierSpec): CircuitQuote[] {
-  const km = Math.round(city.names.distanceKm * c.routeFactor);
+/** Carrier `c`'s price list between the home and the second city's datacenters. */
+export const quotesOf = (city: CityState, c: CarrierSpec): CircuitQuote[] => quotesFor(city.names.distanceKm, c);
+
+/** Carrier `c`'s price list between two datacenters `distanceKm` apart in a straight line. */
+function quotesFor(distanceKm: number, c: CarrierSpec): CircuitQuote[] {
+  const km = Math.round(distanceKm * c.routeFactor);
   const monthly10 = round((600 + 2.5 * km) * c.price, 10);
   return SPEEDS.map(({ speed, port }) => ({
     speed,
@@ -103,6 +115,27 @@ export function quotesOf(city: CityState, c: CarrierSpec): CircuitQuote[] {
 }
 
 const carrierSite = (c: CarrierSpec) => `portal.${c.domain}`;
+
+/** One end of a route: the datacenter, its name and its long-haul cross-connect numbering. */
+interface RouteEnd {
+  site: string;
+  dc: string;
+  xc: (j: number) => string;
+}
+
+/** The ends and straight-line distance of `route`; null while the player has no datacenter at one of its ends. */
+function routeOf(s: GameState, route: CircuitRoute): { a: RouteEnd; b: RouteEnd; km: number } | null {
+  const city = s.city2;
+  if (!city) return null;
+  const home: RouteEnd = { site: s.names.site, dc: s.names.dc.name, xc: (j) => xcId(s.names, LH_XC_K + j) };
+  const second: RouteEnd = { site: city.names.site, dc: city.names.dc.name, xc: (j) => cityXcId(city.names, LH_XC_K + j) };
+  if (route === "city") return { a: home, b: second, km: city.names.distanceKm };
+  const acq = s.acq;
+  if (!acq || acq.owned === null) return null;
+  const target: RouteEnd = { site: acq.names.site, dc: acq.names.dc.name, xc: (j) => acqXcId(acq, LH_XC_K + j) };
+  const km = acqDistances(s.seed, s.names);
+  return route === "home-acq" ? { a: home, b: target, km: km.home } : { a: second, b: target, km: km.city };
+}
 
 /** The highest panel port in datacenter `site` with no cross-connect and no cable on it. */
 function freePanelPort(dc: DcState, site: string): { panel: string; port: number } | null {
@@ -128,37 +161,41 @@ export function carrierViews(s: GameState): CarrierView[] {
     const k = s.finance.contracts.find((x) => x.id === c.contract);
     return k ? Math.round(k.commitMbps * k.commitRate) : 0;
   };
+  const routes = CIRCUIT_ROUTES.flatMap((route) => {
+    const r = routeOf(s, route);
+    return r ? [{ route, r }] : [];
+  });
   return structuredClone(
     city.carriers.map((c) => ({
       name: c.name,
       short: c.short,
       site: carrierSite(c),
-      aEnd: s.names.dc.name,
-      bEnd: city.names.dc.name,
-      distanceKm: city.names.distanceKm,
-      quotes: quotesOf(city, c),
+      routes: routes.map(({ route, r }) => ({ route, aEnd: r.a.dc, bEnd: r.b.dc, distanceKm: r.km, quotes: quotesFor(r.km, c) })),
       circuits: city.circuits
         .filter((x) => x.carrier === c.short)
-        .map((x) => ({ id: x.id, speed: x.speed, km: x.km, rttMs: rtt(x.latencyUs), monthly: monthly(x), ordered: x.ordered, dueDay: x.dueDay, delivered: x.delivered, cut: circuitCut(s, x), a: endView(s, x.xcA), b: endView(s, x.xcB) })),
+        .map((x) => ({ id: x.id, route: x.route, speed: x.speed, km: x.km, rttMs: rtt(x.latencyUs), monthly: monthly(x), ordered: x.ordered, dueDay: x.dueDay, delivered: x.delivered, cut: circuitCut(s, x), a: endView(s, x.xcA), b: endView(s, x.xcB) })),
     })),
   );
 }
 
 /**
- * Orders a circuit from carrier `short` at `speed`: pays the setup fee, signs the contract (billed from handover),
- * reserves a panel port in each datacenter for the carrier's cross-connects and sends the confirmation and both LOAs.
+ * Orders a circuit from carrier `short` at `speed` on `route`: pays the setup fee, signs the contract (billed from
+ * handover), reserves a panel port in each datacenter for the carrier's cross-connects and sends the confirmation
+ * and both LOAs.
  */
-export function orderCircuit(s: GameState, short: string, speed: CircuitSpeed): Circuit {
+export function orderCircuit(s: GameState, short: string, speed: CircuitSpeed, route: CircuitRoute = "city"): Circuit {
   const city = s.city2;
   if (!city) throw new TextError(tx("error.carrier.noCity"));
   const carrier = city.carriers.find((c) => c.short === short);
   if (!carrier) throw new TextError(tx("error.carrier.unknown", { carrier: short }));
-  const q = quotesOf(city, carrier).find((x) => x.speed === speed);
+  const ends = routeOf(s, route);
+  if (!ends) throw new TextError(tx("error.carrier.route"));
+  const q = quotesFor(ends.km, carrier).find((x) => x.speed === speed);
   if (!q) throw new TextError(tx("error.carrier.speed", { speed }));
-  const portA = freePanelPort(s.dc, s.names.site);
-  if (!portA) throw new TextError(tx("error.carrier.noPort", { dc: s.names.dc.name }));
-  const portB = freePanelPort(s.dc, city.names.site);
-  if (!portB) throw new TextError(tx("error.carrier.noPort", { dc: city.names.dc.name }));
+  const portA = freePanelPort(s.dc, ends.a.site);
+  if (!portA) throw new TextError(tx("error.carrier.noPort", { dc: ends.a.dc }));
+  const portB = freePanelPort(s.dc, ends.b.site);
+  if (!portB) throw new TextError(tx("error.carrier.noPort", { dc: ends.b.dc }));
   const mbps = SPEEDS.find((x) => x.speed === speed)!.mbps;
   const contract = signContract(s, { party: "supplier", counterparty: carrier.name, device: null, quote: { portMbps: mbps, commitMbps: mbps, commitRate: q.monthly / mbps, burstRate: 0, termMonths: q.termMonths, deliveryDays: q.leadDays } });
   s.cash -= q.setup;
@@ -166,27 +203,28 @@ export function orderCircuit(s: GameState, short: string, speed: CircuitSpeed): 
   const circuit: Circuit = {
     id: `${carrier.short}/LH/${String(100000 + ((city.names.xcBase * 13 + k * 1009) % 900000)).padStart(6, "0")}`,
     carrier: carrier.short,
+    route,
     speed,
     km: q.km,
     latencyUs: q.km * US_PER_KM,
     ordered: s.day,
     dueDay: addWorkingDays(s.day, q.leadDays),
     delivered: null,
-    xcA: freeXc(s.dc, (j) => xcId(s.names, LH_XC_K + j), k),
-    xcB: freeXc(s.dc, (j) => cityXcId(city.names, LH_XC_K + j), k),
+    xcA: freeXc(s.dc, ends.a.xc, k),
+    xcB: freeXc(s.dc, ends.b.xc, k),
     contract: contract.id,
     cut: false,
   };
   s.ledger.push({ day: s.day, label: tx("ledger.circuitSetup", { circuit: circuit.id, carrier: carrier.name }), amount: -q.setup });
   city.circuits.push(circuit);
   const xcs: CrossConnect[] = [
-    { id: circuit.xcA, dc: s.names.site, to: lhTo(circuit.id, "a"), panelPort: portA },
-    { id: circuit.xcB, dc: city.names.site, to: lhTo(circuit.id, "b"), panelPort: portB },
+    { id: circuit.xcA, dc: ends.a.site, to: lhTo(circuit.id, "a"), panelPort: portA },
+    { id: circuit.xcB, dc: ends.b.site, to: lhTo(circuit.id, "b"), panelPort: portB },
   ];
   s.dc.crossConnects.push(...xcs);
   const thread = `circuit-${circuit.id}`;
-  const a = s.names.dc.name;
-  const b = city.names.dc.name;
+  const a = ends.a.dc;
+  const b = ends.b.dc;
   send(s, {
     thread,
     subject: tx("mail.circuit.order.subject", { circuit: circuit.id, speed, a, b }),

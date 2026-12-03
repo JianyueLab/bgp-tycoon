@@ -6,7 +6,7 @@ import type {
   SupplierTicketView, SideStory, ScrubbingView, ScrubOrder,
   OkrView,
   MapCity, MapDevice, MapLink, MapSession, MapSite, MapView,
-  CarrierView, CircuitEndView, CircuitQuote, CircuitSpeed, CircuitView,
+  CarrierRouteView, CarrierView, CircuitEndView, CircuitQuote, CircuitRoute, CircuitSpeed, CircuitView,
   HintLevel, HintView,
   Note,
   SystemTodo, Todo, TodoLink, TodoView,
@@ -24,7 +24,7 @@ export type {
   SupplierTicketView, SideStory, ScrubbingView, ScrubOrder,
   OkrView,
   MapCity, MapDevice, MapLink, MapSession, MapSite, MapView,
-  CarrierView, CircuitEndView, CircuitQuote, CircuitSpeed, CircuitView,
+  CarrierRouteView, CarrierView, CircuitEndView, CircuitQuote, CircuitRoute, CircuitSpeed, CircuitView,
   HintLevel, HintView,
   Note,
   SystemTodo, Todo, TodoLink, TodoView,
@@ -222,10 +222,10 @@ export interface GameApi {
   /** Adds a reminder for `day` (today or later). Throws on a past day or an empty or too long note. */
   addReminder(day: number, note: string): Reminder;
   deleteReminder(id: string): void;
-  /** Long-haul carrier portals: price lists between the two datacenters and the player's circuits; empty before the second city. */
+  /** Long-haul carrier portals: routes between the player's datacenters, their price lists and the player's circuits; empty before the second city. */
   carrierView(): CarrierView[];
-  /** Orders a long-haul circuit from carrier `carrier` (its short name); throws when refused. */
-  carrierOrder(carrier: string, speed: CircuitSpeed): CarrierView[];
+  /** Orders a long-haul circuit from carrier `carrier` (its short name) on `route` (default home to the second city); throws when refused. */
+  carrierOrder(carrier: string, speed: CircuitSpeed, route?: CircuitRoute): CarrierView[];
   /** Chapter 5: the post-incident review form (options, timeline days) and its graded result once sent. */
   reviewView(): ReviewView;
   /** Sends the post-incident review; graded at once, answered by mail. Throws when not due or incomplete. */

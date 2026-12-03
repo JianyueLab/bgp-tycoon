@@ -215,11 +215,11 @@ test("carrier portals appear with the second city: price list, an order and the 
   await waitFor(() => expect(within(ui().getByRole("article", { name: "Bookmarks" })).getAllByRole("listitem").map((li) => li.querySelector("button")!.textContent).slice(-3)).toEqual(carriers));
   const carrier = city.carriers[0]!;
   await visit(carriers[0]!);
-  const prices = await waitFor(() => rows(`${carrier.name} price list`));
+  const prices = await waitFor(() => rows(`${carrier.name} price list, ${s.names.dc.name} – ${city.names.dc.name}`));
   expect(prices.map((row) => row.firstElementChild!.textContent)).toEqual(["10G", "100G"]);
   expect(ui().getByText(`${s.names.dc.name} – ${city.names.dc.name}, ${city.names.distanceKm} km apart`)).toBeTruthy();
   await act(async () => fireEvent.click(within(prices[0]!).getByRole("button", { name: "Order 10G" })));
-  expect(client.calls.find((c) => c.method === "carrierOrder")!.args).toEqual([carrier.short, "10G"]);
+  expect(client.calls.find((c) => c.method === "carrierOrder")!.args).toEqual([carrier.short, "10G", "city"]);
   const circuit = decodeState(game.save()).city2!.circuits[0]!;
   expect(ui().getByRole("status").textContent).toBe(`Ordered ${circuit.id}: ready for service on day ${circuit.dueDay}.`);
   r.rerender(<Browser client={client} view={game.view()} url={carriers[0]} />);
