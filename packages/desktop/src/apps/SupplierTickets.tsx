@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useT } from "../i18n.tsx";
+import { useT, type Translator } from "../i18n.tsx";
 import type { Client, ServiceTicket, SupplierTicketView } from "../rpc.ts";
 import { errorText } from "./useLoad.ts";
 
@@ -26,7 +26,8 @@ export function SupplierTicketForm({
   const [to, setTo] = useState("");
   const [ticket, setTicket] = useState("");
   const [note, setNote] = useState("");
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  // Kept as a function of the translator, so the message follows a language switch.
+  const [status, setStatus] = useState<{ text: (t: Translator) => string; error: boolean } | null>(null);
   const open = tickets.filter((x) => x.state !== "resolved");
   // Parties may load after the form: until the player picks one, the first is chosen.
   const target = party ?? (to || parties[0]?.id || "");
@@ -39,11 +40,11 @@ export function SupplierTicketForm({
         e.preventDefault();
         try {
           const st = await client.raiseSupplierTicket(target, ticket || null, note);
-          setStatus({ text: t("supplierTicket.raised", { id: st.id, name, day: st.answerDay }), error: false });
+          setStatus({ text: (tr) => tr("supplierTicket.raised", { id: st.id, name, day: st.answerDay }), error: false });
           setNote("");
           onRaised?.();
         } catch (err) {
-          setStatus({ text: errorText(t, err), error: true });
+          setStatus({ text: (tr) => errorText(tr, err), error: true });
         }
       }}
     >
@@ -79,7 +80,7 @@ export function SupplierTicketForm({
       </button>
       {status && (
         <p className={`site-status${status.error ? " error" : ""}`} role="status">
-          {status.text}
+          {status.text(t)}
         </p>
       )}
     </form>

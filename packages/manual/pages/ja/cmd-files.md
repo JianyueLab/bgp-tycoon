@@ -2,7 +2,7 @@
 title: ファイル操作コマンド
 section: Command reference
 order: 3
-topics: files, touch, mkdir, rmdir, rm, cp, mv
+topics: files, touch, mkdir, rmdir, rm, cp, mv, diff
 ---
 これらのコマンドは、ルーター上のファイルやディレクトリを作成・コピー・移動・削除します。メッセージは GNU coreutils と同じです。ファイルの内容を書くには [vi](cmd-vi.md) を使います。
 
@@ -58,4 +58,18 @@ Usage: mv [-f] SOURCE DEST
   or:  mv [-f] SOURCE... DIRECTORY
 Rename SOURCE to DEST, or move each SOURCE into DIRECTORY.
   -f  accepted; mv never asks before replacing a file
+```
+
+## ファイルの比較 {#comparing-files}
+
+`diff` は 2 つのファイルを行ごとに比較し、GNU diff と同じ形式で出力します。`-u` を付けると、変更箇所の前後 3 行を含む unified 形式になります。バックアップと比べて何が変わったかを確かめるのに最も手早い方法です。
+
+```text
+root@br1:~# diff -u /etc/bird/bird.conf.bak /etc/bird/bird.conf
+```
+
+```help diff
+Usage: diff [-u] FILE1 FILE2
+Compare FILE1 and FILE2 line by line. Exit status 0 if they are the same, 1 if they differ, 2 on trouble.
+  -u  unified format, with 3 lines of context
 ```

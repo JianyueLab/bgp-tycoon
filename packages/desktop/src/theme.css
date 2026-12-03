@@ -397,6 +397,9 @@ svg text.small, svg .small { font-size: 10px; }
 .desktop .game-over button { background: var(--c-face); padding: 2px 10px; cursor: pointer; }
 /* Tickets and mail actions. */
 .tickets-list { max-height: 42%; min-height: 70px; overflow: auto; border-bottom: 2px solid var(--c-dark); }
+.tickets-supplier > .muted { margin: 4px 8px; }
+/* Inside a desktop app the supplier-ticket form is a group box, like Settings' fieldsets; web portals keep .site-form. */
+.tickets-supplier .site-form, .mail-action .site-form { margin: 6px 8px; background: var(--c-face); border: 1px solid var(--c-shadow); box-shadow: 1px 1px var(--c-light), inset 1px 1px var(--c-light); }
 .grid tr.ticket.resolved td { color: var(--c-shadow); }
 .grid tr.ticket.breached td { background: #ffd6d6; color: #a00000; }
 .grid tr.ticket.selected td { background: #e0e0ff; }

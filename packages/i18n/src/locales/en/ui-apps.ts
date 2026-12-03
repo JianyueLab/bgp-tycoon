@@ -288,9 +288,11 @@ export const uiApps = {
   "supplierTicket.note": "What you see on their side",
   "supplierTicket.raise": "Raise ticket with {name}",
   "supplierTicket.raised": "Ticket {id} raised with {name}; they answer by day {day}.",
+  "supplierTicket.pending": "{id} is open with {name}; they answer by day {day}.",
   "supplierTicket.state": "{state, select, open {open, answer by day {day}} fixed {fixed on their side} noFault {no fault found} other {{state}}}",
   "side.decline": "Decline",
   "side.declined": "Declined. Nobody will follow it up.",
+  "side.ended": "{state, select, done {Done.} failed {Not done in time.} declined {Declined.} other {Closed.}}",
 
   "browser.rirBookmark": "RIR portal: addresses, ROAs, IRR",
   "browser.supplierBookmark": "{name} customer portal (AS{asn})",

@@ -41,6 +41,8 @@ export interface ProtocolInfo {
   proto: "Device" | "Direct" | "Kernel" | "Static" | "OSPF" | "BGP";
   /** OSPF version; `null` for other protocols. */
   version: 2 | 3 | null;
+  /** Static protocols: the routes they installed, so `birdc show route` names the right protocol. */
+  nets?: Prefix[];
 }
 
 /** The routing half of a `RunningConfig`, plus the protocol list for `birdc show protocols`. */
@@ -661,6 +663,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): BirdConfig {
               }
               if (imports.get(af) === "none") continue;
               statics.push({ net, via, blackhole: it.kind === "blackhole" });
+              (protocols.at(-1)!.nets ??= []).push(net);
               addOrigin(net);
             }
             break;

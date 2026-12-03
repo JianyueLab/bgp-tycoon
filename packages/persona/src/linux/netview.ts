@@ -1,4 +1,4 @@
-import type { IpAddr, Route } from "@bgp-tycoon/net";
+import type { IpAddr, Prefix, Route } from "@bgp-tycoon/net";
 
 /**
  * What the network-dependent commands (`ip`, `ping`, `traceroute`, `mtr`, `networkctl`, `birdc show`)
@@ -36,8 +36,8 @@ export interface SessionView {
   info: string;
   /** Neighbour's router id once Established. */
   neighborId: number | null;
-  /** Route counts per negotiated family; empty unless Established. */
-  routes: { af: 4 | 6; imported: number; filtered: number; exported: number; preferred: number }[];
+  /** Route counts per negotiated family, and the prefixes exported to the neighbour; empty unless Established. */
+  routes: { af: 4 | 6; imported: number; filtered: number; exported: Prefix[]; preferred: number }[];
 }
 
 export interface OspfNeighborView {

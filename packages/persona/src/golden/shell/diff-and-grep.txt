@@ -1,0 +1,57 @@
+$ cd /etc/systemd/network
+$ diff 05-lo.network 10-eth1.network
+2c2
+< Name=lo
+---
+> Name=eth1
+5c5,6
+< Address=203.0.113.1/32
+---
+> Address=198.51.100.1/31
+> Address=2001:db8:ffff::1/127
+$ diff -u 05-lo.network 10-eth1.network
+--- 05-lo.network	2026-01-01 00:00:00.000000000 +0000
++++ 10-eth1.network	2026-01-01 00:00:00.000000000 +0000
+@@ -1,5 +1,6 @@
+ [Match]
+-Name=lo
++Name=eth1
+ 
+ [Network]
+-Address=203.0.113.1/32
++Address=198.51.100.1/31
++Address=2001:db8:ffff::1/127
+$ cp 10-eth1.network /root/eth1.bak
+$ diff /root/eth1.bak 10-eth1.network
+$ diff -x 05-lo.network
+diff: invalid option -- 'x'
+diff: Try 'diff --help' for more information.
+$ diff 05-lo.network
+diff: missing operand after '05-lo.network'
+diff: Try 'diff --help' for more information.
+$ diff nope 05-lo.network
+diff: nope: No such file or directory
+$ grep -n Address 10-eth1.network 05-lo.network
+10-eth1.network:5:Address=198.51.100.1/31
+10-eth1.network:6:Address=2001:db8:ffff::1/127
+05-lo.network:5:Address=203.0.113.1/32
+$ grep -nv Name 10-eth1.network
+1:[Match]
+3:
+4:[Network]
+5:Address=198.51.100.1/31
+6:Address=2001:db8:ffff::1/127
+$ grep -q x 10-eth1.network
+grep: invalid option -- 'q'
+Usage: grep [OPTION]... PATTERNS [FILE]...
+Try 'grep --help' for more information.
+$ grep --color x 10-eth1.network
+grep: unrecognized option '--color'
+Usage: grep [OPTION]... PATTERNS [FILE]...
+Try 'grep --help' for more information.
+$ birdc show route export upstream_a
+BIRD 2.15 ready.
+Table master4:
+203.0.113.0/24       blackhole [static1 00:00:00] * (200)
+$ birdc show route export nobody
+BIRD 2.15 ready.

@@ -7,12 +7,13 @@ topics: grep, head, tail, pipe
 這三個指令讀取檔案，或讀取管線中前一個指令的輸出。
 
 ```help grep
-Usage: grep [-ivEc] PATTERN [FILE]...
+Usage: grep [-ivEcn] PATTERN [FILE]...
 Print lines containing PATTERN.
   -i  ignore case
   -v  print lines that do not match
   -E  PATTERN is a regular expression
   -c  print the number of matching lines
+  -n  start each line with its line number
 ```
 
 ```help head

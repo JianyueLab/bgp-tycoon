@@ -47,6 +47,9 @@ const slowInternet: SideStoryDef = {
   end(s, st, how) {
     const c = customerById(s, st.customer)!;
     adjustReputation(s, c, how === "done" ? 0.02 : how === "failed" ? -0.03 : -0.01);
+    const f = s.faults.faults.find((x) => x.id === st.fault && x.state === "active");
+    // Declined: their equipment vendor sets the MTU back, so the cause goes with the story.
+    if (how === "declined" && f) Object.assign(f, { state: "expired", endDay: s.day });
     const body = tx(`side.slow-internet.${how}.body`, { day: st.deadline });
     send(s, { thread: thread(st), from: customerFrom(s, c), subject: tx(`side.slow-internet.${how}.subject`), body: tx("mail.supplierTicket.customerSigned", { body, name: c.name }) });
   },
