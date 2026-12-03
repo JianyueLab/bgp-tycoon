@@ -2,12 +2,12 @@
  * Localisation (spec §10): typed message keys, per-locale catalogues with fallback to `en`, an ICU-style
  * formatter (`format.ts`) and `Intl` for numbers and money. The game stores player-facing text as `Text`
  * (`{key, params}`); the desktop renders it in the current locale.
+ *
+ * Only `en` is built in. `all.ts` adds every other catalogue on import (tests, tools); `lazy.ts` loads one on demand
+ * (the desktop, before it shows that language).
  */
 import { formatNodes, parse, placeholders, type Formatters } from "./format.ts";
 import { en, type MessageKey, type Messages } from "./locales/en.ts";
-import { messages as ja } from "./locales/ja.ts";
-import { messages as zhCN } from "./locales/zh-CN.ts";
-import { messages as zhTW } from "./locales/zh-TW.ts";
 
 export { en, type MessageKey, type Messages } from "./locales/en.ts";
 export { parse, placeholders } from "./format.ts";
@@ -18,7 +18,15 @@ export type Locale = (typeof LOCALES)[number];
 /** Each locale's name in its own language, for the Settings switch. */
 export const LOCALE_NAMES: Readonly<Record<Locale, string>> = { en: "English", "zh-CN": "简体中文", "zh-TW": "繁體中文", ja: "日本語" };
 
-export const CATALOGUES: Readonly<Record<Locale, Partial<Messages>>> = { en, "zh-CN": zhCN, "zh-TW": zhTW, ja };
+/** Catalogues in use: `en` and those added with `addCatalogue`. */
+const catalogues: Partial<Record<Locale, Partial<Messages>>> = { en };
+
+/** Makes `messages` the catalogue of `locale`; until then text in `locale` renders in `en`. */
+export function addCatalogue(locale: Locale, messages: Partial<Messages>): void {
+  catalogues[locale] = messages;
+}
+
+export const hasCatalogue = (locale: Locale): boolean => catalogues[locale] !== undefined;
 
 /** A param: plain text, a number, nested text, or a list of those. */
 export type Param = string | number | Text | readonly Param[];
@@ -67,7 +75,7 @@ export function detectLocale(languages: readonly string[]): Locale {
 }
 
 /** The template for `key` in `locale`, falling back to `en`. */
-export const template = (locale: Locale, key: MessageKey): string => CATALOGUES[locale][key] ?? en[key];
+export const template = (locale: Locale, key: MessageKey): string => catalogues[locale]?.[key] ?? en[key];
 
 const numberFormats = new Map<Locale, Intl.NumberFormat>();
 const moneyFormats = new Map<string, Intl.NumberFormat>();

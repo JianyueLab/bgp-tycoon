@@ -1,6 +1,7 @@
-import type { Locale, Text } from "@bgp-tycoon/i18n";
-import { page, resolveLink } from "@bgp-tycoon/manual";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Text } from "@bgp-tycoon/i18n";
+import { resolveLink, type LocaleManual } from "@bgp-tycoon/manual/core";
+import { loadManual } from "@bgp-tycoon/manual/lazy";
+import { Suspense, use, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Client, HintView, MailView, TodoLink } from "../rpc.ts";
 import { AddTodoButton } from "./Todo.tsx";
 import { MailActions, type ActionClient } from "./MailActions.tsx";
@@ -9,13 +10,30 @@ import { useT } from "../i18n.tsx";
 
 const NEXT_HINT = ["mailApp.hint.next1", "mailApp.hint.next2", "mailApp.hint.next3"] as const;
 
-/** A manual link's text in `locale`: the page title, and the section when the link has an anchor. */
-function manualTitle(href: string, locale: Locale): string {
+/** A manual link's text in the manual's locale: the page title, and the section when the link has an anchor. */
+function manualTitle(href: string, manual: LocaleManual): string {
   const to = resolveLink(href);
-  const p = to && page(to.slug, locale);
+  const p = to && manual.page(to.slug);
   if (!p) return href;
   const section = to.anchor ? p.headings.find((h) => h.id === to.anchor)?.text : undefined;
   return section ? `${p.title} › ${section}` : p.title;
+}
+
+/** A hint's manual links, titled from the manual in the current locale, which loads on first use. */
+function HintLinks({ hrefs, onManual }: { hrefs: readonly string[]; onManual: (href: string) => void }) {
+  const t = useT();
+  const manual = use(loadManual(useDeferredValue(t.locale)));
+  return (
+    <ul className="mail-hint-links" aria-label={t("mailApp.hint.manual")}>
+      {hrefs.map((href) => (
+        <li key={href}>
+          <button type="button" className="link" onClick={() => onManual(href)}>
+            {manualTitle(href, manual)}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** Guided mode under a story message: the hint levels revealed so far and a button for the next one. */
@@ -29,15 +47,9 @@ export function MailHint({ hint, onReveal, onManual }: { hint: HintView; onRevea
         </p>
       )}
       {hint.manual && (
-        <ul className="mail-hint-links" aria-label={t("mailApp.hint.manual")}>
-          {hint.manual.map((href) => (
-            <li key={href}>
-              <button type="button" className="link" onClick={() => onManual(href)}>
-                {manualTitle(href, t.locale)}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Suspense fallback={null}>
+          <HintLinks hrefs={hint.manual} onManual={onManual} />
+        </Suspense>
       )}
       {hint.snippet && <pre className="mail-hint-snippet" aria-label={t("mailApp.hint.snippet")}>{t.text(hint.snippet)}</pre>}
       {hint.level !== 3 && (

@@ -1,5 +1,5 @@
 /** The small Markdown subset the manual uses: headings, paragraphs, nested lists, tables, code blocks, inline code, emphasis and links. */
-import { parseHeading } from "@bgp-tycoon/manual";
+import { parseHeading } from "@bgp-tycoon/manual/core";
 import type { MouseEvent, ReactNode } from "react";
 
 export interface ListItem {

@@ -105,6 +105,7 @@ export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "notice.ok": "OK",
   "notice.confirmNewGame": "ニューゲームを始めますか？セーブスロットに保存していない現在のゲームは失われます。セーブスロットは残ります。会社名：",
   "notice.newGameFailed": "ニューゲームを開始できませんでした：{error}",
+  "notice.localeFailed": "{language}を読み込めませんでした：{error}",
   "notice.gameOver": "ゲームオーバー：会社が倒産しました。ニューゲームを始めるか、セーブをロードしてください。",
   "notice.autosaveBroken": "オートセーブを復元できなかったため（{reason}）、ニューゲームを開始しました。",
   "notice.autosaveKept": "オートセーブを復元できなかったため（{reason}）、ニューゲームを開始しました。古いオートセーブはスロット {slot} に残してあります。",

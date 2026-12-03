@@ -103,6 +103,7 @@ export const uiShell = {
   "notice.ok": "确定",
   "notice.confirmNewGame": "开始新游戏？当前游戏如果没有保存到存档位就会丢失；已有存档位会保留。你的公司名称：",
   "notice.newGameFailed": "新游戏创建失败：{error}",
+  "notice.localeFailed": "无法加载{language}：{error}",
   "notice.gameOver": "游戏结束：公司已破产。请开始新游戏或读取存档。",
   "notice.autosaveBroken": "无法恢复自动存档（{reason}），已开始新游戏。",
   "notice.autosaveKept": "无法恢复自动存档（{reason}），已开始新游戏。旧的自动存档保留在存档位 {slot} 中。",

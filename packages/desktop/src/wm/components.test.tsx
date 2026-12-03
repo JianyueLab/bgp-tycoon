@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
+import { prerender } from "react-dom/static";
 import { App } from "../App.tsx";
 import { Settings } from "../apps/Settings.tsx";
 import { createClient, type Port } from "../rpc.ts";
@@ -62,13 +63,15 @@ test("settings shows current scale, font size and language", () => {
   expect(html).toContain('value="18"');
 });
 
-test("desktop applies settings as CSS variables and renders windows as labelled dialogs with all resize handles", () => {
+test("desktop applies settings as CSS variables and renders windows as labelled dialogs with all resize handles", async () => {
   const port: Port = { postMessage() {}, addEventListener() {} };
   let layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
   layout = wmReducer(layout, { type: "open", app: "saves", title: "Saves" });
-  const html = renderToString(
+  // `prerender` waits for the windows' apps, which load on demand.
+  const { prelude } = await prerender(
     <App client={createClient(port)} store={new MemorySaveStore()} initialLayout={layout} initialSettings={{ scale: 2, fontSize: 16, tourDone: true, confirmEndDay: true }} />,
   );
+  const html = await new Response(prelude).text();
   expect(html).toContain("--ui-scale:2");
   expect(html).toContain("--ui-font:16px");
   expect(html).toContain('role="dialog" aria-label="Settings"');
