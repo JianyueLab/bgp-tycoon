@@ -59,6 +59,6 @@ set protocols bgp group upstream-a neighbor 198.51.100.0
 - `then next-hop self` in any term of an internal group's export chain applies to every route that group exports.
 - `next policy`, `community set`, route-filter lists, aggregate and generated routes, OSPF export and IS-IS, MPLS, firewall filters and the rest of the system configuration are not supported. The CLI says so when you try them.
 - AS path regular expressions know AS numbers, `.` and `.*` only, matched against the whole path.
-- There is no `start shell`: `file edit` opens a file in the game's Editor instead. `save` writes `set` commands rather than the brace format, and `load` only reads set-format files (`load set FILE`); `load merge`, `load override` and `load set terminal` are not supported.
+- There is no `start shell`: `file edit` opens a file in the game's editor instead. `save` writes `set` commands rather than the brace format, and `load` only reads set-format files (`load set FILE`); `load merge`, `load override` and `load set terminal` are not supported.
 - There is no `insert`, `rename`, `annotate`, `deactivate` or shared/private configuration database: everyone edits one candidate.
 - Packet counters, timers and `Last Up/Dwn` are not modelled.

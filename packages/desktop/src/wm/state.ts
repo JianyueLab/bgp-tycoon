@@ -155,7 +155,7 @@ function isWin(v: unknown): v is Win {
   );
 }
 
-/** Parses a saved layout; anything malformed yields `initialWm`. */
+/** Parses a saved layout; anything malformed yields `initialWm`. Editor windows of older saves are dropped: `vi` now edits inside the Terminal. */
 export function parseLayout(text: string): WmState {
   let v: unknown;
   try {
@@ -164,7 +164,7 @@ export function parseLayout(text: string): WmState {
     return initialWm;
   }
   if (!isObj(v) || !Array.isArray(v.windows) || !v.windows.every(isWin) || !Number.isInteger(v.nextId)) return initialWm;
-  const windows = v.windows.map((w) => ({ ...w, w: Math.max(MIN_W, w.w), h: Math.max(MIN_H, w.h) }));
+  const windows = v.windows.filter((w) => w.app !== "editor").map((w) => ({ ...w, w: Math.max(MIN_W, w.w), h: Math.max(MIN_H, w.h) }));
   const ids = new Set(windows.map((w) => w.id));
   if (ids.size !== windows.length) return initialWm;
   const nextId = Math.max(v.nextId as number, ...windows.map((w) => w.id + 1));

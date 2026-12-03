@@ -60,7 +60,7 @@ export const uiShell = {
   "tour.mail.title": "Mail",
   "tour.mail.text": "The CTO, your suppliers, the datacenter and customers write here. Story mail says what to do next; in guided mode it has a Hint button with three levels.",
   "tour.terminal.title": "Terminal",
-  "tour.terminal.text": "Log in to your routers with ssh r1.city1. Tab completes, man shows manual pages, and vi opens a file in the Editor.",
+  "tour.terminal.text": "Log in to your routers with ssh r1.city1. Tab completes, man shows manual pages, and vi opens a file full-screen in the tab.",
   "tour.dcim.title": "DCIM",
   "tour.dcim.text": "The datacenter: racks, power feeds, optics and cables. Drag devices into racks and cables between ports.",
   "tour.endDay.title": "End day",

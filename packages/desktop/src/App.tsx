@@ -5,7 +5,6 @@ import { LocaleContext, translator, useT } from "./i18n.tsx";
 import { Browser } from "./apps/Browser.tsx";
 import { Catalogue } from "./apps/Catalogue.tsx";
 import { Dcim } from "./apps/Dcim.tsx";
-import { Editor } from "./apps/Editor.tsx";
 import { Finance } from "./apps/Finance.tsx";
 import { GameOver } from "./apps/GameOver.tsx";
 import { Mail } from "./apps/Mail.tsx";
@@ -17,7 +16,7 @@ import { Settings } from "./apps/Settings.tsx";
 import { Terminal } from "./apps/Terminal.tsx";
 import { Okr } from "./apps/Okr.tsx";
 import { Tickets } from "./apps/Tickets.tsx";
-import type { Client, Effect, MailView, View } from "./rpc.ts";
+import type { Client, MailView, View } from "./rpc.ts";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
 import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S } from "./settings.ts";
 import { Boot } from "./wm/Boot.tsx";
@@ -53,7 +52,6 @@ const DESKTOP_APPS: readonly Launched[] = ["terminal", "mail", "browser", "dcim"
 /** The manual page behind each window's Help button. */
 export const HELP_PAGES: Record<string, string> = {
   terminal: "app-terminal",
-  editor: "app-editor",
   mail: "app-mail",
   saves: "app-saves",
   settings: "app-settings",
@@ -142,7 +140,7 @@ export function App({
   const [locale, setLocale] = useState(initialLocale);
   const [notice, setNotice] = useState(initialNotice);
   const t = translator(locale);
-  /** Bumped by every load: windows remount, so no editor keeps a buffer or terminal a session from the old game. */
+  /** Bumped by every load: windows remount, so no terminal keeps a session or an open file from the old game. */
   const [loads, setLoads] = useState(0);
   /** The player closed the game-over screen to look around the bankrupt game. */
   const [lookAround, setLookAround] = useState(false);
@@ -193,17 +191,6 @@ export function App({
   const focusOrOpen = (match: (w: Win) => boolean, open: Extract<WmAction, { type: "open" }>) => {
     const existing = wm.windows.find(match);
     dispatch(existing ? { type: "focus", id: existing.id } : open);
-  };
-  const onEffect = (e: Effect) => {
-    if (e.kind !== "openEditor") return;
-    const host = view?.devices.find((d) => d.id === e.devId)?.hostname ?? e.devId;
-    focusOrOpen((w) => w.app === "editor" && w.props.devId === e.devId && w.props.path === e.path, {
-      type: "open",
-      app: "editor",
-      title: `${e.path} — ${host}`,
-      props: { devId: e.devId, path: e.path, readOnly: e.readOnly ? "1" : "" },
-      rect: { w: 640, h: 460 },
-    });
   };
   const openSaves = () => focusOrOpen((w) => w.app === "saves", { type: "open", app: "saves", title: "Saves", rect: { w: 440, h: 280 } });
   const openManual = (slug: string, anchor?: string) => {
@@ -272,14 +259,11 @@ export function App({
             client={client}
             devices={view?.devices ?? []}
             fontSize={settings.fontSize}
-            onEffect={onEffect}
             onClose={close}
             ssh={w.props.ssh}
             onSshUsed={() => dispatch({ type: "show", id: w.id, props: {} })}
           />
         );
-      case "editor":
-        return <Editor client={client} devId={w.props.devId ?? ""} path={w.props.path ?? ""} readOnly={w.props.readOnly === "1"} fontSize={settings.fontSize} onClose={close} />;
       case "mail":
         return (
           <Mail

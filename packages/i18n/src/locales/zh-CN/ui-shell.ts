@@ -60,7 +60,7 @@ export const uiShell = {
   "tour.mail.title": "邮件",
   "tour.mail.text": "CTO、供应商、数据中心和客户都会在这里给你写信。剧情邮件会告诉你下一步做什么；在引导模式下，邮件里还有一个分三级的“提示”按钮。",
   "tour.terminal.title": "终端",
-  "tour.terminal.text": "用 ssh r1.city1 登录你的路由器。Tab 自动补全，man 查看手册页，vi 会在编辑器中打开文件。",
+  "tour.terminal.text": "用 ssh r1.city1 登录你的路由器。Tab 自动补全，man 查看手册页，vi 会在当前标签页中全屏打开文件。",
   "tour.dcim.title": "DCIM",
   "tour.dcim.text": "数据中心：机柜、供电路、光模块和线缆。把设备拖进机柜，在端口之间拖出线缆。",
   "tour.endDay.title": "结束今天",

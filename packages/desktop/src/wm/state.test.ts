@@ -86,4 +86,11 @@ describe("window manager", () => {
     const stale = { ...s, focused: 99, nextId: 1 };
     expect(parseLayout(JSON.stringify(stale))).toMatchObject({ focused: 2, nextId: 3 });
   });
+  test("editor windows of older saves are dropped, and the focus moves to the top window left", () => {
+    const s = run(open("terminal"), { type: "open", app: "editor", title: "bird.conf — r1", props: { devId: "r1", path: "/etc/bird/bird.conf", readOnly: "" } });
+    const parsed = parseLayout(serializeLayout(s));
+    expect(parsed.windows.map((w) => w.app)).toEqual(["terminal"]);
+    expect(parsed.focused).toBe(1);
+    expect(parsed.nextId).toBe(3);
+  });
 });

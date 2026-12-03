@@ -34,8 +34,8 @@ export function translator(locale: Locale): Translator {
 
 export const useT = (): Translator => translator(useContext(LocaleContext));
 
-/** A window's title in the current locale: launcher apps by name, others (the editor's file — host) as stored. */
+/** A window's title in the current locale: apps with an `app.<app>` name by that name, others as stored. */
 export function windowTitle(t: Translator, w: { app: string; title: string }): string {
   const key = `app.${w.app}`;
-  return w.app !== "editor" && isMessageKey(key) ? t(key) : w.title;
+  return isMessageKey(key) ? t(key) : w.title;
 }
