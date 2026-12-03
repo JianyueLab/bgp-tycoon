@@ -18,7 +18,8 @@ import { Terminal } from "./apps/Terminal.tsx";
 import { Okr } from "./apps/Okr.tsx";
 import { Notes } from "./apps/Notes.tsx";
 import { Tickets } from "./apps/Tickets.tsx";
-import type { Client, MailView, View } from "./rpc.ts";
+import { Todo } from "./apps/Todo.tsx";
+import type { Client, MailView, TodoLink, View } from "./rpc.ts";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
 import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S } from "./settings.ts";
 import { Boot } from "./wm/Boot.tsx";
@@ -46,6 +47,7 @@ const LAUNCHER = [
   { app: "finance", title: "Finance", rect: { w: 820, h: 520 } },
   { app: "okr", title: "OKR", rect: { w: 680, h: 480 } },
   { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
+  { app: "todo", title: "Todo", rect: { w: 600, h: 460 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
   { app: "notes", title: "Notes", rect: { w: 640, h: 460 } },
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
@@ -54,7 +56,7 @@ const LAUNCHER = [
 type Launched = (typeof LAUNCHER)[number]["app"];
 
 /** Apps with a desktop icon: the ones a player opens daily; the rest are in Start → Apps. Icons fill columns top to bottom. */
-const DESKTOP_APPS: readonly Launched[] = ["terminal", "mail", "browser", "dcim", "monitor", "map", "finance", "tickets", "notes", "manual"];
+const DESKTOP_APPS: readonly Launched[] = ["terminal", "mail", "browser", "dcim", "monitor", "map", "finance", "tickets", "todo", "notes", "manual"];
 
 /** The manual page behind each window's Help button. */
 export const HELP_PAGES: Record<string, string> = {
@@ -69,6 +71,7 @@ export const HELP_PAGES: Record<string, string> = {
   browser: "app-browser",
   finance: "app-finance",
   tickets: "app-tickets",
+  todo: "app-todo",
   catalogue: "app-catalogue",
   notes: "app-notes",
   manual: "app-manual",
@@ -276,11 +279,18 @@ export function App({
     { id: "skip-days", label: t("menu.skipDays"), icon: "skipDays", title: t("menu.skipDaysTitle"), onSelect: () => void askAdvance("skipDays") },
   ];
   /** Shows launcher app `app` with `props` (a fresh `nav` makes it act on them again), opening it when needed. */
-  const showApp = (app: "dcim" | "monitor", props: Record<string, string>) => {
+  const showApp = (app: "dcim" | "monitor" | "mail", props: Record<string, string>) => {
     const l = LAUNCHER.find((x) => x.app === app)!;
     const existing = wm.windows.find((w) => w.app === app);
     const withNav = { ...props, nav: String(Date.now()) };
     dispatch(existing ? { type: "show", id: existing.id, props: withNav } : { type: "open", app, title: l.title, props: withNav, rect: l.rect });
+  };
+  const addTodo = (text: string, link: TodoLink) => client.todoAdd(text, link);
+  /** Opens what a todo links to: the message in Mail, the ticket, or the alert in Monitor. */
+  const openTodoLink = (link: TodoLink) => {
+    if (link.kind === "mail") showApp("mail", { mail: link.id });
+    else if (link.kind === "ticket") openTicket(link.id);
+    else showApp("monitor", { alert: link.id });
   };
 
   const body = (w: Win) => {
@@ -309,6 +319,9 @@ export function App({
               const to = resolveLink(href);
               if (to) openManual(to.slug, to.anchor ?? undefined);
             }}
+            onAddTodo={addTodo}
+            message={w.props.mail}
+            nav={w.props.nav}
           />
         );
       case "settings":
@@ -329,13 +342,13 @@ export function App({
       case "dcim":
         return <Dcim client={client} view={view} onHelp={openManual} focus={w.props.dev} nav={w.props.nav} />;
       case "monitor":
-        return <Monitor client={client} view={view} device={w.props.dev} nav={w.props.nav} />;
+        return <Monitor client={client} view={view} device={w.props.dev} alert={w.props.alert} nav={w.props.nav} onAddTodo={addTodo} />;
       case "browser":
         return <Browser client={client} view={view} url={w.props.url} />;
       case "finance":
         return <Finance client={client} view={view} />;
       case "tickets":
-        return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} />;
+        return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} onAddTodo={addTodo} />;
       case "catalogue":
         return <Catalogue client={client} view={view} />;
       case "notes":
@@ -352,6 +365,8 @@ export function App({
         );
       case "okr":
         return <Okr client={client} view={view} />;
+      case "todo":
+        return <Todo client={client} view={view} onOpen={openTodoLink} />;
       case "manual":
         return <Manual slug={w.props.slug ?? MANUAL_HOME} anchor={w.props.anchor || null} nav={w.props.nav ?? ""} />;
       default:
@@ -432,6 +447,7 @@ export function App({
         menu={menu}
         view={view}
         onAlert={() => openApp("monitor")}
+        onTodo={() => openApp("todo")}
         forceOpen={!booting && view && tour !== null && TOUR[tour]!.menu ? { sub: TOUR[tour]!.menu === "apps" ? "apps" : null } : null}
       />
     </div>

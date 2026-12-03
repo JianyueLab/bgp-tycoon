@@ -8,6 +8,7 @@ import type {
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
   Note,
+  SystemTodo, Todo, TodoLink, TodoView,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -18,6 +19,7 @@ export type {
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
   Note,
+  SystemTodo, Todo, TodoLink, TodoView,
 };
 
 export interface DeviceView {
@@ -56,6 +58,8 @@ export interface View {
   gameOver: boolean;
   /** Guided mode: story mail offers hints. */
   guided: boolean;
+  /** Open todos: the player's unchecked ones plus every system todo. */
+  openTodos: number;
 }
 
 export type Effect =
@@ -170,6 +174,15 @@ export interface GameApi {
   /** Replaces a page's title and text (saved with the game); throws when too long. */
   noteUpdate(id: string, title: string, body: string): Note;
   noteDelete(id: string): void;
+  /** Todo app: the player's todos and the system todos derived from the game now. */
+  todoView(): TodoView;
+  /** Adds a todo, optionally linked to a mail, ticket or alert; an open todo with the same link is returned instead. Throws for empty or too long text. */
+  todoAdd(text: string, link: TodoLink | null): Todo;
+  /** Checks, unchecks or rewords a todo. */
+  todoSet(id: string, patch: { text?: string; done?: boolean }): Todo;
+  /** Moves a todo to position `index` in the list. */
+  todoMove(id: string, index: number): void;
+  todoRemove(id: string): void;
 }
 
 export type Method = keyof GameApi;
@@ -181,6 +194,7 @@ export const MUTATING: readonly Method[] = [
   "quote", "acceptCounter", "sendLoa", "raiseSupplierTicket", "declineSideStory", "renew",
   "revealHint", "setGuided",
   "noteCreate", "noteUpdate", "noteDelete",
+  "todoAdd", "todoSet", "todoMove", "todoRemove",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -213,6 +227,7 @@ const METHODS: readonly Method[] = [
   "revealHint", "setGuided",
   "setLocale",
   "notesView", "noteCreate", "noteUpdate", "noteDelete",
+  "todoView", "todoAdd", "todoSet", "todoMove", "todoRemove",
 ];
 
 export function createClient(port: Port): Client {

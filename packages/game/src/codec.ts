@@ -8,6 +8,7 @@ import { OBJECTIVES } from "./okr/index.ts";
 import { TEMPLATE_BY_ID } from "./okr/templates.ts";
 import { HINT_IDS } from "./hints.ts";
 import { notesProblem } from "./notes/index.ts";
+import { todosProblem } from "./todo/index.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -59,7 +60,8 @@ export function decodeState(data: string): GameState {
     ixProblem(s.ix) ??
     faultsProblem(s.faults, s.business) ??
     sideProblem(s.side) ??
-    notesProblem(s.notes);
+    notesProblem(s.notes) ??
+    todosProblem(s.todos);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.

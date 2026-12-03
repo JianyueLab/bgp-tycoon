@@ -24,6 +24,7 @@ import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
 import { addIx, applyPort, emptyIx, ixFlows, ixMorning, ixView, requestPeering, type IxSpeed, type IxView } from "./ix/index.ts";
 import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } from "./notes/index.ts";
+import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -42,6 +43,8 @@ export interface GameView {
   gameOver: boolean;
   /** Guided mode: story mail offers hints (M4 Task 5). */
   guided: boolean;
+  /** Open todos: the player's unchecked ones plus every system todo (the tray's count). */
+  openTodos: number;
 }
 
 export type GameEffect =
@@ -135,6 +138,15 @@ export interface GameEngine extends RegistryFinanceApi {
   /** Replaces a page's title and text; throws when too long. */
   noteUpdate(id: string, title: string, body: string): Note;
   noteDelete(id: string): void;
+  /** The Todo app: the player's todos and the system todos derived from the game now. */
+  todoView(): TodoView;
+  /** Adds a todo, optionally linked to a mail, ticket or alert; an open todo with the same link is returned instead. */
+  todoAdd(text: string, link: TodoLink | null): Todo;
+  /** Checks, unchecks or rewords a todo. */
+  todoSet(id: string, patch: { text?: string; done?: boolean }): Todo;
+  /** Moves a todo to position `index` in the list. */
+  todoMove(id: string, index: number): void;
+  todoRemove(id: string): void;
 }
 
 /** What the Finance app shows. */
@@ -187,6 +199,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     faults: newFaults(seed),
     side: newSide(),
     notes: newNotes(),
+    todos: emptyTodos(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -205,6 +218,7 @@ function viewOf(s: GameState): GameView {
     alert: s.monitor.alerts.some((a) => a.state === "firing"),
     gameOver: s.finance.gameOver !== null,
     guided: s.guided.on,
+    openTodos: openTodos(s),
     unreadMail: s.mail.filter((m) => !m.read).length,
     devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
     mail: s.mail.map((m) => {
@@ -454,5 +468,10 @@ export function createGame(): GameEngine {
     setLocale(l) {
       locale = l;
     },
+    todoView: () => todoView(current()),
+    todoAdd: (text, link) => addTodo(current(), text, link),
+    todoSet: (id, patch) => setTodo(current(), id, patch),
+    todoMove: (id, index) => moveTodo(current(), id, index),
+    todoRemove: (id) => removeTodo(current(), id),
   };
 }

@@ -13,6 +13,7 @@ import type { IxState } from "./ix/types.ts";
 import type { FaultsState } from "./faults/types.ts";
 import type { SideState } from "./side/types.ts";
 import type { NotesState } from "./notes/index.ts";
+import type { TodoState } from "./todo/index.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -144,6 +145,8 @@ export interface GameState {
   side: SideState;
   /** M5 Notes app: the player's own pages of text. */
   notes: NotesState;
+  /** The player's own todos, in their order (the Todo app); system todos are derived, not saved. */
+  todos: TodoState;
 }
 
 export interface OrderLine {

@@ -11,7 +11,7 @@ import { initialWm, wmReducer } from "./state.ts";
 import { Taskbar } from "./Taskbar.tsx";
 import { isCloseShortcut } from "./Window.tsx";
 
-const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true };
+const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true, openTodos: 3 };
 
 test("the tray shows date, cash, the alert light and the guided-mode bulb; the Start button carries the company in its menu", () => {
   const html = renderToString(<Taskbar windows={[]} focused={null} onWindow={() => {}} menu={[{ id: "console", label: "Console", onSelect: () => {} }]} view={view} />);
@@ -19,6 +19,7 @@ test("the tray shows date, cash, the alert light and the guided-mode bulb; the S
   expect(html).toContain("-$1,234");
   expect(html).toContain("tray-alert on");
   expect(html).toContain('aria-label="Guided mode is on"');
+  expect(html).toMatch(/class="tray-todo"[^>]*aria-label="3 open todos"[^>]*>.*?<span>3<\/span>/);
   expect(html).toMatch(/class="start-btn"[^>]*aria-expanded="false"/);
   // Closed until pressed (or held open by the tour).
   expect(html).not.toContain("Console");
