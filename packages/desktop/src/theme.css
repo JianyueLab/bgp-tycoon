@@ -92,7 +92,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .fatal pre { white-space: pre-wrap; font: inherit; }
 .workspace { position: relative; flex: 1; overflow: hidden; zoom: var(--ui-scale, 1); }
 .desktop-icons {
-  position: absolute; inset: 0; z-index: 0; display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 76px);
+  position: absolute; inset: 0 auto 0 0; z-index: 0; display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 76px);
   grid-auto-columns: 84px; align-content: start; justify-content: start; gap: 4px 6px; padding: 8px;
 }
 .desktop-icon { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px; cursor: default; user-select: none; outline: none; }

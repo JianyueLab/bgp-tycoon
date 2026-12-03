@@ -4,13 +4,15 @@ import { useT } from "../i18n.tsx";
 /** How long the boot screen shows before the desktop. */
 export const BOOT_MS = 1500;
 
-/** "NetOS" in a 5-row pixel font: one string per row, `#` lit. */
+/** "NetOS" in a 7-row pixel font: one string per row, `#` lit. */
 const LOGO = [
-  "#   #       #      ###   ### ",
-  "##  #  ##  ###    #   # #    ",
-  "# # # #  #  #     #   #  ##  ",
-  "#  ## ####  #     #   #    # ",
-  "#   #  ###   ##    ###  ###  ",
+  "#   #       #      ###   #### ",
+  "##  #       #     #   # #     ",
+  "# # #  ###  ####  #   # #     ",
+  "# # # #   # #     #   #  ###  ",
+  "#  ## ##### #     #   #     # ",
+  "#   # #     #  #  #   #     # ",
+  "#   #  ###   ##    ###  ####  ",
 ];
 
 /** The start-up screen: pixel logo and a progress bar; any key or click skips it, reduced motion skips it at once. */

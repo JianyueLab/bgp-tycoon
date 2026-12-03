@@ -47,6 +47,9 @@ const LAUNCHER = [
 ] as const;
 type Launched = (typeof LAUNCHER)[number]["app"];
 
+/** Apps with a desktop icon: the ones a player opens daily; the rest are in Start → Apps. One column fits an 800px-high screen. */
+const DESKTOP_APPS: readonly Launched[] = ["terminal", "mail", "browser", "dcim", "monitor", "map", "finance", "tickets", "manual"];
+
 /** The manual page behind each window's Help button. */
 export const HELP_PAGES: Record<string, string> = {
   terminal: "app-terminal",
@@ -351,7 +354,7 @@ export function App({
       )}
       <main className="workspace">
         <DesktopIcons
-          icons={LAUNCHER.map(({ app }) => ({ app, label: t(`app.${app}`), ...(app === "mail" && { badge: view?.unreadMail ?? 0 }) }))}
+          icons={DESKTOP_APPS.map((app) => ({ app, label: t(`app.${app}`), ...(app === "mail" && { badge: view?.unreadMail ?? 0 }) }))}
           onOpen={(app) => openApp(app as Launched)}
         />
         {openOrder(wm.windows).map((w) => (

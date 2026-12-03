@@ -89,7 +89,8 @@ function StartMenu({
           }
         }}
         onClick={() => {
-          if (it.items) return onSub(sub === it.id ? null : it.id, true);
+          // Opens (hover may already have): a toggle would close what the pointer just opened.
+          if (it.items) return onSub(it.id, true);
           onClose(false);
           it.onSelect();
         }}

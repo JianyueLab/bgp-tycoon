@@ -438,7 +438,7 @@ test("desktop icons: a click selects, a double click or Enter opens, arrows move
   render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
   const icons = await waitFor(() => ui().getByRole("listbox", { name: "Desktop" }));
   const icon = (name: string) => within(icons).getByRole("option", { name: new RegExp(`^${name}`) });
-  expect(within(icons).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Terminal", "Mail 2 unread", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Catalogue", "Manual", "Settings"]);
+  expect(within(icons).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Terminal", "Mail 2 unread", "Browser", "DCIM", "Monitor", "Map", "Finance", "Tickets", "Manual"]);
   // One tab stop: the first icon until another is selected.
   expect(within(icons).getAllByRole("option").filter((o) => o.tabIndex === 0).map((o) => o.textContent)).toEqual(["Terminal"]);
   await act(async () => fireEvent.click(icon("DCIM")));
@@ -459,7 +459,7 @@ test("desktop icons: a click selects, a double click or Enter opens, arrows move
   // Terminal opens a new window each time; the others focus the open one.
   expect(ui().getAllByRole("dialog", { name: "Terminal" }).length).toBe(2);
   await act(async () => fireEvent.keyDown(icon("Terminal"), { key: "End" }));
-  expect(document.activeElement).toBe(icon("Settings"));
+  expect(document.activeElement).toBe(icon("Manual"));
   // Help → Manual opens the Manual on its home page.
   await pick("Help", "Manual");
   expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Getting started");

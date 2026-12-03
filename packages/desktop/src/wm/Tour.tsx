@@ -76,7 +76,9 @@ export function Tour({ step, onStep, onDone }: { step: number; onStep: (n: numbe
         ? box.top + BUBBLE_ROOM > viewH
           ? { bottom: Math.max(GAP, viewH - box.top - box.height), left: box.left + box.width + GAP }
           : { top: box.top, left: box.left + box.width + GAP }
-        : { top: box.top + box.height + GAP, left };
+        : box.top + box.height + GAP + BUBBLE_ROOM > viewH
+          ? { bottom: viewH - box.top + GAP, left }
+          : { top: box.top + box.height + GAP, left };
   return (
     <div className="tour" aria-live="polite">
       {box && <div className="tour-ring" style={{ top: box.top - 3, left: box.left - 3, width: box.width + 6, height: box.height + 6 }} />}
