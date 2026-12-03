@@ -121,8 +121,10 @@ test("supplier portal: port state, price list, and after a month its bill", asyn
   for (let i = 0; i < 28; i++) game.endDay();
   render(<Browser client={directClient(game)} view={game.view()} url={`https://portal.${UP.domain}/`} />);
   const site = await waitFor(() => ui().getByRole("article", { name: `${UP.name} (AS${UP.asn})` }));
-  await waitFor(() => expect(site.textContent).toContain("1000 Mbps, in service"));
-  expect(site.textContent).toContain("C-1: 600 Mbps commit, term ends day 336");
+  // The port state comes with the supplier list; contract and bill come from the finance view, which the portal
+  // loads only after it opens, so wait for those.
+  await waitFor(() => expect(site.textContent).toContain("C-1: 600 Mbps commit, term ends day 336"));
+  expect(site.textContent).toContain("1000 Mbps, in service");
   expect(site.textContent).toContain("B-1, $1,110, 95th 0 Mbps");
   await section("Price list");
   expect(rows(`${UP.name} price list`).map((r) => r.textContent)).toContain("Commit rate$1.85 per Mbps per month");
