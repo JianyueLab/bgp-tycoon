@@ -5,6 +5,7 @@ import { createClient, type Port } from "./rpc.ts";
 import { boot, openSaveStore } from "./save.ts";
 import { loadLocale, loadSettings, storeLocale, storeSettings, type Settings } from "./settings.ts";
 import { tx, type Locale } from "@bgp-tycoon/i18n";
+import { loadCatalogue } from "@bgp-tycoon/i18n/lazy";
 import "@xterm/xterm/css/xterm.css";
 import "./theme.css";
 
@@ -17,7 +18,9 @@ try {
   // `indexedDB` is missing in some private modes and embedded browsers.
   const { store, persistent } = openSaveStore(globalThis.indexedDB as IDBFactory | undefined);
   const persistSettings = (s: Settings) => storeSettings(localStorage, s);
-  const { layout, notice } = await boot(client, store, randomSeed());
+  const locale = loadLocale(localStorage, navigator.languages.length > 0 ? navigator.languages : [navigator.language]);
+  // The first render is in the player's language: its catalogue loads alongside the game.
+  const [{ layout, notice }] = await Promise.all([boot(client, store, randomSeed()), loadCatalogue(locale)]);
   const persistLocale = (l: Locale) => storeLocale(localStorage, l);
   const missing = tx("notice.noIndexedDb");
   const startNotice = persistent ? notice : notice ? tx("notice.joined", { a: notice, b: missing }) : missing;
@@ -30,7 +33,7 @@ try {
         initialSettings={loadSettings(localStorage)}
         initialNotice={startNotice}
         onSettingsChange={persistSettings}
-        initialLocale={loadLocale(localStorage, navigator.languages.length > 0 ? navigator.languages : [navigator.language])}
+        initialLocale={locale}
         onLocaleChange={persistLocale}
         boot
       />

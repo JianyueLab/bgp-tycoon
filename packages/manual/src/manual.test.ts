@@ -1,11 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { LOCALES } from "@bgp-tycoon/i18n";
 import { links, manPage, page, pages, pagesIn, parseHeading, parsePage, plainText, resolveLink, SECTIONS, search, shortHelp, topics, translated, type Page } from "./index.ts";
-import { GEN_FILE, generate } from "./gen.ts";
+import { GEN_DIR, generate } from "./gen.ts";
+import { loadManual } from "./lazy.ts";
 
-test("pages/<locale>/*.md and src/pages.gen.ts agree (run `bun run gen`)", () => {
-  expect(readFileSync(GEN_FILE, "utf8")).toBe(generate());
+test("pages/<locale>/*.md and src/pages/*.gen.ts agree (run `bun run gen`)", () => {
+  const files = generate();
+  expect(readdirSync(GEN_DIR).sort()).toEqual(Object.keys(files).sort());
+  for (const [name, content] of Object.entries(files)) expect(readFileSync(join(GEN_DIR, name), "utf8")).toBe(content);
+});
+
+test("a locale loaded on demand is the bundled manual of that locale", async () => {
+  for (const l of LOCALES) {
+    const manual = await loadManual(l);
+    expect(loadManual(l)).toBe(loadManual(l));
+    expect(manual.pages).toEqual(pagesIn(l));
+    expect(manual.translated).toEqual(translated(l));
+    expect(manual.search("bgp session").map((h) => h.page.slug)).toEqual(search("bgp session", l).map((h) => h.page.slug));
+  }
 });
 
 describe("structure", () => {

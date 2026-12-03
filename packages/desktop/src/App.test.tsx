@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { decodeState, encodeState } from "@bgp-tycoon/game";
 import { domainOf } from "@bgp-tycoon/game/names";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { App, Fatal, NEW_GAME_LAYOUT, SKIP_DAYS } from "./App.tsx";
 import { editorView } from "./apps/editor/Editor.tsx";
 import { AUTOSAVE, MemorySaveStore, saveSlot } from "./save.ts";
@@ -16,6 +17,13 @@ const TOURED = { ...DEFAULT_SETTINGS, tourDone: true };
 
 afterEach(cleanup);
 const ui = () => within(document.body);
+/** Waits until the Manual window shows page `title` (its code and pages load on first use). */
+const manualPage = (title: string) => waitFor(() => expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")?.textContent).toBe(title));
+/**
+ * Renders a desktop and waits for the apps of the windows it starts with. Apps load on demand, and one that suspends
+ * in a plain `render` (a synchronous act) is not retried when its code arrives unless something else re-renders.
+ */
+const show = (desktop: ReactElement) => act(async () => void render(desktop));
 
 const startButton = () => waitFor(() => ui().getByRole("button", { name: /^NetOS/ }));
 
@@ -56,7 +64,7 @@ test("the Start button, the Apps submenu and the Mail icon show the unread count
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });
-  const upstream = within(win).getByText(`Your transit port is ready (AS${UP.asn})`);
+  const upstream = await waitFor(() => within(win).getByText(`Your transit port is ready (AS${UP.asn})`));
   await act(async () => fireEvent.click(upstream));
   await waitFor(() => expect(badge()).toBe("1"));
   expect(client.calls.filter((c) => c.method === "readMail").map((c) => c.args[0])).toEqual(["m2"]);
@@ -128,15 +136,14 @@ test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual 
   const dcim = ui().getByRole("dialog", { name: "DCIM" });
   await waitFor(() => within(dcim).getByRole("group", { name: "Floor plan" }));
   await act(async () => fireEvent.click(within(dcim).getByRole("button", { name: "Help" })));
-  const manual = ui().getByRole("dialog", { name: "Manual" });
-  expect(manual.querySelector(".manual-page h1")!.textContent).toBe("DCIM");
+  await manualPage("DCIM");
   await launch("Monitor");
   const monitor = ui().getByRole("dialog", { name: "Monitor" });
   await waitFor(() => within(monitor).getByText("No alerts."));
   await act(async () => fireEvent.click(within(monitor).getByRole("button", { name: "Help" })));
   // The open Manual navigates instead of a second one opening.
   expect(ui().getAllByRole("dialog", { name: "Manual" }).length).toBe(1);
-  expect(manual.querySelector(".manual-page h1")!.textContent).toBe("Monitor");
+  await manualPage("Monitor");
   await launch("Catalogue");
   await waitFor(() => within(ui().getByRole("dialog", { name: "Catalogue" })).getByRole("table", { name: "Catalogue" }));
   // The alert light opens (or focuses) Monitor.
@@ -160,7 +167,7 @@ test("Notes opens from its desktop icon; a page typed in it is in the autosave a
   await waitFor(async () => expect(decodeState((await store.get(AUTOSAVE))!.data).notes.pages).toEqual([{ id: "n1", title: "Peering plan", body: "ask the IX for a 10G port", day: 1 }]));
   // Help opens the app's manual page.
   await act(async () => fireEvent.click(within(notes).getByRole("button", { name: "Help" })));
-  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Notes");
+  await manualPage("Notes");
   // Another game in the same worker, then the autosave back: the notebook follows the game.
   const saved = (await store.get(AUTOSAVE))!.data;
   game.newGame(2);
@@ -198,7 +205,7 @@ test("Map opens from the launcher; its device menu opens DCIM on the router, ssh
   await act(async () => fireEvent.click(within(monitor).getByRole("button", { name: "All devices" })));
   expect(within(monitor).queryByText(`Device: ${R1}`)).toBeNull();
   await act(async () => fireEvent.click(within(map).getByRole("button", { name: "Help" })));
-  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Map");
+  await manualPage("Map");
 });
 
 test("Browser and Finance open from the launcher; their Help buttons open their manual pages", async () => {
@@ -207,12 +214,12 @@ test("Browser and Finance open from the launcher; their Help buttons open their 
   const browser = ui().getByRole("dialog", { name: "Browser" });
   await waitFor(() => within(browser).getByRole("button", { name: "portal.rir.example" }));
   await act(async () => fireEvent.click(within(browser).getByRole("button", { name: "Help" })));
-  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Browser");
+  await manualPage("Browser");
   await launch("Finance");
   const finance = ui().getByRole("dialog", { name: "Finance" });
   await waitFor(() => within(finance).getByRole("table", { name: "Profit and loss" }));
   await act(async () => fireEvent.click(within(finance).getByRole("button", { name: "Help" })));
-  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Finance");
+  await manualPage("Finance");
 });
 
 test("bankruptcy shows the game-over screen; Look around closes it and leaves a banner; Load opens Saves", async () => {
@@ -235,14 +242,19 @@ test("bankruptcy shows the game-over screen; Look around closes it and leaves a 
   expect(ui().getByRole("dialog", { name: "Saves" })).toBeTruthy();
 });
 
-/** Runs `line` in the visible tab of the Terminal window `term`, typed the way the browser delivers it. */
+/** Runs `line` in the visible tab of the Terminal window `term` (once its code is in), typed the way the browser delivers it. */
 function shell(term: HTMLElement) {
-  return (line: string) =>
-    act(async () => {
-      const ta = term.querySelector<HTMLTextAreaElement>(".term-pane:not([hidden]) textarea")!;
+  return async (line: string) => {
+    const ta = await waitFor(() => {
+      const el = term.querySelector<HTMLTextAreaElement>(".term-pane:not([hidden]) textarea");
+      if (!el) throw new Error("no terminal yet");
+      return el;
+    });
+    await act(async () => {
       ta.dispatchEvent(new InputEvent("input", { data: line, inputType: "insertText", bubbles: true }));
       fireEvent.keyDown(ta, { key: "Enter", keyCode: 13 });
     });
+  };
 }
 
 test("vi in a terminal opens the file inside that terminal's tab, not in a window of its own", async () => {
@@ -269,11 +281,11 @@ test("focusing, minimising and restoring windows never moves or remounts them; t
     ["tickets", "Tickets"],
   ] as const)
     layout = wmReducer(layout, { type: "open", app, title });
-  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} />);
+  await show(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} />);
   const win = (name: string) => ui().getByRole("dialog", { name });
   const manual = win("Manual");
+  fireEvent.click(await waitFor(() => within(manual).getByRole("button", { name: "DCIM" })));
   const article = manual.querySelector<HTMLElement>(".manual-page")!;
-  fireEvent.click(within(manual).getByRole("button", { name: "DCIM" }));
   article.scrollTop = 300;
   const run = shell(win("Terminal"));
   await run(`ssh ${host(R1)}`);
@@ -339,7 +351,7 @@ test("End day and Skip days ask first, then advance the game; the autosave slot 
 
 test("Cancel, Escape and the close button keep the day; unsaved vi files are listed; Settings can turn the question off", async () => {
   const layout = wmReducer(initialWm, { type: "open", app: "terminal", title: "Terminal" });
-  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} />);
+  await show(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} />);
   const date = () => document.querySelector(".tray-date")?.textContent;
   await waitFor(() => expect(date()).toBe("Day 1"));
   const term = () => ui().getByRole("dialog", { name: "Terminal" });
@@ -377,7 +389,7 @@ test("loading a slot reopens its windows on the loaded game, even where window i
   const saved = game.readFile(R1, path)!;
   await saveSlot(client, store, "old", layout, DEFAULT_SETTINGS);
   game.writeFile(R1, path, "# changed after the save\n");
-  render(<App client={client} store={store} initialLayout={layout} />);
+  await show(<App client={client} store={store} initialLayout={layout} />);
   const term = () => ui().getByRole("dialog", { name: "Terminal" });
   const editorText = () => editorView(term())?.state.doc.toString();
   await shell(term())(`ssh ${host(R1)}`);
@@ -471,7 +483,7 @@ test("the first-run tour walks the Start button, Apps, Mail, Terminal, DCIM, des
 
 test("guided mode: story mail has a Hint button with three levels; manual links open the Manual; Help turns it off", async () => {
   const game = testGame();
-  render(<App client={directClient(game)} store={new MemorySaveStore()} initialSettings={TOURED} initialLayout={NEW_GAME_LAYOUT} />);
+  await show(<App client={directClient(game)} store={new MemorySaveStore()} initialSettings={TOURED} initialLayout={NEW_GAME_LAYOUT} />);
   const mail = await waitFor(() => ui().getByRole("dialog", { name: "Mail" }));
   await act(async () => fireEvent.click(await waitFor(() => within(mail).getByText(/^Welcome to /))));
   const hint = () => within(mail).getByRole("region", { name: "Hint" });
@@ -508,7 +520,7 @@ test("OKR opens from the launcher and its Help button opens its manual page", as
 test("Settings switches the language at once and reports it; the page language follows", async () => {
   const changes: string[] = [];
   const layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
-  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} initialLocale="en" onLocaleChange={(l) => void changes.push(l)} />);
+  await show(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} initialLocale="en" onLocaleChange={(l) => void changes.push(l)} />);
   const select = await waitFor(() => ui().getByRole("combobox", { name: "Language" }) as HTMLSelectElement);
   expect([...select.options].map((o) => o.textContent)).toEqual(["English", "简体中文", "繁體中文", "日本語"]);
   await act(async () => fireEvent.change(select, { target: { value: "ja" } }));
@@ -544,7 +556,7 @@ test("desktop icons: a click selects, a double click or Enter opens, arrows move
   expect(document.activeElement).toBe(icon("Manual"));
   // Help → Manual opens the Manual on its home page.
   await pick("Help", "Manual");
-  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Getting started");
+  await manualPage("Getting started");
 });
 
 test("desktop icons at 800px: two columns above the taskbar, and an app opened from them opens right of both", async () => {

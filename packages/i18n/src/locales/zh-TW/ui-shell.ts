@@ -105,6 +105,7 @@ export const uiShell: Partial<Messages> = {
   "notice.ok": "確定",
   "notice.confirmNewGame": "要開始新遊戲嗎？目前的遊戲若沒有存在存檔欄位中就會遺失；存檔欄位會保留。你的公司名稱：",
   "notice.newGameFailed": "無法開始新遊戲：{error}",
+  "notice.localeFailed": "無法載入{language}：{error}",
   "notice.gameOver": "遊戲結束：公司破產了。請開始新遊戲或讀取存檔。",
   "notice.autosaveBroken": "無法還原自動存檔（{reason}），因此已開始新遊戲。",
   "notice.autosaveKept": "無法還原自動存檔（{reason}），因此已開始新遊戲。舊的自動存檔保留在欄位 {slot}。",

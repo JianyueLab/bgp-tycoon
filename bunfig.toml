@@ -1,3 +1,4 @@
 [test]
 # happy-dom must be installed before react-dom loads: react-dom checks for `input` event support once, at load.
-preload = ["./packages/desktop/src/test/dom.ts"]
+# Tests render every locale, so every i18n catalogue is added up front (the desktop loads them on demand).
+preload = ["./packages/desktop/src/test/dom.ts", "./packages/i18n/src/all.ts"]

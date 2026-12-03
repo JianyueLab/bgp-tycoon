@@ -103,6 +103,7 @@ export const uiShell = {
   "notice.ok": "OK",
   "notice.confirmNewGame": "Start a new game? The current game is lost unless it is in a save slot; save slots are kept. Your company's name:",
   "notice.newGameFailed": "New game failed: {error}",
+  "notice.localeFailed": "Could not load {language}: {error}",
   "notice.gameOver": "Game over: the company is bankrupt. Start a new game or load a save.",
   "notice.autosaveBroken": "The autosave could not be restored ({reason}), so a new game has started.",
   "notice.autosaveKept": "The autosave could not be restored ({reason}), so a new game has started. The old autosave is kept in slot {slot}.",

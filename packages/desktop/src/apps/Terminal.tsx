@@ -1,10 +1,12 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm } from "@xterm/xterm";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n.tsx";
 import type { Client, DeviceView } from "../rpc.ts";
-import { Editor, editorView } from "./editor/Editor.tsx";
 import { LOCAL_TITLE, TermSession, type EditRequest } from "./terminal/session.ts";
+
+/** The editor, and CodeMirror with it, loads with the first `vi`. */
+const Editor = lazy(() => import("./editor/Editor.tsx").then((m) => ({ default: m.Editor })));
 
 /** Same stack as `--font-pixel` in theme.css; xterm needs it as a string. */
 export const TERM_FONT = 'Monaco, Menlo, "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace';
@@ -109,7 +111,6 @@ interface Editing {
 }
 
 function TermPane({ visible, client, devices, fontSize, onTitle, onExit, ssh, onSshUsed }: PaneProps) {
-  const pane = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const term = useRef<{ xterm: XTerm; fit: () => void } | null>(null);
   const [prefix] = useState(() => `t${++sessionPrefixes}`);
@@ -169,14 +170,10 @@ function TermPane({ visible, client, devices, fontSize, onTitle, onExit, ssh, on
     t.fit();
   }, [fontSize]);
 
-  // The visible pane takes the keyboard: its editor while one is open, else the shell, refitted after a resize
-  // while it was hidden.
+  // The visible pane takes the keyboard: its editor while one is open (the editor takes it itself), else the shell,
+  // refitted after a resize while it was hidden.
   useEffect(() => {
-    if (!visible || !term.current) return;
-    if (editing) {
-      editorView(pane.current!)?.focus();
-      return;
-    }
+    if (!visible || !term.current || editing) return;
     term.current.fit();
     term.current.xterm.focus();
   }, [visible, editing]);
@@ -186,17 +183,20 @@ function TermPane({ visible, client, devices, fontSize, onTitle, onExit, ssh, on
     setEditing(null);
   };
   return (
-    <div className="term-pane" ref={pane} hidden={!visible}>
+    <div className="term-pane" hidden={!visible}>
       <div className="term-screen" ref={el} hidden={editing !== null} />
       {editing && (
-        <Editor
-          client={client}
-          devId={editing.file.devId}
-          path={editing.file.path}
-          readOnly={editing.file.readOnly}
-          fontSize={fontSize}
-          onClose={closeEditor}
-        />
+        <Suspense fallback={null}>
+          <Editor
+            client={client}
+            devId={editing.file.devId}
+            path={editing.file.path}
+            readOnly={editing.file.readOnly}
+            fontSize={fontSize}
+            active={visible}
+            onClose={closeEditor}
+          />
+        </Suspense>
       )}
     </div>
   );

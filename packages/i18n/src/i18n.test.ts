@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { formatNodes, parse, placeholders } from "./format.ts";
-import { CATALOGUES, detectLocale, en, english, errorMessage, formatMoney, isText, LOCALES, t, template, TextError, tx, type MessageKey } from "./index.ts";
+import { CATALOGUES } from "./all.ts";
+import { detectLocale, en, english, errorMessage, formatMoney, isText, LOCALES, t, template, TextError, tx, type MessageKey } from "./index.ts";
 
 const plain = {
   locale: "en",
@@ -43,6 +44,22 @@ test("translations use known keys and the en placeholders", () => {
 test("a missing translation falls back to en", () => {
   for (const locale of LOCALES) if (!CATALOGUES[locale]["common.day"]) expect(template(locale, "common.day")).toBe(en["common.day"]);
   expect(t("en", "common.day", { day: 12 })).toBe("Day 12");
+});
+
+test("only en is built in; another catalogue renders once loaded", () => {
+  // A fresh process: the test preload adds every catalogue to this one.
+  const script = `
+    import { hasCatalogue, t } from "./index.ts";
+    import { loadCatalogue } from "./lazy.ts";
+    const before = [hasCatalogue("ja"), t("ja", "settings.language")];
+    const load = loadCatalogue("ja");
+    if (loadCatalogue("ja") !== load) throw new Error("two loads");
+    await load;
+    console.log(JSON.stringify([...before, hasCatalogue("ja"), t("ja", "settings.language"), hasCatalogue("zh-CN")]));
+  `;
+  const run = Bun.spawnSync([process.execPath, "--eval", script], { cwd: import.meta.dir });
+  expect(run.stderr.toString()).toBe("");
+  expect(JSON.parse(run.stdout.toString())).toEqual([false, en["settings.language"], true, CATALOGUES.ja["settings.language"], false]);
 });
 
 test("Text: nested params render, and validation rejects unknown keys and bad params", () => {

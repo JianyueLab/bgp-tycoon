@@ -1,27 +1,12 @@
 import { DEFAULT_COMPANY } from "@bgp-tycoon/game/names";
-import type { Locale, Text } from "@bgp-tycoon/i18n";
-import { resolveLink } from "@bgp-tycoon/manual";
+import { hasCatalogue, LOCALE_NAMES, type Locale, type Text } from "@bgp-tycoon/i18n";
+import { loadCatalogue } from "@bgp-tycoon/i18n/lazy";
+import { MANUAL_HOME, resolveLink } from "@bgp-tycoon/manual/core";
 import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import { LocaleContext, translator, useT } from "./i18n.tsx";
-import { Browser } from "./apps/Browser.tsx";
-import { Catalogue } from "./apps/Catalogue.tsx";
-import { Calendar } from "./apps/Calendar.tsx";
-import { Dcim } from "./apps/Dcim.tsx";
-import { Finance } from "./apps/Finance.tsx";
 import { GameOver } from "./apps/GameOver.tsx";
-import { Mail } from "./apps/Mail.tsx";
-import { Manual, MANUAL_HOME } from "./apps/Manual.tsx";
-import { MapApp } from "./apps/Map.tsx";
-import { Monitor } from "./apps/Monitor.tsx";
-import { Saves } from "./apps/Saves.tsx";
-import { Settings } from "./apps/Settings.tsx";
-import { Terminal } from "./apps/Terminal.tsx";
-import { Okr } from "./apps/Okr.tsx";
-import { Notes } from "./apps/Notes.tsx";
-import { Tickets } from "./apps/Tickets.tsx";
-import { Todo } from "./apps/Todo.tsx";
+import { AppSlot, Browser, Calendar, Catalogue, Dcim, Finance, Ipam, Mail, Manual, MapApp, Monitor, Notes, Okr, Saves, Settings, Terminal, Tickets, Todo } from "./apps/lazy.tsx";
 import type { Client, MailView, TodoLink, View } from "./rpc.ts";
-import { Ipam } from "./apps/Ipam.tsx";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
 import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, slotSettings, type Settings as S } from "./settings.ts";
 import { Boot } from "./wm/Boot.tsx";
@@ -31,7 +16,7 @@ import { Taskbar, type MenuItem } from "./wm/Taskbar.tsx";
 import { Tour, TOUR } from "./wm/Tour.tsx";
 import { isCloseShortcut, Window } from "./wm/Window.tsx";
 import { Confirm } from "./wm/Confirm.tsx";
-import { unsavedFiles } from "./apps/editor/Editor.tsx";
+import { unsavedFiles } from "./apps/editor/unsaved.ts";
 
 /** Most days one Skip days ends; it stops earlier on new mail or a critical alert. */
 export const SKIP_DAYS = 30;
@@ -125,7 +110,7 @@ export function App({
   store: SaveStore;
   initialLayout?: WmState;
   initialSettings?: S;
-  /** The desktop's language; kept apart from `settings`, which save slots carry. */
+  /** The desktop's language, its catalogue already loaded; kept apart from `settings`, which save slots carry. */
   initialLocale?: Locale;
   onLocaleChange?: (l: Locale) => void;
   /** Shown in a banner until dismissed, e.g. that the autosave could not be restored. */
@@ -162,6 +147,17 @@ export function App({
   const [locale, setLocale] = useState(initialLocale);
   const [notice, setNotice] = useState(initialNotice);
   const t = translator(locale);
+  /** The language picked last: a catalogue that arrives after the player picked another is not applied. */
+  const picked = useRef(initialLocale);
+  /** Switches the language, loading its catalogue first (only `en` is bundled). */
+  const changeLocale = (l: Locale) => {
+    picked.current = l;
+    if (hasCatalogue(l)) return setLocale(l);
+    void loadCatalogue(l).then(
+      () => picked.current === l && setLocale(l),
+      (e: unknown) => setNotice({ key: "notice.localeFailed", params: { language: LOCALE_NAMES[l], error: e instanceof Error ? e.message : String(e) } }),
+    );
+  };
   /** Bumped by every load: windows remount, so no terminal keeps a session or an open file from the old game. */
   const [loads, setLoads] = useState(0);
   /** The player closed the game-over screen to look around the bankrupt game. */
@@ -335,7 +331,7 @@ export function App({
           />
         );
       case "settings":
-        return <Settings settings={settings} onChange={(s) => setSettings(normalizeSettings(s))} locale={locale} onLocale={setLocale} />;
+        return <Settings settings={settings} onChange={(s) => setSettings(normalizeSettings(s))} locale={locale} onLocale={changeLocale} />;
       case "saves":
         return (
           <Saves
@@ -415,7 +411,7 @@ export function App({
             scale={settings.scale}
             onHelp={HELP_PAGES[w.app] ? () => openManual(HELP_PAGES[w.app]!) : undefined}
           >
-            {body(w)}
+            <AppSlot>{body(w)}</AppSlot>
           </Window>
         ))}
       </main>

@@ -10,6 +10,7 @@ import { useT } from "../../i18n.tsx";
 import type { Client } from "../../rpc.ts";
 import { languageFor } from "./languages.ts";
 import { viTheme } from "./theme.ts";
+import { unsaved } from "./unsaved.ts";
 
 interface Actions {
   /** Writes the buffer; false when it was not written (read-only, error). */
@@ -64,6 +65,8 @@ interface Props {
   fontSize: number;
   /** Vim key bindings when the file opens; on by default, since the player typed `vi`. */
   vim?: boolean;
+  /** The editor's terminal tab is the visible one: showing the tab again gives the editor the keyboard. */
+  active?: boolean;
   /** The player quit: the terminal shows the shell again. */
   onClose: () => void;
 }
@@ -81,10 +84,6 @@ interface ModeChange {
   subMode?: string;
 }
 
-/** Files with unsaved changes in an open editor, as `devId:path`; End day lists them before the day ends. */
-const unsaved = new Map<object, string>();
-export const unsavedFiles = (): string[] => [...unsaved.values()];
-
 /** The buffer vim shows for a file: its lines, without the empty one after the final newline. */
 export const bufferOf = (content: string): Text => Text.of((content.endsWith("\n") ? content.slice(0, -1) : content).split("\n"));
 
@@ -98,7 +97,7 @@ export function fileSize(text: string): string {
  * Full-screen editor on one device file inside a terminal tab, saved back through `writeFile`: CodeMirror with the
  * file's highlighting, a status line (file, mode, modified flag, key hints, buttons) and a message line below it.
  */
-export function Editor({ client, devId, path, readOnly, fontSize, vim: vimAtStart = true, onClose }: Props) {
+export function Editor({ client, devId, path, readOnly, fontSize, vim: vimAtStart = true, active = true, onClose }: Props) {
   const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -225,6 +224,11 @@ export function Editor({ client, devId, path, readOnly, fontSize, vim: vimAtStar
     };
     // One editor per file; `vi` mounts a new one for another file.
   }, [client, devId, path, readOnly, compartments]);
+
+  // On mount the file is still loading; the load focuses the editor itself.
+  useEffect(() => {
+    if (active) view.current?.focus();
+  }, [active]);
 
   const toggleVim = () => {
     const on = !vimOn;

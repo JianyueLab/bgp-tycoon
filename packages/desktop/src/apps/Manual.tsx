@@ -1,10 +1,9 @@
 import type { MessageKey } from "@bgp-tycoon/i18n";
-import { page, pagesIn, resolveLink, search, SECTIONS, type Section } from "@bgp-tycoon/manual";
-import { useEffect, useRef, useState } from "react";
+import { MANUAL_HOME, resolveLink, SECTIONS, type Section } from "@bgp-tycoon/manual/core";
+import { loadManual } from "@bgp-tycoon/manual/lazy";
+import { use, useDeferredValue, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n.tsx";
 import { Inline, Markdown } from "./manual/markdown.tsx";
-
-export const MANUAL_HOME = "getting-started";
 
 const SECTION_TEXT: Record<Section, MessageKey> = {
   "Getting started": "manualApp.section.gettingStarted",
@@ -30,11 +29,13 @@ interface At {
  */
 export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?: string; anchor?: string | null; nav?: string }) {
   const t = useT();
+  // A locale's pages load on first use; after a language switch the old ones stay up until the new ones are in.
+  const manual = use(loadManual(useDeferredValue(t.locale)));
   const [at, setAt] = useState<At>({ slug, anchor });
   const [back, setBack] = useState<At[]>([]);
   const [query, setQuery] = useState("");
   const article = useRef<HTMLElement>(null);
-  const current = page(at.slug, t.locale);
+  const current = manual.page(at.slug);
 
   const go = (to: At) => {
     if (to.slug === at.slug && to.anchor === at.anchor) return;
@@ -63,7 +64,7 @@ export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?:
     setAt(prev);
   };
   const pick = (s: string) => go({ slug: s, anchor: null });
-  const hits = query.trim() ? search(query, t.locale) : null;
+  const hits = query.trim() ? manual.search(query) : null;
 
   return (
     <div className="manual">
@@ -97,7 +98,7 @@ export function Manual({ slug = MANUAL_HOME, anchor = null, nav = "" }: { slug?:
               <section key={section}>
                 <h3>{t(SECTION_TEXT[section])}</h3>
                 <ul>
-                  {pagesIn(t.locale)
+                  {manual.pages
                     .filter((p) => p.section === section)
                     .map((p) => (
                       <li key={p.slug}>

@@ -119,7 +119,7 @@ DCIM：
 
 # {dev}：/etc/bird/bird.conf に追加
 {bird}`,
-  "hint.snippet.ix-bilateral": `ブラウザ：{site} → メンバー → Peering を申し込む
+  "hint.snippet.ix-bilateral": `ブラウザ：{site} → メンバー → 申し込む
 {members, lines}
 
 # {dev}：各会員が承諾したら /etc/bird/bird.conf に追加

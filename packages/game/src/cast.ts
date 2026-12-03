@@ -87,9 +87,12 @@ export const byCast = (s: GameState, id: CastId, body: Text): { from: Text; body
 
 export type Mailbox = "noc" | "provisioning" | "billing" | "peering" | "orders" | "board";
 
+/** A mailbox's display name in the From header. The sending company sets it, so it stays English in every locale. */
+const MAILBOX_NAMES: Record<Mailbox, string> = { noc: "NOC", provisioning: "Provisioning", billing: "Billing", peering: "Peering", orders: "Orders", board: "Board of Directors" };
+
 /** A team mailbox of an organisation (no named person) as a sender line. */
 export const teamFrom = (org: { name: string; domain: string }, box: Mailbox): Text =>
-  tx("sender.team", { org: org.name, team: tx(`cast.team.${box}` as MessageKey), address: `${box}@${org.domain}` });
+  tx("sender.team", { org: org.name, team: MAILBOX_NAMES[box], address: `${box}@${org.domain}` });
 
 /** A team mailbox's mail: sender line and body signed by the team. */
 export function byTeam(org: { name: string; domain: string }, box: Mailbox, body: Text): { from: Text; body: Text } {

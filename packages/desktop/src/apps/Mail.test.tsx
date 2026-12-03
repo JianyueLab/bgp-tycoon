@@ -1,6 +1,6 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { english, tx } from "@bgp-tycoon/i18n";
 import { HINT_IDS, newState, storyHint } from "@bgp-tycoon/game";
 import { page, resolveLink } from "@bgp-tycoon/manual";
@@ -100,13 +100,16 @@ test("every story hint's manual link resolves to a page and heading", () => {
   expect(bad).toEqual([]);
 });
 
-test("MailHint shows the revealed levels and offers the next one", () => {
+test("MailHint shows the revealed levels and offers the next one", async () => {
   const reveals: number[] = [];
   const opened: string[] = [];
   const { rerender } = render(<MailHint hint={{ id: "x", level: 0 }} onReveal={() => reveals.push(1)} onManual={(h) => opened.push(h)} />);
   fireEvent.click(ui().getByRole("button", { name: "Hint: approach" }));
   expect(reveals).toHaveLength(1);
-  rerender(<MailHint hint={{ id: "x", level: 2, approach: tx("common.verbatim", { text: "Do it." }), manual: ["ospf.md#stub-interfaces"] }} onReveal={() => reveals.push(1)} onManual={(h) => opened.push(h)} />);
+  // Link titles come from the manual, loaded on first use: an awaited act waits for it.
+  await act(async () =>
+    rerender(<MailHint hint={{ id: "x", level: 2, approach: tx("common.verbatim", { text: "Do it." }), manual: ["ospf.md#stub-interfaces"] }} onReveal={() => reveals.push(1)} onManual={(h) => opened.push(h)} />),
+  );
   expect(ui().getByText("Do it.")).toBeTruthy();
   fireEvent.click(ui().getByRole("button", { name: "OSPF › Stub interfaces" }));
   expect(opened).toEqual(["ospf.md#stub-interfaces"]);
