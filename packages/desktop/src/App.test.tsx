@@ -254,7 +254,7 @@ test("vi in a terminal opens the file inside that terminal's tab, not in a windo
   await run(`ssh ${host(R1)}`);
   await run("vi /etc/bird/bird.conf");
   const view = await waitFor(() => editorView(term)!);
-  expect(view.state.doc.toString()).toBe(game.readFile(R1, "/etc/bird/bird.conf")!);
+  expect(view.state.doc.toString()).toBe(game.readFile(R1, "/etc/bird/bird.conf")!.replace(/\n$/, ""));
   expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Terminal"]);
   expect(term.querySelector(".vi-flags")!.textContent).toBe("BIRD");
 });
@@ -382,7 +382,7 @@ test("loading a slot reopens its windows on the loaded game, even where window i
   const editorText = () => editorView(term())?.state.doc.toString();
   await shell(term())(`ssh ${host(R1)}`);
   await shell(term())(`vi ${path}`);
-  await waitFor(() => expect(editorText()).toBe("# changed after the save\n"));
+  await waitFor(() => expect(editorText()).toBe("# changed after the save"));
   await pick("Saves");
   const saves = ui().getByRole("dialog", { name: "Saves" });
   await act(async () => fireEvent.click(await waitFor(() => within(saves).getByRole("button", { name: "Load" }))));
@@ -391,7 +391,7 @@ test("loading a slot reopens its windows on the loaded game, even where window i
   await waitFor(() => expect(ui().getByRole("tab").textContent).toBe("workstation"));
   await shell(term())(`ssh ${host(R1)}`);
   await shell(term())(`vi ${path}`);
-  await waitFor(() => expect(editorText()).toBe(saved));
+  await waitFor(() => expect(editorText()).toBe(saved.replace(/\n$/, "")));
 });
 
 test("New game asks first, then clears the autosave and starts over on the inbox", async () => {

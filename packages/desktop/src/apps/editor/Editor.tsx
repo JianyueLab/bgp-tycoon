@@ -85,6 +85,15 @@ interface ModeChange {
 const unsaved = new Map<object, string>();
 export const unsavedFiles = (): string[] => [...unsaved.values()];
 
+/** The buffer vim shows for a file: its lines, without the empty one after the final newline. */
+export const bufferOf = (content: string): Text => Text.of((content.endsWith("\n") ? content.slice(0, -1) : content).split("\n"));
+
+/** vim's size message for file text: `6L, 120B` (bytes in UTF-8, a last line without a newline still counted). */
+export function fileSize(text: string): string {
+  const lines = text.split("\n").length - (text === "" || text.endsWith("\n") ? 1 : 0);
+  return `${lines}L, ${new TextEncoder().encode(text).length}B`;
+}
+
 /**
  * Full-screen editor on one device file inside a terminal tab, saved back through `writeFile`: CodeMirror with the
  * file's highlighting, a status line (file, mode, modified flag, key hints, buttons) and a message line below it.
@@ -118,15 +127,17 @@ export function Editor({ client, devId, path, readOnly, fontSize, vim: vimAtStar
       return false;
     }
     const doc = v.state.doc;
+    // Like vim's 'fixeol': every line, the last included, ends in a newline.
+    const text = doc.length === 0 && doc.lines === 1 ? "" : `${doc.toString()}\n`;
     try {
-      await client.writeFile(devId, path, doc.toString());
+      await client.writeFile(devId, path, text);
     } catch (e) {
       setMessage({ kind: "error", text: `"${path}" not written: ${e instanceof Error ? e.message : String(e)}` });
       return false;
     }
     saved.current = doc;
     setDirty(!v.state.doc.eq(doc));
-    setMessage({ kind: "info", text: `"${path}" ${doc.lines}L, ${doc.length}B written` });
+    setMessage({ kind: "info", text: `"${path}" ${fileSize(text)} written` });
     if (diffOn) v.dispatch({ effects: compartments.diff.reconfigure(diffExtension()) });
     return true;
   };
@@ -164,7 +175,7 @@ export function Editor({ client, devId, path, readOnly, fontSize, vim: vimAtStar
     void client.readFile(devId, path).then(
       (content) => {
         if (cancelled) return;
-        saved.current = Text.of((content ?? "").split("\n"));
+        saved.current = bufferOf(content ?? "");
         const v = new EditorView({
           parent: host.current!,
           state: EditorState.create({
@@ -201,7 +212,7 @@ export function Editor({ client, devId, path, readOnly, fontSize, vim: vimAtStar
         });
         view.current = v;
         if (vimAtStart) watchMode(v);
-        const size = content === null ? "[New]" : `${saved.current.lines}L, ${saved.current.length}B`;
+        const size = content === null ? "[New]" : `${content !== "" && !content.endsWith("\n") ? "[noeol] " : ""}${fileSize(content)}`;
         setMessage({ kind: "info", text: `"${path}"${readOnly ? " [readonly]" : ""} ${size}` });
         v.focus();
       },

@@ -40,9 +40,11 @@ const button = (name: string) => ui().getByRole("button", { name });
 
 test("opens the file with its language and the settings font size, in vim mode, with a status line", async () => {
   const { view, container, text } = await open("/etc/bird/bird.conf");
-  expect(view.state.doc.toString()).toBe(testGame().readFile(R1, "/etc/bird/bird.conf")!);
+  const file = testGame().readFile(R1, "/etc/bird/bird.conf")!;
+  // vim shows the file's lines: no empty line after the final newline, and the status counts the same.
+  expect(view.state.doc.toString()).toBe(file.replace(/\n$/, ""));
   expect(container.querySelector<HTMLElement>(".vi")!.style.fontSize).toBe("16px");
-  expect(status()).toContain('"/etc/bird/bird.conf" 8L');
+  expect(status()).toBe(`"/etc/bird/bird.conf" ${file.split("\n").length - 1}L, ${file.length}B`);
   expect(text("vi-file")).toBe('"/etc/bird/bird.conf"');
   expect(text("vi-flags")).toBe("BIRD");
   expect(getCM(view)).not.toBeNull();
@@ -56,15 +58,37 @@ test("opens the file with its language and the settings font size, in vim mode, 
   expect(status()).toBe('"/etc/systemd/network/20-eth2.network" [New]');
 });
 
+test("line and byte counts match vim: a final newline is no extra line, a missing one is [noeol] and added on save", async () => {
+  const six = "1\n2\n3\n4\n5\n6\n";
+  let r = await open("/etc/six", { files: { "/etc/six": six } });
+  expect(r.view.state.doc.lines).toBe(6);
+  expect(status()).toBe('"/etc/six" 6L, 12B');
+  await act(async () => Vim.handleEx(vimOf(r.view), "w"));
+  await waitFor(() => expect(status()).toBe('"/etc/six" 6L, 12B written'));
+  expect(r.game.readFile(R1, "/etc/six")).toBe(six);
+  cleanup();
+  r = await open("/etc/noeol", { files: { "/etc/noeol": "a\nb" } });
+  expect(status()).toBe('"/etc/noeol" [noeol] 2L, 3B');
+  await act(async () => Vim.handleEx(vimOf(r.view), "w"));
+  await waitFor(() => expect(r.game.readFile(R1, "/etc/noeol")).toBe("a\nb\n"));
+  expect(status()).toBe('"/etc/noeol" 2L, 4B written');
+  cleanup();
+  r = await open("/etc/empty", { files: { "/etc/empty": "" } });
+  expect(status()).toBe('"/etc/empty" 0L, 0B');
+  await act(async () => Vim.handleEx(vimOf(r.view), "w"));
+  await waitFor(() => expect(status()).toBe('"/etc/empty" 0L, 0B written'));
+  expect(r.game.readFile(R1, "/etc/empty")).toBe("");
+});
+
 test("Save button and Ctrl/Cmd-S write back through RPC", async () => {
   const { view, game, client, edit, text } = await open("/etc/hostname", { vim: false });
-  await edit("extra\n");
+  await edit("\nextra");
   expect(text("vi-flags")).toBe("Text · modified");
   await act(async () => fireEvent.click(button("Save")));
   await waitFor(() => expect(game.readFile(R1, "/etc/hostname")).toBe(`${H}\nextra\n`));
   expect(text("vi-flags")).toBe("Text");
-  expect(status()).toBe(`"/etc/hostname" 3L, ${H.length + 7}B written`);
-  await edit("more\n");
+  expect(status()).toBe(`"/etc/hostname" 2L, ${H.length + 7}B written`);
+  await edit("\nmore");
   for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
     await act(async () => {
       expect(runScopeHandlers(view, new KeyboardEvent("keydown", { key: "s", ...mod }), "editor")).toBe(true);
@@ -77,20 +101,20 @@ test("Save button and Ctrl/Cmd-S write back through RPC", async () => {
 test("vim: :w saves, :q refuses with unsaved changes, :wq saves and quits, :q! quits without saving", async () => {
   const { view, game, edit, closed } = await open("/etc/hostname");
   const cm = vimOf(view);
-  await edit("vim\n");
+  await edit("\nvim");
   await act(async () => Vim.handleEx(cm, "w"));
   await waitFor(() => expect(game.readFile(R1, "/etc/hostname")).toBe(`${H}\nvim\n`));
-  await edit("x");
+  await edit("\nx");
   await act(async () => Vim.handleEx(cm, "q"));
   expect(status()).toBe("E37: No write since last change (add ! to override)");
   expect(closed()).toBe(0);
   await act(async () => Vim.handleEx(cm, "wq"));
   await waitFor(() => expect(closed()).toBe(1));
-  expect(game.readFile(R1, "/etc/hostname")).toBe(`${H}\nvim\nx`);
+  expect(game.readFile(R1, "/etc/hostname")).toBe(`${H}\nvim\nx\n`);
   await edit("y");
   await act(async () => Vim.handleEx(cm, "q!"));
   expect(closed()).toBe(2);
-  expect(game.readFile(R1, "/etc/hostname")).toBe(`${H}\nvim\nx`);
+  expect(game.readFile(R1, "/etc/hostname")).toBe(`${H}\nvim\nx\n`);
 });
 
 test("vim: ZZ saves only a modified file and quits, ZQ quits without saving; the mode shows in the status line", async () => {
@@ -106,11 +130,11 @@ test("vim: ZZ saves only a modified file and quits, ZQ quits without saving; the
   await act(async () => ["Z", "Z"].forEach((k) => Vim.handleKey(cm, k, "test")));
   await waitFor(() => expect(closed()).toBe(1));
   expect(game.readFile(R1, "/etc/hostname")).toBe(`${H}\n`);
-  await edit("zz\n");
+  await edit("\nzz");
   await act(async () => ["Z", "Z"].forEach((k) => Vim.handleKey(cm, k, "test")));
   await waitFor(() => expect(closed()).toBe(2));
   expect(game.readFile(R1, "/etc/hostname")).toBe(`${H}\nzz\n`);
-  await edit("zq\n");
+  await edit("\nzq");
   await act(async () => ["Z", "Q"].forEach((k) => Vim.handleKey(cm, k, "test")));
   expect(closed()).toBe(3);
   expect(game.readFile(R1, "/etc/hostname")).toBe(`${H}\nzz\n`);
@@ -133,12 +157,12 @@ test("Ctrl-Q quits at once when saved; with changes it asks: Esc stays, n quits,
   const { view, game, edit, closed } = await open("/etc/hostname", { vim: false });
   await ctrlQ(view);
   expect(closed()).toBe(1);
-  await edit("new\n");
+  await edit("\nnew");
   await ctrlQ(view);
   expect(closed()).toBe(1);
   expect(status()).toBe("Save changes to /etc/hostname? y: save and quitn: quit without savingEsc: keep editing");
   await press(view, "x");
-  expect(view.state.doc.toString()).toBe(`${H}\nnew\n`);
+  expect(view.state.doc.toString()).toBe(`${H}\nnew`);
   await press(view, "Escape");
   expect(status()).toBe("");
   expect(closed()).toBe(1);
@@ -157,7 +181,7 @@ test("diff vs saved shows changed chunks until saved; :diff toggles it too", asy
   await act(async () => fireEvent.click(button("Diff")));
   expect(button("Diff").getAttribute("aria-pressed")).toBe("true");
   expect(getChunks(view.state)?.chunks.length).toBe(0);
-  await edit("protocol static {}\n");
+  await edit("\nprotocol static {}");
   expect(getChunks(view.state)?.chunks.length).toBe(1);
   await act(async () => fireEvent.click(button("Save")));
   await waitFor(() => expect(getChunks(view.state)?.chunks.length).toBe(0));
@@ -170,7 +194,7 @@ test("diff vs saved shows changed chunks until saved; :diff toggles it too", asy
 test("read-only files cannot be edited or saved; ZZ still quits", async () => {
   const { view, game, text, closed } = await open("/var/log/bird.log", { readOnly: true });
   expect(view.state.readOnly).toBe(true);
-  expect(status()).toBe('"/var/log/bird.log" [readonly] 2L, 15B');
+  expect(status()).toBe('"/var/log/bird.log" [readonly] 1L, 15B');
   expect(text("vi-flags")).toBe("Text · read-only");
   expect((button("Save") as HTMLButtonElement).disabled).toBe(true);
   await act(async () => void runScopeHandlers(view, new KeyboardEvent("keydown", { key: "s", ctrlKey: true }), "editor"));
@@ -204,7 +228,7 @@ test("vendor-x files in /var/tmp get vendor-x highlighting", async () => {
   const text = "# r3\nset interfaces xe-0/0/0 unit 0 family inet address 10.0.13.1/31\nset policy-options policy-statement out term 1 then accept\n";
   const client = { readFile: async () => text, writeFile: async () => {} };
   const r = render(<Editor client={client} devId="r3" path="/var/tmp/r3.set" readOnly={false} fontSize={14} onClose={() => {}} />);
-  await waitFor(() => expect(editorView(r.container)?.state.doc.toString()).toBe(text));
+  await waitFor(() => expect(editorView(r.container)?.state.doc.toString()).toBe(text.replace(/\n$/, "")));
   const cls = (t: string) => [...r.container.querySelectorAll(".cm-line span")].find((s) => s.textContent === t)?.className;
   const classes = await waitFor(() => {
     const c = ["set", "interfaces", "xe-0/0/0", "10.0.13.1/31", "# r3"].map(cls);
@@ -265,9 +289,9 @@ test("Tab inserts a two-space indent at the cursor, Shift-Tab removes it, a sele
     view.dispatch({ selection: { anchor: view.state.doc.line(2).from + 1, head: view.state.doc.line(3).from + 2 } });
     expect(key(view, "Tab")).toBe(true);
   });
-  expect(view.state.doc.toString()).toBe("protocol static {\n  i pv4;\n  route 203.0.113.0/24 blackhole;\n}\n");
+  expect(view.state.doc.toString()).toBe("protocol static {\n  i pv4;\n  route 203.0.113.0/24 blackhole;\n}");
   await act(async () => void key(view, "Tab", true));
-  expect(view.state.doc.toString()).toBe("protocol static {\ni pv4;\nroute 203.0.113.0/24 blackhole;\n}\n");
+  expect(view.state.doc.toString()).toBe("protocol static {\ni pv4;\nroute 203.0.113.0/24 blackhole;\n}");
 });
 
 test("Tab indents in vim insert mode; read-only files leave Tab to focus navigation", async () => {
@@ -276,7 +300,7 @@ test("Tab indents in vim insert mode; read-only files leave Tab to focus navigat
     Vim.handleKey(vimOf(view), "I", "test");
     expect(key(view, "Tab")).toBe(true);
   });
-  expect(view.state.doc.toString()).toBe(`  ${R1}\n`);
+  expect(view.state.doc.toString()).toBe(`  ${R1}`);
   cleanup();
   const ro = await open("/var/log/bird.log", { readOnly: true, vim: false });
   expect(key(ro.view, "Tab")).toBe(false);
@@ -286,10 +310,10 @@ test("Esc then Tab leaves the editor to focus navigation instead of indenting", 
   const { view } = await open("/etc/hostname", { files: { "/etc/hostname": `${R1}\n` }, vim: false });
   const tab = () => fireEvent.keyDown(view.contentDOM, { key: "Tab", keyCode: 9 });
   await act(async () => void tab());
-  expect(view.state.doc.toString()).toBe(`  ${R1}\n`);
+  expect(view.state.doc.toString()).toBe(`  ${R1}`);
   await act(async () => {
     fireEvent.keyDown(view.contentDOM, { key: "Escape", keyCode: 27 });
     tab();
   });
-  expect(view.state.doc.toString()).toBe(`  ${R1}\n`);
+  expect(view.state.doc.toString()).toBe(`  ${R1}`);
 });

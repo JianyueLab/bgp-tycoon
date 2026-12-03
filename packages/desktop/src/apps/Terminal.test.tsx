@@ -55,7 +55,7 @@ test("vi opens the editor full-screen in the tab; :wq saves and returns to the p
   await type(container, `ssh ${R1}\rvi /etc/hostname\r`);
   const pane = container.querySelector<HTMLElement>(".term-pane:not([hidden])")!;
   const view = await waitFor(() => editorView(pane)!);
-  expect(view.state.doc.toString()).toBe(`${host(R1)}\n`);
+  expect(view.state.doc.toString()).toBe(host(R1));
   expect(pane.querySelector<HTMLElement>(".term-screen")!.hidden).toBe(true);
   expect(document.activeElement).toBe(view.contentDOM);
   // Another tab has its own shell, without the editor.
@@ -65,7 +65,7 @@ test("vi opens the editor full-screen in the tab; :wq saves and returns to the p
   await act(async () => fireEvent.click(ui().getAllByRole("tab")[0]!));
   expect(document.activeElement).toBe(view.contentDOM);
   view.contentDOM.blur();
-  await act(async () => view.dispatch({ changes: { from: view.state.doc.length, insert: "edited\n" } }));
+  await act(async () => view.dispatch({ changes: { from: view.state.doc.length, insert: "\nedited" } }));
   await act(async () => Vim.handleEx(getCM(view) as Parameters<typeof Vim.handleEx>[0], "wq"));
   await waitFor(() => expect(editorView(pane)).toBeNull());
   expect(game.readFile(R1, "/etc/hostname")).toBe(`${host(R1)}\nedited\n`);
