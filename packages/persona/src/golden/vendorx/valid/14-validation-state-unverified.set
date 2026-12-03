@@ -1,0 +1,8 @@
+set routing-options autonomous-system 64512
+set policy-options policy-statement from-upstream term rpki-invalid from validation-state invalid
+set policy-options policy-statement from-upstream term rpki-invalid then reject
+set policy-options policy-statement from-upstream then accept
+set protocols bgp group upstream-a type external
+set protocols bgp group upstream-a peer-as 64600
+set protocols bgp group upstream-a import from-upstream
+set protocols bgp group upstream-a neighbor 198.51.100.0

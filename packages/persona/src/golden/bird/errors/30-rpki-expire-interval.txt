@@ -1,0 +1,1 @@
+6:15 [semantic] Minimum allowed expire interval is 600 seconds

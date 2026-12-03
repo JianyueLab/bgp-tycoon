@@ -1,0 +1,23 @@
+set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set interfaces xe-0/0/0 unit 0 family inet6 address 2001:db8:ffff::1/127
+set interfaces lo0 unit 0 family inet address 203.0.113.1/32
+set routing-options router-id 203.0.113.1
+set routing-options autonomous-system 64512
+set routing-options static route 203.0.113.0/24 discard
+set routing-options validation group rpki session 192.0.2.10 port 3323
+set routing-options validation group rpki session 192.0.2.10 refresh-time 120
+set routing-options validation group rpki session 2001:db8:aaaa::10
+set routing-options validation group backup session 192.0.2.10 hold-time 300
+set policy-options policy-statement from-upstream term rpki-invalid from validation-state invalid
+set policy-options policy-statement from-upstream term rpki-invalid then reject
+set policy-options policy-statement from-upstream term rpki-valid from validation-state valid
+set policy-options policy-statement from-upstream term rpki-valid then local-preference 110
+set policy-options policy-statement from-upstream then accept
+set policy-options policy-statement to-upstream term own from protocol static
+set policy-options policy-statement to-upstream term own then accept
+set policy-options policy-statement to-upstream then reject
+set protocols bgp group upstream-a type external
+set protocols bgp group upstream-a peer-as 64600
+set protocols bgp group upstream-a import from-upstream
+set protocols bgp group upstream-a export to-upstream
+set protocols bgp group upstream-a neighbor 198.51.100.0

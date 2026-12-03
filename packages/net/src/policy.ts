@@ -1,6 +1,7 @@
 import type { Action, AsPathPattern, LargeCommunity, Match, Policy } from "./config.ts";
 import { prefixRangeMatches, type Prefix } from "./ip.ts";
 import type { BgpAttrs, RouteSource } from "./route.ts";
+import { roaState, type RoaDb } from "./rpki.ts";
 
 /** A route as seen by a policy. `attrs` is updated in place by actions. */
 export interface PolicyRoute {
@@ -24,7 +25,7 @@ export function matchAsPath(pattern: AsPathPattern, path: readonly number[]): bo
   return go(0, 0);
 }
 
-function matches(m: Match, r: PolicyRoute): boolean {
+function matches(m: Match, r: PolicyRoute, roa: RoaDb | undefined): boolean {
   switch (m.kind) {
     case "prefix":
       return m.set.some((range) => prefixRangeMatches(range, r.prefix)) !== m.negate;
@@ -36,6 +37,8 @@ function matches(m: Match, r: PolicyRoute): boolean {
       return m.values.some((p) => r.attrs.largeCommunities.some((c) => p.every((v, i) => v === null || v === c[i]))) !== m.negate;
     case "source":
       return r.source === m.source;
+    case "roa":
+      return m.states.includes(roaState(roa, m.tables, r.prefix, m.origin ?? r.attrs.asPath.at(-1) ?? 0)) !== m.negate;
   }
 }
 
@@ -67,11 +70,24 @@ function apply(a: Action, attrs: BgpAttrs): void {
   }
 }
 
-/** Runs a policy; returns whether the route is accepted. Actions of matching rules modify `r.attrs`. */
-export function runPolicy(policy: Policy, r: PolicyRoute): boolean {
+/**
+ * Runs a policy; returns whether the route is accepted. Actions of matching rules modify `r.attrs`. `roa`: the device's
+ * ROA tables, for `roa` matches.
+ */
+export function runPolicy(policy: Policy, r: PolicyRoute, roa?: RoaDb): boolean {
   if (policy.kind !== "rules") return policy.kind === "all";
   for (const rule of policy.rules) {
-    if (!rule.match.every((m) => matches(m, r))) continue;
+    let hit = true;
+    for (const m of rule.match) {
+      // BIRD's roa_check(table) on a route without an AS path, or against a table that is not a ROA table, is a
+      // runtime error: the filter rejects the route.
+      if (m.kind === "roa" && (m.badTable || (m.needsPath && r.source !== "bgp"))) return false;
+      if (!matches(m, r, roa)) {
+        hit = false;
+        break;
+      }
+    }
+    if (!hit) continue;
     for (const a of rule.actions) apply(a, r.attrs);
     if (rule.terminal) return rule.terminal === "accept";
   }

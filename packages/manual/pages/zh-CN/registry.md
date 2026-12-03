@@ -32,9 +32,9 @@ topics: rir, irr, route-object, as-set
 - 没有 route object 的前缀；
 - 比 route object 更具体的前缀；
 - 起源 AS 不是你、也不在你 as-set 中的前缀；
-- RPKI 无效的路由（参见 [RPKI](rpki.md)）。
+- 按上游的 RPKI 缓存服务器当天早上发布的 ROA 判定为 RPKI 无效的路由（参见 [RPKI](rpki.md)）。
 
-你一修改对象，过滤器就会重建，因此对网络的影响是立即的：失去 route object 的前缀会立刻无法经由该上游到达互联网。宣告新前缀之前，先创建它的 route object 和 ROA。当客户开始通过你宣告自己的前缀时，把它的 AS 加入你的 as-set，让你的上游接受这些前缀。
+你一修改对象，过滤器就会重建，因此对网络的影响是立即的：失去 route object 的前缀会立刻无法经由该上游到达互联网。ROA 是例外：它要等缓存服务器下一次发布，也就是第二天早上，才会生效。宣告新前缀之前，先创建它的 route object 和 ROA。当客户开始通过你宣告自己的前缀时，把它的 AS 加入你的 as-set，让你的上游接受这些前缀。
 
 ## 示例 {#example}
 

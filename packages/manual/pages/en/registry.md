@@ -32,9 +32,9 @@ Your upstreams and the IX route servers build their import filters for your sess
 - a prefix with no route object,
 - a more specific prefix than the route object,
 - a prefix whose origin AS is not yours or in your as-set,
-- a route that is RPKI invalid (see [RPKI](rpki.md)).
+- a route that is RPKI invalid against the ROAs the upstreams' RPKI caches published that morning (see [RPKI](rpki.md)).
 
-The filters are rebuilt the moment you change an object, so the effect on the network is immediate: a prefix that loses its route object stops reaching the Internet through that upstream. Before you announce a new prefix, create its route object and ROA. When a customer starts announcing its own prefixes through you, add its AS to your as-set so your upstreams accept them.
+The filters are rebuilt the moment you change an object, so the effect on the network is immediate: a prefix that loses its route object stops reaching the Internet through that upstream. ROAs are the exception: they count from the caches' next publication, the following morning. Before you announce a new prefix, create its route object and ROA. When a customer starts announcing its own prefixes through you, add its AS to your as-set so your upstreams accept them.
 
 ## Example
 

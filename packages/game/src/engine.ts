@@ -1,6 +1,6 @@
 import { TextError, tx, type Locale } from "@bgp-tycoon/i18n";
 import type { NetState } from "@bgp-tycoon/net";
-import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
+import { appendLog, BIRD_LOG, birdEvents, COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
@@ -14,6 +14,8 @@ import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerE
 import { newWorld, synthetic } from "./world.ts";
 import { DEFAULT_COMPANY, newNames } from "./world/names.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
+import { publishRpki, syncRpkiCarry } from "./rpki/index.ts";
+import { enableProtocol, syncBgpLimits } from "./limits.ts";
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
@@ -233,9 +235,12 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     city2: null,
     ch6: emptyCh6(),
     ddos: newDdos(),
+    rpkiCarry: [],
+    bgpLimits: [],
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
+  publishRpki(state);
   settlePhysical(state);
   send(state, welcome(state));
   send(state, provisioning(state, names.upstreams[0]!));
@@ -298,14 +303,49 @@ export function createGame(): GameEngine {
     if (!s) vxSessions.set(key, (s = newVxSession()));
     return s;
   };
-  /** The computed network; recomputed after configs or cabling change. */
-  const network = (): NetState => (net ??= worldNet(current()));
+  /**
+   * Per BIRD device, the state log lines the last computed network implied; only new ones are written to its log.
+   * Event lines (a limit taking a session down) are written each time they happen.
+   */
+  let logged = new Map<string, Set<string>>();
+  const birdLines = (s: GameState, n: NetState): Map<string, { state: Set<string>; events: string[] }> =>
+    new Map(
+      s.world.devices
+        .filter((d) => d.persona === "linux-bird")
+        .map((d) => {
+          const { state, events } = birdEvents(d.applied, netView(n, d.id));
+          return [d.id, { state: new Set(state), events }];
+        }),
+    );
+  /**
+   * The computed network; recomputed after configs or cabling change. Routers remember their RPKI caches' ROAs and
+   * what route limits did to their sessions, and log what BIRD would.
+   */
+  const network = (): NetState => {
+    if (net) return net;
+    const s = current();
+    const n = worldNet(s);
+    syncRpkiCarry(s, n);
+    syncBgpLimits(s, n);
+    const lines = birdLines(s, n);
+    for (const d of s.world.devices) {
+      const got = lines.get(d.id);
+      if (!got) continue;
+      const fresh = [...got.events, ...[...got.state].filter((l) => !logged.get(d.id)?.has(l))];
+      if (fresh.length > 0) appendLog(d.fs, BIRD_LOG, fresh);
+    }
+    logged = new Map([...lines].map(([id, l]) => [id, l.state]));
+    return (net = n);
+  };
   /** Switches to `s` only once its view and network have been built, so a bad save leaves the current game intact. */
   const reset = (s: GameState): GameView => {
     const v = viewOf(s);
     const n = worldNet(s);
+    syncRpkiCarry(s, n);
+    syncBgpLimits(s, n);
     state = s;
     net = n;
+    logged = new Map([...birdLines(s, n)].map(([id, l]) => [id, l.state]));
     sessions = new Map();
     vxSessions = new Map();
     return v;
@@ -324,6 +364,8 @@ export function createGame(): GameEngine {
     morning(s);
     vendorxMorning(s);
     registryMorning(s);
+    // M6: yesterday's ROAs reach the RPKI caches.
+    publishRpki(s);
     businessMorning(s);
     // M6: circuits handed over this morning light up when power and links settle below.
     cityMorning(s);
@@ -384,6 +426,10 @@ export function createGame(): GameEngine {
         else if (e.kind === "clear" || e.kind === "exit") effects.push({ kind: e.kind });
         else if (e.kind === "pager") effects.push({ kind: "pager", title: e.title, text: e.text });
         else if (e.kind === "applied") {
+          net = null;
+          check = true;
+        } else if (e.kind === "enable") {
+          enableProtocol(s, devId, e.proto);
           net = null;
           check = true;
         } else if (e.kind === "trace") onTrace(s, devId, e.dst, e.reached);

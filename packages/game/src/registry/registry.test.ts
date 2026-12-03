@@ -3,6 +3,7 @@ import { english } from "@bgp-tycoon/i18n";
 import { computeNet, formatPrefix, parsePrefix, type RunningConfig } from "@bgp-tycoon/net";
 import { decodeState, encodeState } from "../codec.ts";
 import { createGame, newState } from "../engine.ts";
+import { publishRpki } from "../rpki/index.ts";
 import type { GameState } from "../state.ts";
 import { kit } from "../playkit.ts";
 import { DEFAULT_COMPANY, newNames } from "../world/names.ts";
@@ -137,16 +138,20 @@ describe("IRR/ROA filters in the network core", () => {
     expect(newState(1).world.ai.find((d) => d.id === N1.upstreams[0]!.id)!.config.bgp!.sessions[0]!.families[0]!.import.kind).toBe("rules");
   });
 
-  test("an approved prefix is dropped until registered, then accepted; a ROA-invalid one is dropped", () => {
+  test("an approved prefix is dropped until registered, then accepted; a ROA-invalid one is dropped once the ROA is published", () => {
     const s = withA([EXTRA]);
     s.registry.allocations.push({ prefix: EXTRA, day: 1 });
     expect(atUpstream(s)).not.toContain(EXTRA);
     expect(registryAct(s, { kind: "addRoute", prefix: EXTRA, origin: s.names.asn }).ok).toBe(true);
     expect(atUpstream(s)).toContain(EXTRA);
-    // A ROA for another origin makes the route invalid.
+    // A ROA for another origin makes the route invalid, from the caches' next publication.
     expect(registryAct(s, { kind: "addRoa", prefix: EXTRA, maxLen: 24, asn: 65000 }).ok).toBe(true);
+    expect(atUpstream(s)).toContain(EXTRA);
+    publishRpki(s);
     expect(atUpstream(s)).not.toContain(EXTRA);
     expect(registryAct(s, { kind: "addRoa", prefix: EXTRA, maxLen: 24, asn: s.names.asn }).ok).toBe(true);
+    expect(atUpstream(s)).not.toContain(EXTRA);
+    publishRpki(s);
     expect(atUpstream(s)).toContain(EXTRA);
     // Removing the route object drops it again.
     expect(registryAct(s, { kind: "removeRoute", prefix: EXTRA, origin: s.names.asn }).ok).toBe(true);

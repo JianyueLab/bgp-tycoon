@@ -1,0 +1,4 @@
+line 1:
+[edit routing-options validation group rpki session 192.0.2.10]
+  '3600'
+    syntax error, expecting <seconds>

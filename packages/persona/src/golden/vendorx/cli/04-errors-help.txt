@@ -33,6 +33,7 @@ Possible completions:
   ospf3
   route
   system
+  validation
   version
 $ configure
 # noc@r3> configure

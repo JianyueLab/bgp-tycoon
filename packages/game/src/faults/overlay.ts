@@ -9,6 +9,8 @@ import type { SyntheticHop } from "@bgp-tycoon/persona";
 import { customerPort, firstHost } from "../business/customers.ts";
 import { allUpstreams } from "../city/index.ts";
 import type { Customer } from "../business/types.ts";
+import { bgpLimitMemory } from "../limits.ts";
+import { rpkiMemory } from "../rpki/index.ts";
 import type { GameState } from "../state.ts";
 import { blackholed, discarding } from "../ddos/blackhole.ts";
 import { scrubbed } from "../ddos/scrubbing.ts";
@@ -131,9 +133,10 @@ export function worldNet(s: GameState): NetState {
             return f ? { ...l, mbps: f.value! } : l;
           }),
         };
-  const net = computeNet(topo, configs);
+  const memory = { ...rpkiMemory(s), bgpLimits: bgpLimitMemory(s) };
+  const net = computeNet(topo, configs, memory);
   const holes = blackholed(s, net);
-  return holes.size === 0 ? net : computeNet(topo, discarding(configs, holes));
+  return holes.size === 0 ? net : computeNet(topo, discarding(configs, holes), memory);
 }
 
 /** Traceroute's routers inside each upstream, with the queueing delay of a congested one. */

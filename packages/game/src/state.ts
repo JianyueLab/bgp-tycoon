@@ -1,5 +1,5 @@
 import type { Text } from "@bgp-tycoon/i18n";
-import type { RunningConfig, Topology } from "@bgp-tycoon/net";
+import type { IpAddr, LimitDir, Roa, RunningConfig, Topology } from "@bgp-tycoon/net";
 import type { VxState } from "@bgp-tycoon/persona";
 import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
 import type { RegistryState } from "./registry/registry.ts";
@@ -161,6 +161,39 @@ export interface GameState {
   ch6: Ch6State;
   /** M6 Task 5: scrubbing orders bought from upstreams (DDoS mitigation). */
   ddos: DdosState;
+  /**
+   * M6: ROAs each router holds from an RPKI cache it synchronised with, as of its last update. `lostDay`: the day the
+   * cache was lost (null while it is up); the ROAs stay until the cache's expire time has passed since then.
+   */
+  rpkiCarry: RpkiHeld[];
+  /** M6: what route limits did to the player's BGP sessions: flap counts, and the sessions they keep down. */
+  bgpLimits: BgpLimitHeld[];
+}
+
+export interface BgpLimitHeld {
+  dev: string;
+  /** The session's name on the device (BIRD protocol, vendor-x neighbor session). */
+  name: string;
+  /** Times a route limit took the session down. */
+  flaps: number;
+  /**
+   * While the session is down for its limit: which one, how many times in a row, the day it last tripped, the
+   * restart delay (seconds; null: BIRD's error wait, retried the next morning) and a fingerprint of the device's
+   * configuration then. A configuration change brings the session back.
+   */
+  down: { dir: LimitDir; action: "restart" | "disable"; trips: number; day: number; idle: number | null; conf: string } | null;
+}
+
+export interface RpkiHeld {
+  dev: string;
+  /** The cache session's name on the device, and where it connects. */
+  name: string;
+  remote: IpAddr;
+  port: number;
+  sessionId: number;
+  serial: number;
+  roas: Roa[];
+  lostDay: number | null;
 }
 
 export interface OrderLine {

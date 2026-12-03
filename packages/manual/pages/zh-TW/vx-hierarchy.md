@@ -117,6 +117,9 @@ set protocols bgp group core neighbor 185.232.112.2
 |`multihop`|eBGP neighbor 不是直連的|
 |`cluster A.B.C.D`|僅限 internal 群組：這台路由器把路由反射給群組中的 neighbor（路由反射器）|
 |`family inet unicast`、`family inet6 unicast`|把群組限制在這些位址族|
+|`family inet unicast prefix-limit maximum N`|計算每個鄰居在該位址族送來的前綴數，隱藏路由也算在內。超過 N 本身不會改變任何事|
+|`family inet unicast prefix-limit teardown`|超過 N 時關閉該會話：`show bgp summary` 顯示 `Idle`，並計一次 flap（振盪）。會話維持關閉，直到某次提交改動了該會話的設定|
+|`family inet unicast prefix-limit teardown idle-timeout M`|同上，但 M 分鐘後（1–2400；預設是 `forever`）會話會恢復；如果鄰居送來的前綴仍然太多，它會再次關閉並多計一次 flap。遊戲中的一天按 1440 分鐘計算|
 |`description TEXT`|備註|
 
 `set … import P` 會把 P 加到鏈的尾端，而不是取代原有內容。要從鏈中移除政策，請用 `delete … import OLD`，並以 `show` 檢查。

@@ -7,7 +7,7 @@ import type { Effect, ShellResult } from "../linux/host.ts";
 import type { NetView } from "../linux/netview.ts";
 import { compileTree, formatCommitError } from "./compile.ts";
 import type { SNode } from "./schema.ts";
-import { bgpSummary, interfacesTerse, ospfNeighbors, routeQuery, showRoute } from "./show.ts";
+import { bgpSummary, interfacesTerse, ospfNeighbors, routeQuery, showRoute, validationDatabase, validationSession } from "./show.ts";
 import { compare, deletePath, formatCliError, nodeAt, parseConfig, renderKids, serialize, setLines, setPath, stepText, tokenize, walk, type TNode } from "./tree.ts";
 
 /** Saved per device (M4 plan decision 2). */
@@ -153,7 +153,7 @@ function showTree(t: TNode | undefined, pipes: string[][], prefix: string[]): st
   return hasPipe(pipes, "display", "set") ? setLines(t, prefix) : renderKids(t);
 }
 
-const OP_SHOW = ["bgp", "configuration", "interfaces", "ospf", "ospf3", "route", "system", "version"] as const;
+const OP_SHOW = ["bgp", "configuration", "interfaces", "ospf", "ospf3", "route", "system", "validation", "version"] as const;
 const OP_COMMANDS = ["configure", "exit", "file", "help", "ping", "quit", "show", "traceroute"] as const;
 const OP_UNSUPPORTED = new Set("request clear restart monitor start set test op ssh telnet mtrace".split(" "));
 const CONF_COMMANDS = ["commit", "delete", "edit", "exit", "help", "load", "quit", "rollback", "run", "save", "set", "show", "top", "up"] as const;
@@ -162,7 +162,8 @@ const CONF_UNSUPPORTED = new Set("activate deactivate annotate copy rename inser
 const HELP_OP = [
   "configure            Enter configuration mode",
   "show bgp summary     BGP sessions and route counts",
-  "show route [x]       Routing table (prefix, address, protocol, table, exact)",
+  "show route [x]       Routing table (prefix, address, protocol, table, exact, hidden)",
+  "show validation session|database  RPKI cache sessions and records",
   "show ospf neighbor   OSPF (and ospf3) neighbors",
   "show interfaces terse",
   "show configuration   Committed configuration (| display set)",
@@ -197,7 +198,14 @@ function showOp(words: string[], pipes: string[][], ctx: Ctx): string[] {
       return marker(ctx, words, 2, "syntax error, expecting <command>.");
     case "route": {
       const q = routeQuery(words.slice(2));
-      return typeof q === "string" ? [q] : showRoute(net, q);
+      return typeof q === "string" ? [q] : showRoute(net, q, dev.applied);
+    }
+    case "validation": {
+      const what = arg(2, ["session", "database", "statistics", "replication"]);
+      if (what === "session") return validationSession(net, dev.applied);
+      if (what === "database") return validationDatabase(net, dev.applied);
+      if (what !== null) return [`'show validation ${what}' is not supported by the game; use show validation session or show validation database`];
+      return marker(ctx, words, 2, "syntax error, expecting <command>.");
     }
     case "ospf":
     case "ospf3":

@@ -35,7 +35,7 @@ Peer                     AS      InPkt     OutPkt    OutQ   Flaps Last Up/Dwn St
 $ show route
 # noc@r1> show route
 
-inet.0: 9 destinations, 10 routes (9 active, 0 holddown, 1 hidden)
+inet.0: 9 destinations, 10 routes (9 active, 0 holddown, 0 hidden)
 + = Active Route, - = Last Active, * = Both
 
 0.0.0.0/2          *[BGP/170] 00:00:00, localpref 100
@@ -63,7 +63,7 @@ inet.0: 9 destinations, 10 routes (9 active, 0 holddown, 1 hidden)
 203.0.113.1/32     *[Direct/0] 00:00:00
                     > via lo0.0
 
-inet6.0: 6 destinations, 7 routes (6 active, 0 holddown, 1 hidden)
+inet6.0: 6 destinations, 7 routes (6 active, 0 holddown, 0 hidden)
 + = Active Route, - = Last Active, * = Both
 
 2000::/4           *[BGP/170] 00:00:00, localpref 100
