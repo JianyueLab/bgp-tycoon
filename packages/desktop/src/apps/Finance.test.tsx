@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { BANKRUPTCY_DAYS as GAME_BANKRUPTCY_DAYS, MONTH_DAYS as GAME_MONTH_DAYS } from "@bgp-tycoon/game";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { FinanceView } from "../rpc.ts";
-import { directClient, testGame } from "../test/util.ts";
+import { directClient, testGame, UP } from "../test/util.ts";
 import { BANKRUPTCY_DAYS, Finance, monthText, MONTH_DAYS } from "./Finance.tsx";
 import { translator } from "../i18n.tsx";
 
@@ -26,13 +26,13 @@ test("with the real game: P&L, the first month's supplier bills with their lines
   expect(rows("Profit and loss").map((r) => r.firstElementChild!.textContent)).toEqual(["Month 2 (days 29–56)", "Month 1 (days 1–28)"]);
   fireEvent.click(ui().getByRole("tab", { name: "Bills" }));
   // Only upstream A is cabled on a new game, and with no router configured it carries nothing.
-  expect(rows("Bills").map((r) => r.textContent)).toEqual(["B-11supplier billUpstream A0 Mbps-$1,110Details"]);
+  expect(rows("Bills").map((r) => r.textContent)).toEqual([`B-11supplier bill${UP.name}0 Mbps-$1,110Details`]);
   await act(async () => fireEvent.click(within(rows("Bills")[0]!).getByRole("button", { name: "Details" })));
   const bill = ui().getByRole("region", { name: "Bill B-1" });
-  expect(bill.textContent).toContain("Bill from Upstream A — B-1");
+  expect(bill.textContent).toContain(`Bill from ${UP.name} — B-1`);
   expect(bill.querySelector("tr.total")!.textContent).toBe("Total$1,110");
   fireEvent.click(ui().getByRole("tab", { name: "Contracts" }));
-  expect(rows("Contracts")[0]!.textContent).toBe("C-1supplierUpstream A1000 Mbps600 Mbps$1.85/Mbps$2.50/Mbps0 Mbps12 mo, days 1–336live since day 1");
+  expect(rows("Contracts")[0]!.textContent).toBe(`C-1supplier${UP.name}1000 Mbps600 Mbps$1.85/Mbps$2.50/Mbps0 Mbps12 mo, days 1–336live since day 1`);
   fireEvent.click(ui().getByRole("tab", { name: "Forecast" }));
   expect(rows("Forecast").map((r) => r.firstElementChild!.textContent)).toEqual(["Month 2 (days 29–56)", "Month 3 (days 57–84)", "Month 4 (days 85–112)"]);
   fireEvent.click(ui().getByRole("tab", { name: "Ledger" }));

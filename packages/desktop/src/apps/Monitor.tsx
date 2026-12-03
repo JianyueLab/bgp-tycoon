@@ -28,7 +28,7 @@ export function percentile95(values: readonly number[]): number {
 /** `dev:iface` → `dev iface`. */
 const portText = (p: string) => p.replace(/:(?=[^:]*$)/, " ");
 const linkText = (key: string) => key.split("|").map(portText).join(" ↔ ");
-/** `bgp:r1:upstream_b` → `r1 BGP upstream_b`; `ospf:r1:eth3:v2` → `r1 OSPFv2 eth3`. */
+/** `bgp:br1.hal1:cft` → `br1.hal1 BGP cft`; `ospf:br1.hal1:eth3:v2` → `br1.hal1 OSPFv2 eth3`. */
 function sessionText(key: string): string {
   const [type, dev, name, v] = key.split(":");
   return type === "bgp" ? `${dev} BGP ${name}` : `${dev} OSPF${v ?? ""} ${name}`;

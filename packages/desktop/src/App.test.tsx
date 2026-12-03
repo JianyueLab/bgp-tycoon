@@ -1,13 +1,14 @@
 import "./test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { decodeState, encodeState } from "@bgp-tycoon/game";
+import { domainOf } from "@bgp-tycoon/game/names";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { App, Fatal, NEW_GAME_LAYOUT, SKIP_DAYS } from "./App.tsx";
 import { editorView } from "./apps/Editor.tsx";
 import { AUTOSAVE, MemorySaveStore, saveSlot } from "./save.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { initialWm, wmReducer } from "./wm/state.ts";
-import { directClient, testGame } from "./test/util.ts";
+import { directClient, host, R1, testGame, UP } from "./test/util.ts";
 
 /** Settings of a player who has seen the desktop tour. */
 const TOURED = { ...DEFAULT_SETTINGS, tourDone: true };
@@ -36,7 +37,7 @@ test("the Apps menu shows the unread count; reading mail lowers it", async () =>
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });
-  const upstream = within(win).getByText("Your transit port is ready (AS64600)");
+  const upstream = within(win).getByText(`Your transit port is ready (AS${UP.asn})`);
   await act(async () => fireEvent.click(upstream));
   await waitFor(() => expect(apps.querySelector(".menubar-badge")?.textContent).toBe("1"));
   expect(client.calls.filter((c) => c.method === "readMail").map((c) => c.args[0])).toEqual(["m2"]);
@@ -100,16 +101,16 @@ test("Map opens from the launcher; its device menu opens DCIM on the router, ssh
   await launch("Map");
   const map = ui().getByRole("dialog", { name: "Map" });
   const pick = async (item: string) => {
-    const r1 = await waitFor(() => within(map).getByRole("button", { name: "r1.city1" }));
+    const r1 = await waitFor(() => within(map).getByRole("button", { name: host(R1) }));
     await act(async () => fireEvent.click(r1));
     await act(async () => fireEvent.click(within(map).getByRole("menuitem", { name: item })));
   };
   await pick("DCIM");
   const dcim = ui().getByRole("dialog", { name: "DCIM" });
-  await waitFor(() => within(dcim).getByRole("group", { name: "r1 front panel" }));
+  await waitFor(() => within(dcim).getByRole("group", { name: `${R1} front panel` }));
   await pick("ssh");
   const term = ui().getByRole("dialog", { name: "Terminal" });
-  await waitFor(() => expect(within(term).getByRole("tab").textContent).toBe("r1.city1"));
+  await waitFor(() => expect(within(term).getByRole("tab").textContent).toBe(host(R1)));
   // The ssh request is consumed: a saved layout reopens the Terminal without logging in again.
   await waitFor(async () => {
     const layout = (await store.get(AUTOSAVE))!.layout;
@@ -118,10 +119,10 @@ test("Map opens from the launcher; its device menu opens DCIM on the router, ssh
   });
   await pick("Monitor");
   const monitor = ui().getByRole("dialog", { name: "Monitor" });
-  await waitFor(() => within(monitor).getByText("Device: r1"));
+  await waitFor(() => within(monitor).getByText(`Device: ${R1}`));
   expect(within(monitor).getByRole("tab", { name: "Traffic" }).getAttribute("aria-selected")).toBe("true");
   await act(async () => fireEvent.click(within(monitor).getByRole("button", { name: "All devices" })));
-  expect(within(monitor).queryByText("Device: r1")).toBeNull();
+  expect(within(monitor).queryByText(`Device: ${R1}`)).toBeNull();
   await act(async () => fireEvent.click(within(map).getByRole("button", { name: "Help" })));
   expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Map");
 });
@@ -171,23 +172,23 @@ test("vi in a terminal opens the editor on that file; a second vi does not open 
       ta.dispatchEvent(new InputEvent("input", { data: line, inputType: "insertText", bubbles: true }));
       fireEvent.keyDown(ta, { key: "Enter", keyCode: 13 });
     });
-  await run("ssh r1.city1");
+  await run(`ssh ${host(R1)}`);
   await run("vi /etc/bird/bird.conf");
-  const editor = await waitFor(() => ui().getByRole("dialog", { name: "/etc/bird/bird.conf — r1.city1" }));
+  const editor = await waitFor(() => ui().getByRole("dialog", { name: `/etc/bird/bird.conf — ${host(R1)}` }));
   const view = await waitFor(() => editorView(editor)!);
-  expect(view.state.doc.toString()).toBe(game.readFile("r1", "/etc/bird/bird.conf")!);
+  expect(view.state.doc.toString()).toBe(game.readFile(R1, "/etc/bird/bird.conf")!);
   await run("vi /etc/bird/bird.conf");
-  await waitFor(() => expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Terminal", "/etc/bird/bird.conf — r1.city1"]));
+  await waitFor(() => expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Terminal", `/etc/bird/bird.conf — ${host(R1)}`]));
 });
 
 test("focusing, minimising and restoring windows never moves or remounts them; the Manual keeps its page and scroll", async () => {
   const path = "/etc/bird/bird.conf";
-  const editorTitle = `${path} — r1.city1`;
+  const editorTitle = `${path} — ${host(R1)}`;
   let layout = initialWm;
   for (const [app, title, props] of [
     ["manual", "Manual"],
     ["terminal", "Terminal"],
-    ["editor", editorTitle, { devId: "r1", path, readOnly: "" }],
+    ["editor", editorTitle, { devId: R1, path, readOnly: "" }],
     ["dcim", "DCIM"],
     ["browser", "Browser"],
     ["tickets", "Tickets"],
@@ -240,7 +241,7 @@ test("End day and Skip days advance the game; the autosave slot follows", async 
   await waitFor(() => expect(date()).toBe("Day 1"));
   await act(async () => fireEvent.click(ui().getByRole("button", { name: "End day" })));
   await waitFor(() => expect(date()).toBe("Day 2"));
-  // Nothing is scheduled before the session with Upstream A is up, so every skipped day runs.
+  // Nothing is scheduled before the session with the first upstream is up, so every skipped day runs.
   await act(async () => fireEvent.click(ui().getByRole("button", { name: "Skip days" })));
   await waitFor(() => expect(date()).toBe(`Day ${2 + SKIP_DAYS}`));
   await waitFor(async () => expect((await store.get(AUTOSAVE))?.day).toBe(2 + SKIP_DAYS));
@@ -251,12 +252,12 @@ test("loading a slot reopens its windows on the loaded game, even where window i
   const client = directClient(game);
   const store = new MemorySaveStore();
   const path = "/etc/bird/bird.conf";
-  const layout = wmReducer(initialWm, { type: "open", app: "editor", title: `${path} — r1.city1`, props: { devId: "r1", path, readOnly: "" } });
-  const saved = game.readFile("r1", path)!;
+  const layout = wmReducer(initialWm, { type: "open", app: "editor", title: `${path} — ${host(R1)}`, props: { devId: R1, path, readOnly: "" } });
+  const saved = game.readFile(R1, path)!;
   await saveSlot(client, store, "old", layout, DEFAULT_SETTINGS);
-  game.writeFile("r1", path, "# changed after the save\n");
+  game.writeFile(R1, path, "# changed after the save\n");
   render(<App client={client} store={store} initialLayout={layout} />);
-  const editorText = () => editorView(ui().getByRole("dialog", { name: `${path} — r1.city1` }))?.state.doc.toString();
+  const editorText = () => editorView(ui().getByRole("dialog", { name: `${path} — ${host(R1)}` }))?.state.doc.toString();
   await waitFor(() => expect(editorText()).toBe("# changed after the save\n"));
   await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "Load" })));
   const saves = ui().getByRole("dialog", { name: "Saves" });
@@ -271,22 +272,23 @@ test("New game asks first, then clears the autosave and starts over on the inbox
   const layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
   await saveSlot(client, store, AUTOSAVE, layout, DEFAULT_SETTINGS);
   game.endDay();
-  let answer = false;
+  let answer: string | null = null;
   const asked: string[] = [];
   render(
-    <App client={client} store={store} initialLayout={layout} initialSettings={TOURED} autosaveDelayMs={60_000} confirm={(m) => (asked.push(m), answer)} newSeed={() => 5} />,
+    <App client={client} store={store} initialLayout={layout} initialSettings={TOURED} autosaveDelayMs={60_000} askCompany={(m, d) => (asked.push(`${m}|${d}`), answer)} newSeed={() => 5} />,
   );
   const date = () => document.querySelector(".menubar-date")?.textContent;
   await waitFor(() => expect(date()).toBe("Day 2"));
   await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "New game" })));
-  expect(asked.length).toBe(1);
+  expect(asked).toEqual(["Start a new game? The current game is lost unless it is in a save slot; save slots are kept. Your company's name:|Northline Networks"]);
   expect(date()).toBe("Day 2");
   expect(await store.get(AUTOSAVE)).not.toBeNull();
-  answer = true;
+  answer = "Kestrel Fibre";
   await act(async () => fireEvent.click(ui().getByRole("menuitem", { name: "New game" })));
   await waitFor(() => expect(date()).toBe("Day 1"));
   expect(await store.get(AUTOSAVE)).toBeNull();
-  expect(client.calls.filter((c) => c.method === "newGame").map((c) => c.args)).toEqual([[5]]);
+  expect(client.calls.filter((c) => c.method === "newGame").map((c) => c.args)).toEqual([[5, "Kestrel Fibre"]]);
+  expect(decodeState(game.save()).names.domain).toBe(domainOf("Kestrel Fibre"));
   expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Mail"]);
 });
 
@@ -345,7 +347,7 @@ test("guided mode: story mail has a Hint button with three levels; manual links 
   await act(async () => fireEvent.click(within(hint()).getByRole("button", { name: "Hint: manual pages" })));
   const link = await waitFor(() => within(hint()).getByRole("button", { name: "Walkthrough - your first upstream" }));
   await act(async () => fireEvent.click(within(hint()).getByRole("button", { name: "Hint: reference configuration" })));
-  await waitFor(() => expect(within(hint()).getByLabelText("Reference configuration").textContent).toContain("neighbor 198.51.100.0 as 64600;"));
+  await waitFor(() => expect(within(hint()).getByLabelText("Reference configuration").textContent).toContain(`neighbor ${UP.link4.split("/")[0]} as ${UP.asn};`));
   expect(within(hint()).queryByRole("button", { name: /^Hint:/ })).toBeNull();
   expect(game.okrView().level3Total).toBe(1);
   await act(async () => fireEvent.click(link));

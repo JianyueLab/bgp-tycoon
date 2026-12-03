@@ -126,7 +126,7 @@ export function logicalLabels(v: MapView, pos: Map<string, Point>, w: number, h:
 
 /**
  * A logical-view edge as an SVG path and the point for its label: straight, or bowed upwards when another router sits on
- * the straight line between its ends (r1–r3 with r2 between them), which would otherwise hide it under two other edges.
+ * the straight line between its ends (the first and third router with the second between them), which would otherwise hide it under two other edges.
  */
 export function edgeGeometry(v: MapView, pos: Map<string, Point>, a: string, b: string): { d: string; label: Point } {
   const p = pos.get(a)!;

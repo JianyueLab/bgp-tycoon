@@ -69,13 +69,14 @@ export interface ShellResult {
   /** Output lines joined by `\n`; a trailing newline is optional. */
   output: string;
   effects: Effect[];
-  /** The session's prompt after the command, e.g. `root@r1:~# `. */
+  /** The session's prompt after the command, e.g. `root@br1:~# `. */
   prompt: string;
 }
 
 /** Methods the worker exposes (decision 14). Implementations may be sync or async. */
 export interface GameApi {
-  newGame(seed: number): View;
+  /** Starts over; `company` is the player's company name (the game defaults it). */
+  newGame(seed: number, company?: string): View;
   load(data: string): View;
   save(): string;
   /** Runs one line in a device session; `""` opens the session and returns its prompt. */

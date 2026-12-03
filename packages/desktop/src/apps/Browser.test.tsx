@@ -2,7 +2,7 @@ import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { decodeState, encodeState } from "@bgp-tycoon/game";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { directClient, testGame } from "../test/util.ts";
+import { directClient, N, testGame, UP, UP_B } from "../test/util.ts";
 import { Browser, normalizeAddress } from "./Browser.tsx";
 import { parseAsns } from "./browser/RirPortal.tsx";
 
@@ -35,7 +35,7 @@ test("bookmarks list the three kinds of site; an unknown address is not found; B
     expect(items.length).toBe(4);
     return items;
   });
-  expect(list.map((li) => li.querySelector("button")!.textContent)).toEqual(["portal.rir.example", "portal.upstream-a.net", "portal.upstream-b.net", "my.city1-ix.net"]);
+  expect(list.map((li) => li.querySelector("button")!.textContent)).toEqual(["portal.rir.example", `portal.${UP.domain}`, `portal.${UP_B.domain}`, `my.${N.ix.domain}`]);
   await visit("www.example.com");
   expect(ui().getByRole("article", { name: "Server not found" }).textContent).toContain("www.example.com");
   await act(async () => fireEvent.click(ui().getByRole("button", { name: "Back" })));
@@ -48,7 +48,7 @@ test("RIR portal: apply, then the application is listed in review; refusals show
   const client = directClient(game);
   const r = render(<Browser client={client} view={game.view()} url="portal.rir.example" />);
   const allocations = await waitFor(() => rows("Allocations"));
-  expect(allocations.map((row) => row.textContent)).toEqual(["203.0.113.0/24openingyesyes", "2001:db8:100::/48openingyesyes"]);
+  expect(allocations.map((row) => row.textContent)).toEqual([`${N.prefix4}openingyesyes`, `${N.prefix6}openingyesyes`]);
   expect(ui().getByText("No applications.")).toBeTruthy();
   const form = ui().getByRole("form", { name: "Apply for addresses" });
   fireEvent.change(within(form).getByRole("textbox"), { target: { value: LONG } });
@@ -75,27 +75,27 @@ test("RIR portal: with only a ROA for another origin the route object is RPKI in
   await section("ROAs");
   const form = ui().getByRole("form", { name: "Create ROA" });
   const [prefix, , asn] = within(form).getAllByRole("textbox");
-  fireEvent.change(prefix!, { target: { value: "203.0.113.0/24" } });
+  fireEvent.change(prefix!, { target: { value: `${N.prefix4}` } });
   fireEvent.change(asn!, { target: { value: "AS65000" } });
   await act(async () => fireEvent.click(within(form).getByRole("button", { name: "Create ROA" })));
-  expect(ui().getByRole("status").textContent).toBe("ROA for 203.0.113.0/24 created.");
+  expect(ui().getByRole("status").textContent).toBe(`ROA for ${N.prefix4} created.`);
   await waitFor(() => expect(rows("ROAs").length).toBe(3));
-  expect(rows("ROAs")[2]!.textContent).toBe("203.0.113.0/24/24AS65000youRemove");
+  expect(rows("ROAs")[2]!.textContent).toBe(`${N.prefix4}/24AS65000youRemove`);
   // Your own ROA still covers the route, so it stays valid.
   await section("IRR objects");
-  await waitFor(() => expect(rows("Route objects")[0]!.textContent).toBe("route203.0.113.0/24AS64512RPKI validyouRemove"));
+  await waitFor(() => expect(rows("Route objects")[0]!.textContent).toBe(`route${N.prefix4}AS${N.asn}RPKI validyouRemove`));
   // Without it, only the AS65000 ROA covers the prefix: invalid.
   await section("ROAs");
   await act(async () => fireEvent.click(within(rows("ROAs")[0]!).getByRole("button", { name: "Remove" })));
-  expect(ui().getByRole("status").textContent).toBe("ROA for 203.0.113.0/24 removed.");
+  expect(ui().getByRole("status").textContent).toBe(`ROA for ${N.prefix4} removed.`);
   await section("IRR objects");
-  await waitFor(() => expect(rows("Route objects")[0]!.textContent).toBe("route203.0.113.0/24AS64512RPKI invalidyouRemove"));
+  await waitFor(() => expect(rows("Route objects")[0]!.textContent).toBe(`route${N.prefix4}AS${N.asn}RPKI invalidyouRemove`));
   expect(rows("Route objects")[1]!.textContent).toContain("route6");
 
   const asSet = ui().getByRole("form", { name: "as-set members" });
   fireEvent.change(within(asSet).getByRole("textbox"), { target: { value: "AS65002 AS65001" } });
   await act(async () => fireEvent.click(within(asSet).getByRole("button", { name: "Save as-set" })));
-  expect(ui().getByRole("status").textContent).toBe("AS64512:AS-CUSTOMERS saved.");
+  expect(ui().getByRole("status").textContent).toBe(`AS${N.asn}:AS-CUSTOMERS saved.`);
   expect(game.registryView().asSet.members).toEqual([65001, 65002]);
   await waitFor(() => expect((within(asSet).getByRole("textbox") as HTMLInputElement).value).toBe("AS65001, AS65002"));
   fireEvent.change(within(asSet).getByRole("textbox"), { target: { value: "AS-FOO" } });
@@ -119,29 +119,31 @@ test("RIR portal: objects a customer maintains have no Remove button", async () 
 test("supplier portal: port state, price list, and after a month its bill", async () => {
   const game = testGame();
   for (let i = 0; i < 28; i++) game.endDay();
-  render(<Browser client={directClient(game)} view={game.view()} url="https://portal.upstream-a.net/" />);
-  const site = await waitFor(() => ui().getByRole("article", { name: "Upstream A (AS64600)" }));
+  render(<Browser client={directClient(game)} view={game.view()} url={`https://portal.${UP.domain}/`} />);
+  const site = await waitFor(() => ui().getByRole("article", { name: `${UP.name} (AS${UP.asn})` }));
   await waitFor(() => expect(site.textContent).toContain("1000 Mbps, in service"));
   expect(site.textContent).toContain("C-1: 600 Mbps commit, term ends day 336");
   expect(site.textContent).toContain("B-1, $1,110, 95th 0 Mbps");
   await section("Price list");
-  expect(rows("Upstream A price list").map((r) => r.textContent)).toContain("Commit rate$1.85 per Mbps per month");
-  expect(rows("Upstream A price list").at(-1)!.textContent).toBe("Monthly commit charge$1,110");
+  expect(rows(`${UP.name} price list`).map((r) => r.textContent)).toContain("Commit rate$1.85 per Mbps per month");
+  expect(rows(`${UP.name} price list`).at(-1)!.textContent).toBe("Monthly commit charge$1,110");
   await section("Bills");
-  expect(rows("Upstream A bills").map((r) => r.firstElementChild!.textContent)).toEqual(["B-1"]);
-  await visit("portal.upstream-b.net");
-  await waitFor(() => expect(ui().getByRole("article", { name: "Upstream B (AS64700)" }).textContent).toContain("not yet cross-connected"));
+  expect(rows(`${UP.name} bills`).map((r) => r.firstElementChild!.textContent)).toEqual(["B-1"]);
+  await visit(`portal.${UP_B.domain}`);
+  await waitFor(() => expect(ui().getByRole("article", { name: `${UP_B.name} (AS${UP_B.asn})` }).textContent).toContain("not yet cross-connected"));
   expect(ui().getByText("no active contract")).toBeTruthy();
 });
 
 test("IX portal: members with policies, route servers and port prices", async () => {
   const game = testGame();
-  render(<Browser client={directClient(game)} view={game.view()} url="my.city1-ix.net" />);
+  render(<Browser client={directClient(game)} view={game.view()} url={`my.${N.ix.domain}`} />);
   await waitFor(() => rows("Members"));
-  expect(rows("Members").map((r) => r.firstElementChild!.textContent)).toEqual(["Upstream A", "Upstream B", "Metro Fibre", "CloudNorth", "City1 University", "StreamBox CDN"]);
-  expect(ui().getByRole("article", { name: "City1-IX member portal" }).textContent).toContain("Guest: you have no port yet");
+  expect(rows("Members").map((r) => r.firstElementChild!.textContent)).toEqual([...N.upstreams, ...N.ix.members].sort((a, b) => a.asn - b.asn).map((m) => m.name));
+  expect(ui().getByRole("article", { name: `${N.ix.name} (${N.ix.short}) member portal` }).textContent).toContain("Guest: you have no port yet");
   await section("Route servers");
-  expect(rows("Route servers").map((r) => r.textContent)).toEqual(["rs1.city1-ix.netAS65500185.0.10.12001:7f8:a10::fffc:1", "rs2.city1-ix.netAS65500185.0.10.22001:7f8:a10::fffc:2"]);
+  const lan4 = N.ix.lan4.replace(/0\/24$/, "");
+  const lan6 = N.ix.lan6.replace(/\/64$/, "");
+  expect(rows("Route servers").map((r) => r.textContent)).toEqual([1, 2].map((k) => `rs${k}.${N.ix.domain}AS${N.ix.rsAsn}${lan4}${k}${lan6}fffc:${k}`));
   await section("Ports");
   expect(rows("Port prices").map((r) => r.textContent)).toEqual(["10G$500$400", "100G$1,000$1,800"]);
   await section("Peering requests");

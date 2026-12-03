@@ -76,7 +76,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
   const cableStock = inventory.filter((l) => l.item.kind === "cable");
 
   const drop = (payload: DragPayload, target: Drop) => {
-    if (payload.kind === "device" && target.kind === "u") setDialog({ kind: "install", model: payload, rack: target.rack, u: target.u, name: nextDeviceId(dc) });
+    if (payload.kind === "device" && target.kind === "u") setDialog({ kind: "install", model: payload, rack: target.rack, u: target.u, name: nextDeviceId(dc, dc.racks.find((r) => r.id === target.rack)!.dc) });
     if (payload.kind === "end" && target.kind === "end" && endKey(payload.end) !== endKey(target.end)) {
       const optic = opticAt(payload.end) ?? opticAt(target.end);
       const fibre = optic ? OPTICS[optic].fibre : null;
@@ -124,7 +124,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
     if (!dialog) return;
     if (dialog.kind === "install") {
       const name = dialog.name.trim();
-      if (!/^[a-z][a-z0-9-]*$/.test(name)) return setStatus({ text: t("dcim.badHost"), error: true });
+      if (!/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/.test(name)) return setStatus({ text: t("dcim.badHost"), error: true });
       if (await act({ kind: "install", dev: name, model: dialog.model.model, rack: dialog.rack, u: dialog.u })) {
         setAt({ rack: dialog.rack, dev: name });
         setDialog(null);

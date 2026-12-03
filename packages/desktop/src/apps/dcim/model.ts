@@ -68,12 +68,12 @@ export function cableLinks(dc: DcState, links: readonly DcLink[]): Map<string, D
 
 export const cablesAt = (dc: DcState, e: End) => dc.cables.filter((c) => endKey(c.a) === endKey(e) || endKey(c.b) === endKey(e));
 
-/** The suggested name for a new router: the next free `rN`. */
-export function nextDeviceId(dc: DcState): string {
+/** The suggested name for a new router in datacenter `site`: the next free border router name, `brN.<site>`. */
+export function nextDeviceId(dc: DcState, site: string): string {
   const used = new Set(dc.devices.map((d) => d.id));
   let n = 1;
-  while (used.has(`r${n}`)) n++;
-  return `r${n}`;
+  while (used.has(`br${n}.${site}`)) n++;
+  return `br${n}.${site}`;
 }
 
 /** A cable id not in use yet. */

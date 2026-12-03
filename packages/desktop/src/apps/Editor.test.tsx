@@ -4,7 +4,7 @@ import { getChunks } from "@codemirror/merge";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { directClient, testGame } from "../test/util.ts";
+import { directClient, host, R1, testGame } from "../test/util.ts";
 import { Editor, editorView } from "./Editor.tsx";
 import { languageFor } from "./editor/languages.ts";
 
@@ -14,10 +14,10 @@ const ui = () => within(document.body);
 /** Opens `path` on r1 of a new game, after writing `files` to the device. */
 async function open(path: string, readOnly = false, files: Record<string, string> = {}) {
   const game = testGame();
-  for (const [p, text] of Object.entries(files)) game.writeFile("r1", p, text);
+  for (const [p, text] of Object.entries(files)) game.writeFile(R1, p, text);
   const client = directClient(game);
   let closed = false;
-  const r = render(<Editor client={client} devId="r1" path={path} readOnly={readOnly} fontSize={16} onClose={() => (closed = true)} />);
+  const r = render(<Editor client={client} devId={R1} path={path} readOnly={readOnly} fontSize={16} onClose={() => (closed = true)} />);
   const view = await waitFor(() => {
     const v = editorView(r.container);
     if (!v) throw new Error("editor not ready");
@@ -29,7 +29,7 @@ async function open(path: string, readOnly = false, files: Record<string, string
 
 test("opens the file from the device with its language and the settings font size", async () => {
   const { view, container } = await open("/etc/bird/bird.conf");
-  expect(view.state.doc.toString()).toBe(testGame().readFile("r1", "/etc/bird/bird.conf")!);
+  expect(view.state.doc.toString()).toBe(testGame().readFile(R1, "/etc/bird/bird.conf")!);
   expect(container.querySelector<HTMLElement>(".editor-host")!.style.fontSize).toBe("16px");
   expect(ui().getByRole("status").textContent).toContain('"/etc/bird/bird.conf" 8L');
   expect(container.querySelector(".editor-flags")!.textContent).toBe("BIRD");
@@ -45,16 +45,16 @@ test("Save button and Ctrl/Cmd-S write back through RPC", async () => {
   await edit("extra\n");
   expect(container.querySelector(".editor-flags")!.textContent).toBe("Text · modified");
   await act(async () => fireEvent.click(ui().getByText("Save")));
-  await waitFor(() => expect(game.readFile("r1", "/etc/hostname")).toBe("r1.city1\nextra\n"));
+  await waitFor(() => expect(game.readFile(R1, "/etc/hostname")).toBe(`${host(R1)}\nextra\n`));
   expect(container.querySelector(".editor-flags")!.textContent).toBe("Text");
-  expect(ui().getByRole("status").textContent).toBe('"/etc/hostname" 3L, 15B written');
+  expect(ui().getByRole("status").textContent).toBe(`"/etc/hostname" 3L, ${host(R1).length + 7}B written`);
   await edit("more\n");
   for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
     await act(async () => {
       expect(runScopeHandlers(view, new KeyboardEvent("keydown", { key: "s", ...mod }), "editor")).toBe(true);
     });
   }
-  await waitFor(() => expect(game.readFile("r1", "/etc/hostname")).toBe("r1.city1\nextra\nmore\n"));
+  await waitFor(() => expect(game.readFile(R1, "/etc/hostname")).toBe(`${host(R1)}\nextra\nmore\n`));
   expect(client.calls.filter((c) => c.method === "writeFile").length).toBeGreaterThanOrEqual(2);
 });
 
@@ -67,14 +67,14 @@ test("vim mode toggles; :w saves and :q refuses with unsaved changes, :wq saves 
   const cm = getCM(view) as Parameters<typeof Vim.handleEx>[0];
   await edit("vim\n");
   await act(async () => Vim.handleEx(cm, "w"));
-  await waitFor(() => expect(game.readFile("r1", "/etc/hostname")).toBe("r1.city1\nvim\n"));
+  await waitFor(() => expect(game.readFile(R1, "/etc/hostname")).toBe(`${host(R1)}\nvim\n`));
   await edit("x");
   await act(async () => Vim.handleEx(cm, "q"));
   expect(ui().getByRole("status").textContent).toBe("E37: No write since last change (add ! to override)");
   expect(closed()).toBe(false);
   await act(async () => Vim.handleEx(cm, "wq"));
   await waitFor(() => expect(closed()).toBe(true));
-  expect(game.readFile("r1", "/etc/hostname")).toBe("r1.city1\nvim\nx");
+  expect(game.readFile(R1, "/etc/hostname")).toBe(`${host(R1)}\nvim\nx`);
   await act(async () => fireEvent.click(ui().getByLabelText("Vim")));
   expect(getCM(view)).toBeNull();
 });
@@ -97,7 +97,7 @@ test("read-only files cannot be edited or saved", async () => {
   expect((ui().getByText("Save") as HTMLButtonElement).disabled).toBe(true);
   await act(async () => void runScopeHandlers(view, new KeyboardEvent("keydown", { key: "s", ctrlKey: true }), "editor"));
   expect(ui().getByRole("status").textContent).toBe('"/var/log/bird.log" is read-only');
-  expect(game.readFile("r1", "/var/log/bird.log")).toBe("<INFO> Started\n");
+  expect(game.readFile(R1, "/var/log/bird.log")).toBe("<INFO> Started\n");
 });
 
 test("languages by path, with highlighted BIRD and networkd tokens", async () => {
@@ -192,7 +192,7 @@ test("Tab inserts a two-space indent at the cursor, Shift-Tab removes it, a sele
 });
 
 test("Tab indents in vim insert mode; read-only files leave Tab to focus navigation", async () => {
-  const { view } = await open("/etc/hostname", false, { "/etc/hostname": "r1\n" });
+  const { view } = await open("/etc/hostname", false, { "/etc/hostname": `${R1}\n` });
   await act(async () => fireEvent.click(ui().getByLabelText("Vim")));
   const cm = getCM(view) as Parameters<typeof Vim.handleKey>[0];
   view.contentDOM.blur();
@@ -200,21 +200,21 @@ test("Tab indents in vim insert mode; read-only files leave Tab to focus navigat
     Vim.handleKey(cm, "I", "test");
     expect(key(view, "Tab")).toBe(true);
   });
-  expect(view.state.doc.toString()).toBe("  r1\n");
+  expect(view.state.doc.toString()).toBe(`  ${R1}\n`);
   cleanup();
   const ro = await open("/var/log/bird.log", true);
   expect(key(ro.view, "Tab")).toBe(false);
 });
 
 test("Esc then Tab leaves the editor to focus navigation instead of indenting", async () => {
-  const { view } = await open("/etc/hostname", false, { "/etc/hostname": "r1\n" });
+  const { view } = await open("/etc/hostname", false, { "/etc/hostname": `${R1}\n` });
   view.contentDOM.blur();
   const tab = () => fireEvent.keyDown(view.contentDOM, { key: "Tab", keyCode: 9 });
   await act(async () => void tab());
-  expect(view.state.doc.toString()).toBe("  r1\n");
+  expect(view.state.doc.toString()).toBe(`  ${R1}\n`);
   await act(async () => {
     fireEvent.keyDown(view.contentDOM, { key: "Escape", keyCode: 27 });
     tab();
   });
-  expect(view.state.doc.toString()).toBe("  r1\n");
+  expect(view.state.doc.toString()).toBe(`  ${R1}\n`);
 });

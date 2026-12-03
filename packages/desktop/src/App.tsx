@@ -1,3 +1,4 @@
+import { DEFAULT_COMPANY } from "@bgp-tycoon/game/names";
 import type { Locale, Text } from "@bgp-tycoon/i18n";
 import { resolveLink } from "@bgp-tycoon/manual";
 import { useEffect, useReducer, useState, type CSSProperties } from "react";
@@ -97,7 +98,7 @@ export function App({
   initialNotice = null,
   onSettingsChange,
   autosaveDelayMs = 1000,
-  confirm = (message) => window.confirm(message),
+  askCompany = (message, fallback) => window.prompt(message, fallback),
   newSeed = randomSeed,
 }: {
   client: Client;
@@ -112,7 +113,8 @@ export function App({
   onSettingsChange?: (s: S) => void;
   /** Quiet time after a change before the autosave slot is written. */
   autosaveDelayMs?: number;
-  confirm?: (message: string) => boolean;
+  /** Asks to start over and for the company's name; `null` cancels. */
+  askCompany?: (message: string, fallback: string) => string | null;
   newSeed?: () => number;
 }) {
   const [wm, dispatch] = useReducer(wmReducer, initialLayout);
@@ -149,10 +151,11 @@ export function App({
     setLookAround(false);
   };
   const newGame = async () => {
-    if (!confirm(t("notice.confirmNewGame"))) return;
+    const company = askCompany(t("notice.confirmNewGame"), DEFAULT_COMPANY);
+    if (company === null) return;
     try {
       await store.delete(AUTOSAVE);
-      await client.newGame(newSeed());
+      await client.newGame(newSeed(), company);
       switchTo(NEW_GAME_LAYOUT);
     } catch (e) {
       setNotice({ key: "notice.newGameFailed", params: { error: e instanceof Error ? e.message : String(e) } });

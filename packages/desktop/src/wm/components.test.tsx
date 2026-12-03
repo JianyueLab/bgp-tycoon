@@ -10,6 +10,7 @@ import { translator, windowTitle } from "../i18n.tsx";
 import { initialWm, wmReducer } from "./state.ts";
 import { Taskbar } from "./Taskbar.tsx";
 import { isCloseShortcut } from "./Window.tsx";
+import { R1 } from "../test/util.ts";
 
 const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true };
 
@@ -26,7 +27,7 @@ test("menu bar shows company, date, cash and alert light", () => {
 test("windows and the taskbar show launcher apps by name in the current locale, other windows by stored title", () => {
   const t = translator("en");
   expect(windowTitle(t, { app: "dcim", title: "anything" })).toBe("DCIM");
-  expect(windowTitle(t, { app: "editor", title: "bird.conf — r1" })).toBe("bird.conf — r1");
+  expect(windowTitle(t, { app: "editor", title: `bird.conf — ${R1}` })).toBe(`bird.conf — ${R1}`);
   expect(windowTitle(t, { app: "nope", title: "Nope" })).toBe("Nope");
 });
 
