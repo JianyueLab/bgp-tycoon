@@ -1,4 +1,4 @@
-import type { IpAddr } from "@bgp-tycoon/net";
+import type { IpAddr, LimitAction, LimitDir } from "@bgp-tycoon/net";
 import { fail, lex, type IncludeSource, type Pos, type Token } from "./lexer.ts";
 
 // ---------------------------------------------------------------- AST
@@ -64,7 +64,12 @@ export type PolicyExpr =
   | { k: "inline"; body: FStmt[]; pos: Pos }
   | { k: "where"; cond: Cond; pos: Pos };
 
-export type ChannelOpt = { k: "import" | "export"; policy: PolicyExpr; pos: Pos } | { k: "nextHopSelf"; pos: Pos } | { k: "keepFiltered"; on: boolean; pos: Pos };
+export type ChannelOpt =
+  | { k: "import" | "export"; policy: PolicyExpr; pos: Pos }
+  | { k: "nextHopSelf"; pos: Pos }
+  | { k: "keepFiltered"; on: boolean; pos: Pos }
+  /** `receive|import|export limit (N [action A] | off)`; `max` null for off. BIRD's default action is disable. */
+  | { k: "limit"; dir: LimitDir; max: NumExpr | null; action: LimitAction; pos: Pos };
 
 export interface OspfIfaceAst {
   pos: Pos;
@@ -137,6 +142,7 @@ const UNSUPPORTED_PROTOCOLS = new Set(["rip", "babel", "bfd", "pipe", "radv", "m
 const PROTO_TYPES = new Set<string>(["device", "direct", "kernel", "static", "ospf", "bgp", "rpki"]);
 /** BIRD's `ROA_*` enum constants. */
 export const ROA_STATES: Record<string, "valid" | "invalid" | "unknown"> = { ROA_VALID: "valid", ROA_INVALID: "invalid", ROA_UNKNOWN: "unknown" };
+const LIMIT_ACTIONS: readonly LimitAction[] = ["warn", "block", "restart", "disable"];
 /** Route attributes and accessors that exist in BIRD but are outside the policy model. */
 const UNSUPPORTED_ATTRS = new Set([
   "bgp_ext_community",
@@ -654,7 +660,22 @@ class Parser {
         if (name.v !== `master${af}`) this.unsupported(name, "custom routing tables");
         this.punct(";");
       } else if (["import", "export", "receive"].includes(o.text) && this.isW("limit", 1)) {
-        this.unsupported(o, "route limits");
+        if (proto !== "bgp") this.unsupported(o, "route limits on non-BGP channels");
+        this.next();
+        this.next();
+        let max: NumExpr | null = null;
+        let action: LimitAction = "disable";
+        if (!this.optW("off")) {
+          max = this.num();
+          if (this.optW("action")) {
+            const a = this.peek();
+            if (a.t !== "sym" || !LIMIT_ACTIONS.includes(a.v as LimitAction)) this.unexpected(a);
+            this.next();
+            action = a.v as LimitAction;
+          }
+        }
+        this.punct(";");
+        opts.push({ k: "limit", dir: o.text as LimitDir, max, action, pos: o });
       } else if (o.text === "import" && this.isW("table", 1)) {
         this.skipOption();
       } else if (["preference", "add", "igp", "next"].includes(o.text)) {

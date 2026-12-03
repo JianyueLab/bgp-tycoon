@@ -42,6 +42,8 @@ function protocolRows(ctx: CommandCtx, bird: BirdConfig | null): ProtoRow[] {
     }
     if (p.proto !== "BGP") return { name: p.name, proto: p.proto, state: "up", info: p.proto === "OSPF" ? "Running" : "" };
     const s = sessions.get(p.name) ?? { state: "Idle", info: "" };
+    // A limit with action disable shuts the protocol down; BIRD then shows only the error.
+    if ("limit" in s && s.limit?.action === "disable") return { name: p.name, proto: p.proto, state: "down", info: s.info };
     return { name: p.name, proto: p.proto, state: s.state === "Established" ? "up" : "start", info: s.info === "" ? s.state : `${s.state.padEnd(14)}${s.info}` };
   });
 }
@@ -70,7 +72,8 @@ function bgpDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
   if (!bgp || !s) return [];
   const keep = bird.protocols.find((p) => p.name === name)?.keepFiltered ?? [];
   const v = ctx.net.sessions().find((x) => x.name === name) ?? { state: "Idle", info: "", neighborId: null, routes: [] };
-  const out = [`  BGP state:          ${v.state}`, `    Neighbor address: ${formatIp(s.peer)}`, `    Neighbor AS:      ${s.peerAs}`, `    Local AS:         ${bgp.localAs}`];
+  const disabled = "limit" in v && v.limit?.action === "disable";
+  const out = [`  BGP state:          ${disabled ? "Down" : v.state}`, `    Neighbor address: ${formatIp(s.peer)}`, `    Neighbor AS:      ${s.peerAs}`, `    Local AS:         ${bgp.localAs}`];
   if (v.neighborId !== null) out.push(`    Neighbor ID:      ${formatIp(v.neighborId)}`);
   if (v.info !== "") out.push(`    Last error:       ${v.info}`);
   for (const f of s.families) {
@@ -83,6 +86,13 @@ function bgpDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
       `    Input filter:   ${filterName(f.import)}`,
       `    Output filter:  ${filterName(f.export)}`,
     );
+    // BIRD channel_show_limit: a limit stays [HIT] while it blocks, and while the protocol it disabled is down.
+    for (const [dir, label] of [["receive", "Receive limit:"], ["import", "Import limit:"], ["export", "Export limit:"]] as const) {
+      const lim = f.limits?.[dir];
+      if (!lim) continue;
+      const hit = (r?.limitHit?.includes(dir) ?? false) || (disabled && "limit" in v && v.limit?.dir === dir);
+      out.push(`    ${label.padEnd(16)}${lim.max}${hit ? " [HIT]" : ""}`, `      Action:       ${lim.action}`);
+    }
     if (r) out.push(`    Routes:         ${r.imported} imported, ${keep.includes(f.af) ? `${r.filtered} filtered, ` : ""}${r.exported.length} exported, ${r.preferred} preferred`);
   }
   out.push("");
@@ -98,29 +108,36 @@ function rpkiDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] 
   if (!p) return [];
   const c = ctx.net.rpki?.().find((x) => x.name === name);
   const up = c?.info === "established";
+  // Lost after an earlier sync: the session id, serial and ROAs stay until the expire timer runs out.
+  const stale = up ? null : (c?.stale ?? null);
+  const held = up || stale !== null;
   // Seconds since the last update (established) or the last failed attempt; active timers count down from there.
   const since = Math.min(RPKI_ELAPSED, Math.floor((up ? p.refresh : p.retry) / 2));
-  const timer = (label: string, interval: number, active: boolean): string => `  ${label.padEnd(16)}: ${active ? `${(interval - since).toFixed(3)}/${interval}` : "---"}`;
+  const updated = up ? since : (stale ?? 0) + RPKI_ELAPSED;
+  const timer = (label: string, interval: number, active: boolean, elapsed = since): string => `  ${label.padEnd(16)}: ${active ? `${(interval - elapsed).toFixed(3)}/${interval}` : "---"}`;
   const out = [`  Cache server:     ${formatIp(p.remote)}`];
   if (p.port !== 323) out.push(`  Cache port:       ${p.port}`);
   out.push(
     `  Status:           ${rpkiStatus(c)}`,
     "  Transport:        Unprotected over TCP",
     "  Protocol version: 1",
-    `  Session ID:       ${up ? c.sessionId : "---"}`,
-    `  Serial number:    ${up ? c.serial : "---"}`,
-    `  Last update:      ${up ? `before ${since.toFixed(3)} s` : "---"}`,
+    `  Session ID:       ${held ? c!.sessionId : "---"}`,
+    `  Serial number:    ${held ? c!.serial : "---"}`,
+    `  Last update:      ${held ? `before ${updated.toFixed(3)} s` : "---"}`,
     timer("Refresh timer", p.refresh, up),
     timer("Retry timer", p.retry, !up),
-    timer("Expire timer", p.expire, up),
+    timer("Expire timer", p.expire, held, updated),
   );
+  const db = ctx.net.roaTables?.();
   for (const af of [4, 6] as const) {
     const t = p.tables.find((x) => x.af === af);
     if (!t) {
       out.push(`  No roa${af} channel`);
       continue;
     }
-    const n = up ? c.records[af] : 0;
+    // Each cache imports its own route for a ROA; the table prefers the first cache's.
+    const mine = (db?.get(t.table)?.roas ?? []).filter((r) => r.caches.includes(name));
+    const preferred = mine.filter((r) => r.caches[0] === name).length;
     out.push(
       `  Channel roa${af}`,
       `    State:          ${up ? "UP" : "START"}`,
@@ -128,7 +145,7 @@ function rpkiDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] 
       "    Preference:     100",
       "    Input filter:   ACCEPT",
       "    Output filter:  REJECT",
-      `    Routes:         ${n} imported, 0 exported, ${n} preferred`,
+      `    Routes:         ${mine.length} imported, 0 exported, ${preferred} preferred`,
     );
   }
   out.push("");
@@ -162,8 +179,8 @@ function routeLines(r: Route, proto: string, first: boolean, all: boolean): stri
 const NO_ATTRS: BgpAttrs = { asPath: [], origin: "incomplete", localPref: 100, med: null, communities: [], largeCommunities: [], nextHop: null, originatorId: null, clusterList: [] };
 
 /** A ROA table entry: `45.140.0.0/22-24 AS64512  [rpki1 00:00:00] * (100)` (no destination, so two spaces). */
-function roaLines(roa: Roa, proto: string, primary: boolean, all: boolean): string[] {
-  const head = `${`${formatPrefix(roa.prefix)}-${roa.maxLen} AS${roa.asn}`.padEnd(20)}  [${proto} ${SINCE}]${primary ? " *" : ""} (100)`;
+function roaLines(roa: Roa, proto: string, primary: boolean, first: boolean, all: boolean): string[] {
+  const head = `${(first ? `${formatPrefix(roa.prefix)}-${roa.maxLen} AS${roa.asn}` : "").padEnd(20)}  [${proto} ${SINCE}]${primary ? " *" : ""} (100)`;
   return all ? [head, "\tType: RPKI univ"] : [head];
 }
 
@@ -253,16 +270,13 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
   // ROA tables: the first of each type unless a table or an RPKI protocol is named; never for IP queries or filters.
   if (forWhat === null && exportTo === null && !filtered && policy === null && (proto === null || rpkiProto)) {
     const shown = roaTables.filter((t) => (table !== null ? t.name === table : rpkiProto ? rpkiProto.tables.some((x) => x.table === t.name) : roaTables.find((x) => x.af === t.af) === t));
-    const up = new Set((ctx.net.rpki?.() ?? []).filter((s) => s.info === "established").map((s) => s.name));
     for (const t of shown.sort((a, b) => a.af - b.af)) {
-      // Every ROA is credited to the first established cache filling the table; with `protocol P`, to P.
-      const fillers = protos.filter((p) => p.rpki?.tables.some((x) => x.table === t.name) && up.has(p.name)).map((p) => p.name);
-      const by = proto ?? fillers[0];
-      const roas = by !== undefined && fillers.includes(by) ? (roaDb?.get(t.name)?.roas ?? []) : [];
-      if (roas.length === 0) continue;
-      out.push(`Table ${t.name}:`);
-      for (const roa of roas) out.push(...roaLines(roa, by!, by === fillers[0], all));
-      out.push("");
+      // Each cache that supplied a ROA has its own route for it; the first cache's is the primary one.
+      const lines = (roaDb?.get(t.name)?.roas ?? []).flatMap((roa) =>
+        roa.caches.flatMap((by, i) => (proto === null || by === proto ? [{ by, primary: i === 0 }] : [])).flatMap((x, j) => roaLines(roa, x.by, x.primary, j === 0, all)),
+      );
+      if (lines.length === 0) continue;
+      out.push(`Table ${t.name}:`, ...lines, "");
     }
   }
   if (out[out.length - 1] === "") out.pop();

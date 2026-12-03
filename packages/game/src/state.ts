@@ -1,5 +1,5 @@
 import type { Text } from "@bgp-tycoon/i18n";
-import type { RunningConfig, Topology } from "@bgp-tycoon/net";
+import type { IpAddr, Roa, RunningConfig, Topology } from "@bgp-tycoon/net";
 import type { VxState } from "@bgp-tycoon/persona";
 import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
 import type { RegistryState } from "./registry/registry.ts";
@@ -153,6 +153,23 @@ export interface GameState {
   ipam: IpamState;
   /** M5 Calendar app: the player's reminders (events are derived, not saved). */
   agenda: AgendaState;
+  /**
+   * M6: ROAs each router holds from an RPKI cache it synchronised with, as of its last update. `lostDay`: the day the
+   * cache was lost (null while it is up); the ROAs stay until the cache's expire time has passed since then.
+   */
+  rpkiCarry: RpkiHeld[];
+}
+
+export interface RpkiHeld {
+  dev: string;
+  /** The cache session's name on the device, and where it connects. */
+  name: string;
+  remote: IpAddr;
+  port: number;
+  sessionId: number;
+  serial: number;
+  roas: Roa[];
+  lostDay: number | null;
 }
 
 export interface OrderLine {

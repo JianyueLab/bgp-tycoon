@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { computeNet } from "./compute.ts";
 import type { Policy, Roa } from "./config.ts";
 import { formatPrefix } from "./ip.ts";
-import { roaCheck, roaState } from "./rpki.ts";
+import { roaCheck, roaState, type RpkiCarry } from "./rpki.ts";
 import { ip, Lab, pfx } from "./scenarios/lab.ts";
 
 const roa = (prefix: string, maxLen: number, asn: number): Roa => ({ prefix: pfx(prefix), maxLen, asn });
@@ -27,8 +27,8 @@ describe("roaCheck (RFC 6811)", () => {
   });
   test("roaState reads only tables of the prefix's family", () => {
     const db = new Map([
-      ["r4", { af: 4 as const, roas: roas.slice(0, 2) }],
-      ["r6", { af: 6 as const, roas: roas.slice(2) }],
+      ["r4", { af: 4 as const, roas: roas.slice(0, 2).map((r) => ({ ...r, caches: ["c"] })) }],
+      ["r6", { af: 6 as const, roas: roas.slice(2).map((r) => ({ ...r, caches: ["c"] })) }],
     ]);
     expect(roaState(db, ["r6"], pfx("10.0.1.0/24"), 64666)).toBe("unknown");
     expect(roaState(db, ["r4", "r6"], pfx("10.0.1.0/24"), 64666)).toBe("invalid");
@@ -68,7 +68,7 @@ const prefixes = (routes: { prefix: { addr: number | bigint; len: number } }[] |
 describe("RPKI in the network", () => {
   test("a cache reached over BGP fills the ROA table and the import filter drops the invalid route", () => {
     const net = computeNet(world().topology, world().configs);
-    expect(net.rpki).toEqual([{ dev: "r1", name: "rpki1", remote: ip("192.0.2.10"), port: 3323, info: "established", server: "up", sessionId: 4711, serial: 3, records: { 4: 2, 6: 1 } }]);
+    expect(net.rpki).toEqual([{ dev: "r1", name: "rpki1", remote: ip("192.0.2.10"), port: 3323, info: "established", server: "up", sessionId: 4711, serial: 3, records: { 4: 2, 6: 1 }, stale: null }]);
     expect(prefixes(net.roa.get("r1")?.get("r4")?.roas.map((r) => ({ prefix: r.prefix })))).toEqual(["10.1.0.0/16", "10.2.0.0/16"]);
     expect(prefixes(net.rib.get("r1")!.filter((r) => r.source === "bgp"))).toEqual(["10.1.0.0/16", "192.0.2.0/24"]);
     expect(prefixes(net.filtered.get("r1"))).toEqual(["10.2.0.0/24"]);
@@ -115,5 +115,39 @@ describe("RPKI in the network", () => {
     expect(computeNet(lab.topology, lab.configs).sessions.find((s) => s.dev === "r1")!.families[0]!.exported).toEqual([]);
     exp.rules[0]!.match[0] = { kind: "roa", tables: ["r4"], origin: null, states: ["invalid"], negate: false };
     expect(prefixes(computeNet(lab.topology, lab.configs).sessions.find((s) => s.dev === "r1")!.families[0]!.exported.map((prefix) => ({ prefix })))).toEqual(["203.0.113.0/24"]);
+  });
+
+  test("roa_check against a table that is not a ROA table rejects every route (runtime error)", () => {
+    const lab = world();
+    lab.cfg("r1").bgp!.sessions[0]!.families[0]!.import = { kind: "rules", rules: [{ match: [{ kind: "roa", tables: ["master4"], origin: null, states: ["invalid"], negate: false, needsPath: true, badTable: true }], actions: [], terminal: "reject" }], default: "accept" };
+    const net = computeNet(lab.topology, lab.configs);
+    expect(net.rib.get("r1")!.filter((r) => r.source === "bgp")).toEqual([]);
+    expect(prefixes(net.filtered.get("r1"))).toEqual(["192.0.2.0/24", "10.1.0.0/16", "10.2.0.0/24"]);
+  });
+
+  test("each ROA is credited to every cache that supplied it, in configuration order", () => {
+    const lab = world();
+    lab.iface("up:lo", "192.0.2.11/32");
+    const r1 = lab.cfg("r1");
+    r1.rpki!.unshift({ name: "rpki0", remote: ip("192.0.2.11"), port: 3323, tables: [{ af: 4, table: "r4" }] });
+    const net = computeNet(lab.topology, lab.configs);
+    expect(net.roa.get("r1")!.get("r4")!.roas.map((r) => r.caches)).toEqual([
+      ["rpki0", "rpki1"],
+      ["rpki0", "rpki1"],
+    ]);
+  });
+
+  test("a lost cache's ROAs stay until they expire", () => {
+    const lab = world();
+    lab.cfg("r1").rpki![0]!.remote = ip("192.0.2.99");
+    const carry = (age: number): RpkiCarry[] => [{ dev: "r1", name: "rpki1", remote: ip("192.0.2.99"), port: 3323, sessionId: 4711, serial: 2, roas: [roa("10.2.0.0/16", 16, 64700)], age }];
+    const kept = computeNet(lab.topology, lab.configs, { rpkiCarry: carry(3600) });
+    expect(kept.rpki[0]).toMatchObject({ info: "timeout", sessionId: 4711, serial: 2, records: { 4: 1, 6: 0 }, stale: 3600 });
+    expect(prefixes(kept.filtered.get("r1"))).toEqual(["10.2.0.0/24"]);
+    const gone = computeNet(lab.topology, lab.configs, { rpkiCarry: carry(7200) });
+    expect(gone.rpki[0]).toMatchObject({ sessionId: null, records: { 4: 0, 6: 0 }, stale: null });
+    expect(gone.filtered.get("r1")).toBeUndefined();
+    lab.cfg("r1").rpki![0]!.expire = 86400;
+    expect(computeNet(lab.topology, lab.configs, { rpkiCarry: carry(7200) }).rpki[0]!.stale).toBe(7200);
   });
 });

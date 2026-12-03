@@ -19,6 +19,7 @@ import {
   type Prefix,
   type PrefixRange,
   type RoaTable,
+  type RouteLimits,
   type RpkiCache,
   type Rule,
   type StaticRoute,
@@ -107,6 +108,7 @@ interface ChannelSettings {
   export: PolicyExpr | null;
   nextHopSelf: boolean;
   keepFiltered: boolean;
+  limits: RouteLimits;
 }
 
 const unsupported = (pos: Pos, what: string, hint?: string): never =>
@@ -384,10 +386,12 @@ class Compiler {
         return this.dnf(fn.pred, neg, [...stack, c.name], pos);
       }
       case "roa": {
-        const table = this.roaTable(c.table).name;
+        // BIRD accepts any table here; roa_check on a routing table fails each time the filter runs.
+        const bad = c.table.name === "master4" || c.table.name === "master6";
+        const table = bad ? c.table.name : this.roaTable(c.table).name;
         const states = c.states.map((s) => lookup(ROA_STATES, s.name) ?? fail(s.pos, `Undefined symbol '${s.name}'`));
         const origin = c.origin === null || c.origin === "last" ? null : this.num(c.origin);
-        return [[{ kind: "roa", tables: [table], origin, states, negate: c.negate !== neg, ...(c.origin === null && { needsPath: true as const }) }]];
+        return [[{ kind: "roa", tables: [table], origin, states, negate: c.negate !== neg, ...(c.origin === null && { needsPath: true as const }), ...(bad && { badTable: true as const }), line: c.pos.line }]];
       }
     }
   }
@@ -396,7 +400,6 @@ class Compiler {
   roaTable(ref: { name: string; pos: Pos }): RoaTable {
     const t = this.roaTables.get(ref.name);
     if (t) return t;
-    if (ref.name === "master4" || ref.name === "master6") return fail(ref.pos, "Table type must be either ROA4 or ROA6");
     const kind = this.symbols.get(ref.name);
     return fail(ref.pos, kind ? `'${ref.name}' is a ${kind}, not a table` : `Undefined symbol '${ref.name}'`);
   }
@@ -560,11 +563,14 @@ class Compiler {
     const out = new Map<4 | 6, ChannelSettings>();
     for (const it of items) {
       if (it.k !== "channel") continue;
-      const ch = out.get(it.af) ?? { pos: it.pos, import: null, export: null, nextHopSelf: false, keepFiltered: false };
+      const ch = out.get(it.af) ?? { pos: it.pos, import: null, export: null, nextHopSelf: false, keepFiltered: false, limits: {} };
       for (const o of it.opts as ChannelOpt[]) {
         if (o.k === "nextHopSelf") ch.nextHopSelf = true;
         else if (o.k === "keepFiltered") ch.keepFiltered = o.on;
-        else ch[o.k] = o.policy;
+        else if (o.k === "limit") {
+          if (o.max === null) delete ch.limits[o.dir];
+          else ch.limits[o.dir] = { max: this.num(o.max), action: o.action };
+        } else ch[o.k] = o.policy;
       }
       out.set(it.af, ch);
     }
@@ -810,7 +816,7 @@ function rpkiCache(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[]):
   if (remote === null) return fail(s.namePos, "IP address or hostname of cache server must be set");
   if (tables.size === 0) return fail(s.namePos, "Channel not specified");
   const list = [...tables].sort((a, b) => a[0] - b[0]).map(([af, table]) => ({ af, table }));
-  return { cache: { name, remote, port, tables: list }, info: { remote, port, ...timers, tables: list } };
+  return { cache: { name, remote, port, tables: list, expire: timers.expire }, info: { remote, port, ...timers, tables: list } };
 }
 
 function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[], channels: Map<4 | 6, ChannelSettings>): { localAs: number; session: BgpSession } {
@@ -852,6 +858,8 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
       import: ch?.import ? c.policy(ch.import) : { kind: ebgp ? "none" : "all" },
       export: ch?.export ? c.policy(ch.export) : { kind: "none" },
       nextHopSelf: ch?.nextHopSelf ?? false,
+      ...(ch && Object.keys(ch.limits).length > 0 && { limits: { ...ch.limits } }),
+      ...(ch?.keepFiltered && { keepFiltered: true as const }),
     });
   }
   return {

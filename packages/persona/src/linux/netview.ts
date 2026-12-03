@@ -1,4 +1,4 @@
-import type { IpAddr, Prefix, RoaDb, Route, RpkiSessionState } from "@bgp-tycoon/net";
+import type { IpAddr, LimitDir, Prefix, RoaDb, Route, RpkiSessionState } from "@bgp-tycoon/net";
 
 /**
  * What the network-dependent commands (`ip`, `ping`, `traceroute`, `mtr`, `networkctl`, `birdc show`)
@@ -45,7 +45,9 @@ export interface SessionView {
   /** Neighbour's router id once Established. */
   neighborId: number | null;
   /** Route counts per negotiated family, and the prefixes exported to the neighbour; empty unless Established. */
-  routes: { af: 4 | 6; imported: number; filtered: number; exported: Prefix[]; preferred: number }[];
+  routes: { af: 4 | 6; imported: number; filtered: number; exported: Prefix[]; preferred: number; limitHit?: LimitDir[] }[];
+  /** Our own route limit took the session down (`disable`: the protocol is down until reconfigured). */
+  limit?: { dir: LimitDir; action: "restart" | "disable" };
 }
 
 export interface OspfNeighborView {

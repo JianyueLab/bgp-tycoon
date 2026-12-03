@@ -51,6 +51,7 @@ export function decodeState(data: string): GameState {
   if (s.todos === undefined) s.todos = emptyTodos();
   if (s.ipam === undefined) s.ipam = emptyIpam();
   if (s.agenda === undefined) s.agenda = newAgenda();
+  if (s.rpkiCarry === undefined) s.rpkiCarry = [];
   if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
   if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =
@@ -76,7 +77,8 @@ export function decodeState(data: string): GameState {
     notesProblem(s.notes) ??
     todosProblem(s.todos) ??
     ipamProblem(s.ipam) ??
-    agendaProblem(s.agenda);
+    agendaProblem(s.agenda) ??
+    (Array.isArray(s.rpkiCarry) && s.rpkiCarry.every((h: unknown) => isObject(h) && typeof h.dev === "string" && typeof h.name === "string" && Array.isArray(h.roas)) ? null : "an RPKI cache record is malformed");
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.

@@ -4,8 +4,9 @@
  * ROAs as they stood at the end of the previous day, plus the ROAs other networks sign, so a ROA created today reaches
  * routers tomorrow.
  */
-import { afOf, comparePrefix, formatIp, parseIp, parsePrefix, prefixKey, type IpAddr, type Prefix, type Roa } from "@bgp-tycoon/net";
-import type { GameState } from "../state.ts";
+import { afOf, comparePrefix, formatIp, parseIp, parsePrefix, prefixKey, type IpAddr, type NetMemory, type NetState, type Prefix, type Roa } from "@bgp-tycoon/net";
+import { regenerateFilters } from "../registry/filters.ts";
+import type { GameState, RpkiHeld } from "../state.ts";
 import type { UpstreamSpec, WorldNames } from "../world/names.ts";
 
 /** TCP port of the upstreams' RPKI caches (the usual RTR port of validators such as Routinator). */
@@ -48,7 +49,8 @@ export function currentRoas(s: GameState): Roa[] {
 
 /**
  * Publishes the feed to every upstream's cache: on day 1, then each morning. The serial goes up when the ROAs change.
- * The cache's addresses sit on the remote's loopback.
+ * The cache's addresses sit on the remote's loopback. The upstreams' and route servers' filters validate against the
+ * same published set, so they are rebuilt too.
  */
 export function publishRpki(s: GameState): void {
   const roas = currentRoas(s);
@@ -64,4 +66,31 @@ export function publishRpki(s: GameState): void {
     const same = prev !== undefined && prev.roas.length === roas.length && prev.roas.every((r, i) => compareRoa(r, roas[i]!) === 0);
     d.config.rtrServer = { port: RTR_PORT, sessionId: prev?.sessionId ?? u.asn & 0xffff, serial: same ? prev.serial : (prev?.serial ?? 0) + 1, roas };
   }
+  regenerateFilters(s.world, s.registry);
+}
+
+/** A game day, in seconds: how much older a lost cache's ROAs are each morning. */
+const DAY_SECONDS = 86_400;
+
+/** What routers still hold from caches they synchronised with, for `computeNet`. */
+export function rpkiMemory(s: GameState): NetMemory {
+  return { rpkiCarry: s.rpkiCarry.map((h) => ({ ...h, age: h.lostDay === null ? 0 : (s.day - h.lostDay) * DAY_SECONDS })) };
+}
+
+/**
+ * Records, after each computation, what every router holds: an established cache's current ROAs; a lost cache's
+ * last ones (from the day it was lost) until they expire. A cache no longer configured is forgotten.
+ */
+export function syncRpkiCarry(s: GameState, net: NetState): void {
+  const next: RpkiHeld[] = [];
+  for (const r of net.rpki) {
+    const key = { dev: r.dev, name: r.name, remote: r.remote, port: r.port };
+    if (r.info === "established") {
+      next.push({ ...key, sessionId: r.sessionId!, serial: r.serial!, roas: net.l2.configs[r.server!]!.rtrServer!.roas, lostDay: null });
+      continue;
+    }
+    const prev = s.rpkiCarry.find((h) => h.dev === r.dev && h.name === r.name && h.remote === r.remote && h.port === r.port);
+    if (prev && r.stale !== null) next.push({ ...prev, lostDay: prev.lostDay ?? s.day });
+  }
+  s.rpkiCarry = next;
 }

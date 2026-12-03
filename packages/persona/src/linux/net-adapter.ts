@@ -31,6 +31,11 @@ export function sessionInfo(info: SessionInfo): string {
       return "Socket: Connection refused";
     case "badPeerAs":
       return info.side === "local" ? `Error: Bad peer AS: ${info.as}` : "Received: Bad peer AS";
+    case "limit":
+      // BIRD's bgp_shutdown: a receive/import limit sends Cease 1, an export limit Cease 4 (restart) or 2 (disable).
+      if (info.side === "local") return "Automatic shutdown: Route limit exceeded";
+      if (info.dir !== "export") return "Received: Maximum number of prefixes reached";
+      return info.action === "restart" ? "Received: Administrative reset" : "Received: Administrative shutdown";
   }
 }
 
@@ -104,8 +109,9 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
           name: s.name,
           state: s.state,
           info: sessionInfo(s.info),
+          ...(s.info.code === "limit" && s.info.side === "local" && { limit: { dir: s.info.dir, action: s.info.action } }),
           neighborId: s.peerRouterId,
-          routes: s.families.map((f) => ({ af: f.af, imported: f.imported, filtered: f.filtered, exported: f.exported, preferred: f.preferred })),
+          routes: s.families.map((f) => ({ af: f.af, imported: f.imported, filtered: f.filtered, exported: f.exported, preferred: f.preferred, limitHit: f.limitHit })),
         })),
     ospfNeighbors: () =>
       net.ospfNeighbors

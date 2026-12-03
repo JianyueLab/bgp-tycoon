@@ -4,8 +4,31 @@ import { traceFrom } from "./forward.ts";
 import { afOf, prefixCovers, prefixKey, type IpAddr, type Prefix } from "./ip.ts";
 import type { L2 } from "./l2.ts";
 
+/** A ROA in a table, with the caches (RPKI session names, in configuration order) that supplied it. */
+export interface RoaEntry extends Roa {
+  caches: readonly string[];
+}
+
 /** One device's ROA tables by name. */
-export type RoaDb = ReadonlyMap<string, { af: 4 | 6; roas: readonly Roa[] }>;
+export type RoaDb = ReadonlyMap<string, { af: 4 | 6; roas: readonly RoaEntry[] }>;
+
+/**
+ * What a router still holds from a cache it synchronised with earlier: the ROAs, session id and serial of its last
+ * update, `age` seconds ago. The ROAs stay in the tables while the cache is lost, until `age` reaches its expire time.
+ */
+export interface RpkiCarry {
+  dev: string;
+  name: string;
+  remote: IpAddr;
+  port: number;
+  sessionId: number;
+  serial: number;
+  roas: readonly Roa[];
+  age: number;
+}
+
+/** BIRD's default RPKI expire interval, seconds. */
+export const RPKI_EXPIRE = 7200;
 
 /**
  * Why an RPKI cache session is in its state:
@@ -27,8 +50,10 @@ export interface RpkiSessionState {
   /** RTR session id and serial of the cache once established. */
   sessionId: number | null;
   serial: number | null;
-  /** ROAs received per family (0 unless established). */
+  /** ROAs held per family (0 unless established or stale). */
   records: { 4: number; 6: number };
+  /** Lost after an earlier sync, ROAs not yet expired: seconds since the last update. Null otherwise. */
+  stale: number | null;
 }
 
 export interface RpkiResult {
@@ -75,7 +100,7 @@ function compareRoa(a: Roa, b: Roa): number {
  * RPKI-to-router sessions over the given FIBs (the full ones: a cache usually sits behind BGP routes), and the ROA
  * tables they fill. The connection leaves from the egress interface's address; the cache must route the reply back.
  */
-export function computeRpki(l2: L2, fibs: ReadonlyMap<string, Fib>): RpkiResult {
+export function computeRpki(l2: L2, fibs: ReadonlyMap<string, Fib>, carry?: readonly RpkiCarry[]): RpkiResult {
   const sessions: RpkiSessionState[] = [];
   const dbs = new Map<string, RoaDb>();
   const sourceOf = (dev: string, egress: string | null, af: 4 | 6): IpAddr | null => {
@@ -99,23 +124,33 @@ export function computeRpki(l2: L2, fibs: ReadonlyMap<string, Fib>): RpkiResult 
   for (const dev of l2.ifaces.keys()) {
     const cfg = l2.configs[dev];
     if (!cfg?.roaTables?.length && !cfg?.rpki?.length) continue;
-    const tables = new Map<string, { af: 4 | 6; roas: Map<string, Roa> }>();
+    const tables = new Map<string, { af: 4 | 6; roas: Map<string, { roa: Roa; caches: string[] }> }>();
     for (const t of cfg.roaTables ?? []) if (!tables.has(t.name)) tables.set(t.name, { af: t.af, roas: new Map() });
     for (const c of cfg.rpki ?? []) {
       const { info, server } = connect(dev, c);
       const srv = server === null ? null : l2.configs[server]!.rtrServer!;
+      // A lost cache's ROAs from its last update stay until they expire.
+      const kept = srv ? null : (carry?.find((k) => k.dev === dev && k.name === c.name && k.remote === c.remote && k.port === c.port && k.age < (c.expire ?? RPKI_EXPIRE)) ?? null);
+      const roas = srv?.roas ?? kept?.roas ?? [];
       const records = { 4: 0, 6: 0 };
-      if (srv) {
-        for (const r of srv.roas) records[afOf(r.prefix.addr)]++;
-        for (const { af, table } of c.tables) {
-          const t = tables.get(table);
-          if (!t || t.af !== af) continue;
-          for (const r of srv.roas) if (afOf(r.prefix.addr) === af) t.roas.set(`${prefixKey(r.prefix)}-${r.maxLen}-${r.asn}`, r);
+      for (const r of roas) records[afOf(r.prefix.addr)]++;
+      for (const { af, table } of c.tables) {
+        const t = tables.get(table);
+        if (!t || t.af !== af) continue;
+        for (const r of roas) {
+          if (afOf(r.prefix.addr) !== af) continue;
+          const key = `${prefixKey(r.prefix)}-${r.maxLen}-${r.asn}`;
+          const e = t.roas.get(key);
+          if (!e) t.roas.set(key, { roa: r, caches: [c.name] });
+          else if (!e.caches.includes(c.name)) e.caches.push(c.name);
         }
       }
-      sessions.push({ dev, name: c.name, remote: c.remote, port: c.port, info, server, sessionId: srv?.sessionId ?? null, serial: srv?.serial ?? null, records });
+      const held = srv ?? kept;
+      sessions.push({ dev, name: c.name, remote: c.remote, port: c.port, info, server, sessionId: held?.sessionId ?? null, serial: held?.serial ?? null, records, stale: kept?.age ?? null });
     }
-    dbs.set(dev, new Map([...tables].map(([name, t]) => [name, { af: t.af, roas: [...t.roas.values()].sort(compareRoa) }])));
+    const entries = (t: { roas: Map<string, { roa: Roa; caches: string[] }> }): RoaEntry[] =>
+      [...t.roas.values()].map((e) => ({ prefix: e.roa.prefix, maxLen: e.roa.maxLen, asn: e.roa.asn, caches: e.caches })).sort(compareRoa);
+    dbs.set(dev, new Map([...tables].map(([name, t]) => [name, { af: t.af, roas: entries(t) }])));
   }
   return { sessions, dbs };
 }

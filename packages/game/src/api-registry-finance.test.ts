@@ -72,7 +72,7 @@ describe("registry API", () => {
     expect(g.rirReply(short.id, LONG).state).toBe("pending");
   });
 
-  test("route objects and ROAs change what the upstream accepts at once", () => {
+  test("route objects change what the upstream accepts at once; ROAs from the next morning's RPKI publication", () => {
     const g = withA();
     // Hold EXTRA without registering it.
     const asn = namesOf(g).asn;
@@ -85,8 +85,13 @@ describe("registry API", () => {
     expect(g.registryView().routes.find((r) => r.prefix === EXTRA)!.rov).toBe("notfound");
     g.roaAdd(EXTRA, 24, 65000);
     expect(g.registryView().routes.find((r) => r.prefix === EXTRA)!.rov).toBe("invalid");
+    // The upstream validates against the ROAs its caches published this morning.
+    expect(atUpstream(g)).toContain(EXTRA);
+    g.endDay();
     expect(atUpstream(g)).not.toContain(EXTRA);
     g.roaRemove(EXTRA, 24, 65000);
+    expect(atUpstream(g)).not.toContain(EXTRA);
+    g.endDay();
     expect(atUpstream(g)).toContain(EXTRA);
     expect(() => g.roaRemove(EXTRA, 24, 65000)).toThrow("no such ROA");
     g.routeRemove(EXTRA, asn);

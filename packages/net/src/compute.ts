@@ -3,7 +3,7 @@ import { buildFib, selectRoutes, type Fib } from "./fib.ts";
 import { computeL2, connectedRoutes, staticRoutes, type Configs, type IfaceState, type L2 } from "./l2.ts";
 import { computeOspf, type OspfNeighbor } from "./ospf.ts";
 import type { Route } from "./route.ts";
-import { computeRpki, type RoaDb, type RpkiSessionState } from "./rpki.ts";
+import { computeRpki, type RoaDb, type RpkiCarry, type RpkiSessionState } from "./rpki.ts";
 import type { Topology } from "./topology.ts";
 
 /** Network state derived from a topology and running configs. Not serialisable (holds tries); recompute instead. */
@@ -26,12 +26,18 @@ export interface NetState {
   filtered: Map<string, Route[]>;
 }
 
+/** Inputs that carry over from earlier computations. */
+export interface NetMemory {
+  /** ROAs routers still hold from caches they synchronised with before. */
+  rpkiCarry?: readonly RpkiCarry[];
+}
+
 /**
  * Routing in phases: interfaces, OSPF, BGP, then RPKI. RPKI caches are reached over the full FIBs, so BGP first runs
- * with empty ROA tables (as a router does before its caches sync), and runs again with the ROAs once a cache is up.
- * The cache stays up even if validation then withdraws the route to it, as the router keeps the ROAs until they expire.
+ * with the ROAs routers still hold from earlier syncs, and runs again with the caches' ROAs. The cache stays up even
+ * if validation then withdraws the route to it, as the router keeps the ROAs until they expire.
  */
-export function computeNet(topology: Topology, configs: Configs): NetState {
+export function computeNet(topology: Topology, configs: Configs, memory: NetMemory = {}): NetState {
   const l2 = computeL2(topology, configs);
   const ospf = computeOspf(l2);
   const igpRoutes = new Map<string, Route[]>();
@@ -51,10 +57,11 @@ export function computeNet(topology: Topology, configs: Configs): NetState {
     }
     return { rib, fib };
   };
-  let bgp = computeBgp(l2, igpFibs, igpRoutes);
+  const carried = memory.rpkiCarry?.length ? computeRpki(l2, new Map(), memory.rpkiCarry).dbs : undefined;
+  let bgp = computeBgp(l2, igpFibs, igpRoutes, carried);
   let { rib, fib } = tables(bgp);
-  const rpki = computeRpki(l2, fib);
-  if ([...rpki.dbs.values()].some((db) => [...db.values()].some((t) => t.roas.length > 0))) {
+  const rpki = computeRpki(l2, fib, memory.rpkiCarry);
+  if (carried || [...rpki.dbs.values()].some((db) => [...db.values()].some((t) => t.roas.length > 0))) {
     bgp = computeBgp(l2, igpFibs, igpRoutes, rpki.dbs);
     ({ rib, fib } = tables(bgp));
   }

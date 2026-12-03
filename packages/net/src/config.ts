@@ -54,6 +54,8 @@ export interface RpkiCache {
   port: number;
   /** ROA tables this cache fills, at most one per family. */
   tables: { af: 4 | 6; table: string }[];
+  /** Seconds the ROAs of a lost cache stay in the tables after its last update (BIRD `expire`; default 7200). */
+  expire?: number;
 }
 
 export interface RtrServer {
@@ -105,7 +107,26 @@ export interface BgpSession {
   /** The peer is our route-server client (eBGP): routes go out without our AS prepended and with the next hop unchanged. */
   rsClient?: true;
   /** Per family; `nextHopSelf` rewrites the next hop of every route exported over iBGP, reflected ones included. */
-  families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean }[];
+  families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean; limits?: RouteLimits; keepFiltered?: true }[];
+}
+
+/** BIRD channel route limit actions. */
+export type LimitAction = "warn" | "block" | "restart" | "disable";
+export type LimitDir = "receive" | "import" | "export";
+export interface RouteLimit {
+  max: number;
+  action: LimitAction;
+}
+/**
+ * Per-family route limits, as in BIRD: `receive` counts the routes received and kept (with `keepFiltered`, the
+ * rejected ones too), `import` the routes the import policy accepted, `export` the routes sent. Going over `max`:
+ * `warn` changes nothing, `block` drops the excess routes (import: as if rejected), `restart` and `disable` take the
+ * session down (a vendor-x `teardown` is `restart`).
+ */
+export interface RouteLimits {
+  receive?: RouteLimit;
+  import?: RouteLimit;
+  export?: RouteLimit;
 }
 
 export type Policy = { kind: "all" } | { kind: "none" } | { kind: "rules"; rules: Rule[]; default: "accept" | "reject" };
@@ -129,9 +150,11 @@ export type Match =
    * M6: the route's RFC 6811 state is one of `states`, checked against the device's ROA tables in `tables` of the
    * route's family (none of that family: unknown). `origin` is the origin AS, `null` for the last AS of the path (0 when
    * empty). `needsPath`: as BIRD's `roa_check(table)`, a route without an AS path (not from BGP) is a filter error and
-   * the policy rejects it.
+   * the policy rejects it. `badTable`: the table is not a ROA table (BIRD `roa_check(master4)`), so every check is a
+   * filter runtime error and the policy rejects every route that reaches it. `line`: where the check is written, for
+   * the personality's runtime error messages.
    */
-  | { kind: "roa"; tables: string[]; origin: number | null; states: RoaState[]; negate: boolean; needsPath?: true };
+  | { kind: "roa"; tables: string[]; origin: number | null; states: RoaState[]; negate: boolean; needsPath?: true; badTable?: true; line?: number };
 
 export type Action =
   | { kind: "localPref"; value: number }

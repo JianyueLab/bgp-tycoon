@@ -17,7 +17,7 @@ function match(m: Match): string {
       return `source = ${m.source}`;
     case "roa": {
       const origin = m.origin === null ? (m.needsPath ? "" : ", net, bgp_path.last") : `, net, ${m.origin}`;
-      return `roa_check(${m.tables.join("|")}${origin}) ${m.negate ? "!~" : "~"} [${m.states.map((s) => `ROA_${s.toUpperCase()}`).join(", ")}]`;
+      return `roa_check(${m.tables.join("|")}${origin}) ${m.negate ? "!~" : "~"} [${m.states.map((s) => `ROA_${s.toUpperCase()}`).join(", ")}]${m.badTable ? ` (runtime error, line ${m.line})` : ""}`;
     }
   }
 }
@@ -78,6 +78,8 @@ function describeRouting(c: Omit<RunningConfig, "hostname" | "interfaces" | "rou
           import: describePolicy(f.import),
           export: describePolicy(f.export),
           ...(f.nextHopSelf ? { nextHopSelf: true } : {}),
+          ...(f.keepFiltered ? { keepFiltered: true } : {}),
+          ...(f.limits ? { limits: Object.entries(f.limits).map(([dir, l]) => `${dir} limit ${l.max} action ${l.action}`) } : {}),
         })),
       })),
     },

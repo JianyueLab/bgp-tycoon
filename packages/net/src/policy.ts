@@ -79,8 +79,9 @@ export function runPolicy(policy: Policy, r: PolicyRoute, roa?: RoaDb): boolean 
   for (const rule of policy.rules) {
     let hit = true;
     for (const m of rule.match) {
-      // BIRD's roa_check(table) on a route without an AS path is a runtime error: the filter rejects the route.
-      if (m.kind === "roa" && m.needsPath && r.source !== "bgp") return false;
+      // BIRD's roa_check(table) on a route without an AS path, or against a table that is not a ROA table, is a
+      // runtime error: the filter rejects the route.
+      if (m.kind === "roa" && (m.badTable || (m.needsPath && r.source !== "bgp"))) return false;
       if (!matches(m, r, roa)) {
         hit = false;
         break;
