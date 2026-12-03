@@ -9,7 +9,7 @@ import { customerFrom } from "../business/mails.ts";
 import { adjustReputation, REPUTATION } from "../business/tickets.ts";
 import type { Customer } from "../business/types.ts";
 import { addWorkingDays, MONTH_DAYS } from "../calendar.ts";
-import { scrubbed } from "../ddos/scrubbing.ts";
+import { SCRUB_FEE, scrubbed } from "../ddos/scrubbing.ts";
 import { cabledUpstreams, liveCustomers } from "../faults/kinds.ts";
 import { activeFaults, customerById, floodTarget } from "../faults/overlay.ts";
 import type { Contract } from "../finance/contracts.ts";
@@ -334,5 +334,16 @@ const ddosExtortion: SideStoryDef = {
     send(s, { thread: thread(st), subject: tx("side.ddos-extortion.over.subject", p), ...byCast(s, "cto", tx("side.ddos-extortion.over.body", p)) });
   },
 };
+
+/**
+ * What upstream `party`'s NOC answers a supplier ticket with while story 6's attack comes through it: it sees the
+ * flood and offers RTBH or its scrubbing; null when no such attack runs through that upstream.
+ */
+export function attackAdvice(s: GameState, party: string, id: string): Text | null {
+  const st = s.side.stories.find((x) => x.id === "ddos-extortion" && x.state === "active" && x.device === party && s.day >= attackDay(x));
+  if (!st) return null;
+  const c = victimOf(s, st);
+  return tx("side.ddos-extortion.ticket.body", { id, addr: formatIp(target(st)), gbps: Math.round(floodMbps(s, st) / 100) / 10, prefix: c.prefix4, fee: SCRUB_FEE });
+}
 
 export const M6_STORIES: readonly SideStoryDef[] = [competitorUndercut, ixTransit, ddosExtortion];

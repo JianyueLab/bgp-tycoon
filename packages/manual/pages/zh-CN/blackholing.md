@@ -61,7 +61,7 @@ protocol bgp bit {
 检查：
 
 - 在你的路由器上，`birdc show route for 185.232.112.10` 显示静态 `blackhole` 路由。
-- `birdc show route export bit` 列出 `185.232.112.10/32`。
+- `birdc show route all for 185.232.112.10/32 export bit` 显示经过 export 过滤器之后发出的路由，带有 `BGP.community: (65535,666)`。
 - 在 Monitor 中，上游链路和客户链路重新空了下来。
 
 攻击结束、客户想要回这个地址时，删除 `ddos` 协议并运行 `birdc configure`。

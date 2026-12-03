@@ -291,7 +291,7 @@ export const uiApps: Partial<Messages> = {
   "supplierTicket.raise": "向 {name} 開立工單",
   "supplierTicket.raised": "已向 {name} 開立工單 {id}；對方會在第 {day} 天前回覆。",
   "supplierTicket.pending": "{name} 的工單 {id} 正在處理，對方會在第 {day} 天前回覆。",
-  "supplierTicket.state": "{state, select, open {處理中，第 {day} 天前回覆} fixed {對方已修復} noFault {未發現故障} other {{state}}}",
+  "supplierTicket.state": "{state, select, open {處理中，第 {day} 天前回覆} fixed {對方已修復} noFault {未發現故障} advised {已確認攻擊，提供緩解方案} other {{state}}}",
   "side.decline": "婉拒",
   "side.declined": "已婉拒，不再跟進。",
   "side.ended": "{state, select, done {已完成。} failed {未能如期完成。} declined {已婉拒。} other {已結束。}}",

@@ -84,6 +84,16 @@ If you'd rather not deal with it, decline and I'll buy emergency scrubbing from 
   "side.ddos-extortion.failed.body": "We spent three days with a full link and {addr} offline, and nothing changed on your side. Our customers noticed. We are reviewing our options.",
   "side.ddos-extortion.declined.subject": "I ordered scrubbing from {upstream}",
   "side.ddos-extortion.declined.body": "I ordered emergency scrubbing for {name} from {upstream}: {fee, money}. If the attack comes, they clean it before it reaches us.",
+  "mail.supplierTicket.advisedSubject": "[{id}] Volumetric attack in progress",
+  "ticket.log.supplierAdvised": "{party}: attack confirmed, mitigation offered (ticket {id})",
+  "side.ddos-extortion.ticket.body": `Ticket {id}: we see a volumetric attack of about {gbps} Gbps of UDP towards {addr}, saturating your port.
+
+We do not filter attack traffic on transit ports. Two options:
+
+1. RTBH: announce {addr}/32 to us with the BLACKHOLE community 65535:666. We discard traffic for it at our edge.
+2. Scrubbing: order DDoS protection for {prefix} in our customer portal ({fee, money} for 7 days). Clean traffic keeps flowing.
+
+No charge for this ticket.`,
 
   "error.scrub.upstream": "no cabled upstream {upstream}",
   "error.scrub.prefix": "{prefix} is not in your or a live customer's IPv4 space",

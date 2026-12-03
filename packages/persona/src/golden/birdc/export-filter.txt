@@ -1,0 +1,20 @@
+$ birdc configure
+BIRD 2.15 ready.
+Reading configuration from /etc/bird/bird.conf
+Reconfigured
+$ birdc show route export upstream_a all
+BIRD 2.15 ready.
+Table master4:
+203.0.113.0/24       blackhole [static1 00:00:00] * (200)
+	Type: static univ
+	BGP.community: (65535,666)
+	BGP.large_community: (64512, 666, 0)
+$ birdc show route export upstream_a
+BIRD 2.15 ready.
+Table master4:
+203.0.113.0/24       blackhole [static1 00:00:00] * (200)
+$ birdc show route all for 203.0.113.0/24
+BIRD 2.15 ready.
+Table master4:
+203.0.113.0/24       blackhole [static1 00:00:00] * (200)
+	Type: static univ

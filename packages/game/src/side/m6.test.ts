@@ -109,7 +109,7 @@ describe("6. DDoS extortion: blackhole at the upstream or buy scrubbing", () => 
       d.fs["/etc/bird/bird.conf"] = d.fs["/etc/bird/bird.conf"]!.replace("(65535, 667)", "(65535, 666)");
     });
     sh(g, router, "birdc configure");
-    expect(sh(g, router, `birdc show route all for ${addr}/32 export ${st.device}`)).toContain(`${addr}/32`);
+    expect(sh(g, router, `birdc show route all for ${addr}/32 export ${st.device}`)).toContain("\tBGP.community: (65535,666)");
     expect(blackholedText(state(g), netOf(g), st.device!)).toEqual([`${addr}/32`]);
     const s = state(g);
     const u = s.names.upstreams.find((x) => x.id === st.device)!;
@@ -245,5 +245,30 @@ describe("4. a competitor undercuts a renewal", () => {
     expect(story(idle.g, "competitor-undercut").state).toBe("failed");
     expect(subjects(idle.g)).toContain(`No answer, so we signed with ${competitor(idle.g)}`);
     expect(idle.g.businessView().reputation).toBeLessThan(rep);
+  });
+});
+
+describe("6. a supplier ticket during the attack", () => {
+  test("the upstream carrying the flood confirms it and offers RTBH or scrubbing, free; the other finds no fault", () => {
+    const g = game();
+    const st = begin(g, "ddos-extortion");
+    while (g.view().day < addWorkingDays(st.day, 3)) g.endDay();
+    const s = state(g);
+    const c = s.business.customers.find((x) => x.id === st.customer)!;
+    const other = s.names.upstreams.find((u) => u.id !== st.device)!;
+    const t = g.raiseSupplierTicket(st.device!, null, "Our customer's link is full.");
+    g.endDay();
+    const answer = g.view().mail.find((m) => english(m.subject) === `[${t.id}] Volumetric attack in progress`)!;
+    expect(answer).toBeDefined();
+    const body = english(answer.body);
+    expect(body).toContain(`towards ${st.prefix!.replace("/32", "")}`);
+    expect(body).toContain("BLACKHOLE community 65535:666");
+    expect(body).toContain(`DDoS protection for ${c.prefix4}`);
+    expect(body).not.toContain("no fault");
+    expect(g.supplierTickets().find((x) => x.id === t.id)!.state).toBe("advised");
+    expect(state(g).ledger.some((e) => e.day === g.view().day && e.amount < 0 && english(e.label).includes(t.id))).toBe(false);
+    const n = g.raiseSupplierTicket(other.id, null, "Do you see an attack?");
+    g.endDay();
+    expect(g.supplierTickets().find((x) => x.id === n.id)!.state).toBe("noFault");
   });
 });

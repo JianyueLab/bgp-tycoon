@@ -61,7 +61,7 @@ Announce it to the upstream the attack comes through; to be safe, to every upstr
 Check it:
 
 - `birdc show route for 185.232.112.10` on your router shows the static `blackhole` route.
-- `birdc show route export bit` lists `185.232.112.10/32`.
+- `birdc show route all for 185.232.112.10/32 export bit` shows the route as the export filter sends it, with `BGP.community: (65535,666)`.
 - In Monitor, the upstream link and the customer's link empty again.
 
 When the attack is over and the customer wants the address back, remove the `ddos` protocol and run `birdc configure`.

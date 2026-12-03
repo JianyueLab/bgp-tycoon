@@ -289,7 +289,7 @@ export const uiApps = {
   "supplierTicket.raise": "向 {name} 提交工单",
   "supplierTicket.raised": "已向 {name} 提交工单 {id}；对方将在第 {day} 天前答复。",
   "supplierTicket.pending": "{name} 的工单 {id} 正在处理，对方将在第 {day} 天前答复。",
-  "supplierTicket.state": "{state, select, open {处理中，第 {day} 天前答复} fixed {对方已修复} noFault {未发现故障} other {{state}}}",
+  "supplierTicket.state": "{state, select, open {处理中，第 {day} 天前答复} fixed {对方已修复} noFault {未发现故障} advised {已确认攻击，提供缓解方案} other {{state}}}",
   "side.decline": "拒绝",
   "side.declined": "已拒绝，不再跟进。",
   "side.ended": "{state, select, done {已完成。} failed {未能按期完成。} declined {已拒绝。} other {已结束。}}",

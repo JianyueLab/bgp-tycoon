@@ -86,6 +86,16 @@ export const sideM6: { readonly [K in keyof typeof en]: string } = {
   "side.ddos-extortion.failed.body": "三日間、回線は埋まったまま {addr} は落ちたままで、御社側では何も変わりませんでした。当社の顧客も気づいています。今後の取引を見直しています。",
   "side.ddos-extortion.declined.subject": "{upstream} にスクラビングを注文しました",
   "side.ddos-extortion.declined.body": "{name} のために {upstream} へ緊急スクラビングを注文しました：{fee, money}。攻撃が来ても、うちに届く前に除去してもらえます。",
+  "mail.supplierTicket.advisedSubject": "[{id}] 帯域攻撃が発生中です",
+  "ticket.log.supplierAdvised": "{party}：攻撃を確認、対策を提案（チケット {id}）",
+  "side.ddos-extortion.ticket.body": `チケット {id}：{addr} 宛ての UDP による約 {gbps} Gbps の帯域攻撃を確認しており、御社のポートは飽和しています。
+
+transit ポートでは攻撃トラフィックのフィルタリングを行っていません。選択肢は二つです。
+
+1. RTBH：{addr}/32 に BLACKHOLE community 65535:666 を付けて当社に広告してください。当社のエッジで破棄します。
+2. スクラビング：当社カスタマーポータルで {prefix} の DDoS 対策を注文してください（7 日間 {fee, money}）。正常なトラフィックはそのまま届きます。
+
+本チケットは無償です。`,
 
   "error.scrub.upstream": "接続済みの上流 {upstream} はありません",
   "error.scrub.prefix": "{prefix} は自社または稼働中の顧客の IPv4 アドレス空間ではありません",

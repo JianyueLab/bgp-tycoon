@@ -86,6 +86,16 @@ export const sideM6: { readonly [K in keyof typeof en]: string } = {
   "side.ddos-extortion.failed.body": "我們的鏈路滿了三天，{addr} 一直離線，而貴公司那邊毫無變化。我們的客戶都注意到了。我們正在重新考慮選擇。",
   "side.ddos-extortion.declined.subject": "我已向 {upstream} 訂購清洗",
   "side.ddos-extortion.declined.body": "我已經為 {name} 向 {upstream} 訂購了緊急流量清洗：{fee, money}。如果攻擊來了，他們會在流量到達我們之前清洗掉。",
+  "mail.supplierTicket.advisedSubject": "[{id}] 正在遭受流量型攻擊",
+  "ticket.log.supplierAdvised": "{party}：已確認攻擊並提供緩解方案（工單 {id}）",
+  "side.ddos-extortion.ticket.body": `工單 {id}：我們看到約 {gbps} Gbps 的 UDP 流量型攻擊正送往 {addr}，你們的埠已飽和。
+
+我們不在 transit 埠上過濾攻擊流量。有兩個選擇：
+
+1. RTBH：把 {addr}/32 帶上 BLACKHOLE community 65535:666 宣告給我們，我們會在邊緣丟棄送往它的流量。
+2. 流量清洗：在我們的客戶入口網站為 {prefix} 訂購 DDoS 防護（7 天 {fee, money}），正常流量照常送達。
+
+本工單不收費。`,
 
   "error.scrub.upstream": "沒有已接通的上游 {upstream}",
   "error.scrub.prefix": "{prefix} 不在你或線上客戶的 IPv4 位址空間內",

@@ -396,7 +396,7 @@ const isFault = (f: unknown): boolean =>
   orNull(f.selfFixDay, isNum);
 
 const isSupplierTicket = (t: unknown): boolean =>
-  isObject(t) && isStr(t.id) && isStr(t.party) && isNum(t.day) && orNull(t.ticket, isStr) && isStr(t.note) && oneOf(t.state, ["open", "fixed", "noFault"]) && isNum(t.answerDay) && orNull(t.fault, isStr);
+  isObject(t) && isStr(t.id) && isStr(t.party) && isNum(t.day) && orNull(t.ticket, isStr) && isStr(t.note) && oneOf(t.state, ["open", "fixed", "noFault", "advised"]) && isNum(t.answerDay) && orNull(t.fault, isStr);
 
 /** M5 Task 2: faults and supplier tickets, and their references to service tickets and customers. */
 function faultsProblem(f: Record<string, unknown>, b: Record<string, unknown>): string | null {

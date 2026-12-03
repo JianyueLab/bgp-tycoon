@@ -61,7 +61,7 @@ protocol bgp bit {
 確認方法：
 
 - 自社ルーターで `birdc show route for 185.232.112.10` を実行すると、静的な `blackhole` ルートが表示されます。
-- `birdc show route export bit` に `185.232.112.10/32` が表示されます。
+- `birdc show route all for 185.232.112.10/32 export bit` で、export フィルターを通った後の経路が `BGP.community: (65535,666)` 付きで表示されます。
 - Monitor で、上流のリンクと顧客のリンクが空きます。
 
 攻撃が終わり、顧客がアドレスを戻したいと言ってきたら、`ddos` プロトコルを削除して `birdc configure` を実行します。
