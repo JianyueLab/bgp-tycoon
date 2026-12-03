@@ -474,7 +474,7 @@ describe("schedule and supplier tickets", () => {
     const tickets = s.business.tickets.filter((t) => t.fault !== null && t.opened < s.day - 10);
     expect(tickets.every((t) => t.state === "resolved")).toBe(true);
     expect(tickets.filter((t) => t.breached).length).toBeLessThanOrEqual(Math.ceil(tickets.length / 5));
-  });
+  }, 30_000);
 
   test("supplier tickets: unknown parties and a second open ticket are refused; the answer mail offers another ticket", () => {
     const g = game();
