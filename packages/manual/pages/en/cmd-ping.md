@@ -7,16 +7,17 @@ topics: ping, ping6
 `ping` sends ICMP echo requests and reports the replies.
 
 ```help ping
-Usage: ping [-4|-6] [-c COUNT] [-s SIZE] [-M do|want|dont|probe] ADDRESS
+Usage: ping [-4|-6] [-c COUNT] [-s SIZE] [-M do|want|dont|probe] [-I IFACE|ADDRESS] ADDRESS
 Send ICMP echo requests (default 4, at most 100).
   -c COUNT  number of requests
   -s SIZE   data bytes per request (default 56)
   -M MODE   do, probe: set the don't-fragment bit; want, dont: fragment
+  -I IFACE  send out of this interface, or from this source address
   -4, -6    require that address family
 ```
 
 ```help ping6
-Usage: ping6 [-c COUNT] [-s SIZE] [-M MODE] ADDRESS
+Usage: ping6 [-c COUNT] [-s SIZE] [-M MODE] [-I IFACE|ADDRESS] ADDRESS
 The same as ping -6.
 ```
 
@@ -57,3 +58,7 @@ root@br1:~# ping -c 2 -M do -s 1372 212.103.28.48
 ```
 
 The MTU of your own ports is set by `MTUBytes=` in the [Link] section of a `.network` file; see [systemd.network](networkd.md#link). `ip link` shows it.
+
+## Sending from one interface
+
+`-I IFACE` sends the requests out of one interface and from its address; `-I ADDRESS` sends from that address of the router, so the replies have to find their way back to it. Pinging from your loopback address (`ping -I 203.0.113.1 …`) checks that the far side has a route back to your prefix. With no route out of the interface the ping fails with `Network is unreachable`; through an interface the router would not use for that address, the requests get no answer.

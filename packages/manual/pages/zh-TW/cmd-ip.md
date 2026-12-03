@@ -7,10 +7,12 @@ topics: ip, iproute2
 `ip` 顯示介面、位址和核心路由表。在遊戲中它只能查看：設定寫在 networkd 檔案和 `bird.conf` 中。
 
 ```help ip
-Usage: ip [-4|-6] [-brief] { addr | link | route } [show [dev IFACE]]
-Show interfaces, addresses or routes.
+Usage: ip [-4|-6] [-brief] [-s] { addr | link | route } [show [dev IFACE]]
+       ip route get ADDRESS [from ADDRESS]
+Show interfaces, addresses or routes; route get shows the route one address takes.
   -4, -6    one address family (route shows IPv4 unless -6)
   -brief    one line per interface
+  -s        packet and byte counters per interface
 Changes (add, del, set, ...) are not supported; edit the configuration files.
 ```
 
@@ -39,4 +41,21 @@ root@br1:~# ip -br addr
 root@br1:~# ip link show dev eth1
 root@br1:~# ip route
 root@br1:~# ip -6 route
+```
+
+## ip route get {#ip-route-get}
+
+`ip route get ADDRESS` 向核心查詢某個位址走哪條路由：下一跳（`via`）、介面（`dev`）以及路由器傳送時使用的來源位址（`src`）。`local` 表示這是路由器自己的位址；`Network is unreachable` 表示沒有路由涵蓋它。加上 `from ADDRESS` 可以自行指定來源位址。
+
+```text
+root@br1:~# ip route get 212.103.28.48
+root@br1:~# ip -6 route get 2a00:9e8:11c::30
+```
+
+## ip -s link {#ip-s-link}
+
+`-s` 會在每個介面下方加上封包數與位元組數計數器。有載波的介面有流量經過。處於 UP 卻沒有載波的連接埠會在傳送方向累計 `carrier` 錯誤，而且收不到任何東西，這和 DCIM 在該連接埠上顯示的無光（LOS）是同一種情況。
+
+```text
+root@br1:~# ip -s link show dev eth1
 ```

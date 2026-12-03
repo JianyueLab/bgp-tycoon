@@ -24,6 +24,7 @@ topics: troubleshooting, fault, diagnosis
 |`birdc show protocols all NAME`|BGP 会话是否 up，如果没有，最后一个错误是什么。参见 [birdc](cmd-birdc.md)|
 |`birdc show route for ADDRESS all`|你的路由器访问某个地址用的路由，含 AS path 和 local-pref|
 |`birdc show route protocol NAME`|某个邻居发给你什么|
+|`birdc show route export NAME`|你的路由器发给某个邻居什么（经过导出过滤器之后）。参见 [birdc](cmd-birdc.md)|
 |`traceroute`、`mtr`|报文在哪里停下，延迟和丢包从哪里开始。参见 [traceroute](cmd-traceroute.md)、[mtr](cmd-mtr.md)|
 |`ping -M do -s SIZE`|大报文能否通过。参见 [ping](cmd-ping.md#packet-size-and-mtu)|
 |`ip link`、`networkctl`|你自己的接口：up 还是 down，MTU 多少|
@@ -58,7 +59,7 @@ topics: troubleshooting, fault, diagnosis
 别处的探针访问不到客户的服务器，或整段客户地址。
 
 - 客户的会话是否 up，你是否收到了他们的前缀（`birdc show route protocol NAME`）？
-- 你是否把它继续宣告给了每个上游？检查你的导出过滤器。参见 [BIRD 过滤器](bird-filters.md)。
+- 你是否把它继续宣告给了每个上游？`birdc show route export NAME` 列出每个上游从你这里收到的路由。检查你的导出过滤器。参见 [BIRD 过滤器](bird-filters.md)。
 - 在你的路由器上用 `birdc show route for ADDRESS all` 查看客户的前缀。是否有不止一条路由，或者有来自别处的更具体的路由？
 - 看看客户发给你的内容：是否只有他们自己的前缀？属于别人的前缀如果被你的过滤器接受，可能会让它真正的主人失去可达性。过滤方法参见[路由泄露](leaks.md)。
 

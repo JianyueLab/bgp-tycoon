@@ -1,6 +1,7 @@
 import { afOf, formatIp, parseIp, type IpAddr } from "@bgp-tycoon/net";
 import { hostnameOf, fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import type { TraceView } from "./netview.ts";
+import { routeTo, sourceFor } from "./iproute.ts";
 
 const MAX_HOPS = 30;
 
@@ -64,22 +65,59 @@ function fate(mtus: NonNullable<TraceView["mtus"]>, bytes: number, df: boolean):
   return { kind: "ok" };
 }
 
-/** `ping [-4|-6] [-c COUNT] [-s SIZE] [-M do|want|dont|probe] ADDRESS`; without `-c` sends 4 (the game has no Ctrl-C). */
+/**
+ * Where `ping -I` binds: an interface (SO_BINDTODEVICE) or a source address of this device. A bound interface
+ * restricts the route lookup to routes out of it.
+ */
+function bindTo(ctx: CommandCtx, value: string): { dev: string | null; src: IpAddr | null } | CommandOut {
+  const addr = parseIp(value);
+  if (addr !== null) {
+    if (!ctx.net.ifaces().some((v) => v.addrs.some((a) => a.addr === addr))) return fail(["ping: bind: Cannot assign requested address"]);
+    return { dev: null, src: addr };
+  }
+  if (value !== "lo" && !ctx.host.ifaces.includes(value)) return fail([`ping: SO_BINDTODEVICE ${value}: No such device`]);
+  return { dev: value, src: null };
+}
+
+/** `ping [-4|-6] [-c COUNT] [-s SIZE] [-M do|want|dont|probe] [-I IFACE|ADDRESS] ADDRESS`; without `-c` sends 4 (the game has no Ctrl-C). */
 export function ping(args: string[], ctx: CommandCtx): CommandOut {
   const m = args.indexOf("-M");
   const mode = m < 0 ? "want" : args[m + 1];
   if (mode === undefined || !["do", "want", "dont", "probe"].includes(mode)) return fail([`ping: invalid -M argument: ${mode ?? ""}`]);
-  const t = target("ping", m < 0 ? args : [...args.slice(0, m), ...args.slice(m + 2)], ["-c", "-s"], ["-n"]);
+  let rest = m < 0 ? args : [...args.slice(0, m), ...args.slice(m + 2)];
+  const b = rest.indexOf("-I");
+  let bound: { dev: string | null; src: IpAddr | null } | null = null;
+  if (b >= 0) {
+    const value = rest[b + 1];
+    if (value === undefined) return fail(["ping: option requires an argument -- 'I'"]);
+    const r = bindTo(ctx, value);
+    if ("out" in r) return r;
+    bound = r;
+    rest = [...rest.slice(0, b), ...rest.slice(b + 2)];
+  }
+  const t = target("ping", rest, ["-c", "-s"], ["-n"]);
   if ("out" in t) return t;
   const { dst, opts } = t;
   const count = Math.min(Math.max(opts.get("-c") ?? 4, 1), 100);
   const size = opts.get("-s") ?? 56;
   if (size > 65507) return fail([`ping: invalid argument: '${size}': out of range: 0 <= value <= 65507`]);
-  const tr = ctx.net.trace(dst);
+  const v4 = afOf(dst) === 4;
+  if (bound?.src != null && afOf(bound.src) !== afOf(dst)) return fail(["ping: bind: Address family for hostname not supported"]);
+  let tr: TraceView;
+  let from = "";
+  if (bound) {
+    const route = routeTo(ctx, dst, bound.dev);
+    if (!route || route.nexthop.kind !== "iface") return fail(["ping: connect: Network is unreachable"]);
+    const src = bound.src ?? sourceFor(ctx, route.nexthop.iface, route.nexthop.via ?? dst);
+    // Bound to an interface the kernel would not choose, the requests leave there and nothing answers them.
+    const usual = routeTo(ctx, dst);
+    const same = usual?.nexthop.kind === "iface" && usual.nexthop.iface === route.nexthop.iface;
+    tr = same ? ctx.net.trace(dst, src ?? undefined) : { outcome: "timeout", hops: [] };
+    from = ` from ${src === null ? (v4 ? "0.0.0.0" : "::") : formatIp(src)} ${bound.dev ?? ""}:`;
+  } else tr = ctx.net.trace(dst);
   if (tr.outcome === "noRoute") return fail(["ping: connect: Network is unreachable"]);
   const d = formatIp(dst);
-  const v4 = afOf(dst) === 4;
-  const out = [v4 ? `PING ${d} (${d}) ${size}(${size + 28}) bytes of data.` : `PING ${d} (${d}) ${size} data bytes`];
+  const out = [v4 ? `PING ${d} (${d})${from} ${size}(${size + 28}) bytes of data.` : `PING ${d} (${d})${from} ${size} data bytes`];
   const last = tr.hops[tr.hops.length - 1];
   const way = tr.outcome === "reached" ? fate(tr.mtus ?? [], size + (v4 ? 28 : 48), mode === "do" || mode === "probe") : null;
   const times: number[] = [];

@@ -7,10 +7,12 @@ topics: ip, iproute2
 `ip` は、インターフェース、アドレス、カーネルのルーティングテーブルを表示します。ゲームでは表示専用で、設定は networkd のファイルと `bird.conf` にあります。
 
 ```help ip
-Usage: ip [-4|-6] [-brief] { addr | link | route } [show [dev IFACE]]
-Show interfaces, addresses or routes.
+Usage: ip [-4|-6] [-brief] [-s] { addr | link | route } [show [dev IFACE]]
+       ip route get ADDRESS [from ADDRESS]
+Show interfaces, addresses or routes; route get shows the route one address takes.
   -4, -6    one address family (route shows IPv4 unless -6)
   -brief    one line per interface
+  -s        packet and byte counters per interface
 Changes (add, del, set, ...) are not supported; edit the configuration files.
 ```
 
@@ -39,4 +41,21 @@ root@br1:~# ip -br addr
 root@br1:~# ip link show dev eth1
 root@br1:~# ip route
 root@br1:~# ip -6 route
+```
+
+## ip route get {#ip-route-get}
+
+`ip route get ADDRESS` は、あるアドレスがどの経路を使うかをカーネルに尋ねます。ネクストホップ（`via`）、インターフェース（`dev`）、ルーターが送信に使う送信元アドレス（`src`）が表示されます。`local` はルーター自身のアドレス、`Network is unreachable` はそのアドレスを含む経路がないことを意味します。`from ADDRESS` を付けると送信元アドレスを指定できます。
+
+```text
+root@br1:~# ip route get 212.103.28.48
+root@br1:~# ip -6 route get 2a00:9e8:11c::30
+```
+
+## ip -s link {#ip-s-link}
+
+`-s` を付けると、各インターフェースの下にパケット数とバイト数のカウンターが表示されます。キャリアのあるインターフェースはトラフィックを通しています。UP なのにキャリアのないポートは送信側で `carrier` エラーを数え、何も受信しません。DCIM がそのポートに表示する光断（LOS）と同じ状態です。
+
+```text
+root@br1:~# ip -s link show dev eth1
 ```

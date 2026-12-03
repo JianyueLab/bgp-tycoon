@@ -24,6 +24,7 @@ topics: troubleshooting, fault, diagnosis
 |`birdc show protocols all NAME`|BGP 會話是否已建立，如果沒有，最後一個錯誤是什麼。請參閱 [birdc](cmd-birdc.md)|
 |`birdc show route for ADDRESS all`|你的路由器前往某個位址所用的路由，含 AS path 和 local-pref|
 |`birdc show route protocol NAME`|某個鄰居送給你什麼|
+|`birdc show route export NAME`|你的路由器送給某個鄰居什麼（經過匯出過濾器之後）。請參閱 [birdc](cmd-birdc.md)|
 |`traceroute`、`mtr`|封包在哪裡停下，延遲和遺失從哪裡開始。請參閱 [traceroute](cmd-traceroute.md)、[mtr](cmd-mtr.md)|
 |`ping -M do -s SIZE`|大封包能否通過。請參閱 [ping](cmd-ping.md#packet-size-and-mtu)|
 |`ip link`、`networkctl`|你自己的介面：up 還是 down，MTU 多少|
@@ -58,7 +59,7 @@ topics: troubleshooting, fault, diagnosis
 別處的探針連不到客戶的伺服器，或整段客戶位址。
 
 - 客戶的會話是否已建立，你是否收到了他們的前綴（`birdc show route protocol NAME`）？
-- 你是否把它繼續宣告給了每個上游？檢查你的匯出過濾器。請參閱 [BIRD 過濾器](bird-filters.md)。
+- 你是否把它繼續宣告給了每個上游？`birdc show route export NAME` 列出每個上游從你這裡收到的路由。檢查你的匯出過濾器。請參閱 [BIRD 過濾器](bird-filters.md)。
 - 在你的路由器上用 `birdc show route for ADDRESS all` 查看客戶的前綴。是否有不只一條路由，或者有來自別處的更具體的路由？
 - 看看客戶送給你的內容：是否只有他們自己的前綴？屬於別人的前綴如果被你的過濾器接受，可能會讓它真正的主人失去可達性。過濾方法請參閱[路由洩漏](leaks.md)。
 

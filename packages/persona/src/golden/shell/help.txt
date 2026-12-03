@@ -30,10 +30,12 @@ Usage: birdc COMMAND
   help                               this summary
 Words can be shortened while they stay unambiguous: birdc s p, birdc sh ro all.
 $ ip --help
-Usage: ip [-4|-6] [-brief] { addr | link | route } [show [dev IFACE]]
-Show interfaces, addresses or routes.
+Usage: ip [-4|-6] [-brief] [-s] { addr | link | route } [show [dev IFACE]]
+       ip route get ADDRESS [from ADDRESS]
+Show interfaces, addresses or routes; route get shows the route one address takes.
   -4, -6    one address family (route shows IPv4 unless -6)
   -brief    one line per interface
+  -s        packet and byte counters per interface
 Changes (add, del, set, ...) are not supported; edit the configuration files.
 $ grep --help
 Usage: grep [-ivEcn] PATTERN [FILE]...

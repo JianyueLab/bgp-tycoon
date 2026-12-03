@@ -24,6 +24,7 @@ Nothing you do during the day takes game time, so test as much as you like befor
 |`birdc show protocols all NAME`|whether a BGP session is up, and if not, the last error. See [birdc](cmd-birdc.md)|
 |`birdc show route for ADDRESS all`|the route your router uses for an address, with its AS path and local preference|
 |`birdc show route protocol NAME`|what a neighbour sends you|
+|`birdc show route export NAME`|what your router sends a neighbour, after your export filter. See [birdc](cmd-birdc.md)|
 |`traceroute`, `mtr`|where packets stop, and where delay and loss start. See [traceroute](cmd-traceroute.md), [mtr](cmd-mtr.md)|
 |`ping -M do -s SIZE`|whether big packets get through. See [ping](cmd-ping.md#packet-size-and-mtu)|
 |`ip link`, `networkctl`|your own interfaces: up or down, MTU|
@@ -58,7 +59,7 @@ Your own network is fine if your session is up, your filters accept the route an
 Probes elsewhere stop reaching the customer's servers, or the customer's whole address space.
 
 - Is the customer's session up, and do you receive their prefix (`birdc show route protocol NAME`)?
-- Do you announce it on to every upstream? Check your export filters. See [BIRD filters](bird-filters.md).
+- Do you announce it on to every upstream? `birdc show route export NAME` lists what each one receives from you. Check your export filters. See [BIRD filters](bird-filters.md).
 - Look at the customer's prefix from your router with `birdc show route for ADDRESS all`. Do you see more than one route for it, or a more specific one from somewhere else?
 - Look at what the customer sends you: only their own prefixes? A prefix that belongs to someone else, accepted by your filters, can break reachability for its real owner. See [Route leaks](leaks.md) for how to filter.
 

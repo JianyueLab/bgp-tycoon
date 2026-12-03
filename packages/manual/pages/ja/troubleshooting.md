@@ -24,6 +24,7 @@ topics: troubleshooting, fault, diagnosis
 |`birdc show protocols all NAME`|BGP セッションがアップしているか、していなければ最後のエラー。[birdc](cmd-birdc.md) を参照|
 |`birdc show route for ADDRESS all`|ルーターがそのアドレスに使う経路と、その AS path と local-pref|
 |`birdc show route protocol NAME`|ネイバーから届いているもの|
+|`birdc show route export NAME`|自社ルーターがネイバーに送っているもの（エクスポートフィルター通過後）。[birdc](cmd-birdc.md) を参照|
 |`traceroute`、`mtr`|パケットがどこで止まるか、遅延とロスがどこから始まるか。[traceroute](cmd-traceroute.md)、[mtr](cmd-mtr.md) を参照|
 |`ping -M do -s SIZE`|大きいパケットが通るか。[ping](cmd-ping.md#packet-size-and-mtu) を参照|
 |`ip link`、`networkctl`|自社のインターフェース。アップかダウンか、MTU|
@@ -58,7 +59,7 @@ topics: troubleshooting, fault, diagnosis
 外部のプローブが顧客のサーバー、または顧客のアドレス空間全体に届かなくなりました。
 
 - 顧客のセッションはアップしているか、顧客のプレフィックスを受信しているか（`birdc show route protocol NAME`）。
-- それをすべての上流へ広報しているか。エクスポートフィルターを確認します。[BIRD のフィルター](bird-filters.md) を参照してください。
+- それをすべての上流へ広報しているか。`birdc show route export NAME` で各上流が自社から受け取っている経路を確認できます。エクスポートフィルターを確認します。[BIRD のフィルター](bird-filters.md) を参照してください。
 - 自社ルーターで `birdc show route for ADDRESS all` を使い、顧客のプレフィックスを見ます。経路が 2 つ以上ある、別のところからもっと細かい経路が来ている、ということはないか。
 - 顧客が送ってくるものを見ます。顧客自身のプレフィックスだけか。他者のプレフィックスをフィルターが受け入れてしまうと、本来の持ち主への到達性が壊れることがあります。フィルターの方法は [route leak](leaks.md) を参照してください。
 

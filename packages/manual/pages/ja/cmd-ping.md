@@ -7,16 +7,17 @@ topics: ping, ping6
 `ping` は ICMP エコー要求を送り、応答を報告します。
 
 ```help ping
-Usage: ping [-4|-6] [-c COUNT] [-s SIZE] [-M do|want|dont|probe] ADDRESS
+Usage: ping [-4|-6] [-c COUNT] [-s SIZE] [-M do|want|dont|probe] [-I IFACE|ADDRESS] ADDRESS
 Send ICMP echo requests (default 4, at most 100).
   -c COUNT  number of requests
   -s SIZE   data bytes per request (default 56)
   -M MODE   do, probe: set the don't-fragment bit; want, dont: fragment
+  -I IFACE  send out of this interface, or from this source address
   -4, -6    require that address family
 ```
 
 ```help ping6
-Usage: ping6 [-c COUNT] [-s SIZE] [-M MODE] ADDRESS
+Usage: ping6 [-c COUNT] [-s SIZE] [-M MODE] [-I IFACE|ADDRESS] ADDRESS
 The same as ping -6.
 ```
 
@@ -57,3 +58,7 @@ root@br1:~# ping -c 2 -M do -s 1372 212.103.28.48
 ```
 
 自社ポートの MTU は、`.network` ファイルの [Link] セクションの `MTUBytes=` で設定します。[systemd.network](networkd.md#link) を参照してください。`ip link` で確認できます。
+
+## 特定のインターフェースから送る {#sending-from-one-interface}
+
+`-I IFACE` はそのインターフェースから、そのアドレスを送信元にして要求を送ります。`-I ADDRESS` はルーターのそのアドレスを送信元にするので、応答はそのアドレスまで戻ってくる必要があります。ループバックアドレスから ping すると（`ping -I 203.0.113.1 …`）、相手側に自分のプレフィックスへの戻りの経路があるかを確認できます。そのインターフェースから出る経路がなければ `Network is unreachable` で失敗します。そのアドレスに対してルーターが使わないインターフェースから送ると、応答は返ってきません。

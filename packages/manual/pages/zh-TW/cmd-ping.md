@@ -7,16 +7,17 @@ topics: ping, ping6
 `ping` 送出 ICMP echo 請求並回報回應。
 
 ```help ping
-Usage: ping [-4|-6] [-c COUNT] [-s SIZE] [-M do|want|dont|probe] ADDRESS
+Usage: ping [-4|-6] [-c COUNT] [-s SIZE] [-M do|want|dont|probe] [-I IFACE|ADDRESS] ADDRESS
 Send ICMP echo requests (default 4, at most 100).
   -c COUNT  number of requests
   -s SIZE   data bytes per request (default 56)
   -M MODE   do, probe: set the don't-fragment bit; want, dont: fragment
+  -I IFACE  send out of this interface, or from this source address
   -4, -6    require that address family
 ```
 
 ```help ping6
-Usage: ping6 [-c COUNT] [-s SIZE] [-M MODE] ADDRESS
+Usage: ping6 [-c COUNT] [-s SIZE] [-M MODE] [-I IFACE|ADDRESS] ADDRESS
 The same as ping -6.
 ```
 
@@ -57,3 +58,7 @@ root@br1:~# ping -c 2 -M do -s 1372 212.103.28.48
 ```
 
 你自己埠的 MTU 由 `.network` 檔 [Link] 區段中的 `MTUBytes=` 設定；請參閱 [systemd.network](networkd.md#link)。`ip link` 會顯示它。
+
+## 從指定介面傳送 {#sending-from-one-interface}
+
+`-I IFACE` 從該介面、以它的位址為來源位址傳送請求；`-I ADDRESS` 以路由器上的這個位址為來源位址傳送，因此回覆必須能回到這個位址。從迴路位址 ping（`ping -I 203.0.113.1 …`）可以檢查對端是否有回到你前綴的路由。如果沒有從該介面出去的路由，ping 會以 `Network is unreachable` 失敗；從路由器前往該位址時本來不會使用的介面傳送，請求得不到回覆。
