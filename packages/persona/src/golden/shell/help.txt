@@ -53,7 +53,8 @@ Commands:
   cd [dir], pwd          change or show the working directory
   cat <file>             print a file
   diff [-u] <a> <b>      compare two files
-  vi <file>              edit a file
+  vi <file>              edit a file (vim)
+  nano <file>            edit a file (nano; also: editor)
   echo <text>            print text
   cp, mv, rm [-r] <path> copy, move or remove files
   touch, mkdir, rmdir    create a file or directory, remove an empty directory

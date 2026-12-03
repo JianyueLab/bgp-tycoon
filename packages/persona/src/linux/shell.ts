@@ -174,7 +174,8 @@ const HELP = [
   "  cd [dir], pwd          change or show the working directory",
   "  cat <file>             print a file",
   "  diff [-u] <a> <b>      compare two files",
-  "  vi <file>              edit a file",
+  "  vi <file>              edit a file (vim)",
+  "  nano <file>            edit a file (nano; also: editor)",
   "  echo <text>            print text",
   "  cp, mv, rm [-r] <path> copy, move or remove files",
   "  touch, mkdir, rmdir    create a file or directory, remove an empty directory",
@@ -269,17 +270,20 @@ function cd(args: string[], ctx: CommandCtx): CommandOut {
   return ok();
 }
 
-function vi(args: string[], ctx: CommandCtx): CommandOut {
-  const files = args.filter((a) => !a.startsWith("-"));
-  if (files.length !== 1) return fail(["vi: give exactly one file to edit"]);
-  const path = resolvePath(ctx.session.cwd, files[0]!);
-  const fs = ctx.host.fs;
-  if (isDir(fs, path)) return fail([`vi: ${files[0]}: is a directory`]);
-  const parent = path.slice(0, path.lastIndexOf("/")) || "/";
-  if (!isFile(fs, path) && !isDir(fs, parent)) return fail([`vi: ${files[0]}: No such file or directory`]);
-  ctx.effects.push({ kind: "openEditor", path, readOnly: !isWritable(fs, path) });
-  return ok();
-}
+/** `vi`/`vim` open vim, `nano` and `editor` (Debian's default editor) open nano, full-screen in the terminal. */
+const edit =
+  (cmd: string, editor: "vim" | "nano"): Command =>
+  (args, ctx) => {
+    const files = args.filter((a) => !a.startsWith("-"));
+    if (files.length !== 1) return fail([`${cmd}: give exactly one file to edit`]);
+    const path = resolvePath(ctx.session.cwd, files[0]!);
+    const fs = ctx.host.fs;
+    if (isDir(fs, path)) return fail([`${cmd}: ${files[0]}: is a directory`]);
+    const parent = path.slice(0, path.lastIndexOf("/")) || "/";
+    if (!isFile(fs, path) && !isDir(fs, parent)) return fail([`${cmd}: ${files[0]}: No such file or directory`]);
+    ctx.effects.push({ kind: "openEditor", path, name: files[0]!, readOnly: !isWritable(fs, path), editor });
+    return ok();
+  };
 
 function history(args: string[], ctx: CommandCtx): CommandOut {
   if (args[0] === "-c") {
@@ -298,8 +302,10 @@ const COMMANDS = new Map<string, Command>(Object.entries({
   cd,
   pwd: (_, ctx) => ok([ctx.session.cwd]),
   echo: (args) => ok([(args[0] === "-n" ? args.slice(1) : args).join(" ")]),
-  vi,
-  vim: vi,
+  vi: edit("vi", "vim"),
+  vim: edit("vim", "vim"),
+  nano: edit("nano", "nano"),
+  editor: edit("editor", "nano"),
   hostname: (args, ctx) =>
     args.length > 0 ? fail(["hostname: setting the host name is not supported by the game; edit /etc/hostname"]) : ok([hostnameOf(ctx.host.fs)]),
   ip,

@@ -64,10 +64,22 @@ describe("shell", () => {
     const host = fixtureHost();
     host.fs["/run/bird/bird.conf"] = "x";
     const s = newSession();
-    expect(runShell(host, s, "vi /run/bird/bird.conf", stubNet()).effects).toEqual([{ kind: "openEditor", path: "/run/bird/bird.conf", readOnly: true }]);
-    expect(runShell(host, s, "vi /etc/systemd/network/20-eth2.network", stubNet()).effects).toEqual([
-      { kind: "openEditor", path: "/etc/systemd/network/20-eth2.network", readOnly: false },
+    expect(runShell(host, s, "vi /run/bird/bird.conf", stubNet()).effects).toEqual([
+      { kind: "openEditor", path: "/run/bird/bird.conf", name: "/run/bird/bird.conf", readOnly: true, editor: "vim" },
     ]);
+    expect(runShell(host, s, "vi /etc/systemd/network/20-eth2.network", stubNet()).effects).toEqual([
+      { kind: "openEditor", path: "/etc/systemd/network/20-eth2.network", name: "/etc/systemd/network/20-eth2.network", readOnly: false, editor: "vim" },
+    ]);
+  });
+
+  test("nano and editor open nano on the file as typed", () => {
+    const host = fixtureHost();
+    const s = newSession();
+    runShell(host, s, "cd /etc/bird", stubNet());
+    for (const cmd of ["nano", "editor"]) {
+      expect(runShell(host, s, `${cmd} bird.conf`, stubNet()).effects).toEqual([{ kind: "openEditor", path: "/etc/bird/bird.conf", name: "bird.conf", readOnly: false, editor: "nano" }]);
+    }
+    expect(runShell(host, s, "nano /nope/x", stubNet()).output).toBe("nano: /nope/x: No such file or directory");
   });
 
   test("commands do not change files they only read", () => {

@@ -52,7 +52,7 @@ export interface GameView {
 }
 
 export type GameEffect =
-  | { kind: "openEditor"; devId: string; path: string; readOnly: boolean }
+  | { kind: "openEditor"; devId: string; path: string; name: string; readOnly: boolean; editor: "vim" | "nano" }
   | { kind: "clear" }
   | { kind: "exit" }
   /** Show `text` in the terminal pager (`man`). */
@@ -361,7 +361,7 @@ export function createGame(): GameEngine {
       const effects: GameEffect[] = [];
       let check = false;
       for (const e of res.effects) {
-        if (e.kind === "openEditor") effects.push({ kind: "openEditor", devId, path: e.path, readOnly: e.readOnly });
+        if (e.kind === "openEditor") effects.push({ kind: "openEditor", devId, path: e.path, name: e.name, readOnly: e.readOnly, editor: e.editor });
         else if (e.kind === "clear" || e.kind === "exit") effects.push({ kind: e.kind });
         else if (e.kind === "pager") effects.push({ kind: "pager", title: e.title, text: e.text });
         else if (e.kind === "applied") {

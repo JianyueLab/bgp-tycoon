@@ -20,8 +20,11 @@ export interface ShellSession {
 }
 
 export type Effect =
-  /** Open the editor on `path` (the file may not exist yet). */
-  | { kind: "openEditor"; path: string; readOnly: boolean }
+  /**
+   * Open `editor` on `path` (the file may not exist yet) in the terminal; `name` is the file as the player typed it,
+   * which the editor shows.
+   */
+  | { kind: "openEditor"; path: string; name: string; readOnly: boolean; editor: "vim" | "nano" }
   | { kind: "clear" }
   | { kind: "exit" }
   /** `host.applied` changed; recompute the network. */

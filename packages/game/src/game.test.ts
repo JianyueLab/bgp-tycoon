@@ -89,8 +89,8 @@ describe("shell, files and completion", () => {
     g.newGame(1);
     expect(sh(g, "")).toEqual({ output: "", effects: [], prompt: `root@${r1(g).split(".")[0]}:~# ` });
     expect(sh(g, "cd /etc/bird").prompt).toBe(`root@${r1(g).split(".")[0]}:/etc/bird# `);
-    expect(sh(g, "vi bird.conf").effects).toEqual([{ kind: "openEditor", devId: r1(g), path: "/etc/bird/bird.conf", readOnly: false }]);
-    expect(sh(g, "vi /var/log/bird.log").effects).toEqual([{ kind: "openEditor", devId: r1(g), path: "/var/log/bird.log", readOnly: true }]);
+    expect(sh(g, "vi bird.conf").effects).toEqual([{ kind: "openEditor", devId: r1(g), path: "/etc/bird/bird.conf", name: "bird.conf", readOnly: false, editor: "vim" }]);
+    expect(sh(g, "nano /var/log/bird.log").effects).toEqual([{ kind: "openEditor", devId: r1(g), path: "/var/log/bird.log", name: "/var/log/bird.log", readOnly: true, editor: "nano" }]);
     // sessions are independent
     expect(g.shell(r1(g), "t2", "pwd").output).toBe("/root");
     const a = ups(g)[0];
