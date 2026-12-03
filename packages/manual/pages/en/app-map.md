@@ -11,8 +11,8 @@ Map draws your network two ways: where things are in the city, and who talks BGP
 The city view shows each site as a building:
 
 - **Datacenters** (grey): your routers, in the racks DCIM shows.
-- **City1-IX** (purple): the Internet exchange. It stays dimmed until you have a port there. See [Internet exchanges](ix.md).
-- **Upstream PoPs** (blue): the border routers of Upstream A and Upstream B.
+- **AMIX** (purple): the Internet exchange. It stays dimmed until you have a port there. See [Internet exchanges](ix.md).
+- **Upstream PoPs** (blue): the border routers of BIT and CFT.
 - **Customer sites** (brown): one per customer whose router is on the network, from the day you send its LOA until it leaves.
 
 A dimmed building with a dashed outline has no working link yet.

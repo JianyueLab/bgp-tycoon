@@ -16,6 +16,6 @@ Units: bird, systemd-networkd
 `restart`、`reload-or-restart` 和 `try-restart` 的效果與 `reload` 相同。若 `bird.conf` 有錯誤，工作會失敗；執行 `systemctl status bird` 或 `birdc configure` 查看訊息。不支援列出 unit 及其他動詞。
 
 ```text
-root@r1:~# systemctl status bird
-root@r1:~# systemctl reload systemd-networkd
+root@br1:~# systemctl status bird
+root@br1:~# systemctl reload systemd-networkd
 ```

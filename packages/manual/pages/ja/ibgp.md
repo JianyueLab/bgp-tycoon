@@ -22,14 +22,14 @@ BIRD では、リフレクター側でクライアントに `rr client;` を付�
 
 ## next hop self {#next-hop-self}
 
-上流から学習した経路の next hop は、上流のリンクアドレスです。r1 がその経路を iBGP で r2 に渡すとき、既定では next hop はそのままで、r2 はそのアドレスに到達できる場合にしかその経路を使えません。自社の OSPF はほかの会社のリンクネットワークを運ばないため、r2 はそこに到達できません。その結果、r2 ではその経路は使えなくなります。
+上流から学習した経路の next hop は、上流のリンクアドレスです。br1 がその経路を iBGP で br2 に渡すとき、既定では next hop はそのままで、br2 はそのアドレスに到達できる場合にしかその経路を使えません。自社の OSPF はほかの会社のリンクネットワークを運ばないため、br2 はそこに到達できません。その結果、br2 ではその経路は使えなくなります。
 
-iBGP セッションに `next hop self` を付けると、r1 が next hop を自分のアドレスに置き換えます。r2 は OSPF で r1 のループバックに到達でき、トラフィックは r2 → r1 → 上流と流れます。BIRD ではチャネルのオプションです。
+iBGP セッションに `next hop self` を付けると、br1 が next hop を自分のアドレスに置き換えます。br2 は OSPF で br1 のループバックに到達でき、トラフィックは br2 → br1 → 上流と流れます。BIRD ではチャネルのオプションです。
 
 ```bird
-protocol bgp r2 {
-  local 10.255.0.1 as 64512;
-  neighbor 10.255.0.2 as 64512;
+protocol bgp br2 {
+  local 185.232.112.1 as 207257;
+  neighbor 185.232.112.2 as 207257;
   ipv4 { import all; export all; next hop self; };
 }
 ```

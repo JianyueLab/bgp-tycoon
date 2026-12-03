@@ -22,14 +22,14 @@ iBGP 要建立在回環（loopback）位址之間，而不是鏈路位址之間�
 
 ## Next hop self {#next-hop-self}
 
-從上游學到的路由，其 next hop（下一跳）是上游的鏈路位址。r1 透過 iBGP 把這條路由轉給 r2 時，預設 next hop 不變，r2 必須能到達該位址才能使用這條路由。你的 OSPF 不會攜帶其他公司的鏈路網段，所以 r2 到不了，這條路由在 r2 上便無法使用。
+從上游學到的路由，其 next hop（下一跳）是上游的鏈路位址。br1 透過 iBGP 把這條路由轉給 br2 時，預設 next hop 不變，br2 必須能到達該位址才能使用這條路由。你的 OSPF 不會攜帶其他公司的鏈路網段，所以 br2 到不了，這條路由在 br2 上便無法使用。
 
-在 iBGP 會話上設定 `next hop self`，r1 就會把 next hop 換成自己的位址。r2 透過 OSPF 到達 r1 的回環位址，流量便沿 r2 → r1 → 上游流動。在 BIRD 中，這是一個 channel 選項：
+在 iBGP 會話上設定 `next hop self`，br1 就會把 next hop 換成自己的位址。br2 透過 OSPF 到達 br1 的回環位址，流量便沿 br2 → br1 → 上游流動。在 BIRD 中，這是一個 channel 選項：
 
 ```bird
-protocol bgp r2 {
-  local 10.255.0.1 as 64512;
-  neighbor 10.255.0.2 as 64512;
+protocol bgp br2 {
+  local 185.232.112.1 as 207257;
+  neighbor 185.232.112.2 as 207257;
   ipv4 { import all; export all; next hop self; };
 }
 ```

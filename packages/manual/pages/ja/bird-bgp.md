@@ -7,9 +7,9 @@ topics: bird-bgp
 BGP のネイバーは、1 つにつき 1 つの protocol ブロックです。BGP の仕組みについては [BGP](bgp.md) を参照してください。
 
 ```bird
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 {
     import all;
     export where source = RTS_STATIC;
@@ -47,9 +47,9 @@ protocol bgp upstream_a {
 ## next hop self {#next-hop-self}
 
 ```bird
-protocol bgp r2 {
-  local 10.255.0.1 as 64512;
-  neighbor 10.255.0.2 as 64512;
+protocol bgp br2 {
+  local 185.232.112.1 as 207257;
+  neighbor 185.232.112.2 as 207257;
   ipv4 { import all; export all; next hop self; };
   ipv6 { import all; export all; };
 }
@@ -63,16 +63,16 @@ protocol bgp r2 {
 
 ```bird
 template bgp ibgp {
-  local 10.255.0.1 as 64512;
+  local 185.232.112.1 as 207257;
   ipv4 { import all; export all; next hop self; };
 }
 
-protocol bgp r2 from ibgp {
-  neighbor 10.255.0.2 internal;
+protocol bgp br2 from ibgp {
+  neighbor 185.232.112.2 internal;
 }
 
-protocol bgp r3 from ibgp {
-  neighbor 10.255.0.3 internal;
+protocol bgp cr1 from ibgp {
+  neighbor 185.232.112.3 internal;
   rr client;
 }
 ```

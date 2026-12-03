@@ -11,15 +11,15 @@ topics: files, touch, mkdir, rmdir, rm, cp, mv
 よくある使い方の 1 つは、networkd が無視するファイルの名前を変えることです。systemd-networkd は名前が `.network` で終わるファイルしか読みません。
 
 ```text
-root@r1:~# mv /etc/systemd/network/upstream-a.conf /etc/systemd/network/20-upstream-a.network
-root@r1:~# networkctl reload
+root@br1:~# mv /etc/systemd/network/bit.conf /etc/systemd/network/20-bit.network
+root@br1:~# networkctl reload
 ```
 
 もう 1 つは、`bird.conf` を、そこからインクルードする複数のファイルに分けることです（[include](bird-overview.md#include) を参照）。
 
 ```text
-root@r1:~# mkdir /etc/bird/peers
-root@r1:~# vi /etc/bird/peers/upstream-a.conf
+root@br1:~# mkdir /etc/bird/peers
+root@br1:~# vi /etc/bird/peers/bit.conf
 ```
 
 ```help touch

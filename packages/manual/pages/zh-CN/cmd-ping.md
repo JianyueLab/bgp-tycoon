@@ -30,6 +30,6 @@ The same as ping -6.
 ping 失败也可能是回程坏了，而不是去程。也要检查远端的路由。
 
 ```text
-root@r1:~# ping -c 3 198.51.100.0
-root@r1:~# ping6 2001:db8:ffff::
+root@br1:~# ping -c 3 212.103.28.48
+root@br1:~# ping6 2a00:9e8:11c::30
 ```

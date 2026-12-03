@@ -20,6 +20,6 @@ The same as traceroute -6.
 `* * *` はそのホップが応答しなかったことを意味します。経路のないルーターで経路が止まると、その行は `!N` で終わります。オプション `-I`、`-T`、`-U` は受け付けられますが無視されます。
 
 ```text
-root@r1:~# traceroute 192.0.2.1
-root@r1:~# traceroute -n 2001:db8:aaaa::1
+root@br1:~# traceroute 212.103.174.1
+root@br1:~# traceroute -n 2a00:9e8:20ae::1
 ```

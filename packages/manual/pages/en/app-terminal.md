@@ -16,7 +16,7 @@ The workstation shell only knows a few commands:
 
 |Command|What it does|
 |---|---|
-|`ssh <host>`|Log in to a device. The host can be its full host name (`r1.city1`), the short name (`r1`) or its id.|
+|`ssh <host>`|Log in to a device. The host can be its full host name (`br1.ald1`), the short name (`br1`) or its id.|
 |`help`|List the commands and your devices.|
 |`clear`|Clear the screen.|
 |`exit`|Close the tab.|
@@ -25,9 +25,9 @@ See [ssh](cmd-ssh.md).
 
 ## Router shells
 
-After `ssh` you are root on the router, in a bash-like shell. The prompt shows the short host name and the working directory, for example `root@r1:~#`. `exit` or `logout` returns to the workstation. The [command reference](cmd-shell.md) lists every command.
+After `ssh` you are root on the router, in a bash-like shell. The prompt shows the short host name and the working directory, for example `root@br1:~#`. `exit` or `logout` returns to the workstation. The [command reference](cmd-shell.md) lists every command.
 
-A [vx-edge](ds-vx-edge.md) has no shell: `ssh` opens its [vendor-x CLI](vx-cli.md), with the prompt `noc@r3>` (`noc@r3#` in configuration mode). `exit` from operational mode returns to the workstation.
+A [vx-edge](ds-vx-edge.md) has no shell: `ssh` opens its [vendor-x CLI](vx-cli.md), with the prompt `noc@cr1>` (`noc@cr1#` in configuration mode). `exit` from operational mode returns to the workstation.
 
 ## Line editing
 

@@ -18,7 +18,7 @@ While it is on, every story message (the mails that start a step of the CTO's pr
 
 Levels stay revealed: the message keeps showing them. Opening level 3 is counted on the [OKR](app-okr.md) page, once per step, without any penalty. With guided mode off the buttons and revealed hints are hidden.
 
-A reference configuration shows files as `# r1: /etc/systemd/network/30-eth3.network` followed by the whole file, and additions as `# r1: add to /etc/bird/bird.conf`. Steps done in apps (Catalogue, DCIM, the RIR portal) are written as short instructions.
+A reference configuration shows files as `# br1: /etc/systemd/network/30-eth3.network` followed by the whole file, and additions as `# br1: add to /etc/bird/bird.conf`. Steps done in apps (Catalogue, DCIM, the RIR portal) are written as short instructions.
 
 ## The desktop tour
 

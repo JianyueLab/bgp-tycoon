@@ -30,6 +30,6 @@ The game has no DNS, so give an address. Without `-c`, ping sends 4 requests and
 A ping that fails can mean the way back is broken, not the way out. Check the remote side's routes too.
 
 ```text
-root@r1:~# ping -c 3 198.51.100.0
-root@r1:~# ping6 2001:db8:ffff::
+root@br1:~# ping -c 3 212.103.28.48
+root@br1:~# ping6 2a00:9e8:11c::30
 ```

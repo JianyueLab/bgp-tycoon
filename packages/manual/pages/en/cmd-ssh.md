@@ -8,7 +8,7 @@ topics: ssh, workstation
 
 ```help ssh
 Usage: ssh HOST
-Log in to a device. HOST is its host name (r1.city1), short name (r1) or id.
+Log in to a device. HOST is its host name (br1.ald1), short name (br1) or id.
 ```
 
 The workstation's `help` lists your devices. `exit` in the device shell returns to the workstation. You cannot `ssh` from one router to another; open another tab.

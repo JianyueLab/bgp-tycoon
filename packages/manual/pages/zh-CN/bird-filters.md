@@ -24,9 +24,9 @@ import where CONDITION;         # accept the routes that match
 
 ```bird
 filter from_customer {
-  if net ~ [ 192.0.2.0/24{24,24} ] then {
+  if net ~ [ 31.172.1.0/24{24,24} ] then {
     bgp_local_pref = 150;
-    bgp_community.add((64512, 100));
+    bgp_community.add((65000, 100));
     accept;
   }
   reject;
@@ -54,10 +54,10 @@ filter from_customer {
 |条件|何时为真|
 |---|---|
 |`net ~ [ … ]`|前缀匹配该前缀集合|
-|`net ~ 203.0.113.0/24`|前缀位于 203.0.113.0/24 之内（任意更长的长度）|
-|`net = 203.0.113.0/24`|前缀恰好是 203.0.113.0/24|
+|`net ~ 185.232.112.0/24`|前缀位于 185.232.112.0/24 之内（任意更长的长度）|
+|`net = 185.232.112.0/24`|前缀恰好是 185.232.112.0/24|
 |`net ~ NAME`|前缀匹配一个常量前缀集合|
-|`bgp_path ~ [= 64600 * =]`|AS path 匹配该模式|
+|`bgp_path ~ [= 25834 * =]`|AS path 匹配该模式|
 |`bgp_community ~ (A, B)`|路由带有该 community；也可写 `[ (A,B), … ]`|
 |`(A, B) ~ bgp_community`|同上|
 |`source = RTS_STATIC`|路由来自该类协议|
@@ -92,18 +92,18 @@ filter from_customer {
 |模式|匹配|
 |---|---|
 |`[= =]`|空路径：你自己的路由|
-|`[= 64600 =]`|邻居 64600 自己起源的路由|
-|`[= 64600 * =]`|经由 64600 学到的路由|
+|`[= 25834 =]`|邻居 25834 自己起源的路由|
+|`[= 25834 * =]`|经由 25834 学到的路由|
 |`[= * 64999 =]`|由 64999 起源的路由|
 |`[= ? =]`|恰好只有一个 AS 的路径|
 
 ## 常量 {#constants}
 
 ```bird
-define MY_AS = 64512;
+define MY_AS = 207257;
 define BOGONS = [ 0.0.0.0/8+, 10.0.0.0/8+, 127.0.0.0/8+, 169.254.0.0/16+, 172.16.0.0/12+, 192.168.0.0/16+, 224.0.0.0/3+ ];
-define NO_EXPORT_UP = (64512, 666);
-define UPSTREAM_PATH = [= 64600 * =];
+define NO_EXPORT_UP = (65000, 666);
+define UPSTREAM_PATH = [= 25834 * =];
 
 filter from_upstream {
   if net ~ BOGONS then reject;
@@ -113,7 +113,7 @@ filter from_upstream {
 }
 ```
 
-常量可以是数字、IP 地址、前缀、前缀集合、community 或 community 列表，或者 AS path 模式。不支持 `64512 + 1` 这样的常量表达式和字符串常量。
+常量可以是数字、IP 地址、前缀、前缀集合、community 或 community 列表，或者 AS path 模式。不支持 `207257 + 1` 这样的常量表达式和字符串常量。
 
 ## 函数 {#functions}
 
@@ -139,7 +139,7 @@ filter in4 {
 
 ```bird
 function tag_customer() {
-  bgp_community.add((64512, 100));
+  bgp_community.add((65000, 100));
   bgp_local_pref = 150;
 }
 

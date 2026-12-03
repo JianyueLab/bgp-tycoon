@@ -9,29 +9,29 @@ topics: policy-statement, prefix-list, route-filter, vx-policy
 ## リスト {#lists}
 
 ```vendorx
-set policy-options prefix-list ours 203.0.113.0/24
-set policy-options prefix-list ours 2001:db8:100::/48
-set policy-options community from-customers members 64512:100
-set policy-options community no-export-a members [ 64512:666 64600:0 ]
-set policy-options as-path via-a "64600 .*"
+set policy-options prefix-list ours 185.232.112.0/24
+set policy-options prefix-list ours 2a0e:b7c0:100::/48
+set policy-options community from-customers members 65000:100
+set policy-options community no-export-a members [ 65000:666 25834:0 ]
+set policy-options as-path via-a "25834 .*"
 ```
 
 |ステートメント|意味|
 |---|---|
 |`prefix-list NAME PREFIX`|`set` のたびにプレフィックスを 1 つ追加|
 |`community NAME members C`|community `ASN:value`。メンバーが複数あると、経路はその **すべて** を持つ必要があります|
-|`as-path NAME "REGEX"`|パス全体に対する AS path パターン。AS 番号、任意の 1 AS を表す `.`、任意個（0 個も可）の AS を表す `.*`。`"64600 .*"` は「AS64600 から学習した」を意味します|
+|`as-path NAME "REGEX"`|パス全体に対する AS path パターン。AS 番号、任意の 1 AS を表す `.`、任意個（0 個も可）の AS を表す `.*`。`"25834 .*"` は「AS25834 から学習した」を意味します|
 
 ## ポリシーステートメント {#policy-statements}
 
 ポリシーは term の並びで、順に試されます。term は、`from` 条件がすべて成り立つときに一致します（`from` のない term はすべての経路に一致します）。`then` のアクションが経路を変更し、`accept` または `reject` で評価が終わります。`accept` も `reject` もなく（または `next term` 付きで）一致した term は、次の term に進みます。
 
 ```vendorx
-set routing-options autonomous-system 64512
-set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set routing-options autonomous-system 207257
+set interfaces xe-0/0/0 unit 0 family inet address 212.103.28.49/31
 set policy-options prefix-list bogons 10.0.0.0/8
 set policy-options prefix-list bogons 192.168.0.0/16
-set policy-options as-path via-a "64600 .*"
+set policy-options as-path via-a "25834 .*"
 set policy-options policy-statement from-a term bogons from prefix-list-filter bogons orlonger
 set policy-options policy-statement from-a term bogons then reject
 set policy-options policy-statement from-a term too-specific from route-filter 0.0.0.0/0 prefix-length-range /25-/32
@@ -41,9 +41,9 @@ set policy-options policy-statement from-a term prefer then local-preference 150
 set policy-options policy-statement from-a term prefer then accept
 set policy-options policy-statement from-a then reject
 set protocols bgp group a type external
-set protocols bgp group a peer-as 64600
+set protocols bgp group a peer-as 25834
 set protocols bgp group a import from-a
-set protocols bgp group a neighbor 198.51.100.0
+set protocols bgp group a neighbor 212.103.28.48
 ```
 
 ポリシーの直下に書いた `from` と `then`（上の `policy-statement from-a then reject` のように）は、名前のない最後の term になります。
@@ -84,14 +84,14 @@ set protocols bgp group a neighbor 198.51.100.0
 この既定の動作は、上流へのエクスポートで問題になります。次のポリシーは static 経路を広報しますが、それ以外を何も拒否しないため、学習したすべての BGP 経路が既定のポリシーまで落ちて広報されてしまいます。これは route leak（経路の漏洩）です。
 
 ```vendorx
-set routing-options autonomous-system 64512
-set routing-options static route 203.0.113.0/24 discard
+set routing-options autonomous-system 207257
+set routing-options static route 185.232.112.0/24 discard
 set policy-options policy-statement leaky term own from protocol static
 set policy-options policy-statement leaky term own then accept
 set protocols bgp group upstream type external
-set protocols bgp group upstream peer-as 64600
+set protocols bgp group upstream peer-as 25834
 set protocols bgp group upstream export leaky
-set protocols bgp group upstream neighbor 198.51.100.0
+set protocols bgp group upstream neighbor 212.103.28.48
 ```
 
 [BGP の例](vx-hierarchy.md#bgp) のように、上流と peer へのエクスポートポリシーはすべて `then reject` で終えてください。[route leak](leaks.md) も参照してください。

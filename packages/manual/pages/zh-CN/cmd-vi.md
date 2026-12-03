@@ -19,6 +19,6 @@ Edit FILE in the Editor window. Save with Ctrl+S or :w.
 只能指定一个文件。你无权修改的文件以只读方式打开。保存不会应用改动：之后要运行 `networkctl reload` 或 `birdc configure`。
 
 ```text
-root@r1:~# vi /etc/bird/bird.conf
-root@r1:~# vi /etc/systemd/network/30-eth3.network
+root@br1:~# vi /etc/bird/bird.conf
+root@br1:~# vi /etc/systemd/network/30-eth3.network
 ```

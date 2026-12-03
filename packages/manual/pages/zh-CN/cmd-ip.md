@@ -35,8 +35,8 @@ Changes (add, del, set, ...) are not supported; edit the configuration files.
 显示路由器用于转发的路由：直连网络（`proto kernel`）和 BIRD 的最优路由（`proto bird`），包括 blackhole 和 unreachable 路由。
 
 ```text
-root@r1:~# ip -br addr
-root@r1:~# ip link show dev eth1
-root@r1:~# ip route
-root@r1:~# ip -6 route
+root@br1:~# ip -br addr
+root@br1:~# ip link show dev eth1
+root@br1:~# ip route
+root@br1:~# ip -6 route
 ```

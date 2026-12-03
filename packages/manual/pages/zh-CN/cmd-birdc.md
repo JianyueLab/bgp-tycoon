@@ -21,12 +21,12 @@ Words can be shortened while they stay unambiguous: birdc s p, birdc sh ro all.
 ## show protocols {#show-protocols}
 
 ```text
-root@r1:~# birdc show protocols
+root@br1:~# birdc show protocols
 BIRD 2.15 ready.
 Name       Proto      Table      State  Since         Info
 device1    Device     ---        up     00:00:00
 static1    Static     ---        up     00:00:00
-upstream_a BGP        ---        up     00:00:00      Established
+bit BGP        ---        up     00:00:00      Established
 ```
 
 对于 BGP，Info 列显示会话状态，未建立时还显示原因。参见 [BGP](bgp.md#session-states)。`show protocols all NAME` 会额外显示邻居地址和 AS、邻居的 router id、最近一次错误，以及每个 channel 的过滤器和路由计数。
@@ -48,7 +48,7 @@ upstream_a BGP        ---        up     00:00:00      Established
 `birdc configure` 读取 `/etc/bird/bird.conf`。成功时输出 `Reconfigured`；出错时输出带行号和列号的信息，并保留旧配置。`configure check` 只检查文件。`configure soft` 与 `configure` 相同。不支持读取其他文件（`configure "file"`）。
 
 ```text
-root@r1:~# birdc configure check
-root@r1:~# birdc show route for 192.0.2.1 all
-root@r1:~# birdc show protocols all upstream_a
+root@br1:~# birdc configure check
+root@br1:~# birdc show route for 212.103.174.1 all
+root@br1:~# birdc show protocols all bit
 ```

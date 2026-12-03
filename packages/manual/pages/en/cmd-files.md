@@ -11,15 +11,15 @@ These commands create, copy, move and delete files and directories on the router
 A common use is renaming a file networkd ignores: systemd-networkd reads only names ending in `.network`.
 
 ```text
-root@r1:~# mv /etc/systemd/network/upstream-a.conf /etc/systemd/network/20-upstream-a.network
-root@r1:~# networkctl reload
+root@br1:~# mv /etc/systemd/network/bit.conf /etc/systemd/network/20-bit.network
+root@br1:~# networkctl reload
 ```
 
 Another is splitting `bird.conf` into files it includes (see [include](bird-overview.md#include)):
 
 ```text
-root@r1:~# mkdir /etc/bird/peers
-root@r1:~# vi /etc/bird/peers/upstream-a.conf
+root@br1:~# mkdir /etc/bird/peers
+root@br1:~# vi /etc/bird/peers/bit.conf
 ```
 
 ```help touch

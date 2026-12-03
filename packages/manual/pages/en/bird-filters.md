@@ -24,9 +24,9 @@ import where CONDITION;         # accept the routes that match
 
 ```bird
 filter from_customer {
-  if net ~ [ 192.0.2.0/24{24,24} ] then {
+  if net ~ [ 31.172.1.0/24{24,24} ] then {
     bgp_local_pref = 150;
-    bgp_community.add((64512, 100));
+    bgp_community.add((65000, 100));
     accept;
   }
   reject;
@@ -54,10 +54,10 @@ A route that reaches the end of a filter without `accept` or `reject` is rejecte
 |Condition|True when|
 |---|---|
 |`net ~ [ … ]`|the prefix matches the prefix set|
-|`net ~ 203.0.113.0/24`|the prefix is inside 203.0.113.0/24 (any longer length)|
-|`net = 203.0.113.0/24`|the prefix is exactly 203.0.113.0/24|
+|`net ~ 185.232.112.0/24`|the prefix is inside 185.232.112.0/24 (any longer length)|
+|`net = 185.232.112.0/24`|the prefix is exactly 185.232.112.0/24|
 |`net ~ NAME`|the prefix matches a constant prefix set|
-|`bgp_path ~ [= 64600 * =]`|the AS path matches the pattern|
+|`bgp_path ~ [= 25834 * =]`|the AS path matches the pattern|
 |`bgp_community ~ (A, B)`|the route has the community; also `[ (A,B), … ]`|
 |`(A, B) ~ bgp_community`|the same|
 |`source = RTS_STATIC`|the route came from that kind of protocol|
@@ -92,18 +92,18 @@ A prefix with host bits set, such as `10.0.0.1/8`, is an error.
 |Pattern|Matches|
 |---|---|
 |`[= =]`|an empty path: your own routes|
-|`[= 64600 =]`|routes the neighbour 64600 originates itself|
-|`[= 64600 * =]`|routes learned through 64600|
+|`[= 25834 =]`|routes the neighbour 25834 originates itself|
+|`[= 25834 * =]`|routes learned through 25834|
 |`[= * 64999 =]`|routes originated by 64999|
 |`[= ? =]`|paths of exactly one AS|
 
 ## Constants
 
 ```bird
-define MY_AS = 64512;
+define MY_AS = 207257;
 define BOGONS = [ 0.0.0.0/8+, 10.0.0.0/8+, 127.0.0.0/8+, 169.254.0.0/16+, 172.16.0.0/12+, 192.168.0.0/16+, 224.0.0.0/3+ ];
-define NO_EXPORT_UP = (64512, 666);
-define UPSTREAM_PATH = [= 64600 * =];
+define NO_EXPORT_UP = (65000, 666);
+define UPSTREAM_PATH = [= 25834 * =];
 
 filter from_upstream {
   if net ~ BOGONS then reject;
@@ -113,7 +113,9 @@ filter from_upstream {
 }
 ```
 
-A constant is a number, an IP address, a prefix, a prefix set, a community or a list of communities, or an AS path pattern. Constant expressions such as `64512 + 1` and string constants are not supported.
+A constant is a number, an IP address, a prefix, a prefix set, a community or a list of communities, or an AS path pattern. Constant expressions such as `207257 + 1` and string constants are not supported.
+
+A standard community holds two 16-bit numbers, so a 32-bit AS number such as 207257 does not fit in one. Networks with a 32-bit AS tag their own routes with a private AS such as 65000 instead, as the examples on this page do.
 
 ## Functions
 
@@ -139,7 +141,7 @@ A function without a returned value runs statements, such as setting attributes:
 
 ```bird
 function tag_customer() {
-  bgp_community.add((64512, 100));
+  bgp_community.add((65000, 100));
   bgp_local_pref = 150;
 }
 

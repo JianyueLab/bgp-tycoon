@@ -11,7 +11,7 @@ topics: bird, bird.conf, include
 編輯檔案後執行 `birdc configure`。BIRD 會讀取整個檔案。有錯誤時，它會印出一則含行號和欄位的訊息，寫入 `/var/log/bird.log`，並繼續執行先前的設定：
 
 ```text
-root@r1:~# birdc configure
+root@br1:~# birdc configure
 BIRD 2.15 ready.
 Reading configuration from /etc/bird/bird.conf
 /etc/bird/bird.conf:12:3 syntax error, unexpected '}'
@@ -41,7 +41,7 @@ Reading configuration from /etc/bird/bird.conf
 
 形如 `include "PATH";` 的一行會被換成檔案 PATH 的內容，就像你直接在那裡輸入一樣。它可以放在任何位置，包括 `{ … }` 區塊內，但必須獨占一行：它前面只能有空格。
 
-- 相對路徑 PATH 以引入它的那個檔案所在的目錄為準，所以在 `/etc/bird/bird.conf` 中，`include "peers/upstream-a.conf";` 讀取的是 `/etc/bird/peers/upstream-a.conf`。
+- 相對路徑 PATH 以引入它的那個檔案所在的目錄為準，所以在 `/etc/bird/bird.conf` 中，`include "peers/bit.conf";` 讀取的是 `/etc/bird/peers/bit.conf`。
 - PATH 可以含有萬用字元 `*`（任意字元）和 `?`（一個字元）；它們不會比對到 `/`，也不會比對到開頭的 `.`。符合的檔案依名稱順序引入。一個都不符合的樣式不算錯誤。
 - 不含萬用字元的 PATH 必須存在，否則設定會以 `Unable to open included file PATH: No such file or directory` 失敗。
 - 被引入的檔案還可以再引入其他檔案，連同 `bird.conf` 在內最多 8 層。巢狀更深，或某個檔案最後引入了它自己，都會以 `Max include depth reached` 失敗。
@@ -49,27 +49,27 @@ Reading configuration from /etc/bird/bird.conf
 
 ```text
 # /etc/bird/bird.conf
-router id 10.255.0.1;
+router id 185.232.112.1;
 protocol device {}
 include "peers/*.conf";
 
-# /etc/bird/peers/upstream-a.conf
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+# /etc/bird/peers/bit.conf
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export none; };
 }
 ```
 
-若該檔案中 `local as 64512` 後面漏了 `;`：
+若該檔案中 `local as 207257` 後面漏了 `;`：
 
 ```text
-root@r1:~# mkdir /etc/bird/peers
-root@r1:~# vi /etc/bird/peers/upstream-a.conf
-root@r1:~# birdc configure
+root@br1:~# mkdir /etc/bird/peers
+root@br1:~# vi /etc/bird/peers/bit.conf
+root@br1:~# birdc configure
 BIRD 2.15 ready.
 Reading configuration from /etc/bird/bird.conf
-/etc/bird/peers/upstream-a.conf:3:3 syntax error, unexpected 'neighbor', expecting ';'
+/etc/bird/peers/bit.conf:3:3 syntax error, unexpected 'neighbor', expecting ';'
 ```
 
 `birdc configure` 會在執行時讀取被引入的檔案，並將每個檔案的副本與已套用的設定一起保存，所以編輯被引入的檔案不會改變任何事，直到下一次執行 `birdc configure`。
@@ -77,7 +77,7 @@ Reading configuration from /etc/bird/bird.conf
 ## Router id {#router-id}
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 ```
 
 router id 是用來命名路由器的 IPv4 位址。沒有 `router id` 時，BIRD 會使用所有介面上最低的 IPv4 位址，但忽略 `127.0.0.0/8`。若一個都沒有，設定會以 `Cannot determine router ID, please configure it manually` 失敗。請明確設為回環位址，這樣介面變動時它也不會改變。
@@ -88,17 +88,17 @@ router id 是用來命名路由器的 IPv4 位址。沒有 `router id` 時，BIR
 
 |介面|位址|
 |---|---|
-|`lo`|`10.255.0.1/32`、`2001:db8:100::1/128`|
-|`eth1`|`198.51.100.1/31`、`2001:db8:ffff::1/127`（上游 A）|
-|`eth2`|`198.51.100.3/31`、`2001:db8:ffff::3/127`（上游 B）|
-|`eth3`|`10.0.12.0/31`、`fd00:12::/127`（連到 r2 的鏈路）|
+|`lo`|`185.232.112.1/32`、`2a0e:b7c0:100::1/128`|
+|`eth1`|`212.103.28.49/31`、`2a00:9e8:11c::31/127`（BIT）|
+|`eth2`|`213.187.63.49/31`、`2a03:6f0:13f::31/127`（CFT）|
+|`eth3`|`10.0.12.0/31`、`fd00:12::/127`（連到 br2 的鏈路）|
 
 ## 完整範例 {#a-complete-example}
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 
-define OWN4 = [ 203.0.113.0/24 ];
+define OWN4 = [ 185.232.112.0/24 ];
 
 protocol device {}
 protocol direct { ipv4; ipv6; interface "lo"; }
@@ -106,7 +106,7 @@ protocol kernel { ipv4 { export all; }; }
 
 protocol static {
   ipv4;
-  route 203.0.113.0/24 blackhole;
+  route 185.232.112.0/24 blackhole;
 }
 
 filter to_upstream {
@@ -114,9 +114,9 @@ filter to_upstream {
   reject;
 }
 
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export filter to_upstream; };
 }
 ```

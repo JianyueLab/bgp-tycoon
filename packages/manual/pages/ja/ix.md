@@ -20,4 +20,4 @@ IX で受け取るものは注意深くフィルターしてください。メ�
 
 ## ゲーム内では {#in-the-game}
 
-[ブラウザ](app-browser.md) で `my.city1-ix.net` を開くと City1-IX のメンバーポータルがあり、メンバーとその peering ポリシー、route server、ポート価格が載っています。route server は上流と同様に IRR のデータからフィルターを作ります。[RIR と IRR](registry.md#irr-objects) を参照してください。
+[ブラウザ](app-browser.md) で `my.amix.net` を開くと AMIX のメンバーポータルがあり、メンバーとその peering ポリシー、route server、ポート価格が載っています。route server は上流と同様に IRR のデータからフィルターを作ります。[RIR と IRR](registry.md#irr-objects) を参照してください。

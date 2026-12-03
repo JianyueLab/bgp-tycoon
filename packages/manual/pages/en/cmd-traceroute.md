@@ -20,6 +20,6 @@ The same as traceroute -6.
 `* * *` means a hop did not answer. When the path stops at a router that has no route, its line ends in `!N`. The options `-I`, `-T` and `-U` are accepted and ignored.
 
 ```text
-root@r1:~# traceroute 192.0.2.1
-root@r1:~# traceroute -n 2001:db8:aaaa::1
+root@br1:~# traceroute 212.103.174.1
+root@br1:~# traceroute -n 2a00:9e8:20ae::1
 ```

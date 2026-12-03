@@ -39,15 +39,15 @@ Then add one BGP session per family. **Limit the import to the customer's own pr
 
 ```bird
 protocol bgp cust_brightlane {
-  local as 64512;
-  neighbor 10.255.1.1 as 65011;
+  local as 207257;
+  neighbor 10.255.1.1 as 197678;
   ipv4 { import where net ~ [ 198.19.1.0/24 ]; export all; };
 }
 
 protocol bgp cust_brightlane6 {
-  local as 64512;
-  neighbor fd00:c:1::1 as 65011;
-  ipv6 { import where net ~ [ 2001:db8:c001::/48 ]; export all; };
+  local as 207257;
+  neighbor fd00:c:1::1 as 197678;
+  ipv6 { import where net ~ [ 2a0e:46c0:c001::/48 ]; export all; };
 }
 ```
 
@@ -57,7 +57,7 @@ Finally, announce the customer's prefixes to your upstreams. If your upstream ex
 filter announce {
   if source = RTS_STATIC then accept;
   if net ~ [ 198.19.1.0/24 ] then accept;
-  if net ~ [ 2001:db8:c001::/48 ] then accept;
+  if net ~ [ 2a0e:46c0:c001::/48 ] then accept;
   reject;
 }
 ```

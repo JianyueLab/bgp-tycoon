@@ -10,7 +10,7 @@ topics: vx-differences
 
 | |linux-bird|vendor-x|
 |---|---|---|
-|登入|類 bash 的 shell，`root@r1:~#`|CLI，`noc@r3>`|
+|登入|類 bash 的 shell，`root@br1:~#`|CLI，`noc@cr1>`|
 |位址|`/etc/systemd/network/*.network`，`networkctl reload`|`set interfaces … family inet address`|
 |路由|`/etc/bird/bird.conf`，`birdc configure`|`set routing-options …`、`set protocols …`，`commit`|
 |套用|每個檔案各自套用；有問題的檔案會被拒絕|一次 `commit` 套用全部；有問題的候選設定會被拒絕|
@@ -28,25 +28,25 @@ topics: vx-differences
 一個 BIRD 會話及其 vendor-x 對應寫法：
 
 ```text
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
+protocol bgp bit {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
   ipv4 { import all; export filter announce; };
 }
 ```
 
 ```vendorx
-set routing-options autonomous-system 64512
-set routing-options static route 203.0.113.0/24 discard
+set routing-options autonomous-system 207257
+set routing-options static route 185.232.112.0/24 discard
 set policy-options policy-statement accept-all then accept
 set policy-options policy-statement announce term own from protocol static
 set policy-options policy-statement announce term own then accept
 set policy-options policy-statement announce then reject
-set protocols bgp group upstream-a type external
-set protocols bgp group upstream-a peer-as 64600
-set protocols bgp group upstream-a import accept-all
-set protocols bgp group upstream-a export announce
-set protocols bgp group upstream-a neighbor 198.51.100.0
+set protocols bgp group bit type external
+set protocols bgp group bit peer-as 25834
+set protocols bgp group bit import accept-all
+set protocols bgp group bit export announce
+set protocols bgp group bit neighbor 212.103.28.48
 ```
 
 ## 遊戲與真實 vendor-x 的差異 {#where-the-game-differs-from-real-vendor-x}

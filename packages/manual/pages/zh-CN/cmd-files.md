@@ -11,15 +11,15 @@ topics: files, touch, mkdir, rmdir, rm, cp, mv
 一种常见用法是重命名 networkd 会忽略的文件：systemd-networkd 只读取名称以 `.network` 结尾的文件。
 
 ```text
-root@r1:~# mv /etc/systemd/network/upstream-a.conf /etc/systemd/network/20-upstream-a.network
-root@r1:~# networkctl reload
+root@br1:~# mv /etc/systemd/network/bit.conf /etc/systemd/network/20-bit.network
+root@br1:~# networkctl reload
 ```
 
 另一种用法是把 `bird.conf` 拆分成由它包含的多个文件（参见 [include](bird-overview.md#include)）：
 
 ```text
-root@r1:~# mkdir /etc/bird/peers
-root@r1:~# vi /etc/bird/peers/upstream-a.conf
+root@br1:~# mkdir /etc/bird/peers
+root@br1:~# vi /etc/bird/peers/bit.conf
 ```
 
 ```help touch

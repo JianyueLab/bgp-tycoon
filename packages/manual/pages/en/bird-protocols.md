@@ -64,8 +64,8 @@ In real BIRD the kernel protocol copies routes to the Linux routing table. In th
 ```bird
 protocol static {
   ipv4;
-  route 203.0.113.0/24 blackhole;
-  route 192.0.2.0/24 via 198.51.100.0;
+  route 185.232.112.0/24 blackhole;
+  route 212.103.174.0/24 via 212.103.28.48;
   route 198.18.99.0/24 unreachable;
 }
 ```

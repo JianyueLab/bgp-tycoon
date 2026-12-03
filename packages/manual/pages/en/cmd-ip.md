@@ -35,8 +35,8 @@ Shows the addresses of each interface. Interfaces with carrier also have an IPv6
 Shows the routes the router forwards with: connected networks (`proto kernel`) and BIRD's best routes (`proto bird`), including blackhole and unreachable routes.
 
 ```text
-root@r1:~# ip -br addr
-root@r1:~# ip link show dev eth1
-root@r1:~# ip route
-root@r1:~# ip -6 route
+root@br1:~# ip -br addr
+root@br1:~# ip link show dev eth1
+root@br1:~# ip route
+root@br1:~# ip -6 route
 ```

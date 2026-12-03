@@ -29,7 +29,7 @@ A BGP route is a prefix plus attributes:
 - **Next hop:** the address to forward traffic to.
 - **Local preference:** a number you assign on import. It stays inside your AS. Default 100.
 - **MED** (multi-exit discriminator): a hint from a neighbour about which of several links to use into its network. Lower is better.
-- **Communities:** tags such as `(64600, 100)` that networks use to signal things to each other: where a route was learned, or how to treat it.
+- **Communities:** tags such as `(25834, 100)` that networks use to signal things to each other: where a route was learned, or how to treat it.
 - **Origin:** how the route entered BGP: IGP, EGP or incomplete.
 
 ## Best path selection

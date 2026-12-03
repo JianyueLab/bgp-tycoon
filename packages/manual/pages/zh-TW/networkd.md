@@ -24,8 +24,8 @@ topics: networkd, systemd.network, systemd-networkd
 Name=lo
 
 [Network]
-Address=10.255.0.1/32
-Address=2001:db8:100::1/128
+Address=185.232.112.1/32
+Address=2a0e:b7c0:100::1/128
 ```
 
 ```networkd 20-eth1.network
@@ -33,9 +33,9 @@ Address=2001:db8:100::1/128
 Name=eth1
 
 [Network]
-Description=Upstream A
-Address=198.51.100.1/31
-Address=2001:db8:ffff::1/127
+Description=Bastion IP Transit
+Address=212.103.28.49/31
+Address=2a00:9e8:11c::31/127
 
 [Link]
 MTUBytes=1500
@@ -62,7 +62,7 @@ ActivationPolicy=down
 
 |鍵|意義|
 |---|---|
-|`Address=`|含前綴長度的位址，例如 `198.51.100.1/31`。多個位址就重複這個鍵。沒寫長度時，IPv4 為 /32，IPv6 為 /128。空的 `Address=` 會清空清單。|
+|`Address=`|含前綴長度的位址，例如 `212.103.28.49/31`。多個位址就重複這個鍵。沒寫長度時，IPv4 為 /32，IPv6 為 /128。空的 `Address=` 會清空清單。|
 |`Description=`|接受但忽略。|
 
 不支援：`Gateway=`、`DNS=`、`Domains=`、`DHCP=`、`IPv6AcceptRA=`、`LinkLocalAddressing=`、`IPForward=`、VLAN、bridge、bond、VRF 與 tunnel 相關的鍵、LLDP 等。有載波的介面上一律存在 IPv6 link-local 位址。
@@ -86,8 +86,8 @@ ActivationPolicy=down
 Name=eth2
 
 [Network]
-Address=198.51.100.3/31
-Gateway=198.51.100.2
+Address=213.187.63.49/31
+Gateway=213.187.63.48
 ```
 
 上面的範例因為 `Gateway=` 而被拒絕。請改用 BIRD 中的靜態路由或 BGP。

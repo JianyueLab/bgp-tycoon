@@ -21,12 +21,12 @@ Words can be shortened while they stay unambiguous: birdc s p, birdc sh ro all.
 ## show protocols
 
 ```text
-root@r1:~# birdc show protocols
+root@br1:~# birdc show protocols
 BIRD 2.15 ready.
 Name       Proto      Table      State  Since         Info
 device1    Device     ---        up     00:00:00
 static1    Static     ---        up     00:00:00
-upstream_a BGP        ---        up     00:00:00      Established
+bit BGP        ---        up     00:00:00      Established
 ```
 
 For BGP the Info column shows the session state, and the reason when it is not up. See [BGP](bgp.md#session-states). `show protocols all NAME` adds the neighbour address and AS, the neighbour's router id, the last error, and per channel the filters and route counts.
@@ -48,7 +48,7 @@ Lists each OSPF neighbour with its router id, state (`Full` when adjacent), inte
 `birdc configure` reads `/etc/bird/bird.conf`. On success it prints `Reconfigured`. On an error it prints the message with line and column and keeps the old configuration. `configure check` only tests the file. `configure soft` is the same as `configure`. Reading another file (`configure "file"`) is not supported.
 
 ```text
-root@r1:~# birdc configure check
-root@r1:~# birdc show route for 192.0.2.1 all
-root@r1:~# birdc show protocols all upstream_a
+root@br1:~# birdc configure check
+root@br1:~# birdc show route for 212.103.174.1 all
+root@br1:~# birdc show protocols all bit
 ```

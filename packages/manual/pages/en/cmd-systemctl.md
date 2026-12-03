@@ -16,6 +16,6 @@ Units: bird, systemd-networkd
 `restart`, `reload-or-restart` and `try-restart` do the same as `reload`. If `bird.conf` has an error, the job fails; run `systemctl status bird` or `birdc configure` to see the message. Listing units and other verbs are not supported.
 
 ```text
-root@r1:~# systemctl status bird
-root@r1:~# systemctl reload systemd-networkd
+root@br1:~# systemctl status bird
+root@br1:~# systemctl reload systemd-networkd
 ```

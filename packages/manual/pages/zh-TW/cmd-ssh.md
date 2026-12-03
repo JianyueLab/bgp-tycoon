@@ -8,7 +8,7 @@ topics: ssh, workstation
 
 ```help ssh
 Usage: ssh HOST
-Log in to a device. HOST is its host name (r1.city1), short name (r1) or id.
+Log in to a device. HOST is its host name (br1.ald1), short name (br1) or id.
 ```
 
 工作站的 `help` 會列出你的設備。在設備 shell 中輸入 `exit` 會回到工作站。你不能從一台路由器 `ssh` 到另一台；請另開一個分頁。

@@ -20,6 +20,6 @@ The same as traceroute -6.
 `* * *` 表示該跳沒有回應。路徑停在一台沒有路由的路由器時，該行以 `!N` 結尾。選項 `-I`、`-T` 和 `-U` 會被接受但忽略。
 
 ```text
-root@r1:~# traceroute 192.0.2.1
-root@r1:~# traceroute -n 2001:db8:aaaa::1
+root@br1:~# traceroute 212.103.174.1
+root@br1:~# traceroute -n 2a00:9e8:20ae::1
 ```

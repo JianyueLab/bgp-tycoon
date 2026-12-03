@@ -21,5 +21,5 @@ The game always prints the report, as `mtr -r` does; there is no full-screen mod
 |`StDev`|standard deviation of the times|
 
 ```text
-root@r1:~# mtr -c 20 192.0.2.1
+root@br1:~# mtr -c 20 212.103.174.1
 ```

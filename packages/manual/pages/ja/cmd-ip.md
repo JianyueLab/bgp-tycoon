@@ -35,8 +35,8 @@ Changes (add, del, set, ...) are not supported; edit the configuration files.
 ルーターが転送に使う経路を表示します。直結ネットワーク（`proto kernel`）と BIRD の最適経路（`proto bird`）で、blackhole 経路と unreachable 経路も含みます。
 
 ```text
-root@r1:~# ip -br addr
-root@r1:~# ip link show dev eth1
-root@r1:~# ip route
-root@r1:~# ip -6 route
+root@br1:~# ip -br addr
+root@br1:~# ip link show dev eth1
+root@br1:~# ip route
+root@br1:~# ip -6 route
 ```

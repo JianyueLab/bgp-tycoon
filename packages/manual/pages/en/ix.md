@@ -20,4 +20,4 @@ Filter what you receive at an IX carefully: only accept the prefixes a member is
 
 ## In the game
 
-The City1-IX member portal, `my.city1-ix.net` in the [Browser](app-browser.md), lists the members with their peering policies, the route servers and the port prices. Its route servers build their filters from IRR data as upstreams do; see [RIR and IRR](registry.md#irr-objects).
+The AMIX member portal, `my.amix.net` in the [Browser](app-browser.md), lists the members with their peering policies, the route servers and the port prices. Its route servers build their filters from IRR data as upstreams do; see [RIR and IRR](registry.md#irr-objects).

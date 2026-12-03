@@ -18,7 +18,7 @@ topics: tutorial-dc
 
 ## 2. ラックへの搭載、電源、ケーブル接続 {#2-rack-power-and-cable-it}
 
-[DCIM](app-dcim.md) を開いてラックに移動し、在庫からルーターを空いている U 位置へドラッグします。ホスト名 `r2` を入力して **設置** をクリックします。続いて次の作業をします。
+[DCIM](app-dcim.md) を開いてラックに移動し、在庫からルーターを空いている U 位置へドラッグします。ホスト名 `br2.ald1` を入力して **設置** をクリックします。続いて次の作業をします。
 
 1. 各 PSU をクリックし、PSU 1 を給電系統 A に、PSU 2 を給電系統 B につなぎます。両方の PSU が 1 つの給電系統にある機器は単一給電となり、その給電系統が落ちると停止します。[ラックと電源](dc-racks-power.md) を参照してください。
 2. ポートをクリックして光モジュールを挿します。
@@ -30,14 +30,14 @@ topics: tutorial-dc
 
 リンクの両端にアドレスを付け、各ルーターにループバックアドレスを付けます。iBGP（同一 AS 内の BGP）セッションはループバックを使います。ルーター間に経路が 1 つでもある限り、ループバックはアップしたままだからです。
 
-たとえば r2 では次のようにします。
+たとえば br2 では次のようにします。
 
 ```networkd 10-lo.network
 [Match]
 Name=lo
 
 [Network]
-Address=10.255.0.2/32
+Address=185.232.112.2/32
 ```
 
 ```networkd 20-eth3.network
@@ -50,10 +50,10 @@ Address=10.0.12.1/31
 
 ## 4. OSPF と iBGP {#4-ospf-and-ibgp}
 
-OSPF はルーター間でループバックを運び、iBGP はインターネットの経路を運びます。r1（ループバック `10.255.0.1`）では次のとおりです。
+OSPF はルーター間でループバックを運び、iBGP はインターネットの経路を運びます。br1（ループバック `185.232.112.1`）では次のとおりです。
 
 ```bird
-router id 10.255.0.1;
+router id 185.232.112.1;
 
 protocol device {}
 
@@ -64,17 +64,17 @@ protocol ospf v2 core {
   };
 }
 
-protocol bgp r2 {
-  local 10.255.0.1 as 64512;
-  neighbor 10.255.0.2 as 64512;
+protocol bgp br2 {
+  local 185.232.112.1 as 207257;
+  neighbor 185.232.112.2 as 207257;
   ipv4 { import all; export all; next hop self; };
 }
 ```
 
-r2 はアドレスを入れ替えた同じ設定にします。`birdc show ospf neighbors` と `birdc show protocols` で確認します。ネイバーは `Full` に、BGP セッションは `Established` になるはずです。
+br2 はアドレスを入れ替えた同じ設定にします。`birdc show ospf neighbors` と `birdc show protocols` で確認します。ネイバーは `Full` に、BGP セッションは `Established` になるはずです。
 
-`next hop self` は重要です。これがないと、r2 は next hop が r1 の上流（r2 からは到達できないアドレス）の経路を学習してしまいます。[iBGP](ibgp.md#next-hop-self) を参照してください。
+`next hop self` は重要です。これがないと、br2 は next hop が br1 の上流（br2 からは到達できないアドレス）の経路を学習してしまいます。[iBGP](ibgp.md#next-hop-self) を参照してください。
 
 ## 5. 上流を移す {#5-move-an-upstream}
 
-上流を新しいルーターに移すには、データセンターでの cross-connect の変更が必要です。DCIM で発注してから、インターフェースのアドレスと BGP セッションを r1 の設定から r2 の設定に移します。ゲームには `rm` がありません。r1 からアドレスを外すには `.network` ファイルを編集し、使わなくなったポートは `[Link]` の `ActivationPolicy=down` で停止するか、DCIM でケーブルを外します。設定済みのポートでケーブルがどこにもつながっていない光モジュールは LOS（信号断）になります。リモートハンズから作業完了の報告があったら、`ip link` と `birdc show protocols` で自分でリンクを確認してください。リモートハンズはときどきミスをします。リンクがダウンしたままなら、DCIM の接続テーブルとモニターの受信光パワーで原因を突き止めてください。
+上流を新しいルーターに移すには、データセンターでの cross-connect の変更が必要です。DCIM で発注してから、インターフェースのアドレスと BGP セッションを br1 の設定から br2 の設定に移します。ゲームには `rm` がありません。br1 からアドレスを外すには `.network` ファイルを編集し、使わなくなったポートは `[Link]` の `ActivationPolicy=down` で停止するか、DCIM でケーブルを外します。設定済みのポートでケーブルがどこにもつながっていない光モジュールは LOS（信号断）になります。リモートハンズから作業完了の報告があったら、`ip link` と `birdc show protocols` で自分でリンクを確認してください。リモートハンズはときどきミスをします。リンクがダウンしたままなら、DCIM の接続テーブルとモニターの受信光パワーで原因を突き止めてください。

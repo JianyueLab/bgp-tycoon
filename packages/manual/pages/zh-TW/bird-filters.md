@@ -24,9 +24,9 @@ import where CONDITION;         # accept the routes that match
 
 ```bird
 filter from_customer {
-  if net ~ [ 192.0.2.0/24{24,24} ] then {
+  if net ~ [ 31.172.1.0/24{24,24} ] then {
     bgp_local_pref = 150;
-    bgp_community.add((64512, 100));
+    bgp_community.add((65000, 100));
     accept;
   }
   reject;
@@ -54,10 +54,10 @@ filter from_customer {
 |條件|成立時機|
 |---|---|
 |`net ~ [ … ]`|前綴符合前綴集合|
-|`net ~ 203.0.113.0/24`|前綴位於 203.0.113.0/24 之內（任何更長的長度）|
-|`net = 203.0.113.0/24`|前綴恰好是 203.0.113.0/24|
+|`net ~ 185.232.112.0/24`|前綴位於 185.232.112.0/24 之內（任何更長的長度）|
+|`net = 185.232.112.0/24`|前綴恰好是 185.232.112.0/24|
 |`net ~ NAME`|前綴符合某個常數前綴集合|
-|`bgp_path ~ [= 64600 * =]`|AS path 符合該樣式|
+|`bgp_path ~ [= 25834 * =]`|AS path 符合該樣式|
 |`bgp_community ~ (A, B)`|路由帶有該 community；也可以是 `[ (A,B), … ]`|
 |`(A, B) ~ bgp_community`|同上|
 |`source = RTS_STATIC`|路由來自該類協定|
@@ -92,18 +92,18 @@ filter from_customer {
 |樣式|符合|
 |---|---|
 |`[= =]`|空路徑：你自己的路由|
-|`[= 64600 =]`|鄰居 64600 自己發起的路由|
-|`[= 64600 * =]`|經由 64600 學到的路由|
+|`[= 25834 =]`|鄰居 25834 自己發起的路由|
+|`[= 25834 * =]`|經由 25834 學到的路由|
 |`[= * 64999 =]`|由 64999 發起的路由|
 |`[= ? =]`|恰好只有一個 AS 的路徑|
 
 ## 常數 {#constants}
 
 ```bird
-define MY_AS = 64512;
+define MY_AS = 207257;
 define BOGONS = [ 0.0.0.0/8+, 10.0.0.0/8+, 127.0.0.0/8+, 169.254.0.0/16+, 172.16.0.0/12+, 192.168.0.0/16+, 224.0.0.0/3+ ];
-define NO_EXPORT_UP = (64512, 666);
-define UPSTREAM_PATH = [= 64600 * =];
+define NO_EXPORT_UP = (65000, 666);
+define UPSTREAM_PATH = [= 25834 * =];
 
 filter from_upstream {
   if net ~ BOGONS then reject;
@@ -113,7 +113,7 @@ filter from_upstream {
 }
 ```
 
-常數可以是數字、IP 位址、前綴、前綴集合、community 或 community 清單，或 AS path 樣式。不支援 `64512 + 1` 這類常數運算式及字串常數。
+常數可以是數字、IP 位址、前綴、前綴集合、community 或 community 清單，或 AS path 樣式。不支援 `207257 + 1` 這類常數運算式及字串常數。
 
 ## 函式 {#functions}
 
@@ -139,7 +139,7 @@ filter in4 {
 
 ```bird
 function tag_customer() {
-  bgp_community.add((64512, 100));
+  bgp_community.add((65000, 100));
   bgp_local_pref = 150;
 }
 

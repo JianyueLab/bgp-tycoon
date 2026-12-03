@@ -9,8 +9,8 @@ topics: browser, portal
 |位址|網站|
 |---|---|
 |`portal.rir.example`|你的區域網際網路註冊管理機構（RIR）：位址、ROA（路由起源授權）和 IRR 物件|
-|`portal.upstream-a.net`、`portal.upstream-b.net`|你的 transit（上游網際網路接入）供應商的客戶入口網站|
-|`my.city1-ix.net`|City1-IX 的會員入口網站|
+|`portal.bastion-transit.net`、`portal.contfibre-transit.net`|你的 transit（上游網際網路接入）供應商的客戶入口網站|
+|`my.amix.net`|AMIX 的會員入口網站|
 
 每個網站都有自己的區塊，列在網站標頭下方。
 

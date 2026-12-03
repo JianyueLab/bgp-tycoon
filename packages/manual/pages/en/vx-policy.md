@@ -9,29 +9,29 @@ Routing policy decides which routes a BGP session takes in (`import`) and sends 
 ## Lists
 
 ```vendorx
-set policy-options prefix-list ours 203.0.113.0/24
-set policy-options prefix-list ours 2001:db8:100::/48
-set policy-options community from-customers members 64512:100
-set policy-options community no-export-a members [ 64512:666 64600:0 ]
-set policy-options as-path via-a "64600 .*"
+set policy-options prefix-list ours 185.232.112.0/24
+set policy-options prefix-list ours 2a0e:b7c0:100::/48
+set policy-options community from-customers members 65000:100
+set policy-options community no-export-a members [ 65000:666 25834:0 ]
+set policy-options as-path via-a "25834 .*"
 ```
 
 |Statement|Meaning|
 |---|---|
 |`prefix-list NAME PREFIX`|Each `set` adds one prefix|
 |`community NAME members C`|A community `ASN:value`; with several members a route must carry **all** of them|
-|`as-path NAME "REGEX"`|An AS path pattern over the whole path: AS numbers, `.` for any one AS, `.*` for any run of them (possibly none). `"64600 .*"` means "learned from AS64600"|
+|`as-path NAME "REGEX"`|An AS path pattern over the whole path: AS numbers, `.` for any one AS, `.*` for any run of them (possibly none). `"25834 .*"` means "learned from AS25834"|
 
 ## Policy statements
 
 A policy is a list of terms, tried in order. A term matches when all of its `from` conditions hold (a term without `from` matches every route). Its `then` actions change the route, and `accept` or `reject` ends the evaluation. A term that matches without `accept` or `reject` (or with `next term`) goes on to the next term.
 
 ```vendorx
-set routing-options autonomous-system 64512
-set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set routing-options autonomous-system 207257
+set interfaces xe-0/0/0 unit 0 family inet address 212.103.28.49/31
 set policy-options prefix-list bogons 10.0.0.0/8
 set policy-options prefix-list bogons 192.168.0.0/16
-set policy-options as-path via-a "64600 .*"
+set policy-options as-path via-a "25834 .*"
 set policy-options policy-statement from-a term bogons from prefix-list-filter bogons orlonger
 set policy-options policy-statement from-a term bogons then reject
 set policy-options policy-statement from-a term too-specific from route-filter 0.0.0.0/0 prefix-length-range /25-/32
@@ -41,9 +41,9 @@ set policy-options policy-statement from-a term prefer then local-preference 150
 set policy-options policy-statement from-a term prefer then accept
 set policy-options policy-statement from-a then reject
 set protocols bgp group a type external
-set protocols bgp group a peer-as 64600
+set protocols bgp group a peer-as 25834
 set protocols bgp group a import from-a
-set protocols bgp group a neighbor 198.51.100.0
+set protocols bgp group a neighbor 212.103.28.48
 ```
 
 `from` and `then` written directly under the policy (as in `policy-statement from-a then reject` above) form a last, unnamed term.
@@ -84,14 +84,14 @@ A session's `import` (or `export`) can list several policies: `import [ mark tak
 That default matters on export to an upstream. This policy announces your static routes, but because it never rejects anything else, every BGP route you learned falls through to the default and is announced too, a route leak:
 
 ```vendorx
-set routing-options autonomous-system 64512
-set routing-options static route 203.0.113.0/24 discard
+set routing-options autonomous-system 207257
+set routing-options static route 185.232.112.0/24 discard
 set policy-options policy-statement leaky term own from protocol static
 set policy-options policy-statement leaky term own then accept
 set protocols bgp group upstream type external
-set protocols bgp group upstream peer-as 64600
+set protocols bgp group upstream peer-as 25834
 set protocols bgp group upstream export leaky
-set protocols bgp group upstream neighbor 198.51.100.0
+set protocols bgp group upstream neighbor 212.103.28.48
 ```
 
 End every export policy towards upstreams and peers with `then reject`, as in the [BGP example](vx-hierarchy.md#bgp). See also [route leaks](leaks.md).

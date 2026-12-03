@@ -21,11 +21,11 @@ vendor-x の設定は、ステートメントのツリーです。`show` は波�
 物理ポートは種類と位置で名前が付いています。`xe-0/0/0`〜`xe-0/0/47` は [vx-edge](ds-vx-edge.md) の SFP+ ポート、`et-0/0/48`〜`et-0/0/53` は QSFP28 ポートです。`lo0` はループバックです。アドレスは論理ユニット 0 に、ファミリーごとに設定します。
 
 ```vendorx
-set interfaces xe-0/0/0 description "Upstream A"
-set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
-set interfaces xe-0/0/0 unit 0 family inet6 address 2001:db8:ffff::1/127
-set interfaces lo0 unit 0 family inet address 203.0.113.3/32
-set interfaces lo0 unit 0 family inet6 address 2001:db8:100::3/128
+set interfaces xe-0/0/0 description "Bastion IP Transit"
+set interfaces xe-0/0/0 unit 0 family inet address 212.103.28.49/31
+set interfaces xe-0/0/0 unit 0 family inet6 address 2a00:9e8:11c::31/127
+set interfaces lo0 unit 0 family inet address 185.232.112.3/32
+set interfaces lo0 unit 0 family inet6 address 2a0e:b7c0:100::3/128
 ```
 
 |ステートメント|意味|
@@ -41,11 +41,11 @@ set interfaces lo0 unit 0 family inet6 address 2001:db8:100::3/128
 ## ルーティングオプション {#routing-options}
 
 ```vendorx
-set routing-options router-id 203.0.113.3
-set routing-options autonomous-system 64512
-set routing-options static route 203.0.113.0/24 discard
-set routing-options static route 192.0.2.128/25 next-hop 198.51.100.0
-set routing-options rib inet6.0 static route 2001:db8:100::/48 discard
+set routing-options router-id 185.232.112.3
+set routing-options autonomous-system 207257
+set routing-options static route 185.232.112.0/24 discard
+set routing-options static route 212.103.174.128/25 next-hop 212.103.28.48
+set routing-options rib inet6.0 static route 2a0e:b7c0:100::/48 discard
 ```
 
 |ステートメント|意味|
@@ -66,7 +66,7 @@ set routing-options rib inet6.0 static route 2001:db8:100::/48 discard
 ```vendorx
 set interfaces xe-0/0/2 unit 0 family inet address 10.0.13.1/31
 set interfaces xe-0/0/2 unit 0 family inet6 address fd00:13::1/127
-set interfaces lo0 unit 0 family inet address 203.0.113.3/32
+set interfaces lo0 unit 0 family inet address 185.232.112.3/32
 set protocols ospf area 0 interface xe-0/0/2
 set protocols ospf area 0 interface lo0 passive
 set protocols ospf3 area 0 interface xe-0/0/2 metric 10
@@ -85,25 +85,25 @@ BIRD の既定コストは 10 です。vx-edge と linux-bird ルーターが同
 セッションはグループにまとめます。グループには種類があり、その設定はグループ内のすべてのネイバーに適用されます。ネイバーごとに `peer-as`、`local-address`、`import`、`export` を上書きできます。
 
 ```vendorx
-set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
-set interfaces lo0 unit 0 family inet address 203.0.113.3/32
-set routing-options autonomous-system 64512
-set routing-options static route 203.0.113.0/24 discard
+set interfaces xe-0/0/0 unit 0 family inet address 212.103.28.49/31
+set interfaces lo0 unit 0 family inet address 185.232.112.3/32
+set routing-options autonomous-system 207257
+set routing-options static route 185.232.112.0/24 discard
 set policy-options policy-statement from-upstream then accept
 set policy-options policy-statement to-upstream term own from protocol static
 set policy-options policy-statement to-upstream term own then accept
 set policy-options policy-statement to-upstream then reject
 set policy-options policy-statement next-hop-self then next-hop self
-set protocols bgp group upstream-a type external
-set protocols bgp group upstream-a peer-as 64600
-set protocols bgp group upstream-a import from-upstream
-set protocols bgp group upstream-a export to-upstream
-set protocols bgp group upstream-a neighbor 198.51.100.0
+set protocols bgp group bit type external
+set protocols bgp group bit peer-as 25834
+set protocols bgp group bit import from-upstream
+set protocols bgp group bit export to-upstream
+set protocols bgp group bit neighbor 212.103.28.48
 set protocols bgp group core type internal
-set protocols bgp group core local-address 203.0.113.3
+set protocols bgp group core local-address 185.232.112.3
 set protocols bgp group core export next-hop-self
-set protocols bgp group core neighbor 203.0.113.1
-set protocols bgp group core neighbor 203.0.113.2
+set protocols bgp group core neighbor 185.232.112.1
+set protocols bgp group core neighbor 185.232.112.2
 ```
 
 |ステートメント|意味|

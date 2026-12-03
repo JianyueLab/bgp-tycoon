@@ -24,9 +24,9 @@ import where CONDITION;         # accept the routes that match
 
 ```bird
 filter from_customer {
-  if net ~ [ 192.0.2.0/24{24,24} ] then {
+  if net ~ [ 31.172.1.0/24{24,24} ] then {
     bgp_local_pref = 150;
-    bgp_community.add((64512, 100));
+    bgp_community.add((65000, 100));
     accept;
   }
   reject;
@@ -54,10 +54,10 @@ filter from_customer {
 |条件|成り立つとき|
 |---|---|
 |`net ~ [ … ]`|プレフィックスがプレフィックスセットに一致する|
-|`net ~ 203.0.113.0/24`|プレフィックスが 203.0.113.0/24 の内側にある（それより長い任意の長さ）|
-|`net = 203.0.113.0/24`|プレフィックスがちょうど 203.0.113.0/24|
+|`net ~ 185.232.112.0/24`|プレフィックスが 185.232.112.0/24 の内側にある（それより長い任意の長さ）|
+|`net = 185.232.112.0/24`|プレフィックスがちょうど 185.232.112.0/24|
 |`net ~ NAME`|プレフィックスが定数のプレフィックスセットに一致する|
-|`bgp_path ~ [= 64600 * =]`|AS path がパターンに一致する|
+|`bgp_path ~ [= 25834 * =]`|AS path がパターンに一致する|
 |`bgp_community ~ (A, B)`|経路がその community を持つ。`[ (A,B), … ]` も可|
 |`(A, B) ~ bgp_community`|同上|
 |`source = RTS_STATIC`|経路がその種類のプロトコルから来た|
@@ -92,18 +92,18 @@ filter from_customer {
 |パターン|一致するもの|
 |---|---|
 |`[= =]`|空のパス。自社の経路|
-|`[= 64600 =]`|ネイバー 64600 自身が発信する経路|
-|`[= 64600 * =]`|64600 経由で学習した経路|
+|`[= 25834 =]`|ネイバー 25834 自身が発信する経路|
+|`[= 25834 * =]`|25834 経由で学習した経路|
 |`[= * 64999 =]`|64999 が発信した経路|
 |`[= ? =]`|AS がちょうど 1 つのパス|
 
 ## 定数 {#constants}
 
 ```bird
-define MY_AS = 64512;
+define MY_AS = 207257;
 define BOGONS = [ 0.0.0.0/8+, 10.0.0.0/8+, 127.0.0.0/8+, 169.254.0.0/16+, 172.16.0.0/12+, 192.168.0.0/16+, 224.0.0.0/3+ ];
-define NO_EXPORT_UP = (64512, 666);
-define UPSTREAM_PATH = [= 64600 * =];
+define NO_EXPORT_UP = (65000, 666);
+define UPSTREAM_PATH = [= 25834 * =];
 
 filter from_upstream {
   if net ~ BOGONS then reject;
@@ -113,7 +113,7 @@ filter from_upstream {
 }
 ```
 
-定数は、数値、IP アドレス、プレフィックス、プレフィックスセット、community または community のリスト、AS path パターンのいずれかです。`64512 + 1` のような定数式や文字列定数はサポートされていません。
+定数は、数値、IP アドレス、プレフィックス、プレフィックスセット、community または community のリスト、AS path パターンのいずれかです。`207257 + 1` のような定数式や文字列定数はサポートされていません。
 
 ## 関数 {#functions}
 
@@ -139,7 +139,7 @@ filter in4 {
 
 ```bird
 function tag_customer() {
-  bgp_community.add((64512, 100));
+  bgp_community.add((65000, 100));
   bgp_local_pref = 150;
 }
 

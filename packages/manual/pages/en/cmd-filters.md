@@ -30,9 +30,9 @@ Without `-E`, `grep` looks for the pattern as plain text. With several files, ea
 ## Examples
 
 ```text
-root@r1:~# birdc show route | grep 203.0.113
-root@r1:~# grep -i error /var/log/bird.log
-root@r1:~# birdc show protocols | grep -v Established
-root@r1:~# tail -n 5 /var/log/bird.log
-root@r1:~# birdc show route all | head -20
+root@br1:~# birdc show route | grep 185.232.112
+root@br1:~# grep -i error /var/log/bird.log
+root@br1:~# birdc show protocols | grep -v Established
+root@br1:~# tail -n 5 /var/log/bird.log
+root@br1:~# birdc show route all | head -20
 ```

@@ -9,29 +9,29 @@ topics: policy-statement, prefix-list, route-filter, vx-policy
 ## 列表 {#lists}
 
 ```vendorx
-set policy-options prefix-list ours 203.0.113.0/24
-set policy-options prefix-list ours 2001:db8:100::/48
-set policy-options community from-customers members 64512:100
-set policy-options community no-export-a members [ 64512:666 64600:0 ]
-set policy-options as-path via-a "64600 .*"
+set policy-options prefix-list ours 185.232.112.0/24
+set policy-options prefix-list ours 2a0e:b7c0:100::/48
+set policy-options community from-customers members 65000:100
+set policy-options community no-export-a members [ 65000:666 25834:0 ]
+set policy-options as-path via-a "25834 .*"
 ```
 
 |语句|含义|
 |---|---|
 |`prefix-list NAME PREFIX`|每条 `set` 添加一个前缀|
 |`community NAME members C`|一个 `ASN:value` 形式的 community；有多个成员时，路由必须**全部**带有|
-|`as-path NAME "REGEX"`|针对整条路径的 AS path 模式：AS 号、表示任意一个 AS 的 `.`、表示任意多个 AS（可以为零个）的 `.*`。`"64600 .*"` 表示「从 AS64600 学到」|
+|`as-path NAME "REGEX"`|针对整条路径的 AS path 模式：AS 号、表示任意一个 AS 的 `.`、表示任意多个 AS（可以为零个）的 `.*`。`"25834 .*"` 表示「从 AS25834 学到」|
 
 ## 策略语句 {#policy-statements}
 
 一个策略是按顺序尝试的一组 term。当某个 term 的所有 `from` 条件都成立时它就匹配（没有 `from` 的 term 匹配所有路由）。其 `then` 动作修改路由，`accept` 或 `reject` 结束求值。匹配了但没有 `accept` 或 `reject`（或带有 `next term`）的 term 会继续进入下一个 term。
 
 ```vendorx
-set routing-options autonomous-system 64512
-set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set routing-options autonomous-system 207257
+set interfaces xe-0/0/0 unit 0 family inet address 212.103.28.49/31
 set policy-options prefix-list bogons 10.0.0.0/8
 set policy-options prefix-list bogons 192.168.0.0/16
-set policy-options as-path via-a "64600 .*"
+set policy-options as-path via-a "25834 .*"
 set policy-options policy-statement from-a term bogons from prefix-list-filter bogons orlonger
 set policy-options policy-statement from-a term bogons then reject
 set policy-options policy-statement from-a term too-specific from route-filter 0.0.0.0/0 prefix-length-range /25-/32
@@ -41,9 +41,9 @@ set policy-options policy-statement from-a term prefer then local-preference 150
 set policy-options policy-statement from-a term prefer then accept
 set policy-options policy-statement from-a then reject
 set protocols bgp group a type external
-set protocols bgp group a peer-as 64600
+set protocols bgp group a peer-as 25834
 set protocols bgp group a import from-a
-set protocols bgp group a neighbor 198.51.100.0
+set protocols bgp group a neighbor 212.103.28.48
 ```
 
 直接写在策略下的 `from` 和 `then`（如上面的 `policy-statement from-a then reject`）构成最后一个未命名的 term。
@@ -84,14 +84,14 @@ set protocols bgp group a neighbor 198.51.100.0
 这个默认策略在向上游导出时非常关键。下面的策略宣告你的静态路由，但由于它从不拒绝其他任何路由，你学到的每条 BGP 路由都会落到默认策略并同样被宣告出去，形成路由泄露：
 
 ```vendorx
-set routing-options autonomous-system 64512
-set routing-options static route 203.0.113.0/24 discard
+set routing-options autonomous-system 207257
+set routing-options static route 185.232.112.0/24 discard
 set policy-options policy-statement leaky term own from protocol static
 set policy-options policy-statement leaky term own then accept
 set protocols bgp group upstream type external
-set protocols bgp group upstream peer-as 64600
+set protocols bgp group upstream peer-as 25834
 set protocols bgp group upstream export leaky
-set protocols bgp group upstream neighbor 198.51.100.0
+set protocols bgp group upstream neighbor 212.103.28.48
 ```
 
 每个面向上游和 peer 的导出策略都要以 `then reject` 结尾，如 [BGP 示例](vx-hierarchy.md#bgp)所示。另见[路由泄露](leaks.md)。

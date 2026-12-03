@@ -8,10 +8,10 @@ topics: leak, route-leak, hijack
 
 ## 游戏中如何发生 {#how-it-happens-in-the-game}
 
-已上线客户的会话如果接受的不只是它自己的前缀，它迟早会宣告 `192.0.2.0/25`，这是上游 A 网络的一部分。发生时：
+已上线客户的会话如果接受的不只是它自己的前缀，它迟早会宣告 `212.103.174.0/25`，这是 BIT 网络的一部分。发生时：
 
 - 你的路由器偏好更具体的路由，把发往它的流量送给该客户；
-- 上游 A 的 NOC 来信投诉，一张高优先级的安全工单随之创建；
+- BIT 的 NOC 来信投诉，一张高优先级的安全工单随之创建；
 - 你得到一条安全记录，声誉下降 10%。
 
 一旦泄露的前缀不再出现在你的路由表中，工单即告解决。客户会在 5 个工作日后自己发现并改正笔误，但那时 SLA 早已过期。
@@ -24,4 +24,4 @@ topics: leak, route-leak, hijack
 
 ## 如何修复 {#fixing-it}
 
-补上缺失的过滤器或收紧它，然后运行 `birdc configure`。`birdc show route protocol <name>` 显示你从该客户接受了什么，`birdc show route 192.0.2.0/25` 显示流量会去往哪里。
+补上缺失的过滤器或收紧它，然后运行 `birdc configure`。`birdc show route protocol <name>` 显示你从该客户接受了什么，`birdc show route 212.103.174.0/25` 显示流量会去往哪里。

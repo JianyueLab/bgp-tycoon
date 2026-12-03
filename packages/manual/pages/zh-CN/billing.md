@@ -20,7 +20,7 @@ topics: billing, bill, bankruptcy
 
 ## 示例 {#example}
 
-上游 A 的合同是 600 Mbps commit，单价 $1.85/Mbps，burst 单价 $2.50。如果你在该链路上整月的 95th 百分位是 640 Mbps，账单就是 commit 600 × $1.85 = $1,110，加上 burst 40 × $2.50 = $100，共 $1,210。
+BIT 的合同是 600 Mbps commit，单价 $1.85/Mbps，burst 单价 $2.50。如果你在该链路上整月的 95th 百分位是 640 Mbps，账单就是 commit 600 × $1.85 = $1,110，加上 burst 40 × $2.50 = $100，共 $1,210。
 
 ## 客户合同 {#customer-contracts}
 

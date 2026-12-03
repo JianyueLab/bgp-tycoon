@@ -21,12 +21,12 @@ Words can be shortened while they stay unambiguous: birdc s p, birdc sh ro all.
 ## show protocols {#show-protocols}
 
 ```text
-root@r1:~# birdc show protocols
+root@br1:~# birdc show protocols
 BIRD 2.15 ready.
 Name       Proto      Table      State  Since         Info
 device1    Device     ---        up     00:00:00
 static1    Static     ---        up     00:00:00
-upstream_a BGP        ---        up     00:00:00      Established
+bit BGP        ---        up     00:00:00      Established
 ```
 
 BGP の場合、Info 列にはセッションの状態と、アップしていないときはその理由が表示されます。[BGP](bgp.md#session-states) を参照してください。`show protocols all NAME` では、ネイバーのアドレスと AS、ネイバーのルーター ID、最後のエラー、チャネルごとのフィルターと経路数が加わります。
@@ -48,7 +48,7 @@ BIRD の経路をテーブル（`master4`、`master6`）ごとに一覧表示し
 `birdc configure` は `/etc/bird/bird.conf` を読み込みます。成功すると `Reconfigured` と表示します。エラーがあれば行と列を含むメッセージを表示し、古い設定を維持します。`configure check` はファイルのテストだけを行います。`configure soft` は `configure` と同じです。別のファイルの読み込み（`configure "file"`）はサポートされていません。
 
 ```text
-root@r1:~# birdc configure check
-root@r1:~# birdc show route for 192.0.2.1 all
-root@r1:~# birdc show protocols all upstream_a
+root@br1:~# birdc configure check
+root@br1:~# birdc show route for 212.103.174.1 all
+root@br1:~# birdc show protocols all bit
 ```

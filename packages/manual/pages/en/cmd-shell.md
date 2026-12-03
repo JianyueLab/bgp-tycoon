@@ -79,8 +79,8 @@ Log out and return to the workstation.
 ## Examples
 
 ```text
-root@r1:~# ls -l /etc/systemd/network
-root@r1:~# cat /etc/bird/bird.conf
-root@r1:~# cd /var/log
-root@r1:/var/log# history
+root@br1:~# ls -l /etc/systemd/network
+root@br1:~# cat /etc/bird/bird.conf
+root@br1:~# cd /var/log
+root@br1:/var/log# history
 ```

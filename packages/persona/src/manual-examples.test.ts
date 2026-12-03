@@ -10,9 +10,9 @@ const cidr = (s: string) => parseCidr(s)!;
 const IFACES = Array.from({ length: 8 }, (_, i) => `eth${i + 1}`);
 /** The addresses the manual's examples assume (see the manual's bird-overview.md). */
 const INTERFACES: Interface[] = [
-  { name: "lo", up: true, mtu: 65536, addrs: [cidr("10.255.0.1/32"), cidr("2001:db8:100::1/128")] },
-  { name: "eth1", up: true, mtu: 1500, addrs: [cidr("198.51.100.1/31"), cidr("2001:db8:ffff::1/127")] },
-  { name: "eth2", up: true, mtu: 1500, addrs: [cidr("198.51.100.3/31"), cidr("2001:db8:ffff::3/127")] },
+  { name: "lo", up: true, mtu: 65536, addrs: [cidr("185.232.112.1/32"), cidr("2a0e:b7c0:100::1/128")] },
+  { name: "eth1", up: true, mtu: 1500, addrs: [cidr("212.103.28.49/31"), cidr("2a00:9e8:11c::31/127")] },
+  { name: "eth2", up: true, mtu: 1500, addrs: [cidr("213.187.63.49/31"), cidr("2a03:6f0:13f::31/127")] },
   { name: "eth3", up: true, mtu: 1500, addrs: [cidr("10.0.12.0/31"), cidr("fd00:12::/127")] },
 ];
 
@@ -55,7 +55,7 @@ describe("manual config examples compile", () => {
     }
     for (const block of p.code.filter((c) => c.lang === "vendorx")) {
       test(`${p.slug}.md:${block.line} vendorx${block.args.length ? ` ${block.args.join(" ")}` : ""}`, () => {
-        const res = compileSet(block.text, { hostname: "r3.city1" });
+        const res = compileSet(block.text, { hostname: "cr1.ald1" });
         if (block.args.includes("error")) expect(res.ok).toBe(false);
         else if (!res.ok) throw new Error(res.errors.join("\n"));
       });

@@ -8,10 +8,10 @@ Customers make mistakes too. A typo in a customer's router configuration can ann
 
 ## How it happens in the game
 
-A live customer whose sessions accept more than its own prefixes will, sooner or later, announce `192.0.2.0/25`, part of Upstream A's network. When it does:
+A live customer whose sessions accept more than its own prefixes will, sooner or later, announce `212.103.174.0/25`, part of BIT's network. When it does:
 
 - your routers prefer the more specific route and send traffic for it to the customer,
-- Upstream A's NOC writes to complain, and a high-priority security ticket opens,
+- BIT's NOC writes to complain, and a high-priority security ticket opens,
 - you get a security mark, and your reputation drops by 10%.
 
 The ticket is resolved as soon as the leaked prefix no longer reaches your routing table. The customer notices and fixes its typo by itself after 5 working days, but by then the SLA has long passed.
@@ -24,4 +24,4 @@ Limit every customer session's import to the prefixes registered to that custome
 
 ## Fixing it
 
-Add the missing filter, or tighten it, and run `birdc configure`. `birdc show route protocol <name>` shows what you accept from the customer, and `birdc show route 192.0.2.0/25` where the traffic would go.
+Add the missing filter, or tighten it, and run `birdc configure`. `birdc show route protocol <name>` shows what you accept from the customer, and `birdc show route 212.103.174.0/25` where the traffic would go.

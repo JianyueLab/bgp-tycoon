@@ -21,5 +21,5 @@ Print a path report with loss and latency per hop (COUNT probes, default 10).
 |`StDev`|時間的標準差|
 
 ```text
-root@r1:~# mtr -c 20 192.0.2.1
+root@br1:~# mtr -c 20 212.103.174.1
 ```
