@@ -12,7 +12,7 @@ export const RIR_SITE = "portal.rir.example";
 
 export type BrowserClient = Pick<
   Client,
-  "suppliersView" | "ixView" | "ixApplyPort" | "ixRequestPeering" | "carrierView" | "carrierOrder" | "dcView" | "financeView" | "registryView" | "rirApply" | "rirReply" | "roaAdd" | "roaRemove" | "routeAdd" | "routeRemove" | "asSetSet"
+  "suppliersView" | "ixView" | "ixApplyPort" | "ixRequestPeering" | "carrierView" | "carrierOrder" | "dcView" | "financeView" | "registryView" | "rirApply" | "rirReply" | "roaAdd" | "roaRemove" | "routeAdd" | "routeRemove" | "asSetSet" | "scrubbingView" | "orderScrubbing"
 >;
 
 /** What the address bar shows for typed text: lower case, without scheme, path or trailing dot. */

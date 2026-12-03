@@ -20,6 +20,7 @@ import { ipam } from "./zh-TW/ipam.ts";
 import { calendar } from "./zh-TW/calendar.ts";
 import { city } from "./zh-TW/city.ts";
 import { ch6 } from "./zh-TW/ch6.ts";
+import { sideM6 } from "./zh-TW/side-m6.ts";
 
 const common: Partial<Messages> = {
   "common.day": "第 {day} 天",
@@ -195,4 +196,5 @@ export const messages: Partial<Messages> = {
   ...calendar,
   ...city,
   ...ch6,
+  ...sideM6,
 };

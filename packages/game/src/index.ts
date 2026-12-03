@@ -20,6 +20,7 @@ export { MARKET } from "./business/sales.ts";
 export type { BusinessView, Customer, CustomerKind, CustomerState, Enquiry, EnquiryState, Priority, ServiceTicket, Stage, TicketState, TicketType } from "./business/index.ts";
 export type { SupplierTicketState, SupplierTicketView } from "./faults/index.ts";
 export type { SideStory, SideStoryId, SideStoryState } from "./side/index.ts";
+export type { ScrubbingView, ScrubOrder } from "./ddos/index.ts";
 export type { Note } from "./notes/index.ts";
 export type { CalendarDay, CalendarEvent, CalendarEventKind, CalendarView, Reminder } from "./agenda/index.ts";
 export { GRADE_EFFECTS, QUARTER_DAYS } from "./okr/index.ts";

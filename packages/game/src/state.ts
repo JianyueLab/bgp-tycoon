@@ -17,6 +17,7 @@ import type { TodoState } from "./todo/index.ts";
 import type { IpamState } from "./ipam/index.ts";
 import type { AgendaState } from "./agenda/index.ts";
 import type { Ch6State, CityState } from "./city/types.ts";
+import type { DdosState } from "./ddos/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -158,6 +159,8 @@ export interface GameState {
   city2: CityState | null;
   /** M6 Task 4: chapter 6 (second city): its step, the dual-homed customer and the long-haul cut. */
   ch6: Ch6State;
+  /** M6 Task 5: scrubbing orders bought from upstreams (DDoS mitigation). */
+  ddos: DdosState;
 }
 
 export interface OrderLine {

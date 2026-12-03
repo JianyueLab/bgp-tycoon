@@ -21,6 +21,7 @@ import type { UpstreamSpec } from "../world/names.ts";
 import { FAULT_KINDS, KINDS, symptomPresent, symptomText, type Report } from "./kinds.ts";
 import { activeFaults, customerById, halvesText, upstreamOf, worldNet } from "./overlay.ts";
 import type { Fault, FaultKind, SupplierTicket } from "./types.ts";
+import { attackAdvice } from "../side/m6.ts";
 
 export * from "./types.ts";
 export { FAULT_KINDS, KINDS, circuitState, marginalPorts, symptomPresent, type KindSpec, type Report } from "./kinds.ts";
@@ -210,6 +211,17 @@ function answers(s: GameState): void {
         setWaiting(s, service, false, tx("ticket.log.supplierFixed", { party: p.name, id: st.id }));
       }
       send(s, partyMail(s, p, `supplier-${st.id}`, tx("mail.supplierTicket.fixedSubject", { id: st.id }), tx("mail.supplierTicket.fixedBody", { id: st.id, cause: causeText(s, f) }), st.party));
+      continue;
+    }
+    // M6 side story 6: an upstream carrying an attack sees it and says what it offers; no charge.
+    const advice = p?.upstream ? attackAdvice(s, st.party, st.id) : null;
+    if (p && advice) {
+      st.state = "advised";
+      if (service) {
+        service.waitUntil = null;
+        setWaiting(s, service, false, tx("ticket.log.supplierAdvised", { party: p.name, id: st.id }));
+      }
+      send(s, partyMail(s, p, `supplier-${st.id}`, tx("mail.supplierTicket.advisedSubject", { id: st.id }), advice, st.party));
       continue;
     }
     st.state = "noFault";

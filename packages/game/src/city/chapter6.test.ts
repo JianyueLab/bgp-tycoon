@@ -43,7 +43,7 @@ function chapter4Done(): GameEngine {
     s.ix.story = 7;
     send(s, { thread: "ix-join", subject: tx("mail.ch4.done.subject", { short: s.names.ix.short }), ...fromCto(s, tx("mail.ch4.done.body", { pct: 40, short: s.names.ix.short, finance: CAST.finance.name })) });
     s.faults.nextDay = 1_000_000;
-    for (const def of STORIES) if (!s.side.stories.some((x) => x.id === def.id)) s.side.stories.push({ id: def.id, state: "declined", day: s.day, deadline: s.day, endDay: s.day, step: 0, customer: null, fault: null, device: null, prefix: null });
+    for (const def of STORIES) if (!s.side.stories.some((x) => x.id === def.id)) s.side.stories.push({ id: def.id, state: "declined", day: s.day, deadline: s.day, endDay: s.day, step: 0, customer: null, fault: null, device: null, prefix: null, choice: null });
   });
   return g;
 }

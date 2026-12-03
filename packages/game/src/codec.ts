@@ -11,10 +11,12 @@ import { newNotes, notesProblem } from "./notes/index.ts";
 import { emptyTodos, todosProblem } from "./todo/index.ts";
 import { emptyIpam, ipamProblem } from "./ipam/index.ts";
 import { agendaProblem, newAgenda } from "./agenda/index.ts";
+import { newDdos } from "./ddos/types.ts";
 import { newFaults } from "./faults/index.ts";
 import { newSide } from "./side/index.ts";
-import { emptyIx } from "./ix/index.ts";
+import { emptyIx, memberId } from "./ix/index.ts";
 import { emptyCh6 } from "./city/types.ts";
+import { allUpstreams } from "./city/index.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -54,6 +56,7 @@ export function decodeState(data: string): GameState {
   if (s.agenda === undefined) s.agenda = newAgenda();
   if (s.city2 === undefined) s.city2 = null;
   if (s.ch6 === undefined) s.ch6 = emptyCh6();
+  if (s.ddos === undefined) s.ddos = newDdos();
   if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
   if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =
@@ -81,7 +84,8 @@ export function decodeState(data: string): GameState {
     ipamProblem(s.ipam) ??
     agendaProblem(s.agenda) ??
     cityProblem(s.city2) ??
-    ch6Problem(s.ch6, s);
+    ch6Problem(s.ch6, s) ??
+    ddosProblem(s.ddos, s);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
@@ -426,7 +430,7 @@ const isFault = (f: unknown): boolean =>
   orNull(f.selfFixDay, isNum);
 
 const isSupplierTicket = (t: unknown): boolean =>
-  isObject(t) && isStr(t.id) && isStr(t.party) && isNum(t.day) && orNull(t.ticket, isStr) && isStr(t.note) && oneOf(t.state, ["open", "fixed", "noFault"]) && isNum(t.answerDay) && orNull(t.fault, isStr);
+  isObject(t) && isStr(t.id) && isStr(t.party) && isNum(t.day) && orNull(t.ticket, isStr) && isStr(t.note) && oneOf(t.state, ["open", "fixed", "noFault", "advised"]) && isNum(t.answerDay) && orNull(t.fault, isStr);
 
 /** M5 Task 2: faults and supplier tickets, and their references to service tickets and customers. */
 function faultsProblem(f: Record<string, unknown>, b: Record<string, unknown>): string | null {
@@ -443,10 +447,28 @@ function faultsProblem(f: Record<string, unknown>, b: Record<string, unknown>): 
   return null;
 }
 
-const SIDE_IDS = ["slow-internet", "intern-change", "fibre-degrading"];
+const SIDE_IDS = ["slow-internet", "intern-change", "fibre-degrading", "competitor-undercut", "ix-transit", "ddos-extortion"];
 
-/** References each running story dereferences: slow-internet its customer and fault, intern-change its router, fibre-degrading its fault (with its circuit) and port. */
-const SIDE_NEEDS: Record<string, readonly ("customer" | "fault" | "device")[]> = { "slow-internet": ["customer", "fault"], "intern-change": ["device"], "fibre-degrading": ["fault", "device"] };
+/**
+ * References each running story dereferences: slow-internet its customer and fault, intern-change its router,
+ * fibre-degrading its fault (with its circuit) and port; M6: the renewal its customer (with its contract), transit its
+ * IX member, the attack its customer, upstream and target.
+ */
+const SIDE_NEEDS: Record<string, readonly ("customer" | "fault" | "device" | "prefix")[]> = {
+  "slow-internet": ["customer", "fault"],
+  "intern-change": ["device"],
+  "fibre-degrading": ["fault", "device"],
+  "competitor-undercut": ["customer"],
+  "ix-transit": ["device"],
+  "ddos-extortion": ["customer", "device", "prefix"],
+};
+
+/** M6: what a story's `choice` may hold: the renewal's answer, who saw a transit leak, how an attack was stopped. */
+const SIDE_CHOICES: Record<string, (v: string) => boolean> = {
+  "competitor-undercut": (v) => v === "match" || v === "improve",
+  "ix-transit": (v) => /^leak:\d+$/.test(v),
+  "ddos-extortion": (v) => v === "scrub" || v === "blackhole",
+};
 
 /** M5 Task 5: side stories, each at most once, their references present. */
 function sideProblem(side: Record<string, unknown>, s: Partial<GameState>): string | null {
@@ -457,20 +479,32 @@ function sideProblem(side: Record<string, unknown>, s: Partial<GameState>): stri
     [st.day, st.deadline, st.step].every(isNum) &&
     orNull(st.endDay, isNum) &&
     (st.state === "active") === (st.endDay === null) &&
-    [st.customer, st.fault, st.device, st.prefix].every((v) => orNull(v, isStr));
+    [st.customer, st.fault, st.device, st.prefix].every((v) => orNull(v, isStr)) &&
+    (st.choice === null || (typeof st.choice === "string" && SIDE_CHOICES[st.id as string]?.(st.choice) === true));
   if (!listOf(side.stories, ok)) return "a side story is malformed";
-  const stories = side.stories as { id: string; state: string; customer: string | null; fault: string | null; device: string | null }[];
+  const stories = side.stories as { id: string; state: string; customer: string | null; fault: string | null; device: string | null; prefix: string | null }[];
   const ids = stories.map((x) => x.id);
   if (new Set(ids).size !== ids.length) return "a side story repeats";
-  const customers = new Set(s.business!.customers.map((c) => c.id));
+  const customers = new Map(s.business!.customers.map((c) => [c.id, c]));
   const faults = new Map(s.faults!.faults.map((f) => [f.id, f]));
   const devices = new Set(s.world!.devices.map((d) => d.id));
+  const names = s.names!;
   for (const st of stories) {
     if ((st.customer !== null && !customers.has(st.customer)) || (st.fault !== null && !faults.has(st.fault))) return "a side story's reference is missing";
     if (st.state !== "active") continue;
     if (SIDE_NEEDS[st.id]!.some((k) => st[k] === null)) return "a side story's reference is missing";
     if (st.id === "intern-change" && !devices.has(st.device!)) return "a side story's reference is missing";
     if (st.id === "fibre-degrading" && faults.get(st.fault!)!.circuit === null) return "a side story's reference is missing";
+    if (st.id === "competitor-undercut" && !s.finance!.contracts.some((k) => k.id === customers.get(st.customer!)!.contract)) return "a side story's reference is missing";
+    if (st.id === "ix-transit" && !names.ix.members.some((m) => memberId(names, m) === st.device)) return "a side story's reference is missing";
+    if (st.id === "ddos-extortion" && (!names.upstreams.some((u) => u.id === st.device) || !/^[\d.]+\/32$/.test(st.prefix!) || parsePrefix(st.prefix!) === null)) return "a side story's reference is missing";
   }
   return null;
+}
+
+/** M6 Task 5: scrubbing orders with known upstreams (the second city's too) and IPv4 prefixes. */
+function ddosProblem(d: unknown, s: Partial<GameState>): string | null {
+  const upstreams = new Set(allUpstreams(s as GameState).map((u) => u.id));
+  const ok = (o: unknown) => isObject(o) && typeof o.id === "string" && typeof o.upstream === "string" && upstreams.has(o.upstream) && typeof o.prefix === "string" && parsePrefix(o.prefix) !== null && isNum(o.day) && isNum(o.until);
+  return isObject(d) && listOf(d.scrubs, ok) ? null : "a scrubbing order is malformed";
 }

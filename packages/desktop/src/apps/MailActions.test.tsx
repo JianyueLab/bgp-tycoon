@@ -27,7 +27,10 @@ function setup(mail: MailView[], b: BusinessView, contracts: Contract[] = [contr
   const calls: unknown[][] = [];
   const opened: string[] = [];
   const raised: SupplierTicketView[] = [];
-  const stories: SideStory[] = [{ id: "slow-internet", state: "active", day: 3, deadline: 11, endDay: null, step: 0, customer: "c1", fault: "F-1", device: null, prefix: null }];
+  const stories: SideStory[] = [
+    { id: "slow-internet", state: "active", day: 3, deadline: 11, endDay: null, step: 0, customer: "c1", fault: "F-1", device: null, prefix: null, choice: null },
+    { id: "competitor-undercut", state: "active", day: 3, deadline: 8, endDay: null, step: 0, customer: "c1", fault: null, device: null, prefix: null, choice: null },
+  ];
   const client = {
     businessView: async () => structuredClone(b),
     financeView: async () => ({ contracts: structuredClone(contracts) }) as FinanceView,
@@ -50,7 +53,11 @@ function setup(mail: MailView[], b: BusinessView, contracts: Contract[] = [contr
     sideStories: async () => structuredClone(stories),
     declineSideStory: async (id: string) => {
       calls.push(["declineSideStory", id]);
-      stories[0]!.state = "declined";
+      stories.find((x) => x.id === id)!.state = "declined";
+    },
+    chooseSideStory: async (id: string, choice: string) => {
+      calls.push(["chooseSideStory", id, choice]);
+      Object.assign(stories.find((x) => x.id === id)!, { state: "done", choice });
     },
   };
   const r = render(<Mail mail={mail} onRead={() => {}} client={client} onOpenTicket={(id) => opened.push(id)} />);
@@ -162,4 +169,16 @@ test("a party's mail raises a supplier ticket with it, then says when they answe
   expect(ui().getByRole("status").textContent).toBe("Declined. Nobody will follow it up.");
   await waitFor(() => expect(ui().getByText("Declined.")).toBeTruthy());
   expect(ui().queryByRole("button", { name: "Decline" })).toBeNull();
+});
+
+test("a renewal under threat offers match, improve and let go; an answer sends it and the mail says it is done", async () => {
+  const { calls } = setup([mailOf("m1", { kind: "sideStory", story: "competitor-undercut" })], biz({ story: 5 }));
+  await openThread("m1");
+  await waitFor(() => ui().getByRole("button", { name: "Let them go" }));
+  expect(ui().queryByRole("button", { name: "Decline" })).toBeNull();
+  await act(async () => fireEvent.click(ui().getByRole("button", { name: "Improve the terms" })));
+  expect(calls).toContainEqual(["chooseSideStory", "competitor-undercut", "improve"]);
+  expect(ui().getByRole("status").textContent).toBe("Sent. They will answer by mail.");
+  await waitFor(() => expect(ui().getByText("Done.")).toBeTruthy());
+  expect(ui().queryByRole("button", { name: "Match the price" })).toBeNull();
 });

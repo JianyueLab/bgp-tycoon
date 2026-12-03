@@ -35,6 +35,8 @@ export interface RegistryView {
 
 /** A transit supplier's portal: its price list and whether its port is cabled. */
 export interface SupplierView {
+  /** Upstream id (`orderScrubbing`). */
+  id: string;
   label: UpstreamSpec["label"];
   /** The counterparty name on its contracts and bills. */
   name: string;
@@ -110,6 +112,6 @@ export function registryFinanceApi(current: () => GameState, changed: () => void
     },
     asSetSet: (members) => act({ kind: "setAsSet", members }),
     suppliersView: () =>
-      allUpstreams(current()).map((u) => ({ label: u.label, name: u.name, asn: u.asn, site: supplierSite(u), quote: { ...TRANSIT[u.label] }, cabled: isCabled(current().world, u) })),
+      allUpstreams(current()).map((u) => ({ id: u.id, label: u.label, name: u.name, asn: u.asn, site: supplierSite(u), quote: { ...TRANSIT[u.label] }, cabled: isCabled(current().world, u) })),
   };
 }

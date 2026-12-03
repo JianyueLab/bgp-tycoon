@@ -1,5 +1,5 @@
 import { shortHelp } from "@bgp-tycoon/manual";
-import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, prefixCovers, prefixEq, prefixOf, prefixKey, type Policy, type Prefix, type Route } from "@bgp-tycoon/net";
+import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, prefixCovers, prefixEq, prefixOf, prefixKey, runPolicy, type BgpAttrs, type Policy, type Prefix, type Route } from "@bgp-tycoon/net";
 import { appliedBird, BIRD_READY as READY, BIRD_VERSION, birdConfigure } from "./apply.ts";
 import type { ProtocolInfo } from "./bird/compile.ts";
 import { fail, hostnameOf, ok, type CommandCtx, type CommandOut } from "./host.ts";
@@ -78,7 +78,7 @@ function bgpDetails(ctx: CommandCtx, name: string): string[] {
   return out;
 }
 
-function routeLines(r: Route, proto: string, first: boolean, all: boolean): string[] {
+function routeLines(r: Route & { set?: BgpAttrs }, proto: string, first: boolean, all: boolean): string[] {
   const nh = r.nexthop;
   const type = nh.kind === "iface" ? "unicast" : nh.kind;
   const path = r.bgp ? ` [AS${r.bgp.asPath.length > 0 ? r.bgp.asPath[r.bgp.asPath.length - 1] : ""}${r.bgp.origin === "igp" ? "i" : r.bgp.origin === "egp" ? "e" : "?"}]` : "";
@@ -97,8 +97,29 @@ function routeLines(r: Route, proto: string, first: boolean, all: boolean): stri
       if (r.bgp.communities.length > 0) out.push(`\tBGP.community: ${r.bgp.communities.map(([a, b]) => `(${a},${b})`).join(" ")}`);
       if (r.bgp.largeCommunities.length > 0) out.push(`\tBGP.large_community: ${r.bgp.largeCommunities.map(([a, b, c]) => `(${a}, ${b}, ${c})`).join(" ")}`);
     }
+    // A static or connected route through an export filter carries only the BGP attributes the filter set.
+    const set = r.set;
+    if (!r.bgp && set) {
+      if (set.asPath.length > 0) out.push(`\tBGP.as_path: ${set.asPath.join(" ")}`);
+      if (set.med !== null) out.push(`\tBGP.med: ${set.med}`);
+      if (set.localPref !== 100) out.push(`\tBGP.local_pref: ${set.localPref}`);
+      if (set.communities.length > 0) out.push(`\tBGP.community: ${set.communities.map(([a, b]) => `(${a},${b})`).join(" ")}`);
+      if (set.largeCommunities.length > 0) out.push(`\tBGP.large_community: ${set.largeCommunities.map(([a, b, c]) => `(${a}, ${b}, ${c})`).join(" ")}`);
+    }
   }
   return out;
+}
+
+/** Attributes a route starts an export filter with when it is not from BGP: an empty path, origin IGP, local-pref 100. */
+const freshAttrs = (): BgpAttrs => ({ asPath: [], origin: "igp", localPref: 100, med: null, communities: [], largeCommunities: [], nextHop: null, originatorId: null, clusterList: [] });
+
+/** `r` as export filter `policy` leaves it; a non-BGP route keeps only the attributes the filter set on it. */
+function afterExport(r: Route, policy: Policy): Route & { set?: BgpAttrs } {
+  const attrs = r.bgp ? structuredClone({ ...r.bgp }) : freshAttrs();
+  runPolicy(policy, { prefix: r.prefix, source: r.source, attrs });
+  if (r.bgp) return { ...r, bgp: { ...r.bgp, ...attrs } };
+  const changed = attrs.communities.length > 0 || attrs.largeCommunities.length > 0 || attrs.asPath.length > 0 || attrs.med !== null || attrs.localPref !== 100;
+  return changed ? { ...r, set: attrs } : r;
 }
 
 function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
@@ -133,12 +154,16 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
     // A static route belongs to the protocol that declares it.
     return (candidates.find((p) => p.nets?.some((n) => prefixEq(n, r.prefix))) ?? candidates[0])?.name ?? null;
   };
-  // `export P`: the best routes that P's export filter sends to the neighbour.
+  // `export P`: the best routes that P's export filter sends to the neighbour, as the filter leaves them: like BIRD,
+  // the attributes it sets (communities, local-pref, MED, prepends) show with `all`.
   const exported = exportTo === null ? null : new Set((ctx.net.sessions().find((s) => s.name === exportTo)?.routes ?? []).flatMap((f) => f.exported.map(prefixKey)));
+  const exportSession = exportTo === null ? undefined : appliedBird(ctx.host)?.bgp?.sessions.find((s) => s.name === exportTo);
   let routes = ctx.net.routes().flatMap((r) => {
     const name = nameOf(r);
     if (exported && !(r.best && exported.has(prefixKey(r.prefix)))) return [];
-    return name !== null && (proto === null || name === proto) ? [{ r, name }] : [];
+    if (name === null || (proto !== null && name !== proto)) return [];
+    const policy = exportSession?.families.find((f) => f.af === afOf(r.prefix.addr))?.export;
+    return [{ r: policy ? afterExport(r, policy) : r, name }];
   });
   if (forWhat !== null) {
     const q = forWhat;

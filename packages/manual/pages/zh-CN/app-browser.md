@@ -27,6 +27,8 @@ topics: browser, portal
 
 每个 transit 供应商的门户会显示你的端口状态、与它签订的合同、它开出的账单（含明细行和 95th 百分位），以及它的价目表。新开端口和调整 commit 要通过供应商的客户经理办理，不能在门户上操作。参见[账单](billing.md)。
 
+在 **DDoS 防护** 下，可以为你或在线客户地址空间内的前缀订购流量清洗：输入前缀，点击 **订购清洗**。订单立即收费，持续 7 天。参见[黑洞与 DDoS](blackholing.md#scrubbing)。
+
 ## IX 门户 {#ix-portal}
 
 列出交换中心的成员（含 AS 号、peering 策略和 peering LAN 地址）、它的 route server、端口价格以及 peering 请求。在拥有端口之前也可以浏览。参见[互联网交换中心](ix.md)。

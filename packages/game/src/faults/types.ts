@@ -71,7 +71,8 @@ export interface Fault {
   selfFixDay: number | null;
 }
 
-export type SupplierTicketState = "open" | "fixed" | "noFault";
+/** `advised`: no fault of theirs, but they saw what hits the player (an attack) and said what they offer. */
+export type SupplierTicketState = "open" | "fixed" | "noFault" | "advised";
 
 /** A ticket the player raised with an upstream or a customer about a problem on their side. */
 export interface SupplierTicket {

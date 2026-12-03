@@ -15,6 +15,7 @@ import { activeFaults, customerById } from "../faults/overlay.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import type { SideStory, SideStoryDef } from "./types.ts";
+import { M6_STORIES } from "./m6.ts";
 
 const thread = (st: SideStory) => `side-${st.id}`;
 const action = (st: SideStory) => ({ kind: "sideStory" as const, story: st.id });
@@ -176,4 +177,5 @@ const fibreDegrading: SideStoryDef = {
   },
 };
 
-export const STORIES: readonly SideStoryDef[] = [slowInternet, internChange, fibreDegrading];
+/** Spec §11's stories, then §12's (M6), in the order they may trigger. */
+export const STORIES: readonly SideStoryDef[] = [slowInternet, internChange, fibreDegrading, ...M6_STORIES];

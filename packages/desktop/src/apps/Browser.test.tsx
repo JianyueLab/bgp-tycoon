@@ -136,6 +136,26 @@ test("supplier portal: port state, price list, and after a month its bill", asyn
   expect(ui().getByText("no active contract")).toBeTruthy();
 });
 
+test("supplier portal: DDoS protection orders scrubbing for a prefix; a refusal shows the supplier's message", async () => {
+  const game = testGame();
+  const client = directClient(game);
+  render(<Browser client={client} view={game.view()} url={`portal.${UP.domain}`} />);
+  await waitFor(() => ui().getByRole("article", { name: `${UP.name} (AS${UP.asn})` }));
+  await section("DDoS protection");
+  await waitFor(() => expect(ui().getByText("$1,200 per prefix for 7 days")).toBeTruthy());
+  expect(ui().getByText("No scrubbing orders.")).toBeTruthy();
+  const form = ui().getByRole("form", { name: "Order scrubbing" });
+  fireEvent.change(within(form).getByRole("textbox"), { target: { value: "8.8.8.0/24" } });
+  await act(async () => fireEvent.click(within(form).getByRole("button", { name: "Order scrubbing" })));
+  expect(ui().getByRole("status").textContent).toBe("8.8.8.0/24 is not in your or a live customer's IPv4 space");
+  fireEvent.change(within(form).getByRole("textbox"), { target: { value: N.prefix4 } });
+  await act(async () => fireEvent.click(within(form).getByRole("button", { name: "Order scrubbing" })));
+  expect(ui().getByRole("status").textContent).toBe(`Scrubbing SCR-0001 ordered for ${N.prefix4}.`);
+  expect(client.calls.findLast((c) => c.method === "orderScrubbing")!.args).toEqual([UP.id, N.prefix4]);
+  const day = game.view().day;
+  await waitFor(() => expect(within(ui().getByRole("list", { name: `${UP.name} scrubbing orders` })).getByRole("listitem").textContent).toBe(`SCR-0001: ${N.prefix4}, day ${day} to ${day + 6}`));
+});
+
 test("IX portal: members with policies, route servers and port prices", async () => {
   const game = testGame();
   render(<Browser client={directClient(game)} view={game.view()} url={`my.${N.ix.domain}`} />);

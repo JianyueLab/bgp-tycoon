@@ -27,6 +27,8 @@ Objects your customers maintain are listed with the customer as maintainer. Only
 
 Each transit supplier shows the state of your port, your contracts with it, its bills with their lines and 95th percentile, and its price list. New ports and commit changes go through the supplier's account manager, not the portal. See [Billing](billing.md).
 
+Under **DDoS protection** you order scrubbing for a prefix in your or a live customer's space: type the prefix and click **Order scrubbing**. The order is charged at once and runs for 7 days. See [Blackholing and DDoS](blackholing.md#scrubbing).
+
 ## IX portal
 
 The exchange's members with their AS numbers, peering policies and peering LAN addresses; its route servers; its port prices; and peering requests. You can read it before you have a port. See [Internet exchanges](ix.md).
