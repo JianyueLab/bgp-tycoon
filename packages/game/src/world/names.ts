@@ -22,8 +22,8 @@ export interface UpstreamSpec {
   /** Device ids: the upstream's border router and its remote Internet device. */
   id: string;
   remote: string;
-  /** Internal key (transit quote, map place); never shown. */
-  label: "A" | "B";
+  /** Internal key (transit quote, map place); never shown. `C` is the second city's upstream (M6, `city/`). */
+  label: "A" | "B" | "C";
   name: string;
   short: string;
   domain: string;
@@ -104,7 +104,7 @@ export interface WorldNames {
 
 // --- Lexicons -------------------------------------------------------------------------------------------------
 
-const CITIES: readonly { city: string; stem: string; code: string; ix: string }[] = [
+export const CITIES: readonly { city: string; stem: string; code: string; ix: string }[] = [
   { city: "Port Halden", stem: "Halden", code: "HAL", ix: "HDIX" },
   { city: "Vossberg", stem: "Vossberg", code: "VSB", ix: "VBIX" },
   { city: "Kellmouth", stem: "Kellmouth", code: "KLM", ix: "KMIX" },
@@ -118,8 +118,8 @@ const CITIES: readonly { city: string; stem: string; code: string; ix: string }[
   { city: "Torvale", stem: "Torvale", code: "TRV", ix: "TVIX" },
   { city: "Greywater", stem: "Greywater", code: "GRW", ix: "GWIX" },
 ];
-const DC_SUFFIXES = ["North", "East", "Harbour", "Central", "West", "Park", "Riverside", "Gate"];
-const DC_OPERATORS: readonly { name: string; domain: string }[] = [
+export const DC_SUFFIXES = ["North", "East", "Harbour", "Central", "West", "Park", "Riverside", "Gate"];
+export const DC_OPERATORS: readonly { name: string; domain: string }[] = [
   { name: "Keystone Colocation", domain: "keystone-colo.net" },
   { name: "Quayside Data Centres", domain: "quaysidedc.net" },
   { name: "Ironvault Colo", domain: "ironvault-colo.net" },

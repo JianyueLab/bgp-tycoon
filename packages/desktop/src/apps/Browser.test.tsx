@@ -1,6 +1,6 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
-import { decodeState, encodeState } from "@bgp-tycoon/game";
+import { decodeState, encodeState, unlockSecondCity } from "@bgp-tycoon/game";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { directClient, N, testGame, UP, UP_B } from "../test/util.ts";
 import { Browser, normalizeAddress } from "./Browser.tsx";
@@ -182,4 +182,30 @@ test("IX portal: apply for a port, then request peering per member; declines sho
   await section("Peering requests");
   expect(ui().queryByRole("status")).toBeNull();
   expect(ui().queryByText(/you need a port on the exchange/)).toBeNull();
+});
+
+test("carrier portals appear with the second city: price list, an order and the circuit", async () => {
+  const game = testGame();
+  const s = decodeState(game.save());
+  const city = unlockSecondCity(s);
+  game.load(encodeState(s));
+  const client = directClient(game);
+  const r = render(<Browser client={client} view={game.view()} />);
+  const carriers = city.carriers.map((c) => `portal.${c.domain}`);
+  await waitFor(() => expect(within(ui().getByRole("article", { name: "Bookmarks" })).getAllByRole("listitem").map((li) => li.querySelector("button")!.textContent).slice(-3)).toEqual(carriers));
+  const carrier = city.carriers[0]!;
+  await visit(carriers[0]!);
+  const prices = await waitFor(() => rows(`${carrier.name} price list`));
+  expect(prices.map((row) => row.firstElementChild!.textContent)).toEqual(["10G", "100G"]);
+  expect(ui().getByText(`${s.names.dc.name} – ${city.names.dc.name}, ${city.names.distanceKm} km apart`)).toBeTruthy();
+  await act(async () => fireEvent.click(within(prices[0]!).getByRole("button", { name: "Order 10G" })));
+  expect(client.calls.find((c) => c.method === "carrierOrder")!.args).toEqual([carrier.short, "10G"]);
+  const circuit = decodeState(game.save()).city2!.circuits[0]!;
+  expect(ui().getByRole("status").textContent).toBe(`Ordered ${circuit.id}: ready for service on day ${circuit.dueDay}.`);
+  r.rerender(<Browser client={client} view={game.view()} url={carriers[0]} />);
+  await section("Circuits");
+  const row = await waitFor(() => rows(`Circuits with ${carrier.name}`)[0]!);
+  expect(row.textContent).toContain(circuit.id);
+  expect(row.textContent).toContain(`ordered, due day ${circuit.dueDay}`);
+  expect(row.textContent).toContain(`${circuit.xcB} on ${city.names.panels[0]} port 24`);
 });

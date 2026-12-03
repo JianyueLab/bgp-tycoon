@@ -26,6 +26,7 @@ import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
 import { addIx, applyPort, emptyIx, ixFlows, ixMorning, ixView, requestPeering, type IxSpeed, type IxView } from "./ix/index.ts";
 import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } from "./notes/index.ts";
+import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitSpeed } from "./city/index.ts";
 import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
@@ -163,6 +164,10 @@ export interface GameEngine extends RegistryFinanceApi {
   /** Adds a reminder for `day` (today or later); throws on a past day or an empty or long note. */
   addReminder(day: number, note: string): Reminder;
   deleteReminder(id: string): void;
+  /** M6 Task 3: the long-haul carriers' portals (empty until the second city is unlocked). */
+  carrierView(): CarrierView[];
+  /** Orders a long-haul circuit between the two datacenters from carrier `short`; throws when refused. */
+  carrierOrder(carrier: string, speed: CircuitSpeed): CarrierView[];
 }
 
 /** What the Finance app shows. */
@@ -218,6 +223,8 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     todos: emptyTodos(),
     ipam: emptyIpam(),
     agenda: newAgenda(),
+    city2: null,
+    ch6: emptyCh6(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -310,13 +317,17 @@ export function createGame(): GameEngine {
     vendorxMorning(s);
     registryMorning(s);
     businessMorning(s);
+    // M6: circuits handed over this morning light up when power and links settle below.
+    cityMorning(s);
+    // M6 Task 4: chapter 6 starts, and its long-haul cut happens, before the DC state settles.
+    chapter6Morning(s);
     const power = settlePhysical(s);
     onPower(s, power);
     ixMorning(s);
     net = null;
     checkScenario(s, network());
     businessCheck(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: ixFlows(s, network(), customerFlows(s)) });
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...ixFlows(s, network(), customerFlows(s)), ...cityFlows(s, network())] });
     financeMorning(s);
     // M5 Task 2: faults strike during the working day, after the morning sample; the check below opens their tickets.
     if (faultsStrike(s)) {
@@ -341,7 +352,7 @@ export function createGame(): GameEngine {
     shell(devId, sessionId, line) {
       const s = current();
       const device = deviceOf(devId);
-      const view = netView(network(), devId, { synthetic: faultSynthetic(s, synthetic(s.names)), marginal: marginalPorts(s, devId) });
+      const view = netView(network(), devId, { synthetic: faultSynthetic(s, { ...synthetic(s.names), ...citySynthetic(s) }), marginal: marginalPorts(s, devId) });
       let res: ShellResult;
       let promptText: () => string;
       // The device's personality (M4 plan decision 4) decides who reads the line.
@@ -500,5 +511,10 @@ export function createGame(): GameEngine {
     calendarView: (month) => calendarView(current(), month),
     addReminder: (day, note) => addReminder(current(), day, note),
     deleteReminder: (id) => deleteReminder(current(), id),
+    carrierView: () => carrierViews(current()),
+    carrierOrder(carrier, speed) {
+      orderCircuit(current(), carrier, speed);
+      return carrierViews(current());
+    },
   };
 }

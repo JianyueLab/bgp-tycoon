@@ -5,7 +5,8 @@ import type {
   IxMember, IxPortView, IxRequestView, IxSpeed, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
   SupplierTicketView, SideStory,
   OkrView,
-  MapDevice, MapLink, MapSession, MapSite, MapView,
+  MapCity, MapDevice, MapLink, MapSession, MapSite, MapView,
+  CarrierView, CircuitEndView, CircuitQuote, CircuitSpeed, CircuitView,
   HintLevel, HintView,
   Note,
   SystemTodo, Todo, TodoLink, TodoView,
@@ -18,7 +19,8 @@ export type {
   IxMember, IxPortView, IxRequestView, IxSpeed, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
   SupplierTicketView, SideStory,
   OkrView,
-  MapDevice, MapLink, MapSession, MapSite, MapView,
+  MapCity, MapDevice, MapLink, MapSession, MapSite, MapView,
+  CarrierView, CircuitEndView, CircuitQuote, CircuitSpeed, CircuitView,
   HintLevel, HintView,
   Note,
   SystemTodo, Todo, TodoLink, TodoView,
@@ -204,6 +206,10 @@ export interface GameApi {
   /** Adds a reminder for `day` (today or later). Throws on a past day or an empty or too long note. */
   addReminder(day: number, note: string): Reminder;
   deleteReminder(id: string): void;
+  /** Long-haul carrier portals: price lists between the two datacenters and the player's circuits; empty before the second city. */
+  carrierView(): CarrierView[];
+  /** Orders a long-haul circuit from carrier `carrier` (its short name); throws when refused. */
+  carrierOrder(carrier: string, speed: CircuitSpeed): CarrierView[];
 }
 
 export type Method = keyof GameApi;
@@ -218,6 +224,7 @@ export const MUTATING: readonly Method[] = [
   "todoAdd", "todoSet", "todoMove", "todoRemove",
   "ipamSave", "ipamRemove", "ipamImport",
   "addReminder", "deleteReminder",
+  "carrierOrder",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -253,6 +260,7 @@ const METHODS: readonly Method[] = [
   "notesView", "noteCreate", "noteUpdate", "noteDelete",
   "todoView", "todoAdd", "todoSet", "todoMove", "todoRemove",
   "calendarView", "addReminder", "deleteReminder",
+  "carrierView", "carrierOrder",
 ];
 
 export function createClient(port: Port): Client {

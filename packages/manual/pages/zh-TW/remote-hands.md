@@ -31,3 +31,5 @@ topics: remote-hands
 - 監控中的接收功率：埠上有光嗎？
 
 有問題就下單修正。這是一項新工作，要再付 $150。請參閱[找出接錯的線](dc-cabling.md#finding-a-wrong-cable)。
+
+第二座城市的資料中心完全按照這種方式運作。請參閱[遠端資料中心](remote-datacenter.md)。

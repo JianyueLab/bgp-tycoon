@@ -2,12 +2,15 @@ import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useT, type Translator } from "../i18n.tsx";
 import type { Client, MapDevice, MapLink, MapView } from "../rpc.ts";
-import { cityPositions, clampLabelX, dots, edgeGeometry, labelWidth, loadOf, logicalLabels, logicalPositions, logicalText, rate, sessionEdges, siteBox, TILE, unplacedSessions, type Point } from "./map/model.ts";
+import { backboneLayout, cityPositions, cityView, clampLabelX, dots, edgeGeometry, labelWidth, loadOf, logicalLabels, logicalPositions, logicalText, rate, sessionEdges, siteBox, TILE, unplacedSessions, type Point } from "./map/model.ts";
 import { useLoad } from "./useLoad.ts";
 
-const VIEWS = ["City", "Logical"] as const;
-const VIEW_TEXT: Record<(typeof VIEWS)[number], MessageKey> = { City: "mapApp.city", Logical: "mapApp.logical" };
+/** The Backbone view (M6) appears once there is a second city. */
+const VIEWS = ["City", "Logical", "Backbone"] as const;
+const VIEW_TEXT: Record<(typeof VIEWS)[number], MessageKey> = { City: "mapApp.city", Logical: "mapApp.logical", Backbone: "mapApp.backbone" };
 type Mode = (typeof VIEWS)[number];
+/** Backbone view drawing size, px. */
+const BACKBONE = { w: 768, h: 360 };
 /** Logical view drawing size, px. */
 const LOGICAL = { w: 768, h: 480 };
 
@@ -34,6 +37,7 @@ export function MapApp({ client, view, onDcim, onSsh, onMonitor }: Props) {
   const t = useT();
   const { data, error } = useLoad(() => client.mapView(), view);
   const [mode, setMode] = useState<Mode>("City");
+  const [city, setCity] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ dev: string; x: number; y: number } | null>(null);
 
   if (!data) return <p className={error ? "app-status error" : "muted"}>{error ?? t("common.loading")}</p>;
@@ -58,15 +62,27 @@ export function MapApp({ client, view, onDcim, onSsh, onMonitor }: Props) {
     </g>
   );
   const picked = menu && data.devices.find((d) => d.id === menu.dev);
+  const modes = VIEWS.filter((v) => v !== "Backbone" || data.cities.length > 1);
+  const shown = modes.includes(mode) ? mode : "City";
+  const here = data.cities.find((c) => c.id === city)?.id ?? data.cities[0]?.id ?? "";
 
   return (
     <div className="map app-col">
       <div className="app-tabs" role="tablist">
-        {VIEWS.map((v) => (
-          <button key={v} type="button" role="tab" aria-selected={v === mode} onClick={() => (setMode(v), setMenu(null))}>
+        {modes.map((v) => (
+          <button key={v} type="button" role="tab" aria-selected={v === shown} onClick={() => (setMode(v), setMenu(null))}>
             {t(VIEW_TEXT[v])}
           </button>
         ))}
+        {shown === "City" && data.cities.length > 1 && (
+          <select aria-label={t("mapApp.cityPick")} value={here} onChange={(e) => (setCity(e.target.value), setMenu(null))}>
+            {data.cities.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        )}
         <span className="app-spacer" />
         <span className="muted">{t("mapApp.dayAs", { day: data.day, asn: data.asn })}</span>
       </div>
@@ -75,8 +91,8 @@ export function MapApp({ client, view, onDcim, onSsh, onMonitor }: Props) {
           {error}
         </p>
       )}
-      <div className="map-body" role="tabpanel" aria-label={t(VIEW_TEXT[mode])} onKeyDown={(e) => e.key === "Escape" && setMenu(null)}>
-        {mode === "City" ? <City data={data} device={device} /> : <Logical data={data} device={device} />}
+      <div className="map-body" role="tabpanel" aria-label={t(VIEW_TEXT[shown])} onKeyDown={(e) => e.key === "Escape" && setMenu(null)}>
+        {shown === "City" ? <City data={cityView(data, here)} device={device} /> : shown === "Logical" ? <Logical data={data} device={device} /> : <Backbone data={data} device={device} />}
         {picked && (
           <div className="map-menu bevel" role="menu" aria-label={picked.label} style={{ left: menu.x, top: menu.y }}>
             <div className="map-menu-title">
@@ -261,5 +277,56 @@ function Legend({ x, y, items }: { x: number; y: number; items: [string, string]
         ))}
       </g>
     </g>
+  );
+}
+
+/** Backbone view (M6): each city as a box with its routers, and the long-haul links between them with distance, delay and load. */
+function Backbone({ data, device }: { data: MapView; device: DeviceFn }) {
+  const t = useT();
+  const { w, h } = BACKBONE;
+  const { boxes, pos } = backboneLayout(data, w, h);
+  const longHaul = data.links.filter((l) => l.longHaul && pos.has(l.a.dev) && pos.has(l.b.dev));
+  const routers = data.devices.filter((d) => pos.has(d.id));
+  return (
+    <>
+      <svg className="map-svg" role="group" aria-label={t("mapApp.backboneMap")} viewBox={`0 0 ${w} ${h}`} shapeRendering="crispEdges">
+        <rect className="map-ground" width={w} height={h} />
+        {boxes.map(({ city, box }) => (
+          <g key={city.id} className="map-site datacenter" role="img" aria-label={city.name}>
+            <rect x={box.x} y={box.y} width={box.w} height={box.h} />
+            <rect className="map-roof" x={box.x} y={box.y} width={box.w} height={4} />
+            <text className="map-label" x={box.x + box.w / 2} y={box.y - 8} textAnchor="middle">
+              {city.km > 0 ? t("mapApp.cityKm", { name: city.name, km: city.km }) : city.name}
+            </text>
+          </g>
+        ))}
+        {longHaul.map((l) => {
+          const p = pos.get(l.a.dev)!;
+          const q = pos.get(l.b.dev)!;
+          const info = l.longHaul!;
+          return (
+            <g key={info.circuit} className={`map-link ${loadOf(l)}`} data-load={loadOf(l)}>
+              <title>{`${t("mapApp.longHaul", { circuit: info.circuit, carrier: info.carrier, km: info.km, rtt: info.rttMs })}\n${linkTitle(t, l)}`}</title>
+              <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} />
+              {l.up && <Dots p={p} q={q} mbps={l.ab} capacity={l.capacity} />}
+              {l.up && <Dots p={q} q={p} mbps={l.ba} capacity={l.capacity} />}
+              <text className="map-label" x={(p.x + q.x) / 2} y={(p.y + q.y) / 2 - 6} textAnchor="middle">
+                {`${info.km} km · ${info.rttMs} ms`}
+              </text>
+            </g>
+          );
+        })}
+        {routers.map((d) => {
+          const p = pos.get(d.id)!;
+          return (
+            <text key={`l-${d.id}`} className="map-label" x={p.x} y={p.y + 18} textAnchor="middle" aria-hidden="true">
+              {d.label}
+            </text>
+          );
+        })}
+        {routers.map((d) => device(d, pos.get(d.id)!))}
+      </svg>
+      {longHaul.length === 0 && <p className="map-note muted">{t("mapApp.noLongHaul")}</p>}
+    </>
   );
 }

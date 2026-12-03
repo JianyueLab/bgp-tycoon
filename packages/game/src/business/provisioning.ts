@@ -11,8 +11,8 @@ import { contractOf, startBilling, type Contract } from "../finance/contracts.ts
 import { send } from "../mail.ts";
 import type { WorldNames } from "../world/names.ts";
 import type { GameState } from "../state.ts";
-import { generateCustomerDevice, providerOf, refreshCustomer, xcIdOf } from "./customers.ts";
-import { cabledMail, cancelMail, liveMail, loaMail } from "./mails.ts";
+import { dualProviderOf, dualXcIdOf, generateCustomerDevice, providerOf, refreshCustomer, xcIdOf } from "./customers.ts";
+import { cabledMail, cancelMail, dualLoaMail, liveMail, loaMail } from "./mails.ts";
 import { adjustReputation, REPUTATION, resolveTicket, setWaiting } from "./tickets.ts";
 import type { Customer, ServiceTicket } from "./types.ts";
 
@@ -31,19 +31,25 @@ export function customerByContract(s: GameState, contractId: string): Customer {
 const provisioningTicket = (s: GameState, c: Customer): ServiceTicket | undefined =>
   s.business.tickets.find((t) => t.type === "provisioning" && t.customer === c.id && t.state !== "resolved");
 
-/** Mail action: the LOA goes to the datacenter, which brings the customer's circuit into the meet-me room as a cross-connect. */
+/**
+ * Mail action: the LOA goes to the datacenter, which brings the customer's circuit into the meet-me room as a
+ * cross-connect. A dual-homed customer's second LOA goes to the second city's datacenter.
+ */
 export function sendLoa(s: GameState, contractId: string): void {
   contractOf(s, contractId);
   const c = customerByContract(s, contractId);
   if (c.stage !== "signed") throw new TextError(tx("error.loa.sent", { name: c.name }));
   generateCustomerDevice(s, c);
   const xc = xcIdOf(s.names, c);
-  if (!s.dc.crossConnects.some((x) => x.id === xc)) s.dc.crossConnects.push({ id: xc, dc: s.names.site, to: providerOf(c), panelPort: null });
+  if (!s.dc.crossConnects.some((x) => x.id === xc)) s.dc.crossConnects.push({ id: xc, dc: c.site ?? s.names.site, to: providerOf(c), panelPort: null });
+  const xcB = c.dual ? dualXcIdOf(s.names, c) : null;
+  if (c.dual && xcB && !s.dc.crossConnects.some((x) => x.id === xcB)) s.dc.crossConnects.push({ id: xcB, dc: c.dual, to: dualProviderOf(c), panelPort: null });
   c.stage = "loaSent";
   c.state = "provisioning";
   const t = provisioningTicket(s, c);
   if (t) t.log.push({ day: s.day, text: tx("ticket.log.loaSent") });
   send(s, loaMail(s, c));
+  if (c.dual) send(s, dualLoaMail(s, c));
 }
 
 /** Whether the customer's router has an up link to a player router. */

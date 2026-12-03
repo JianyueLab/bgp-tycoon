@@ -31,3 +31,5 @@ topics: remote-hands
 - 监控中的接收功率：端口上是否有光？
 
 如果有问题，再下一张更正工单。这是一项新任务，需要再付 $150。参见[查找接错的线缆](dc-cabling.md#finding-a-wrong-cable)。
+
+第二座城市的数据中心完全按这种方式工作。参见[远程数据中心](remote-datacenter.md)。
