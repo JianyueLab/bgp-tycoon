@@ -12,13 +12,13 @@ export const faults = {
 
   "fault.remote-unreachable.subject": "无法访问 {target}",
   "fault.remote-unreachable.symptom": "从今天早上起我们无法访问 {target}（以及 {specific} 里的其他地址）；其他一切正常。",
-  "fault.remote-unreachable.upstream.label": "和客户对比 traceroute，并向上游 {label} 提交工单",
+  "fault.remote-unreachable.upstream.label": "和客户对比 traceroute，并向 {upstream} 提交工单",
   "fault.remote-unreachable.upstream.hint": "只有某一个远端网络不通、其他都正常，说明问题在你的网络之外。请客户提供到 {target} 的 traceroute，再和你路由器上的对比。",
   "fault.remote-unreachable.static.label": "为该前缀添加一条指向客户的静态路由",
   "fault.remote-unreachable.static.hint": "指向客户的静态路由会把发往别人网络的流量送给客户；它没法让那个网络恢复响应。",
   "fault.remote-unreachable.filter.label": "删除客户的 import 过滤器",
   "fault.remote-unreachable.filter.hint": "import 过滤器决定你从客户那里接受什么，而不是你如何到达别的网络。",
-  "fault.remote-unreachable.fixed": "上游 {label} 修好了他们那边的一条故障链路：{target} 又能访问了。感谢你们帮忙催促。",
+  "fault.remote-unreachable.fixed": "{upstream} 修好了他们那边的一条故障链路：{target} 又能访问了。感谢你们帮忙催促。",
 
   "fault.new-prefix.subject": "我们的新前缀无法访问",
   "fault.new-prefix.symptom": "我们昨天开始在 {prefix4} 之外向你们宣告一个新的 /24，但互联网上没人能访问它。",
@@ -64,7 +64,7 @@ export const faults = {
   "fault.latency.symptom": "我们的用户抱怨访问另一个大洲的服务器有 250 ms 延迟。是你们的网络慢吗？",
   "fault.latency.explain.label": "用 traceroute 说明延迟来自距离，而不是你的网络",
   "fault.latency.explain.hint": "光跨越大洋一个来回大约需要 100 ms。traceroute 能显示时间是在路径的哪一段增加的；也请客户跑一次。",
-  "fault.latency.prepend.label": "向上游 {label} prepend 你的 AS",
+  "fault.latency.prepend.label": "向 {upstream} prepend 你的 AS",
   "fault.latency.prepend.hint": "prepend 改变的是别人如何到达你，而不是光速。",
   "fault.latency.credit.label": "提供 SLA 补偿",
   "fault.latency.credit.hint": "SLA 并没有被违反；补偿也不能让光跑得更快。",
@@ -122,7 +122,7 @@ export const tickets = {
   "ticket.provision.body": "在第 {due} 天前交付 {name} 的 {port} Mbps 端口：发送 LOA，订购 cross-connect，完成接线，然后建立 BGP，并用 import 过滤器只放行他们的前缀。",
   "ticket.fault.subject": "{name}：{subject}",
   "ticket.leak.subject": "路由泄露：AS{asn} 宣告了 {prefix}",
-  "ticket.leak.body": "{name}（AS{asn}）宣告了 {prefix}，该前缀属于上游 {label}（AS{upAsn}），而你的路由器接受了它。请把该客户的 import 过滤器限制为其自有前缀（{prefix4}、{prefix6}）。泄露的路由不再进入你的路由表后，工单即解决。",
+  "ticket.leak.body": "{name}（AS{asn}）宣告了 {prefix}，该前缀属于 {upstream}（AS{upAsn}），而你的路由器接受了它。请把该客户的 import 过滤器限制为其自有前缀（{prefix4}、{prefix6}）。泄露的路由不再进入你的路由表后，工单即解决。",
   "credit.ticketBreach": "工单 {ticket} 超出 SLA",
   "mail.fault.subject": "[{ticket}] {subject}",
   "mail.fault.body": `{symptom}

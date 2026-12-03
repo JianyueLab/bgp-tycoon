@@ -437,7 +437,7 @@ export const uiApps = {
   "dcim.done": "{action}: done.",
   "dcim.ticketOpened": "Remote hands ticket {id} opened: {action}. Due day {day}.",
   "dcim.failed": "{action}: {error}",
-  "dcim.badHost": "Host names use lower-case letters, digits and -, starting with a letter.",
+  "dcim.badHost": "Host names are labels of lower-case letters, digits and -, each starting with a letter, joined by dots (br2.hal1).",
   "dcim.clickHint": "Click a port, PSU or panel port.",
   "dcim.optic": "Optic: {optic}",
   "dcim.none": "none",

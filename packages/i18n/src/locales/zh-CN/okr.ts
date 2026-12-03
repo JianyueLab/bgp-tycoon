@@ -25,9 +25,7 @@ export const okr = {
 
 {results, lines}
 
-评级 {grade}：完成 {total} 项中的 {done} 项。{effect, select, capital {董事会将注资 {cash, money}} cut {董事会将从我们的现金中削减 {cash, money}} other {预算不变}}{rep, select, rises {，我们的声誉上升 {points} 点。} falls {，我们的声誉下降 {points} 点。} other {。}}
-
-Dana`,
+评级 {grade}：完成 {total} 项中的 {done} 项。{effect, select, capital {董事会将注资 {cash, money}} cut {董事会将从我们的现金中削减 {cash, money}} other {预算不变}}{rep, select, rises {，我们的声誉上升 {points} 点。} falls {，我们的声誉下降 {points} 点。} other {。}}`,
   "mail.okr.issue.subject": "Q{quarter} 目标",
   "mail.okr.issue.objective": "  {n}. {title}",
   "mail.okr.issue.body": `我们 Q{quarter}（第 {start}–{end} 天）的目标：
@@ -35,7 +33,5 @@ Dana`,
 {objectives, lines}
 
 董事会会在下季度第一天给我们评级：三项全部完成为 A（注资 +{a, money}），两项为 B
-（+{b, money}），一项为 C，一项都没完成为 D（−{d, money}）。进度见 OKR 应用。
-
-Dana`,
+（+{b, money}），一项为 C，一项都没完成为 D（−{d, money}）。进度见 OKR 应用。`,
 } as const;

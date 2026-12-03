@@ -6,7 +6,7 @@ export const businessMail = {
   "mail.enquiry.subject": "询价：{mbps} Mbps IP transit（含 BGP）",
   "mail.enquiry.body": `{company} 您好：
 
-{what}我们正在 City1 数据中心寻找 IP transit（上游互联网接入）：
+{what}我们正在 {dc} 寻找 IP transit（上游互联网接入）：
 
   预计流量：   峰值约 {mbps} Mbps
   BGP：        需要，我们有自己的 AS（AS{asn}）和前缀
@@ -51,9 +51,7 @@ export const businessMail = {
 进入我们的 meet-me room（运营商互联机房），但尚未接到您那边。
 
 请在 DCIM 中把它订到您机柜里一个空闲的配线架端口上（远程协助作业）。然后在路由器端口插入一个光模块（optic），
-再用跳线接到该配线架端口。
-
-City1 数据中心 NOC`,
+再用跳线接到该配线架端口。`,
   "mail.cabled.subject": "我方 BGP 参数（AS{asn}）",
   "mail.cabled.body": `您好：
 

@@ -6,7 +6,7 @@ export const businessMail = {
   "mail.enquiry.subject": "Enquiry: {mbps} Mbps IP transit with BGP",
   "mail.enquiry.body": `Hello {company},
 
-{what} We are looking for IP transit in City1 Datacenter:
+{what} We are looking for IP transit in {dc}:
 
   Expected traffic:   about {mbps} Mbps at peak
   BGP:                yes, we have our own AS (AS{asn}) and prefixes
@@ -51,9 +51,7 @@ We received {company}'s Letter of Authorisation for {name}. Their circuit is in 
 cross-connect {xc}, not yet delivered to you.
 
 Order it onto a free patch panel port in your racks from DCIM (a remote hands job). Then insert an optic in a
-router port and patch it to that panel port.
-
-City1 Datacenter NOC`,
+router port and patch it to that panel port.`,
   "mail.cabled.subject": "Our BGP details (AS{asn})",
   "mail.cabled.body": `Hello,
 

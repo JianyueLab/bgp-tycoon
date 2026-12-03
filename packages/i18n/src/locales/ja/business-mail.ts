@@ -8,7 +8,7 @@ export const businessMail: { readonly [K in keyof typeof en]: string } = {
   "mail.enquiry.subject": "引き合い：{mbps} Mbps の IP transit（BGP 接続）",
   "mail.enquiry.body": `{company} 御中
 
-{what}City1 Datacenter での IP transit（インターネット接続の仕入れ）を検討しております。
+{what}{dc} での IP transit（インターネット接続の仕入れ）を検討しております。
 
   想定トラフィック：  ピーク時 約 {mbps} Mbps
   BGP：               あり（自社 AS（AS{asn}）とプレフィックスを保有）
@@ -51,9 +51,7 @@ export const businessMail: { readonly [K in keyof typeof en]: string } = {
 
 {company} 様より {name} の Letter of Authorisation（LOA、接続委任状）を受領しました。先方の回線は meet-me room（相互接続室）に cross-connect {xc} として収容済みで、まだ貴社には引き込まれていません。
 
-DCIM から、貴社ラック内の空きパッチパネルポートへの引き込みを発注してください（リモートハンズ作業）。その後、ルーターのポートに光モジュール（optic）を挿し、そのパネルポートへパッチしてください。
-
-City1 Datacenter NOC`,
+DCIM から、貴社ラック内の空きパッチパネルポートへの引き込みを発注してください（リモートハンズ作業）。その後、ルーターのポートに光モジュール（optic）を挿し、そのパネルポートへパッチしてください。`,
   "mail.cabled.subject": "弊社の BGP 情報（AS{asn}）",
   "mail.cabled.body": `お世話になっております。
 

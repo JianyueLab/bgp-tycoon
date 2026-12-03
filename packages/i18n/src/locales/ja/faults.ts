@@ -14,13 +14,13 @@ export const faults: { readonly [K in keyof typeof enFaults]: string } = {
 
   "fault.remote-unreachable.subject": "{target} に到達できない",
   "fault.remote-unreachable.symptom": "今朝から {target}（および {specific} 全体）に到達できません。それ以外は正常です。",
-  "fault.remote-unreachable.upstream.label": "顧客と traceroute を比べ、Upstream {label} にチケットを起票する",
+  "fault.remote-unreachable.upstream.label": "顧客と traceroute を比べ、{upstream} にチケットを起票する",
   "fault.remote-unreachable.upstream.hint": "ほかはすべて正常で 1 つのリモートネットワークだけに届かないなら、原因は自社ネットワークの外にあります。顧客に {target} への traceroute を依頼し、自社ルーターからの結果と比べてください。",
   "fault.remote-unreachable.static.label": "そのプレフィックスへの static 経路を顧客向けに追加する",
   "fault.remote-unreachable.static.hint": "顧客向けの static 経路は、他人のネットワーク宛てのトラフィックを顧客に送るだけです。そのネットワークが応答するようにはなりません。",
   "fault.remote-unreachable.filter.label": "顧客のインポートフィルターを削除する",
   "fault.remote-unreachable.filter.hint": "インポートフィルターは顧客から何を受け入れるかを決めるもので、ほかの宛先への到達性には関係しません。",
-  "fault.remote-unreachable.fixed": "Upstream {label} が自社側の故障リンクを修理し、{target} が再び応答するようになりました。追跡していただきありがとうございます。",
+  "fault.remote-unreachable.fixed": "{upstream} が自社側の故障リンクを修理し、{target} が再び応答するようになりました。追跡していただきありがとうございます。",
 
   "fault.new-prefix.subject": "新しいプレフィックスに到達できない",
   "fault.new-prefix.symptom": "昨日から {prefix4} に加えて新しい /24 を広報していますが、インターネットのどこからも到達できません。",
@@ -66,7 +66,7 @@ export const faults: { readonly [K in keyof typeof enFaults]: string } = {
   "fault.latency.symptom": "利用者から、別の大陸のサーバーまで 250 ms かかるという苦情が来ています。貴社のネットワークが遅いのでしょうか。",
   "fault.latency.explain.label": "遅延は自社ネットワークではなく距離によるものだと traceroute で説明する",
   "fault.latency.explain.hint": "光が海を越えて往復するには約 100 ms かかります。traceroute を見れば経路上のどこで時間が加わるかがわかります。顧客にも取ってもらいましょう。",
-  "fault.latency.prepend.label": "Upstream {label} 向けに自社 AS を prepend する",
+  "fault.latency.prepend.label": "{upstream} 向けに自社 AS を prepend する",
   "fault.latency.prepend.hint": "prepend は他者から自社への経路を変えるだけで、光の速さは変わりません。",
   "fault.latency.credit.label": "SLA に基づく返金を申し出る",
   "fault.latency.credit.hint": "SLA には何も違反していません。返金しても光は速くなりません。",
@@ -124,7 +124,7 @@ export const tickets: { readonly [K in keyof typeof enTickets]: string } = {
   "ticket.provision.body": "{due} 日目までに {name} の {port} Mbps ポートを開通させてください。LOA を送付し、cross-connect を発注して配線し、顧客のプレフィックスに限定したインポートフィルター付きで BGP を確立します。",
   "ticket.fault.subject": "{name}：{subject}",
   "ticket.leak.subject": "route leak：AS{asn} が {prefix} を広報",
-  "ticket.leak.body": "{name}（AS{asn}）が Upstream {label}（AS{upAsn}）の {prefix} を広報しており、自社のルーターがそれを受け入れています。顧客向けのインポートフィルターを顧客自身のプレフィックス（{prefix4}、{prefix6}）に限定してください。リークがルーティングテーブルに届かなくなれば解決です。",
+  "ticket.leak.body": "{name}（AS{asn}）が {upstream}（AS{upAsn}）の {prefix} を広報しており、自社のルーターがそれを受け入れています。顧客向けのインポートフィルターを顧客自身のプレフィックス（{prefix4}、{prefix6}）に限定してください。リークがルーティングテーブルに届かなくなれば解決です。",
   "credit.ticketBreach": "チケット {ticket} の SLA 超過",
   "mail.fault.subject": "[{ticket}] {subject}",
   "mail.fault.body": `{symptom}

@@ -25,9 +25,7 @@ export const okr = {
 
 {results, lines}
 
-Grade {grade}: {done} of {total} done. {effect, select, capital {The board is injecting {cash, money} of capital} cut {The board is cutting {cash, money} from our cash} other {No change to our budget}}{rep, select, rises {, and our reputation rises by {points} points.} falls {, and our reputation falls by {points} points.} other {.}}
-
-Dana`,
+Grade {grade}: {done} of {total} done. {effect, select, capital {The board is injecting {cash, money} of capital} cut {The board is cutting {cash, money} from our cash} other {No change to our budget}}{rep, select, rises {, and our reputation rises by {points} points.} falls {, and our reputation falls by {points} points.} other {.}}`,
   "mail.okr.issue.subject": "Q{quarter} objectives",
   "mail.okr.issue.objective": "  {n}. {title}",
   "mail.okr.issue.body": `Our objectives for Q{quarter} (days {start}–{end}):
@@ -35,7 +33,5 @@ Dana`,
 {objectives, lines}
 
 The board grades us on the first day of next quarter: all three done is an A (+{a, money} capital), two a B
-(+{b, money}), one a C, none a D (−{d, money}). Progress is in the OKR app.
-
-Dana`,
+(+{b, money}), one a C, none a D (−{d, money}). Progress is in the OKR app.`,
 } as const;

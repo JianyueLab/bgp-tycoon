@@ -439,7 +439,7 @@ export const uiApps: Partial<Messages> = {
   "dcim.done": "{action}：完成。",
   "dcim.ticketOpened": "已開立遠端協助工單 {id}：{action}。預計第 {day} 天完成。",
   "dcim.failed": "{action}：{error}",
-  "dcim.badHost": "主機名稱只能使用小寫字母、數字和 -，且必須以字母開頭。",
+  "dcim.badHost": "主機名稱由若干以點分隔的標籤組成（如 br2.hal1），每段只能使用小寫字母、數字和 -，且必須以字母開頭。",
   "dcim.clickHint": "點選埠、PSU 或配線架埠。",
   "dcim.optic": "光模組：{optic}",
   "dcim.none": "無",

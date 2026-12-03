@@ -20,29 +20,21 @@ export const openPlayMail = {
   "mail.supplierMaintenance.body": `您好：
 
 我们将在第 {day} 天升级您 transit 端口所在的线卡。当天端口将中断。
-请确保您的流量可以切换到另一个上游。
-
-上游 {label} NOC`,
+请确保您的流量可以切换到另一个上游。`,
   "mail.peering.subject": "来自 {name} 的 peering 请求",
   "mail.peering.body": `您好：
 
-{name} 已加入 City1 IX，希望与 {company} 建立 peering（对等互联）。我们采用开放的 peering 策略，
-也接入了 route server。详情请见 IX 门户。
-
-{name} Peering`,
+{name} 已加入 {ix}，希望与 {company} 建立 peering（对等互联）。我们采用开放的 peering 策略，
+也接入了 route server。详情请见 IX 门户。`,
   "mail.pduMaintenance.subject": "计划维护：PDU 供电路 {feed}，第 {day} 天",
   "mail.pduMaintenance.body": `您好：
 
 第 {day} 天我们将检修 {racks, list} 中供电路 {feed} 的 PDU。供电路 {feed} 将全天断电。
-只接供电路 {feed} 的设备将会断电。
-
-City1 数据中心 NOC`,
+只接供电路 {feed} 的设备将会断电。`,
   "mail.rirAnnual.subject": "年度会员费及注册信息检查",
   "mail.rirAnnual.body": `您的年度会员费 {fee, money} 已扣除。
 
-请检查您的 route object 和 ROA 是否与您宣告的内容一致。{n, plural, =0 {所有分配都已有 ROA。} other {以下分配没有 ROA：{without}。}}
-
-RIR 地址管理员`,
+请检查您的 route object 和 ROA 是否与您宣告的内容一致。{n, plural, =0 {所有分配都已有 ROA。} other {以下分配没有 ROA：{without}。}}`,
   "mail.leak.subject": "我方 {prefix} 经由 AS{playerAsn} 被劫持",
   "mail.leak.body": `您好：
 
@@ -50,9 +42,7 @@ RIR 地址管理员`,
 AS{asn}（{name}），而后者向您宣告了我们的前缀。请过滤您客户的宣告：
 只接受登记在他们名下的前缀。
 
-此事已作为针对 AS{playerAsn} 的安全事件记录在案。
-
-上游 {label} NOC`,
+此事已作为针对 AS{playerAsn} 的安全事件记录在案。`,
   "mail.leakFixed.subject": "我们误宣告了 {prefix}",
   "mail.leakFixed.body": `抱歉：我们路由器配置中的一处笔误宣告了不属于我们的 {prefix}。现已修正。
 

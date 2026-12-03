@@ -12,13 +12,13 @@ export const faults = {
 
   "fault.remote-unreachable.subject": "Cannot reach {target}",
   "fault.remote-unreachable.symptom": "Since this morning we cannot reach {target} (and the rest of {specific}); everything else works.",
-  "fault.remote-unreachable.upstream.label": "Compare traceroutes with the customer and open a ticket with Upstream {label}",
+  "fault.remote-unreachable.upstream.label": "Compare traceroutes with the customer and open a ticket with {upstream}",
   "fault.remote-unreachable.upstream.hint": "One remote network failing while everything else works points beyond your network. Ask the customer for a traceroute to {target} and compare it with one from your router.",
   "fault.remote-unreachable.static.label": "Add a static route for the prefix towards the customer",
   "fault.remote-unreachable.static.hint": "A static route towards the customer sends traffic for someone else's network to them; it cannot make that network answer.",
   "fault.remote-unreachable.filter.label": "Remove the customer's import filter",
   "fault.remote-unreachable.filter.hint": "The import filter decides what you accept from the customer, not how you reach others.",
-  "fault.remote-unreachable.fixed": "Upstream {label} fixed a broken link on their side: {target} answers again. Thanks for chasing them.",
+  "fault.remote-unreachable.fixed": "{upstream} fixed a broken link on their side: {target} answers again. Thanks for chasing them.",
 
   "fault.new-prefix.subject": "Our new prefix is not reachable",
   "fault.new-prefix.symptom": "We started announcing a new /24 to you yesterday, next to {prefix4}, but nobody on the Internet can reach it.",
@@ -64,7 +64,7 @@ export const faults = {
   "fault.latency.symptom": "Our users complain about 250 ms to servers on another continent. Is your network slow?",
   "fault.latency.explain.label": "Explain with a traceroute that the delay comes from the distance, not from your network",
   "fault.latency.explain.hint": "Light needs about 100 ms to cross an ocean and back. A traceroute shows where along the path the time is added; ask the customer for one too.",
-  "fault.latency.prepend.label": "Prepend your AS towards Upstream {label}",
+  "fault.latency.prepend.label": "Prepend your AS towards {upstream}",
   "fault.latency.prepend.hint": "Prepending changes how others reach you, not the speed of light.",
   "fault.latency.credit.label": "Offer an SLA credit",
   "fault.latency.credit.hint": "Nothing in the SLA is breached; a credit does not make light faster.",
@@ -122,7 +122,7 @@ export const tickets = {
   "ticket.provision.body": "Deliver {name}'s {port} Mbps port by day {due}: send the LOA, order the cross-connect, cable it, then bring up BGP with an import filter limited to their prefixes.",
   "ticket.fault.subject": "{name}: {subject}",
   "ticket.leak.subject": "Route leak: AS{asn} announces {prefix}",
-  "ticket.leak.body": "{name} (AS{asn}) announces {prefix}, which belongs to Upstream {label} (AS{upAsn}), and your routers accept it. Limit your import filter for the customer to its own prefixes ({prefix4}, {prefix6}). Resolved once the leak no longer reaches your routing table.",
+  "ticket.leak.body": "{name} (AS{asn}) announces {prefix}, which belongs to {upstream} (AS{upAsn}), and your routers accept it. Limit your import filter for the customer to its own prefixes ({prefix4}, {prefix6}). Resolved once the leak no longer reaches your routing table.",
   "credit.ticketBreach": "ticket {ticket} past its SLA",
   "mail.fault.subject": "[{ticket}] {subject}",
   "mail.fault.body": `{symptom}

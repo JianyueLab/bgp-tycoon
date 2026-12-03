@@ -14,13 +14,13 @@ export const faults: Partial<Messages> = {
 
   "fault.remote-unreachable.subject": "無法連到 {target}",
   "fault.remote-unreachable.symptom": "從今天早上開始，我們連不到 {target}（以及 {specific} 的其他部分）；其他都正常。",
-  "fault.remote-unreachable.upstream.label": "和客戶比對 traceroute，並向 Upstream {label} 開工單",
+  "fault.remote-unreachable.upstream.label": "和客戶比對 traceroute，並向 {upstream} 開工單",
   "fault.remote-unreachable.upstream.hint": "只有一個遠端網路連不到、其他都正常，問題多半在你的網路之外。請客戶跑一次到 {target} 的 traceroute，再和你路由器上跑的比對。",
   "fault.remote-unreachable.static.label": "為該前綴加一條指向客戶的靜態路由",
   "fault.remote-unreachable.static.hint": "指向客戶的靜態路由會把別人網路的流量送給客戶；不會讓那個網路回應。",
   "fault.remote-unreachable.filter.label": "移除客戶的匯入過濾器",
   "fault.remote-unreachable.filter.hint": "匯入過濾器決定你從客戶那裡接受什麼，而不是你怎麼到達別人。",
-  "fault.remote-unreachable.fixed": "Upstream {label} 修好了他們那邊一條壞掉的鏈路：{target} 又能回應了。謝謝你們幫忙追。",
+  "fault.remote-unreachable.fixed": "{upstream} 修好了他們那邊一條壞掉的鏈路：{target} 又能回應了。謝謝你們幫忙追。",
 
   "fault.new-prefix.subject": "我們的新前綴連不到",
   "fault.new-prefix.symptom": "我們昨天開始在 {prefix4} 之外，向你們宣告一個新的 /24，但網際網路上沒有人連得到。",
@@ -66,7 +66,7 @@ export const faults: Partial<Messages> = {
   "fault.latency.symptom": "我們的使用者抱怨連到另一個大陸的伺服器要 250 ms。你們的網路很慢嗎？",
   "fault.latency.explain.label": "用 traceroute 說明延遲來自距離，而不是你的網路",
   "fault.latency.explain.hint": "光往返橫越大洋大約需要 100 ms。traceroute 會顯示時間在路徑上的哪一段增加；也請客戶跑一次。",
-  "fault.latency.prepend.label": "向 Upstream {label} prepend 你的 AS",
+  "fault.latency.prepend.label": "向 {upstream} prepend 你的 AS",
   "fault.latency.prepend.hint": "prepend 改變的是別人怎麼到達你，而不是光速。",
   "fault.latency.credit.label": "提供 SLA 抵扣",
   "fault.latency.credit.hint": "SLA 並沒有被違反；抵扣也不會讓光變快。",
@@ -124,7 +124,7 @@ export const tickets: Partial<Messages> = {
   "ticket.provision.body": "在第 {due} 天前交付 {name} 的 {port} Mbps 埠：寄出 LOA、訂購 cross-connect、接線，然後以只限其前綴的匯入過濾器建立 BGP。",
   "ticket.fault.subject": "{name}：{subject}",
   "ticket.leak.subject": "路由外洩：AS{asn} 宣告了 {prefix}",
-  "ticket.leak.body": "{name}（AS{asn}）宣告了屬於 Upstream {label}（AS{upAsn}）的 {prefix}，而你的路由器接受了它。請把該客戶的匯入過濾器限制在它自己的前綴（{prefix4}、{prefix6}）。外洩路由不再進入你的路由表後即解決。",
+  "ticket.leak.body": "{name}（AS{asn}）宣告了屬於 {upstream}（AS{upAsn}）的 {prefix}，而你的路由器接受了它。請把該客戶的匯入過濾器限制在它自己的前綴（{prefix4}、{prefix6}）。外洩路由不再進入你的路由表後即解決。",
   "credit.ticketBreach": "工單 {ticket} 超過 SLA",
   "mail.fault.subject": "[{ticket}] {subject}",
   "mail.fault.body": `{symptom}

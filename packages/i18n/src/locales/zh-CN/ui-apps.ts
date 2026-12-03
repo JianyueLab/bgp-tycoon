@@ -437,7 +437,7 @@ export const uiApps = {
   "dcim.done": "{action}：已完成。",
   "dcim.ticketOpened": "已创建远程协助工单 {id}：{action}。预计第 {day} 天完成。",
   "dcim.failed": "{action}：{error}",
-  "dcim.badHost": "主机名只能使用小写字母、数字和 -，并以字母开头。",
+  "dcim.badHost": "主机名由若干以点分隔的标签组成（如 br2.hal1），每段只能使用小写字母、数字和 -，并以字母开头。",
   "dcim.clickHint": "点击一个端口、PSU 或配线架端口。",
   "dcim.optic": "光模块：{optic}",
   "dcim.none": "无",

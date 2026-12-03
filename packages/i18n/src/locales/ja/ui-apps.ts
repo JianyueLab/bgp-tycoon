@@ -439,7 +439,7 @@ export const uiApps: { readonly [K in keyof typeof en]: string } = {
   "dcim.done": "{action}：完了。",
   "dcim.ticketOpened": "リモートハンズのチケット {id} を起票しました：{action}。期限 {day} 日目。",
   "dcim.failed": "{action}：{error}",
-  "dcim.badHost": "ホスト名には英小文字、数字、- を使い、英字で始めてください。",
+  "dcim.badHost": "ホスト名は、英小文字・数字・- からなり英字で始まるラベルをドットでつないだものにしてください（br2.hal1）。",
   "dcim.clickHint": "ポート、PSU、パネルポートをクリックしてください。",
   "dcim.optic": "光モジュール：{optic}",
   "dcim.none": "なし",
