@@ -2,12 +2,14 @@
  * Scripted players for the balance tests (M4 plan decision 9): what a cautious, an aggressive and an idle player do
  * each working day, through the same engine calls as the desktop. Not used by the game.
  */
+import { xcIdOf } from "../business/customers.ts";
 import { marketRate } from "../business/sales.ts";
 import { announceWith, customerBird, customerNetwork } from "../business/testkit.ts";
 import type { Customer, Enquiry } from "../business/types.ts";
 import type { GameEngine } from "../engine.ts";
-import { apply, cable, m2Done, panel, port } from "../playkit.ts";
-import { playerAddrs, UPSTREAMS } from "../world.ts";
+import { apply, cable, m2Done, namesOf, panel, port } from "../playkit.ts";
+import { loopback, playerAddrs } from "../world.ts";
+import type { WorldNames } from "../world/names.ts";
 
 export type ArchetypeName = "cautious" | "aggressive" | "idle";
 
@@ -18,7 +20,7 @@ export interface Archetype {
   price: number;
   /** Quotes only what fits the free ports and the upstream commits; otherwise every enquiry. */
   fitOnly: boolean;
-  /** Buys an r-medium (r3) when the ports run out. */
+  /** Buys an r-medium (the third router) when the ports run out. */
   expands: boolean;
   /** Works fault tickets and renewals once the story is done. */
   operates: boolean;
@@ -31,17 +33,20 @@ export const ARCHETYPES: Readonly<Record<ArchetypeName, Archetype>> = {
 };
 
 interface Router {
-  id: "r1" | "r2" | "r3";
+  id: string;
   me: 1 | 2 | 3;
-  panel: "p1" | "p2";
-  /** Ports for customers. r2's eth1 is kept for r3. */
+  panel: string;
+  /** Ports for customers. The second router's eth1 is kept for the third. */
   ifaces: readonly string[];
 }
 
 const eths = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `eth${from + i}`);
-const R1: Router = { id: "r1", me: 1, panel: "p1", ifaces: eths(4, 8) };
-const R2: Router = { id: "r2", me: 2, panel: "p2", ifaces: eths(4, 8) };
-const R3: Router = { id: "r3", me: 3, panel: "p2", ifaces: eths(2, 24) };
+/** The story's routers in world `n`: the first two, and the third an expanding player racks. */
+const storyRouters = (n: WorldNames): [Router, Router, Router] => [
+  { id: n.routers[0]!, me: 1, panel: n.panels[0]!, ifaces: eths(4, 8) },
+  { id: n.routers[1]!, me: 2, panel: n.panels[1]!, ifaces: eths(4, 8) },
+  { id: n.routers[2]!, me: 3, panel: n.panels[1]!, ifaces: eths(2, 24) },
+];
 const PANEL_PORTS = 24;
 
 /** Both upstreams' monthly commits: what a cautious player sells without paying burst. */
@@ -65,28 +70,28 @@ const net = (iface: string, v4: string, v6: string) => `[Match]\nName=${iface}\n
  * iBGP runs between the IPv4 loopbacks and carries both families; IPv6 next hops are the link addresses, which OSPFv3
  * makes reachable.
  */
-function birdConf(r: Router, routers: readonly Router[], announce: number[], mine: number[]): string {
-  const ospf = [...(r.me === 3 ? [] : ['interface "eth3";']), ...(r.me === 3 || (r.me === 2 && routers.includes(R3)) ? ['interface "eth1";'] : [])];
-  const up = r.me === 1 ? UPSTREAMS[0] : r.me === 2 ? UPSTREAMS[1] : null;
+function birdConf(names: WorldNames, r: Router, routers: readonly Router[], announce: number[], mine: number[]): string {
+  const ospf = [...(r.me === 3 ? [] : ['interface "eth3";']), ...(r.me === 3 || (r.me === 2 && routers.some((o) => o.me === 3)) ? ['interface "eth1";'] : [])];
+  const up = r.me === 1 ? names.upstreams[0] : r.me === 2 ? names.upstreams[1] : null;
   const imp = r.me === 2 ? "import filter { bgp_local_pref = 200; accept; }" : "import all";
   const addrs = up && playerAddrs(up);
-  const session = (name: string, peer: string, af: 4 | 6) => `protocol bgp ${name} { local as 64512; neighbor ${peer} as ${up!.asn}; ipv${af} { ${imp}; export filter announce; }; }`;
-  const upstream = up && addrs ? `${session(`upstream_${up.label.toLowerCase()}`, addrs.peer4, 4)}\n${session(`upstream_${up.label.toLowerCase()}6`, addrs.peer6, 6)}` : "";
+  const session = (name: string, peer: string, af: 4 | 6) => `protocol bgp ${name} { local as ${names.asn}; neighbor ${peer} as ${up!.asn}; ipv${af} { ${imp}; export filter announce; }; }`;
+  const upstream = up && addrs ? `${session(up.id, addrs.peer4, 4)}\n${session(`${up.id}6`, addrs.peer6, 6)}` : "";
   const ibgp = routers
     .filter((o) => o !== r)
-    .map((o) => `protocol bgp ibgp${o.me} { local as 64512; neighbor 203.0.113.${o.me} as 64512; source address 203.0.113.${r.me}; ipv4 { import all; export all; next hop self; }; ipv6 { import all; export all; next hop self; }; }`)
+    .map((o) => `protocol bgp ibgp${o.me} { local as ${names.asn}; neighbor ${loopback(names, o.me).v4} as ${names.asn}; source address ${loopback(names, r.me).v4}; ipv4 { import all; export all; next hop self; }; ipv6 { import all; export all; next hop self; }; }`)
     .join("\n");
-  return `router id 203.0.113.${r.me};
+  return `router id ${loopback(names, r.me).v4};
 protocol device {}
 protocol direct { ipv4; ipv6; interface "lo"; }
-protocol static { ipv4; route 203.0.113.0/24 blackhole; }
-protocol static static6 { ipv6; route 2001:db8:100::/48 blackhole; }
-${announceWith(announce)}
+protocol static { ipv4; route ${names.prefix4} blackhole; }
+protocol static static6 { ipv6; route ${names.prefix6} blackhole; }
+${announceWith(names, announce)}
 ${upstream}
 protocol ospf v2 core { area 0 { ${ospf.join(" ")} interface "lo" { stub; }; }; }
 protocol ospf v3 core6 { ipv6; area 0 { ${ospf.join(" ")} interface "lo" { stub; }; }; }
 ${ibgp}
-${mine.map((x) => customerBird(x)).join("")}`;
+${mine.map((x) => customerBird(names, x)).join("")}`;
 }
 
 /** A scripted player of one archetype; `day()` is one working day of it, ending with End day. */
@@ -99,22 +104,26 @@ export class Player {
   private cables = 0;
   private renewed = new Set<string>();
 
+  private readonly names: WorldNames;
+  private readonly story: [Router, Router, Router];
+
   constructor(
     readonly g: GameEngine,
     readonly a: Archetype,
-  ) {}
+  ) {
+    this.names = namesOf(g);
+    this.story = storyRouters(this.names);
+  }
 
   private routers(): Router[] {
-    return this.r3 === "racked" ? [R1, R2, R3] : [R1, R2];
+    const [r1, r2, r3] = this.story;
+    return this.r3 === "racked" ? [r1, r2, r3] : [r1, r2];
   }
 
   /** Panel ports in use: cross-connects, cables and open cross-connect jobs. */
   private panelUse(): Map<string, Set<number>> {
     const v = this.g.dcView();
-    const used = new Map<string, Set<number>>([
-      ["p1", new Set()],
-      ["p2", new Set()],
-    ]);
+    const used = new Map<string, Set<number>>(this.names.panels.map((p) => [p, new Set<number>()]));
     const mark = (p: { panel: string; port: number } | null) => p && used.get(p.panel)?.add(p.port);
     for (const x of v.dc.crossConnects) mark(x.panelPort);
     for (const c of v.dc.cables) for (const e of [c.a, c.b]) if (e.kind === "panel") mark(e);
@@ -148,7 +157,7 @@ export class Player {
   private stock(): void {
     const v = this.g.dcView();
     const qty = (kind: "optic" | "cable") => v.dc.inventory.filter((l) => l.item.kind === kind).reduce((t, l) => t + l.qty, 0);
-    if ((qty("optic") < 2 || qty("cable") < 2) && v.orders.every((o) => o.delivered)) this.g.order("city1", STOCK);
+    if ((qty("optic") < 2 || qty("cable") < 2) && v.orders.every((o) => o.delivered)) this.g.order(this.names.site, STOCK);
   }
 
   /** Customers that will need a port and have none yet, counting open quotes. */
@@ -182,26 +191,28 @@ export class Player {
     }
   }
 
-  /** Orders r3 when the ports run out; racks and links it to r2 once delivered. */
+  /** Orders the third router when the ports run out; racks and links it to the second once delivered. */
   private expand(): void {
     if (this.r3 === "none") {
-      this.g.order("city1", R3_ORDER);
+      this.g.order(this.names.site, R3_ORDER);
       this.r3 = "ordered";
       return;
     }
     if (this.r3 !== "ordered" || !this.g.dcView().dc.inventory.some((l) => l.item.kind === "device" && l.item.model === "r-medium" && l.qty > 0)) return;
+    const [, r2, r3] = this.story;
+    const lo = loopback(this.names, 3);
     for (const a of [
-      { kind: "install" as const, dev: "r3", model: "r-medium" as const, rack: "rack2", u: 30 },
-      { kind: "power" as const, dev: "r3", psu: 0, feed: "A" as const },
-      { kind: "power" as const, dev: "r3", psu: 1, feed: "B" as const },
-      { kind: "insertOptic" as const, dev: "r2", port: "eth1", optic: "SFP+-10G-LR" as const },
-      { kind: "insertOptic" as const, dev: "r3", port: "eth1", optic: "SFP+-10G-LR" as const },
-      cable("r2r3", port("r2", "eth1"), port("r3", "eth1")),
+      { kind: "install" as const, dev: r3.id, model: "r-medium" as const, rack: this.names.racks[1]!, u: 30 },
+      { kind: "power" as const, dev: r3.id, psu: 0, feed: "A" as const },
+      { kind: "power" as const, dev: r3.id, psu: 1, feed: "B" as const },
+      { kind: "insertOptic" as const, dev: r2.id, port: "eth1", optic: "SFP+-10G-LR" as const },
+      { kind: "insertOptic" as const, dev: r3.id, port: "eth1", optic: "SFP+-10G-LR" as const },
+      cable("r2r3", port(r2.id, "eth1"), port(r3.id, "eth1")),
     ])
       this.g.dcAct(a);
-    this.g.writeFile("r3", "/etc/systemd/network/05-lo.network", net("lo", "203.0.113.3/32", "2001:db8:100::3/128"));
-    this.g.writeFile("r3", "/etc/systemd/network/10-eth1.network", net("eth1", "10.0.23.1/31", "fd00:23::1/127"));
-    this.g.writeFile("r2", "/etc/systemd/network/10-eth1.network", net("eth1", "10.0.23.0/31", "fd00:23::0/127"));
+    this.g.writeFile(r3.id, "/etc/systemd/network/05-lo.network", net("lo", `${lo.v4}/32`, `${lo.v6}/128`));
+    this.g.writeFile(r3.id, "/etc/systemd/network/10-eth1.network", net("eth1", "10.0.23.1/31", "fd00:23::1/127"));
+    this.g.writeFile(r2.id, "/etc/systemd/network/10-eth1.network", net("eth1", "10.0.23.0/31", "fd00:23::0/127"));
     this.r3 = "racked";
   }
 
@@ -217,11 +228,11 @@ export class Player {
           continue;
         }
         this.at.set(c.id, { router: slot.router, iface: slot.iface });
-        this.g.dcAct({ kind: "crossConnect", xc: `xc-cust-${c.id}`, panelPort: { panel: slot.router.panel, port: slot.panelPort } });
+        this.g.dcAct({ kind: "crossConnect", xc: xcIdOf(this.names, c), panelPort: { panel: slot.router.panel, port: slot.panelPort } });
       } else if (c.stage === "xcOrdered" && this.at.has(c.id) && !this.cabled.has(c.id)) {
         const v = this.g.dcView();
-        const landed = v.dc.crossConnects.find((x) => x.id === `xc-cust-${c.id}`)?.panelPort;
-        const pending = v.tickets.some((t) => !t.done && t.action.kind === "crossConnect" && t.action.xc === `xc-cust-${c.id}`);
+        const landed = v.dc.crossConnects.find((x) => x.id === xcIdOf(this.names, c))?.panelPort;
+        const pending = v.tickets.some((t) => !t.done && t.action.kind === "crossConnect" && t.action.xc === xcIdOf(this.names, c));
         const parts = v.dc.inventory.some((l) => l.item.kind === "optic" && l.qty > 0) && v.dc.inventory.some((l) => l.item.kind === "cable" && l.qty > 0);
         if (!landed || pending || !parts) continue;
         const { router, iface } = this.at.get(c.id)!;
@@ -244,7 +255,7 @@ export class Player {
     const routers = this.routers();
     for (const r of routers) {
       const mine = cs.filter((c) => this.at.get(c.id)!.router === r);
-      const files: Record<string, string> = { "/etc/bird/bird.conf": birdConf(r, routers, all, mine.map(n)) };
+      const files: Record<string, string> = { "/etc/bird/bird.conf": birdConf(this.names, r, routers, all, mine.map(n)) };
       for (const c of mine) files[`/etc/systemd/network/40-${this.at.get(c.id)!.iface}.network`] = customerNetwork(n(c), this.at.get(c.id)!.iface);
       apply(this.g, r.id, files);
     }

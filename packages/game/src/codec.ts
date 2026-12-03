@@ -36,8 +36,9 @@ export function decodeState(data: string): GameState {
     throw new TextError(tx("error.save.incomplete"));
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new TextError(tx("error.save.incomplete"));
-  if (!isObject(s.okr) || !isObject(s.guided)) throw new TextError(tx("error.save.incomplete"));
+  if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names)) throw new TextError(tx("error.save.incomplete"));
   const problem =
+    namesProblem(s.names) ??
     worldProblem(s.world) ??
     (s.mail.every(isMail) ? null : "a mail message is malformed") ??
     (s.ledger.every((e: unknown) => isObject(e) && typeof e.day === "number" && isText(e.label) && typeof e.amount === "number") ? null : "a ledger entry is malformed") ??
@@ -61,6 +62,40 @@ export function decodeState(data: string): GameState {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+const isAsn = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0 && v < 2 ** 32;
+const isPrefixText = (v: unknown): boolean => typeof v === "string" && parsePrefix(v) !== null;
+const isIpText = (v: unknown): boolean => typeof v === "string" && parseIp(v) !== null;
+
+const UPSTREAM_STRINGS = ["id", "remote", "name", "short", "domain", "hostname", "remoteHostname", "xc", "playerIface"] as const;
+const UPSTREAM_PREFIXES = ["link4", "link6", "core4", "core6", "specific4", "specific6"] as const;
+
+function isUpstream(u: unknown, label: "A" | "B"): boolean {
+  if (!isObject(u) || u.label !== label || !UPSTREAM_STRINGS.every((k) => typeof u[k] === "string" && u[k] !== "")) return false;
+  if (!["open", "selective", "restrictive"].includes(u.policy as string) || !isAsn(u.asn) || typeof u.linkLatencyUs !== "number") return false;
+  if (!UPSTREAM_PREFIXES.every((k) => isPrefixText(u[k])) || !isIpText(u.target4) || !isIpText(u.target6)) return false;
+  return Array.isArray(u.synthetic) && u.synthetic.every((h: unknown) => Array.isArray(h) && h.length === 2 && isIpText(h[0]) && isIpText(h[1]));
+}
+
+/** M5: the seeded world names every identifier and check derives from. */
+function namesProblem(n: Record<string, unknown>): string | null {
+  if (!["domain", "city", "site", "siteCode"].every((k) => typeof n[k] === "string" && n[k] !== "")) return "the world names are malformed";
+  const dc = n.dc;
+  if (!isObject(dc) || !["name", "operator", "domain"].every((k) => typeof dc[k] === "string")) return "the datacenter name is malformed";
+  const ix = n.ix;
+  if (!isObject(ix) || !["name", "short", "domain"].every((k) => typeof ix[k] === "string") || !isPrefixText(ix.lan4) || !isPrefixText(ix.lan6) || !isAsn(ix.rsAsn)) return "the IX names are malformed";
+  const member = (m: unknown) => isObject(m) && typeof m.name === "string" && isAsn(m.asn);
+  if (!Array.isArray(ix.members) || !ix.members.every((m: unknown) => member(m) && isObject(m) && ["open", "selective", "restrictive"].includes(m.policy as string) && typeof m.routeServer === "boolean")) return "an IX member is malformed";
+  if (!Array.isArray(ix.joiners) || ix.joiners.length === 0 || !ix.joiners.every(member)) return "an IX member is malformed";
+  const rir = n.rir;
+  if (!isObject(rir) || !["name", "short", "domain"].every((k) => typeof rir[k] === "string")) return "the RIR name is malformed";
+  if (!isAsn(n.asn) || !isPrefixText(n.prefix4) || !isPrefixText(n.prefix6) || !isIpText(n.probe4)) return "the player's resources are malformed";
+  if (!isStrings(n.routers) || n.routers.length < 3 || !isStrings(n.racks) || n.racks.length < 2 || !isStrings(n.panels) || n.panels.length !== n.racks.length) return "the story identifiers are malformed";
+  if (!Array.isArray(n.upstreams) || n.upstreams.length !== 2 || !isUpstream(n.upstreams[0], "A") || !isUpstream(n.upstreams[1], "B")) return "an upstream is malformed";
+  if (!Array.isArray(n.customers) || n.customers.length === 0 || !n.customers.every((c: unknown) => isObject(c) && isAsn(c.asn) && isPrefixText(c.prefix4) && isPrefixText(c.prefix6))) return "a customer block is malformed";
+  const rec = n.recurring;
+  if (!isObject(rec) || typeof rec.hosting !== "string" || typeof rec.eyeball !== "string") return "the recurring customers are malformed";
+  return Number.isInteger(n.xcBase) && Number.isInteger(n.rhBase) ? null : "the order numbering is malformed";
+}
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
 const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract" };

@@ -1,5 +1,6 @@
 import { tx } from "@bgp-tycoon/i18n";
 import type { Af } from "@bgp-tycoon/net";
+import { byCast } from "../cast.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import { regenerateFilters } from "./filters.ts";
@@ -7,8 +8,6 @@ import { addRoa, addRoute, apply, removeRoa, removeRoute, reply, rirMorning, set
 
 export * from "./registry.ts";
 export { irrImportPolicy, regenerateFilters } from "./filters.ts";
-
-const RIR = tx("sender.rir");
 
 /** What the RIR portal can do. Every change to IRR or ROA data regenerates the AI filters. */
 export type RegistryAction =
@@ -57,16 +56,14 @@ export function registryMorning(state: GameState): void {
     if (e.kind === "approved") {
       send(state, {
         thread: `rir-${app.id}`,
-        from: RIR,
         subject: tx("mail.rir.approved.subject", { app: app.id, af: app.af, prefix: app.prefix ?? "" }),
-        body: tx("mail.rir.approved.body", { app: app.id, prefix: app.prefix ?? "", asn: state.registry.asn, route: app.af === 6 ? "route6" : "route" }),
+        ...byCast(state, "hostmaster", tx("mail.rir.approved.body", { app: app.id, prefix: app.prefix ?? "", asn: state.registry.asn, route: app.af === 6 ? "route6" : "route" })),
       });
     } else {
       send(state, {
         thread: `rir-${app.id}`,
-        from: RIR,
         subject: tx("mail.rir.info.subject", { app: app.id }),
-        body: tx("mail.rir.info.body", { app: app.id, af: app.af, len: app.len, block: app.af === 4 ? 24 : 48 }),
+        ...byCast(state, "hostmaster", tx("mail.rir.info.body", { app: app.id, af: app.af, len: app.len, block: app.af === 4 ? 24 : 48 })),
       });
     }
   }

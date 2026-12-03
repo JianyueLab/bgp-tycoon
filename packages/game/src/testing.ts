@@ -1,86 +1,61 @@
-/** Player configs for scripted scenario tests: what a player writes in the editor. */
+/** Player configs for scripted scenario tests: what a player writes in the editor, for the world's names. */
+import { protoOf } from "./hints.ts";
+import { loopback, playerAddrs } from "./world.ts";
+import type { UpstreamSpec, WorldNames } from "./world/names.ts";
 
-export const LO_NETWORK = `[Match]
-Name=lo
-
-[Network]
-Address=203.0.113.1/32
-Address=2001:db8:100::1/128
-`;
-
-export const ETH1_NETWORK = `[Match]
-Name=eth1
+const network = (iface: string, v4: string, v6: string) => `[Match]
+Name=${iface}
 
 [Network]
-Address=198.51.100.1/31
-Address=2001:db8:ffff::1/127
+Address=${v4}
+Address=${v6}
 `;
 
-export const ETH2_NETWORK = `[Match]
-Name=eth2
-
-[Network]
-Address=198.51.100.3/31
-Address=2001:db8:ffff::3/127
-`;
-
-const BASE = `router id 203.0.113.1;
+/** The story configs of world `n`: networkd files and bird.conf for the first router. */
+export function playerConfigs(n: WorldNames) {
+  const [a, b] = n.upstreams as [UpstreamSpec, UpstreamSpec];
+  const lo = loopback(n, 1);
+  const pa = playerAddrs(a);
+  const pb = playerAddrs(b);
+  const base = `router id ${lo.v4};
 
 protocol device {}
-protocol static { ipv4; route 203.0.113.0/24 blackhole; }
-protocol static static6 { ipv6; route 2001:db8:100::/48 blackhole; }
+protocol static { ipv4; route ${n.prefix4} blackhole; }
+protocol static static6 { ipv6; route ${n.prefix6} blackhole; }
 
 filter announce { if source = RTS_STATIC then accept; reject; }
 `;
-
-/** Step 2: upstream A in both families. `peerAs` and `exportFilter` let tests break it. */
-export function birdA(opts: { peerAs?: number; exportFilter?: string; v6?: boolean } = {}): string {
-  const exp = opts.exportFilter ?? "filter announce";
-  return `${BASE}
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as ${opts.peerAs ?? 64600};
-  ipv4 { import all; export ${exp}; };
-}
-${
-  opts.v6 === false
-    ? ""
-    : `
-protocol bgp upstream_a6 {
-  local as 64512;
-  neighbor 2001:db8:ffff:: as ${opts.peerAs ?? 64600};
-  ipv6 { import all; export ${exp}; };
-}
-`
-}`;
-}
-
-/** Step 4: upstream B added; `prefB` is local-pref for B's routes (A keeps the default 100), `null` for no filter. */
-export function birdAB(prefB: number | null, prefA: number | null = null): string {
-  const imp = (pref: number | null) => (pref === null ? "import all" : `import filter { bgp_local_pref = ${pref}; accept; }`);
-  return `${BASE}
-protocol bgp upstream_a {
-  local as 64512;
-  neighbor 198.51.100.0 as 64600;
-  ipv4 { ${imp(prefA)}; export filter announce; };
-}
-
-protocol bgp upstream_a6 {
-  local as 64512;
-  neighbor 2001:db8:ffff:: as 64600;
-  ipv6 { ${imp(prefA)}; export filter announce; };
-}
-
-protocol bgp upstream_b {
-  local as 64512;
-  neighbor 198.51.100.2 as 64700;
-  ipv4 { ${imp(prefB)}; export filter announce; };
-}
-
-protocol bgp upstream_b6 {
-  local as 64512;
-  neighbor 2001:db8:ffff::2 as 64700;
-  ipv6 { ${imp(prefB)}; export filter announce; };
+  const session = (u: UpstreamSpec, af: 4 | 6, imp: string, exp: string, peerAs = u.asn) => {
+    const p = playerAddrs(u);
+    return `
+protocol bgp ${protoOf(u)}${af === 6 ? "6" : ""} {
+  local as ${n.asn};
+  neighbor ${af === 4 ? p.peer4 : p.peer6} as ${peerAs};
+  ipv${af} { ${imp}; export ${exp}; };
 }
 `;
+  };
+  const imp = (pref: number | null) => (pref === null ? "import all" : `import filter { bgp_local_pref = ${pref}; accept; }`);
+  return {
+    a,
+    b,
+    /** Device id of the first and second story router. */
+    r1: n.routers[0]!,
+    r2: n.routers[1]!,
+    LO_NETWORK: network("lo", `${lo.v4}/32`, `${lo.v6}/128`),
+    /** bird.conf without sessions: router id, statics, announce filter. */
+    base,
+    ETH1_NETWORK: network(a.playerIface, `${pa.v4}/31`, `${pa.v6}/127`),
+    ETH2_NETWORK: network(b.playerIface, `${pb.v4}/31`, `${pb.v6}/127`),
+    /** Step 2: the first upstream in both families. `peerAs` and `exportFilter` let tests break it. */
+    birdA(opts: { peerAs?: number; exportFilter?: string; v6?: boolean } = {}): string {
+      const exp = opts.exportFilter ?? "filter announce";
+      return base + session(a, 4, "import all", exp, opts.peerAs) + (opts.v6 === false ? "" : session(a, 6, "import all", exp, opts.peerAs));
+    },
+    /** Step 4: the second upstream added; `prefB` is local-pref for its routes (the first keeps 100), `null` for no filter. */
+    birdAB(prefB: number | null, prefA: number | null = null): string {
+      const exp = "filter announce";
+      return base + session(a, 4, imp(prefA), exp) + session(a, 6, imp(prefA), exp) + session(b, 4, imp(prefB), exp) + session(b, 6, imp(prefB), exp);
+    },
+  };
 }

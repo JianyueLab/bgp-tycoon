@@ -8,9 +8,13 @@ import type { FinanceState } from "./finance/index.ts";
 import type { BusinessState } from "./business/types.ts";
 import type { OkrState } from "./okr/types.ts";
 import type { GuidedState } from "./hints.ts";
+import type { WorldNames } from "./world/names.ts";
 
-/** Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`). */
-export const STATE_VERSION = 5;
+/**
+ * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
+ * 6: seeded world names (`names`), real-style identifiers, the cast.
+ */
+export const STATE_VERSION = 6;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
@@ -78,8 +82,8 @@ export interface LedgerEntry {
 
 /**
  * The story (M1 plan decision 11, M2 plan decision 7). `step` is the objective in progress:
- * 2 session with upstream A, 3 traceroute, 4 second upstream preferred by local-pref,
- * 5 M1 done (M2 starts next morning), 6 rack r2, 7 OSPF and iBGP, 8 upstream B moved to r2,
+ * 2 session with the first upstream, 3 traceroute, 4 second upstream preferred by local-pref,
+ * 5 M1 done (M2 starts next morning), 6 rack the second router, 7 OSPF and iBGP, 8 second upstream moved to it,
  * 9 waiting for the A-feed maintenance, 10 done.
  */
 export interface Scenario {
@@ -94,6 +98,8 @@ export interface Scenario {
 export interface GameState {
   version: number;
   seed: number;
+  /** M5: the seeded city, datacenter, IX, upstreams, the player's resources and story identifiers. */
+  names: WorldNames;
   company: string;
   day: number;
   /** Dollars. */

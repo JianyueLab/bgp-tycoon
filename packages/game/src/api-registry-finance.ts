@@ -4,7 +4,8 @@ import type { Af } from "@bgp-tycoon/net";
 import { TRANSIT, type Quote } from "./finance/index.ts";
 import { MIN_JUSTIFICATION, registryAct, RIR_LENS, RIR_POOLS, rov, type Allocation, type Application, type AsSet, type Holder, type RegistryAction, type Roa, type RouteObject, type RovStatus } from "./registry/index.ts";
 import type { GameState } from "./state.ts";
-import { isCabled, UPSTREAMS } from "./world.ts";
+import { isCabled } from "./world.ts";
+import type { UpstreamSpec, WorldNames } from "./world/names.ts";
 
 /** A ROA with who maintains it as people read it: `you` or the customer's name. */
 export interface RoaView extends Roa {
@@ -86,48 +87,43 @@ export interface RegistryFinanceApi {
   ixView(): IxView;
 }
 
-const IX_SITE = "my.city1-ix.net";
+/** IX port prices. */
+const IX_PORTS = [
+  { speed: "10G", monthly: 400, setup: 500 },
+  { speed: "100G", monthly: 1800, setup: 1000 },
+];
 
-/** City1-IX: route servers and the members other than the upstreams (which come from the world). */
-export const IX = {
-  name: "City1-IX",
-  peeringLan4: "185.0.10.0/24",
-  peeringLan6: "2001:7f8:a10::/64",
-  routeServers: [
-    { name: "rs1.city1-ix.net", asn: 65500, v4: "185.0.10.1", v6: "2001:7f8:a10::fffc:1" },
-    { name: "rs2.city1-ix.net", asn: 65500, v4: "185.0.10.2", v6: "2001:7f8:a10::fffc:2" },
-  ],
-  members: [
-    { name: "Metro Fibre", asn: 65010, policy: "open", routeServer: true },
-    { name: "CloudNorth", asn: 65020, policy: "open", routeServer: true },
-    { name: "City1 University", asn: 65030, policy: "selective", routeServer: true },
-    { name: "StreamBox CDN", asn: 65040, policy: "open", routeServer: false },
-  ] as const,
-  ports: [
-    { speed: "10G", monthly: 400, setup: 500 },
-    { speed: "100G", monthly: 1800, setup: 1000 },
-  ],
-};
-
-/** First ASN given to members that joined during the game (their peering request mails introduce them). */
-const NEW_MEMBER_ASN = 65100;
+/** The IX member portal's address. */
+export const ixSite = (n: WorldNames): string => `my.${n.ix.domain}`;
+/** Host `k` of the IX peering LAN in each family. */
+function lanHost(n: WorldNames, k: number): { v4: string; v6: string } {
+  const [a, b, c] = n.ix.lan4.split(".");
+  return { v4: `${a}.${b}.${c}.${k}`, v6: `${n.ix.lan6.replace(/\/64$/, "")}${k.toString(16)}:1` };
+}
 
 function ixView(s: GameState): IxView {
+  const n = s.names;
   // The generator's peering request mails: thread `ix-<day>`, subject `mail.peering.subject` with the member's name.
   const names: string[] = [];
+  const asnOf = (name: string) => n.ix.joiners.find((j) => j.name === name)?.asn ?? 0;
   const requests = s.mail.flatMap((m) => {
     const name = m.thread.startsWith("ix-") && m.subject.key === "mail.peering.subject" ? m.subject.params?.name : undefined;
     if (typeof name !== "string" || !name) return [];
     if (!names.includes(name)) names.push(name);
-    return [{ day: m.day, name, asn: NEW_MEMBER_ASN + names.indexOf(name) }];
+    return [{ day: m.day, name, asn: asnOf(name) }];
   });
-  const joined = names.map((name, i) => ({ name, asn: NEW_MEMBER_ASN + i, policy: "open" as const, routeServer: true }));
-  const upstreams = UPSTREAMS.map((u) => ({ name: `Upstream ${u.label}`, asn: u.asn, policy: u.label === "A" ? ("selective" as const) : ("restrictive" as const), routeServer: false }));
-  const members = [...upstreams, ...IX.members, ...joined].sort((a, b) => a.asn - b.asn).map((m, i) => ({ ...m, v4: `185.0.10.${10 + i}`, v6: `2001:7f8:a10::${(10 + i).toString(16)}:1` }));
-  return { name: IX.name, site: IX_SITE, peeringLan4: IX.peeringLan4, peeringLan6: IX.peeringLan6, routeServers: IX.routeServers.map((r) => ({ ...r })), members, ports: IX.ports.map((p) => ({ ...p })), member: false, requests };
+  const joined = names.map((name) => ({ name, asn: asnOf(name), policy: "open" as const, routeServer: true }));
+  const upstreams = n.upstreams.map((u) => ({ name: u.name, asn: u.asn, policy: u.policy, routeServer: false }));
+  const members = [...upstreams, ...n.ix.members, ...joined].sort((a, b) => a.asn - b.asn).map((m, i) => ({ ...m, ...lanHost(n, 10 + i) }));
+  const rs = (k: number) => {
+    const [a, b, c] = n.ix.lan4.split(".");
+    return { name: `rs${k}.${n.ix.domain}`, asn: n.ix.rsAsn, v4: `${a}.${b}.${c}.${k}`, v6: `${n.ix.lan6.replace(/\/64$/, "")}fffc:${k}` };
+  };
+  return { name: `${n.ix.name} (${n.ix.short})`, site: ixSite(n), peeringLan4: n.ix.lan4, peeringLan6: n.ix.lan6, routeServers: [rs(1), rs(2)], members, ports: IX_PORTS.map((p) => ({ ...p })), member: false, requests };
 }
 
-export const supplierSite = (label: "A" | "B"): string => `portal.upstream-${label.toLowerCase()}.net`;
+/** A transit supplier's portal address. */
+export const supplierSite = (u: UpstreamSpec): string => `portal.${u.domain}`;
 
 /**
  * `current` gives the loaded game; `changed` runs after IRR or ROA data changed the AI filters
@@ -175,7 +171,7 @@ export function registryFinanceApi(current: () => GameState, changed: () => void
     },
     asSetSet: (members) => act({ kind: "setAsSet", members }),
     suppliersView: () =>
-      UPSTREAMS.map((u) => ({ label: u.label, name: `Upstream ${u.label}`, asn: u.asn, site: supplierSite(u.label), quote: { ...TRANSIT[u.label] }, cabled: isCabled(current().world, u) })),
+      current().names.upstreams.map((u) => ({ label: u.label, name: u.name, asn: u.asn, site: supplierSite(u), quote: { ...TRANSIT[u.label] }, cabled: isCabled(current().world, u) })),
     ixView: () => ixView(current()),
   };
 }

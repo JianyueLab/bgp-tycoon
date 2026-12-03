@@ -8,6 +8,11 @@ import type { GameState } from "../state.ts";
 import { emptyOkr, GRADE_EFFECTS, gradeOf, okrMorning, okrView, quarterOf, quarterStart, QUARTER_DAYS, recordLevel3Hint } from "./index.ts";
 import { MILESTONES, progressText, snapshot, TEMPLATE_BY_ID, TEMPLATES } from "./templates.ts";
 import type { ServiceTicket } from "../business/types.ts";
+import { DEFAULT_COMPANY, newNames } from "../world/names.ts";
+
+/** World names of `newState(1)`. */
+const N1 = newNames(1, DEFAULT_COMPANY);
+const [R1, R2] = N1.routers as [string, string];
 
 const NO_NET = { sessions: [] } as unknown as NetState;
 const Q = { start: quarterStart(2), end: quarterStart(3) - 1 };
@@ -74,12 +79,12 @@ describe("templates", () => {
   test("both-upstreams needs both cabled and traffic on both in the latest sample", () => {
     const s = newState(1);
     expect(tpl("both-upstreams").applies(s)).toBe(false);
-    s.world.topology.links.push({ a: { dev: "r1", iface: "eth2" }, b: { dev: "upb", iface: "eth1" }, mbps: 10_000, latencyUs: 100, up: true });
-    s.world.topology.links.push({ a: { dev: "r1", iface: "eth1" }, b: { dev: "upa", iface: "eth1" }, mbps: 10_000, latencyUs: 100, up: true });
+    s.world.topology.links.push({ a: { dev: R1, iface: "eth2" }, b: { dev: N1.upstreams[1]!.id, iface: "eth1" }, mbps: 10_000, latencyUs: 100, up: true });
+    s.world.topology.links.push({ a: { dev: R1, iface: "eth1" }, b: { dev: N1.upstreams[0]!.id, iface: "eth1" }, mbps: 10_000, latencyUs: 100, up: true });
     expect(tpl("both-upstreams").applies(s)).toBe(true);
     const sample = (bMbps: number) => ({
       day: s.day, sessions: {}, feeds: {}, rx: {},
-      links: { "r1:eth1|upa:eth1": { ab: 100, ba: 50, capacity: 10_000 }, "r1:eth2|upb:eth1": { ab: bMbps, ba: 0, capacity: 10_000 } },
+      links: { [`${R1}:eth1|${N1.upstreams[0]!.id}:eth1`]: { ab: 100, ba: 50, capacity: 10_000 }, [`${R1}:eth2|${N1.upstreams[1]!.id}:eth1`]: { ab: bMbps, ba: 0, capacity: 10_000 } },
     });
     const r = measure(s, "both-upstreams", (x) => x.monitor.samples.push(sample(0)));
     expect(r.after).toEqual({ value: 1, goal: 2, done: false });
@@ -104,7 +109,7 @@ describe("templates", () => {
     expect(tpl("gross-margin").applies(s)).toBe(false);
     sign(s, true);
     s.day = Q.end + 1;
-    s.ledger.push({ day: Q.start, label: tx("ledger.invoice", { bill: "B-1", name: "Hostco", month: 4 }), amount: 10_000 }, { day: Q.start + 30, label: tx("ledger.bill", { bill: "B-2", name: "Upstream A", month: 5 }), amount: -8_000 });
+    s.ledger.push({ day: Q.start, label: tx("ledger.invoice", { bill: "B-1", name: "Hostco", month: 4 }), amount: 10_000 }, { day: Q.start + 30, label: tx("ledger.bill", { bill: "B-2", name: N1.upstreams[0]!.name, month: 5 }), amount: -8_000 });
     const r = measure(s, "gross-margin", () => {});
     expect(r.params.pct).toBe(15);
     expect(r.after).toEqual({ value: 20, goal: 15, done: true });
@@ -135,7 +140,7 @@ describe("templates", () => {
 
   test("dual-fed counts racked player devices on both feeds", () => {
     const s = newState(1);
-    const r1 = s.dc.devices.find((d) => d.id === "r1")!;
+    const r1 = s.dc.devices.find((d) => d.id === R1)!;
     r1.psus = ["A", null];
     const r = measure(s, "dual-fed", () => (r1.psus = ["A", "B"]));
     expect(r.before.done).toBe(false);
@@ -148,8 +153,8 @@ describe("templates", () => {
     expect(tpl("ix-peering").applies(s)).toBe(false);
     s.world.ai.push({ id: "rs1", role: "routeserver", config: s.world.ai[0]!.config });
     expect(tpl("ix-peering").applies(s)).toBe(true);
-    const up = { sessions: [{ dev: "r1", state: "Established", peerDev: "rs1" }] } as unknown as NetState;
-    const down = { sessions: [{ dev: "r1", state: "Active", peerDev: "rs1" }] } as unknown as NetState;
+    const up = { sessions: [{ dev: R1, state: "Established", peerDev: "rs1" }] } as unknown as NetState;
+    const down = { sessions: [{ dev: R1, state: "Active", peerDev: "rs1" }] } as unknown as NetState;
     const p = tpl("ix-peering").target(s);
     expect(tpl("ix-peering").progress({ s, net: down }, snapshot(s), p, Q).done).toBe(false);
     expect(tpl("ix-peering").progress({ s, net: up }, snapshot(s), p, Q)).toEqual({ value: 1, goal: 1, done: true });
@@ -195,7 +200,7 @@ describe("templates", () => {
     const s = newState(1);
     expect(tpl("more-routers").applies(s)).toBe(false);
     s.scenario.step = 10;
-    s.world.devices.push({ ...s.world.devices[0]!, id: "r2" });
+    s.world.devices.push({ ...s.world.devices[0]!, id: R2 });
     const r = measure(s, "more-routers", (x) => x.world.devices.push({ ...x.world.devices[0]!, id: "r3" }));
     expect(r.params.n).toBe(3);
     expect(r.before.done).toBe(false);
@@ -273,7 +278,7 @@ describe("quarters", () => {
     const s = newState(1);
     s.okr = emptyOkr(1);
     s.day = quarterStart(2);
-    const r1 = s.dc.devices.find((d) => d.id === "r1")!;
+    const r1 = s.dc.devices.find((d) => d.id === R1)!;
     r1.psus = ["A", null];
     s.okr.current = {
       quarter: 2, start: 85, end: 168, level3Hints: 0, snapshot: snapshot(s),

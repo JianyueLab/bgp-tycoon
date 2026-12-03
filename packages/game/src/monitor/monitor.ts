@@ -2,7 +2,7 @@
 import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { parseIp, routeFlows, type Flow, type NetState } from "@bgp-tycoon/net";
 import { OPTICS, portLinkState, type DcState, type PowerReport } from "../dc/index.ts";
-import { PLAYER, UPSTREAMS } from "../world.ts";
+import type { WorldNames } from "../world/names.ts";
 
 export const SAMPLE_DAYS = 90;
 /** Resolved alerts kept for the alert list. */
@@ -61,12 +61,12 @@ const SEVERITY: Record<AlertRule, Severity> = {
   "pdu-trip": "critical",
 };
 
-/** Daily demand: the remote Internet sends to the player's prefix, the player sends towards each remote. */
-export function demand(): Flow[] {
-  const to = parseIp(PLAYER.prefix4.replace("0/24", "1"))!;
-  return UPSTREAMS.flatMap((u) => [
+/** Daily demand: the remote Internet sends to the player's prefix, the first router sends towards each remote. */
+export function demand(n: WorldNames): Flow[] {
+  const to = parseIp(n.prefix4.replace("0/24", "1"))!;
+  return n.upstreams.flatMap((u) => [
     { src: u.remote, dst: to, mbps: 300 },
-    { src: PLAYER.id, dst: parseIp(u.target4)!, mbps: 80 },
+    { src: n.routers[0]!, dst: parseIp(u.target4)!, mbps: 80 },
   ]);
 }
 
@@ -77,12 +77,14 @@ export interface SampleInput {
   power: PowerReport;
   /** Player device ids. */
   devices: ReadonlySet<string>;
+  /** The world: the upstreams and the player's prefix carry the base demand. */
+  names: WorldNames;
   /** Demand beyond the upstreams' (customer traffic from the business layer). */
   flows?: Flow[];
 }
 
-export function takeSample({ day, net, dc, power, devices, flows = [] }: SampleInput): Sample {
-  const traffic = routeFlows(net, [...demand(), ...flows]);
+export function takeSample({ day, net, dc, power, devices, names, flows = [] }: SampleInput): Sample {
+  const traffic = routeFlows(net, [...demand(names), ...flows]);
   const links: Record<string, LinkSample> = {};
   net.l2.topology.links.forEach((l, i) => {
     if (!devices.has(l.a.dev) && !devices.has(l.b.dev)) return;

@@ -4,16 +4,20 @@ import { decodeState, encodeState } from "./codec.ts";
 import { COSTS, STARTING_CASH } from "./day.ts";
 import { STATE_VERSION } from "./state.ts";
 import { createGame, newState, type GameEngine } from "./engine.ts";
-import { birdA, birdAB, ETH1_NETWORK, ETH2_NETWORK, LO_NETWORK } from "./testing.ts";
-import { AGGREGATES, isCabled, UPSTREAM_A, UPSTREAM_B } from "./world.ts";
+import { kit, namesOf } from "./playkit.ts";
+import { AGGREGATES, isCabled, playerAddrs } from "./world.ts";
+import { DEFAULT_COMPANY, type UpstreamSpec } from "./world/names.ts";
 
-const sh = (g: GameEngine, line: string) => g.shell("r1", "t1", line);
+/** The first story router of the loaded game. */
+const r1 = (g: GameEngine) => namesOf(g).routers[0]!;
+const ups = (g: GameEngine) => namesOf(g).upstreams as [UpstreamSpec, UpstreamSpec];
+const sh = (g: GameEngine, line: string) => g.shell(r1(g), "t1", line);
 const step = (g: GameEngine) => (decodeState(g.save()).scenario.step);
 const subjects = (g: GameEngine) => g.view().mail.map((m) => english(m.subject));
 
 /** Writes files through the editor path and applies them from the shell. */
 function apply(g: GameEngine, files: Record<string, string>): void {
-  for (const [path, text] of Object.entries(files)) g.writeFile("r1", path, text);
+  for (const [path, text] of Object.entries(files)) g.writeFile(r1(g), path, text);
   for (const cmd of ["networkctl reload", "birdc configure"]) {
     const out = sh(g, cmd).output;
     if (/error|not reloaded/i.test(out)) throw new Error(`${cmd}: ${out}`);
@@ -23,47 +27,53 @@ function apply(g: GameEngine, files: Record<string, string>): void {
 function stepTwoDone(): GameEngine {
   const g = createGame();
   g.newGame(7);
-  apply(g, { "/etc/systemd/network/05-lo.network": LO_NETWORK, "/etc/systemd/network/10-eth1.network": ETH1_NETWORK, "/etc/bird/bird.conf": birdA() });
+  const k = kit(g);
+  apply(g, { "/etc/systemd/network/05-lo.network": k.LO_NETWORK, "/etc/systemd/network/10-eth1.network": k.ETH1_NETWORK, "/etc/bird/bird.conf": k.birdA() });
   return g;
 }
 
 describe("new game", () => {
-  test("same seed, same world; another seed may rename the company", () => {
+  test("same seed, same world; another seed may be another city; the company is the player's", () => {
     expect(encodeState(newState(42))).toBe(encodeState(newState(42)));
-    const names = new Set(Array.from({ length: 20 }, (_, i) => newState(i).company));
-    expect(names.size).toBeGreaterThan(1);
+    const cities = new Set(Array.from({ length: 20 }, (_, i) => newState(i).names.city));
+    expect(cities.size).toBeGreaterThan(1);
+    expect(newState(1).company).toBe(DEFAULT_COMPANY);
+    expect(newState(1, "  Kestrel   Fibre ").company).toBe("Kestrel Fibre");
   });
 
-  test("day 1: r1.city1, welcome and upstream A mail, A cabled on eth1, B not cabled, remote Internet behind each upstream", () => {
+  test("day 1: the first router, welcome and first upstream mail, it is cabled on eth1, the second is not, remote Internet behind each upstream", () => {
     const s = newState(1);
+    const n = s.names;
+    const [a, b] = n.upstreams as [UpstreamSpec, UpstreamSpec];
+    const r = n.routers[0]!;
     expect(s.day).toBe(1);
     expect(s.cash).toBe(STARTING_CASH);
-    expect(s.world.devices.map((d) => [d.id, d.hostname, d.persona, d.applied])).toEqual([["r1", "r1.city1", "linux-bird", null]]);
+    expect(s.world.devices.map((d) => [d.id, d.hostname, d.persona, d.applied])).toEqual([[r, `${r}.${n.domain}`, "linux-bird", null]]);
     expect(s.mail.map((m) => [m.thread, m.read])).toEqual([
       ["welcome", false],
-      ["upstream-a", false],
+      [`upstream-${a.id}`, false],
     ]);
-    expect(english(s.mail[1]!.body)).toContain("198.51.100.0/31");
-    expect(english(s.mail[1]!.body)).toContain("2001:db8:ffff::1");
-    expect(english(s.mail[1]!.body)).toContain("AS64600");
-    expect(s.world.topology.links.filter((l) => l.a.dev === "r1").map((l) => [l.a.iface, l.b.dev])).toEqual([["eth1", "upa"]]);
-    expect(isCabled(s.world, UPSTREAM_A)).toBe(true);
-    expect(isCabled(s.world, UPSTREAM_B)).toBe(false);
+    expect(english(s.mail[1]!.body)).toContain(a.link4);
+    expect(english(s.mail[1]!.body)).toContain(playerAddrs(a).v6);
+    expect(english(s.mail[1]!.body)).toContain(`AS${a.asn}`);
+    expect(s.world.topology.links.filter((l) => l.a.dev === r).map((l) => [l.a.iface, l.b.dev])).toEqual([[a.playerIface, a.id]]);
+    expect(isCabled(s.world, a)).toBe(true);
+    expect(isCabled(s.world, b)).toBe(false);
     expect(s.world.ai.map((d) => [d.id, d.role])).toEqual([
-      ["upa", "upstream"],
-      ["rema", "remote"],
-      ["upb", "upstream"],
-      ["remb", "remote"],
+      [a.id, "upstream"],
+      [a.remote, "remote"],
+      [b.id, "upstream"],
+      [b.remote, "remote"],
     ]);
     // each remote originates the aggregates plus prefixes only it announces
-    for (const id of ["rema", "remb"]) expect(s.world.ai.find((d) => d.id === id)!.config.originate).toHaveLength(AGGREGATES.length + 2);
+    for (const id of [a.remote, b.remote]) expect(s.world.ai.find((d) => d.id === id)!.config.originate).toHaveLength(AGGREGATES.length + 2);
     expect(s.scenario.step).toBe(2);
   });
 
   test("view lists the player's devices, mail and unread count", () => {
     const g = createGame();
     const v = g.newGame(3);
-    expect(v).toMatchObject({ day: 1, cash: STARTING_CASH, alert: false, unreadMail: 2, devices: [{ id: "r1", hostname: "r1.city1" }] });
+    expect(v).toMatchObject({ day: 1, cash: STARTING_CASH, alert: false, unreadMail: 2, devices: [{ id: r1(g), hostname: `${r1(g)}.${namesOf(g).domain}` }] });
     g.readMail(v.mail[0]!.id);
     expect(g.view().unreadMail).toBe(1);
   });
@@ -77,13 +87,14 @@ describe("shell, files and completion", () => {
   test("empty line opens a session and returns the prompt; vi opens the editor with the device id", () => {
     const g = createGame();
     g.newGame(1);
-    expect(sh(g, "")).toEqual({ output: "", effects: [], prompt: "root@r1:~# " });
-    expect(sh(g, "cd /etc/bird").prompt).toBe("root@r1:/etc/bird# ");
-    expect(sh(g, "vi bird.conf").effects).toEqual([{ kind: "openEditor", devId: "r1", path: "/etc/bird/bird.conf", readOnly: false }]);
-    expect(sh(g, "vi /var/log/bird.log").effects).toEqual([{ kind: "openEditor", devId: "r1", path: "/var/log/bird.log", readOnly: true }]);
+    expect(sh(g, "")).toEqual({ output: "", effects: [], prompt: `root@${r1(g).split(".")[0]}:~# ` });
+    expect(sh(g, "cd /etc/bird").prompt).toBe(`root@${r1(g).split(".")[0]}:/etc/bird# `);
+    expect(sh(g, "vi bird.conf").effects).toEqual([{ kind: "openEditor", devId: r1(g), path: "/etc/bird/bird.conf", readOnly: false }]);
+    expect(sh(g, "vi /var/log/bird.log").effects).toEqual([{ kind: "openEditor", devId: r1(g), path: "/var/log/bird.log", readOnly: true }]);
     // sessions are independent
-    expect(g.shell("r1", "t2", "pwd").output).toBe("/root");
-    expect(() => g.shell("upa", "t1", "pwd")).toThrow("no device upa");
+    expect(g.shell(r1(g), "t2", "pwd").output).toBe("/root");
+    const a = ups(g)[0];
+    expect(() => g.shell(a.id, "t1", "pwd")).toThrow(`no device ${a.id}`);
   });
 
   test("exit ends the session", () => {
@@ -120,23 +131,23 @@ describe("shell, files and completion", () => {
   test("readFile and writeFile; read-only paths are refused", () => {
     const g = createGame();
     g.newGame(1);
-    expect(g.readFile("r1", "/etc/hostname")).toBe("r1.city1\n");
-    expect(g.readFile("r1", "/etc/nope")).toBeNull();
-    g.writeFile("r1", "/etc/systemd/network/10-eth1.network", ETH1_NETWORK);
+    expect(g.readFile(r1(g), "/etc/hostname")).toBe(`${r1(g)}.${namesOf(g).domain}\n`);
+    expect(g.readFile(r1(g), "/etc/nope")).toBeNull();
+    g.writeFile(r1(g), "/etc/systemd/network/10-eth1.network", kit(g).ETH1_NETWORK);
     expect(sh(g, "ls /etc/systemd/network").output).toBe("10-eth1.network");
-    expect(() => g.writeFile("r1", "/var/log/bird.log", "x")).toThrow("read-only");
-    expect(() => g.writeFile("r1", "/nope/file", "x")).toThrow("read-only");
+    expect(() => g.writeFile(r1(g), "/var/log/bird.log", "x")).toThrow("read-only");
+    expect(() => g.writeFile(r1(g), "/nope/file", "x")).toThrow("read-only");
   });
 
   test("completion: commands, then paths relative to the session's directory", () => {
     const g = createGame();
     g.newGame(1);
-    expect(g.complete("r1", "t1", "bi")).toEqual(["birdc"]);
-    expect(g.complete("r1", "t1", "cat /etc/b")).toEqual(["/etc/bird/"]);
-    expect(g.complete("r1", "t1", "cat /etc/bird/")).toEqual(["/etc/bird/bird.conf"]);
+    expect(g.complete(r1(g), "t1", "bi")).toEqual(["birdc"]);
+    expect(g.complete(r1(g), "t1", "cat /etc/b")).toEqual(["/etc/bird/"]);
+    expect(g.complete(r1(g), "t1", "cat /etc/bird/")).toEqual(["/etc/bird/bird.conf"]);
     sh(g, "cd /etc");
-    expect(g.complete("r1", "t1", "vi ho")).toEqual(["hostname"]);
-    expect(g.complete("r1", "t1", "vi nowhere/x")).toEqual([]);
+    expect(g.complete(r1(g), "t1", "vi ho")).toEqual(["hostname"]);
+    expect(g.complete(r1(g), "t1", "vi nowhere/x")).toEqual([]);
   });
 });
 
@@ -145,51 +156,53 @@ describe("M1 story through the shell", () => {
     const g = stepTwoDone();
     expect(step(g)).toBe(3);
     expect(subjects(g).at(-1)).toBe("Re: Welcome — sessions are up");
-    expect(sh(g, "birdc show protocols").output).toMatch(/upstream_a6\s+BGP\s+---\s+up/);
+    expect(sh(g, "birdc show protocols").output).toMatch(new RegExp(`${ups(g)[0].id}6\\s+BGP\\s+---\\s+up`));
   });
 
   test("wrong configs keep step 2 open", () => {
-    const cases: Record<string, string>[] = [
+    const cases: ((k: ReturnType<typeof kit>) => Record<string, string>)[] = [
       // wrong peer AS
-      { "/etc/bird/bird.conf": birdA({ peerAs: 64601 }) },
+      (k) => ({ "/etc/bird/bird.conf": k.birdA({ peerAs: k.a.asn + 1 }) }),
       // RFC 8212: nothing exported
-      { "/etc/bird/bird.conf": birdA({ exportFilter: "none" }) },
+      (k) => ({ "/etc/bird/bird.conf": k.birdA({ exportFilter: "none" }) }),
       // IPv4 only
-      { "/etc/bird/bird.conf": birdA({ v6: false }) },
+      (k) => ({ "/etc/bird/bird.conf": k.birdA({ v6: false }) }),
     ];
     for (const files of cases) {
       const g = createGame();
       g.newGame(7);
-      apply(g, { "/etc/systemd/network/10-eth1.network": ETH1_NETWORK, ...files });
+      const k = kit(g);
+      apply(g, { "/etc/systemd/network/10-eth1.network": k.ETH1_NETWORK, ...files(k) });
       expect(step(g)).toBe(2);
       expect(g.view().mail).toHaveLength(2);
     }
     // the BGP config is fine but eth1 has no addresses yet
     const g = createGame();
     g.newGame(7);
-    g.writeFile("r1", "/etc/bird/bird.conf", birdA());
+    g.writeFile(r1(g), "/etc/bird/bird.conf", kit(g).birdA());
     expect(sh(g, "birdc configure").output).toContain("Reconfigured");
     expect(step(g)).toBe(2);
     expect(sh(g, "birdc show protocols").output).toContain("Socket: No route to host");
   });
 
-  test("step 3 → 4: only a traceroute from r1 that reaches 192.0.2.1", () => {
+  test("step 3 → 4: only a traceroute from the first router that reaches the first upstream's target", () => {
     const g = stepTwoDone();
+    const [a, b] = ups(g);
     sh(g, "traceroute 198.18.0.1");
-    sh(g, "ping 192.0.2.1");
+    sh(g, `ping ${a.target4}`);
     expect(step(g)).toBe(3);
-    const tr = sh(g, "traceroute 192.0.2.1").output.split("\n");
-    expect(tr).toHaveLength(5);
-    expect(tr.map((l) => l.split(/\s+/)[2])).toEqual(["192.0.2.1", "198.51.100.0", "100.64.10.1", "100.64.10.5", "192.0.2.1"]);
+    const tr = sh(g, `traceroute ${a.target4}`).output.split("\n");
+    expect(tr).toHaveLength(3 + a.synthetic.length);
+    expect(tr.map((l) => l.split(/\s+/)[2])).toEqual([a.target4, playerAddrs(a).peer4, ...a.synthetic.map(([ip]) => ip), a.target4]);
     expect(step(g)).toBe(4);
     expect(subjects(g).at(-1)).toBe("Re: Welcome — we are on the Internet");
     // B arrives the next morning
-    expect(isCabled(decodeState(g.save()).world, UPSTREAM_B)).toBe(false);
+    expect(isCabled(decodeState(g.save()).world, b)).toBe(false);
     g.endDay();
     const s = decodeState(g.save());
-    expect(isCabled(s.world, UPSTREAM_B)).toBe(true);
+    expect(isCabled(s.world, b)).toBe(true);
     expect(s.mail.slice(-2).map((m) => [m.day, m.thread])).toEqual([
-      [2, "upstream-b"],
+      [2, `upstream-${b.id}`],
       [2, "redundancy"],
     ]);
   });
@@ -197,34 +210,35 @@ describe("M1 story through the shell", () => {
   test("traceroute fails before the upstream announces anything back", () => {
     const g = createGame();
     g.newGame(7);
-    apply(g, { "/etc/systemd/network/10-eth1.network": ETH1_NETWORK });
-    expect(sh(g, "traceroute 192.0.2.1").output).toBe("connect: Network is unreachable");
+    apply(g, { "/etc/systemd/network/10-eth1.network": kit(g).ETH1_NETWORK });
+    expect(sh(g, `traceroute ${ups(g)[0].target4}`).output).toBe("connect: Network is unreachable");
   });
 
   test("step 4 → 5: both upstreams up and B preferred by local-pref; wrong configs keep it open", () => {
     const g = stepTwoDone();
-    sh(g, "traceroute 192.0.2.1");
+    const k = kit(g);
+    sh(g, `traceroute ${k.a.target4}`);
     g.endDay();
-    g.writeFile("r1", "/etc/systemd/network/20-eth2.network", ETH2_NETWORK);
+    g.writeFile(k.r1, "/etc/systemd/network/20-eth2.network", k.ETH2_NETWORK);
     sh(g, "networkctl reload");
     for (const [prefB, prefA] of [
       [null, null],
       [100, null],
       [200, 300],
     ] as const) {
-      g.writeFile("r1", "/etc/bird/bird.conf", birdAB(prefB, prefA));
+      g.writeFile(k.r1, "/etc/bird/bird.conf", k.birdAB(prefB, prefA));
       expect(sh(g, "birdc configure").output).toContain("Reconfigured");
       expect(step(g)).toBe(4);
     }
     // B up but A down
-    g.writeFile("r1", "/etc/bird/bird.conf", birdAB(200).replace("neighbor 198.51.100.0 as 64600", "neighbor 198.51.100.0 as 64601"));
+    g.writeFile(k.r1, "/etc/bird/bird.conf", k.birdAB(200).replace(`neighbor ${playerAddrs(k.a).peer4} as ${k.a.asn}`, `neighbor ${playerAddrs(k.a).peer4} as ${k.a.asn + 1}`));
     sh(g, "birdc configure");
     expect(step(g)).toBe(4);
-    g.writeFile("r1", "/etc/bird/bird.conf", birdAB(200));
+    g.writeFile(k.r1, "/etc/bird/bird.conf", k.birdAB(200));
     sh(g, "birdc configure");
     expect(step(g)).toBe(5);
-    expect(subjects(g).at(-1)).toBe("Re: Second upstream: prefer B");
-    expect(sh(g, "ip route show dev eth2").output).toContain("8.0.0.0/4 via 198.51.100.2 dev eth2 proto bird metric 32");
+    expect(subjects(g).at(-1)).toBe(`Re: Second upstream: prefer ${k.b.short}`);
+    expect(sh(g, "ip route show dev eth2").output).toContain(`8.0.0.0/4 via ${playerAddrs(k.b).peer4} dev ${k.b.playerIface} proto bird metric 32`);
   });
 });
 
@@ -233,13 +247,14 @@ describe("day loop", () => {
     const g = createGame();
     g.newGame(1);
     expect(g.endDay()).toMatchObject({ day: 2, cash: STARTING_CASH - COSTS.rack });
-    expect(decodeState(g.save()).ledger.slice(1)).toEqual([{ day: 1, label: tx("ledger.rackRent", { rack: "Rack 1" }), amount: -50 }]);
+    expect(decodeState(g.save()).ledger.slice(1)).toEqual([{ day: 1, label: tx("ledger.rackRent", { rack: namesOf(g).racks[0]! }), amount: -50 }]);
     const h = stepTwoDone();
-    sh(h, "traceroute 192.0.2.1");
+    const [a, b] = ups(h);
+    sh(h, `traceroute ${a.target4}`);
     h.endDay();
     expect(h.financeView().contracts.map((c) => [c.counterparty, c.live])).toEqual([
-      ["Upstream A", 1],
-      ["Upstream B", 2],
+      [a.name, 1],
+      [b.name, 2],
     ]);
     while (h.view().day < 28) h.endDay();
     const cash = h.view().cash;
@@ -249,8 +264,8 @@ describe("day loop", () => {
     const f = h.financeView();
     // A carries about 300 Mbps in, within its commit (300 × $3.70); B carries nothing yet and bills 27 of 28 days of 300 × $5.10.
     expect(f.bills.map((b) => [b.counterparty, b.from, b.to, b.p95, b.total])).toEqual([
-      ["Upstream A", 1, 28, 300, 1110],
-      ["Upstream B", 2, 28, 0, 1475],
+      [a.name, 1, 28, 300, 1110],
+      [b.name, 2, 28, 0, 1475],
     ]);
     expect(h.view().cash).toBe(cash - COSTS.rack - transit);
     expect(f.pnl[0]).toEqual({ month: 1, revenue: 0, costs: 28 * COSTS.rack + transit, net: -(28 * COSTS.rack + transit) });
@@ -272,7 +287,7 @@ describe("day loop", () => {
   test("skipDays stops on new mail", () => {
     const g = stepTwoDone();
     expect(g.skipDays(5).day).toBe(6);
-    sh(g, "traceroute 192.0.2.1");
+    sh(g, `traceroute ${ups(g)[0].target4}`);
     expect(g.skipDays(5).day).toBe(7);
   });
 });
@@ -287,18 +302,18 @@ describe("saves", () => {
     expect(encodeState(s)).toBe(data);
     const h = createGame();
     expect(h.load(data)).toEqual(g.view());
-    expect(sh(h, "birdc show protocols").output).toMatch(/upstream_a\s+BGP\s+---\s+up/);
-    sh(h, "traceroute 192.0.2.1");
+    expect(sh(h, "birdc show protocols").output).toMatch(new RegExp(`${ups(h)[0].id}\\s+BGP\\s+---\\s+up`));
+    sh(h, `traceroute ${ups(h)[0].target4}`);
     expect(step(h)).toBe(4);
   });
 
   test("a file containing a $bigint-looking string survives", () => {
     const g = createGame();
     g.newGame(1);
-    g.writeFile("r1", "/root/notes.txt", '{"$bigint":"5"}');
+    g.writeFile(r1(g), "/root/notes.txt", '{"$bigint":"5"}');
     const h = createGame();
     h.load(g.save());
-    expect(h.readFile("r1", "/root/notes.txt")).toBe('{"$bigint":"5"}');
+    expect(h.readFile(r1(h), "/root/notes.txt")).toBe('{"$bigint":"5"}');
   });
 
   test("bad saves are refused", () => {
@@ -310,6 +325,7 @@ describe("saves", () => {
 
   test("damaged worlds are refused and a failed load keeps the current game", () => {
     const good = encodeState(newState(3));
+    const dev = newState(3).names.routers[0]!;
     const damage = (f: (s: Record<string, any>) => void): string => {
       const s = JSON.parse(good);
       f(s);
@@ -320,8 +336,8 @@ describe("saves", () => {
       ["a topology device is malformed", (s) => (s.world.topology.devices[0].ifaces = "eth1")],
       ["a topology link is malformed", (s) => delete s.world.topology.links[0].a],
       ["no player devices", (s) => (s.world.devices = [])],
-      ["device r1 has a malformed file system", (s) => (s.world.devices[0].fs["/etc/hostname"] = 7)],
-      ["device r1 has a malformed running config", (s) => (s.world.devices[0].applied = "up")],
+      [`device ${dev} has a malformed file system`, (s) => (s.world.devices[0].fs["/etc/hostname"] = 7)],
+      [`device ${dev} has a malformed running config`, (s) => (s.world.devices[0].applied = "up")],
       ["an AI device is malformed", (s) => (s.world.ai[0].config = null)],
       ["a mail message is malformed", (s) => (s.mail[0].read = "no")],
       ["the datacenter state is malformed", (s) => (s.dc.cables = null)],
@@ -330,8 +346,8 @@ describe("saves", () => {
       ["the scenario is malformed", (s) => (s.scenario.hit = null)],
       ["the scenario is malformed", (s) => (s.scenario.maintenanceDay = "soon")],
       ["a remote hands ticket is malformed", (s) => s.tickets.push({ id: "rh1", action: null, dueDay: 2, done: false, wrong: null })],
-      ["an order is malformed", (s) => s.orders.push({ id: "o1", dc: "city1", lines: [{ qty: 1 }], total: 1, dueDay: 4, delivered: false })],
-      ["a maintenance window is malformed", (s) => s.maintenance.push({ rack: "rack1", feed: "C", day: 5 })],
+      ["an order is malformed", (s) => s.orders.push({ id: "o1", dc: s.names.site, lines: [{ qty: 1 }], total: 1, dueDay: 4, delivered: false })],
+      ["a maintenance window is malformed", (s) => s.maintenance.push({ rack: s.names.racks[0]!, feed: "C", day: 5 })],
     ];
     const g = createGame();
     g.newGame(1);

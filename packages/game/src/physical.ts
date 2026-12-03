@@ -28,58 +28,54 @@ import { customerPort } from "./business/customers.ts";
 import { newVxState } from "@bgp-tycoon/persona";
 import { send } from "./mail.ts";
 import type { GameState, Order, OrderLine, PlayerDevice } from "./state.ts";
-import { BIRD_CONF_STUB, PLAYER, UPSTREAMS, type UpstreamSpec } from "./world.ts";
+import { fqdn, linuxDevice, playerOf } from "./world.ts";
+import { rhId, type UpstreamSpec, type WorldNames } from "./world/names.ts";
+import { byCast } from "./cast.ts";
 
-export const HOME_DC = "city1";
-const NOC_DC = tx("sender.dcNoc");
 const SUPPLIER = tx("sender.supplier");
 /** Working days from order to delivery at the datacenter. */
 export const DELIVERY_DAYS = 3;
 
 /** The cross-connect `to` name of an upstream and the provider port it lands on. */
 const providerOf = (u: UpstreamSpec) => `upstream:${u.label}`;
-const PROVIDER_ENDS: ReadonlyMap<string, { end: LinkEnd; u: UpstreamSpec }> = new Map(UPSTREAMS.map((u) => [providerOf(u), { end: { dev: u.id, iface: "eth1" }, u }]));
+const providerEnd = (s: GameState, to: string) => s.names.upstreams.find((u) => providerOf(u) === to);
 
-/** Day-1 DC: r1 in rack1 fed from A and B, LR optics in eth1/eth2, upstream A delivered on panel p1 port 1 and patched to eth1. */
-export function initialDc(): DcState {
+/** Day-1 DC: the first router in the first rack fed from A and B, LR optics in eth1/eth2, the first upstream delivered on the first panel's port 1 and patched to eth1. */
+export function initialDc(n: WorldNames): DcState {
   const pdus = () => ({ A: { maxW: PDU_MAX_W, tripped: false }, B: { maxW: PDU_MAX_W, tripped: false } });
+  const player = playerOf(n);
   return {
-    datacenters: [{ id: HOME_DC, name: "City1 Datacenter", remote: false }],
-    racks: [
-      { id: "rack1", dc: HOME_DC, name: "Rack 1", units: 42, pdus: pdus() },
-      { id: "rack2", dc: HOME_DC, name: "Rack 2", units: 42, pdus: pdus() },
-    ],
+    datacenters: [{ id: n.site, name: n.dc.name, remote: false }],
+    racks: n.racks.map((id) => ({ id, dc: n.site, name: id, units: 42, pdus: pdus() })),
     devices: [
       {
-        id: PLAYER.id,
+        id: player.id,
         model: "r-small",
-        rack: "rack1",
+        rack: n.racks[0]!,
         u: 20,
         psus: ["A", "B"],
-        ports: DEVICE_MODELS["r-small"].ports.map((p) => ({ name: p.name, optic: (PLAYER.ifaces as readonly string[]).includes(p.name) ? "SFP+-10G-LR" : null })),
+        ports: DEVICE_MODELS["r-small"].ports.map((p) => ({ name: p.name, optic: player.ifaces.includes(p.name) ? "SFP+-10G-LR" : null })),
       },
     ],
     inventory: [],
-    panels: [
-      { id: "p1", rack: "rack1", ports: 24 },
-      { id: "p2", rack: "rack2", ports: 24 },
-    ],
-    ...connectUpstreamParts(0),
+    panels: n.panels.map((id, i) => ({ id, rack: n.racks[i]!, ports: 24 })),
+    ...connectUpstreamParts(n, 0),
   };
 }
 
-/** Upstream `i`'s cross-connect on p1 port i+1, patched to the player's interface for it. */
-function connectUpstreamParts(i: number): Pick<DcState, "cables" | "crossConnects"> {
-  const u = UPSTREAMS[i]!;
+/** Upstream `i`'s cross-connect on the first panel's port i+1, patched to the player's interface for it. */
+function connectUpstreamParts(n: WorldNames, i: number): Pick<DcState, "cables" | "crossConnects"> {
+  const u = n.upstreams[i]!;
+  const panel = n.panels[0]!;
   return {
-    crossConnects: [{ id: `xc-${u.id}`, dc: HOME_DC, to: providerOf(u), panelPort: { panel: "p1", port: i + 1 } }],
-    cables: [{ id: `c-${u.id}`, a: { kind: "port", dev: PLAYER.id, port: u.playerIface }, b: { kind: "panel", panel: "p1", port: i + 1 }, fibre: "SMF", lengthM: 3 }],
+    crossConnects: [{ id: u.xc, dc: n.site, to: providerOf(u), panelPort: { panel, port: i + 1 } }],
+    cables: [{ id: `c-${u.id}`, a: { kind: "port", dev: playerOf(n).id, port: u.playerIface }, b: { kind: "panel", panel, port: i + 1 }, fibre: "SMF", lengthM: 3 }],
   };
 }
 
-/** The provider delivers and patches upstream `u` (M1's morning cabling of upstream B). */
-export function connectUpstream(dc: DcState, u: UpstreamSpec): DcState {
-  const parts = connectUpstreamParts(UPSTREAMS.indexOf(u));
+/** The provider delivers and patches upstream `u` (M1's morning cabling of the second upstream). */
+export function connectUpstream(n: WorldNames, dc: DcState, u: UpstreamSpec): DcState {
+  const parts = connectUpstreamParts(n, n.upstreams.indexOf(u));
   return { ...dc, crossConnects: [...dc.crossConnects, ...parts.crossConnects], cables: [...dc.cables, ...parts.cables] };
 }
 
@@ -95,8 +91,8 @@ interface ProviderPort {
  * (its contract's port speed); null for anything else.
  */
 function providerPort(s: GameState, to: string): ProviderPort | null {
-  const upstream = PROVIDER_ENDS.get(to);
-  if (upstream) return { end: upstream.end, mbps: 1000, latencyUs: upstream.u.linkLatencyUs };
+  const upstream = providerEnd(s, to);
+  if (upstream) return { end: { dev: upstream.id, iface: "eth1" }, mbps: 1000, latencyUs: upstream.linkLatencyUs };
   if (!to.startsWith("customer:")) return null;
   const c = s.business.customers.find((x) => `customer:${x.id}` === to);
   if (!c?.device || !s.world.topology.devices.some((d) => d.id === c.device)) return null;
@@ -142,24 +138,18 @@ export function settlePhysical(s: GameState): PowerReport {
 }
 
 /** A new player device; the model decides its personality (M4 plan decision 4). */
-function newPlayerDevice(id: string, model: ModelId): PlayerDevice {
-  const hostname = `${id}.${HOME_DC}`;
+function newPlayerDevice(s: GameState, id: string, model: ModelId): PlayerDevice {
+  const hostname = fqdn(s.names, id);
   if (DEVICE_MODELS[model].persona === "vendor-x") return { id, hostname, persona: "vendor-x", fs: {}, applied: null, vx: newVxState() };
-  return {
-    id,
-    hostname,
-    persona: "linux-bird",
-    fs: { "/etc/hostname": `${hostname}\n`, "/etc/bird/bird.conf": BIRD_CONF_STUB.replace(`${PLAYER.hostname}`, hostname), "/var/log/bird.log": "<INFO> Started\n" },
-    applied: null,
-  };
+  return linuxDevice(id, hostname);
 }
 
 /** A device racked for the first time becomes a player device and a net device. */
 function adoptDevices(s: GameState): void {
   for (const d of s.dc.devices) {
     if (d.rack === null || s.world.devices.some((x) => x.id === d.id)) continue;
-    s.world.devices.push(newPlayerDevice(d.id, d.model));
-    s.world.topology.devices.push({ id: d.id, asn: PLAYER.asn, ifaces: DEVICE_MODELS[d.model].ports.map((p) => p.name) });
+    s.world.devices.push(newPlayerDevice(s, d.id, d.model));
+    s.world.topology.devices.push({ id: d.id, asn: s.names.asn, ifaces: DEVICE_MODELS[d.model].ports.map((p) => p.name) });
   }
 }
 
@@ -175,7 +165,7 @@ export function dcAct(s: GameState, action: DcAction): DcActResult {
     // A cross-connect move depends on nothing still pending, so refuse an impossible one before charging for it.
     const check = action.kind === "crossConnect" ? applyAction(s.dc, action) : null;
     if (check && !check.ok) throw new TextError(check.error);
-    const t = openTicket(s.dc, `rh${s.tickets.length + 1}`, action, s.day, streamRand(s.rng.remoteHands));
+    const t = openTicket(s.dc, rhId(s.names, s.tickets.length + 1, s.day), action, s.day, streamRand(s.rng.remoteHands));
     s.tickets.push(t);
     book(s, tx("ledger.remoteHands", { ticket: t.id, dc: dc.name }), -REMOTE_HANDS_FEE_USD);
     return { kind: "ticket", id: t.id, dueDay: t.dueDay };
@@ -245,7 +235,7 @@ export function morningPhysical(s: GameState): void {
   adoptDevices(s);
   for (const c of r.completed) {
     const subject = tx(c.error ? "mail.rh.failedSubject" : "mail.rh.doneSubject", { ticket: c.ticket.id });
-    send(s, { thread: `rh-${c.ticket.id}`, from: NOC_DC, subject, body: tx(c.error ? "mail.rh.failedBody" : "mail.rh.doneBody", { ticket: c.ticket.id, action: describe(c.ticket.action), error: c.error ?? "" }) });
+    send(s, { thread: `rh-${c.ticket.id}`, subject, ...byCast(s, "dcDuty", tx(c.error ? "mail.rh.failedBody" : "mail.rh.doneBody", { ticket: c.ticket.id, action: describe(c.ticket.action), error: c.error ?? "" })) });
   }
 }
 

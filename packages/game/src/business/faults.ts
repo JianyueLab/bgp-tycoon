@@ -8,7 +8,6 @@ import { TextError, tx, type MessageKey, type Params, type Text } from "@bgp-tyc
 import { addWorkingDays, streamRand } from "../calendar.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
-import { UPSTREAM_A, UPSTREAM_B } from "../world.ts";
 import { customerOf } from "./customers.ts";
 import { customerFrom } from "./mails.ts";
 import { openTicket, resolveTicket, slaDue, ticketOf } from "./tickets.ts";
@@ -26,7 +25,7 @@ export interface FaultTemplate {
   priority: Priority;
   kinds: readonly CustomerKind[];
   /** Params of every text of the template for this customer. */
-  params: (c: Customer) => Params;
+  params: (c: Customer, s: GameState) => Params;
   options: readonly FaultOption[];
   /** Whether the symptom can happen to this customer now (default: always). */
   applies?: (s: GameState, c: Customer) => boolean;
@@ -43,14 +42,14 @@ export const FAULTS: Readonly<Record<string, FaultTemplate>> = {
     id: "remote-unreachable",
     priority: "normal",
     kinds: ["hosting", "eyeball", "enterprise"],
-    params: () => ({ target: UPSTREAM_B.target4, specific: UPSTREAM_B.specific4, label: UPSTREAM_B.label }),
+    params: (_, s) => ({ target: s.names.upstreams[1]!.target4, specific: s.names.upstreams[1]!.specific4, upstream: s.names.upstreams[1]!.name }),
     options: [right("upstream"), wrong("static", 2), wrong("filter")],
   },
   "new-prefix": { id: "new-prefix", priority: "normal", kinds: ["hosting", "enterprise"], params: (c) => ({ prefix4: c.prefix4 }), options: [right("irr"), wrong("open"), wrong("static", 2)] },
   "rpki-invalid": { id: "rpki-invalid", priority: "normal", kinds: ["hosting", "eyeball"], params: (c) => ({ prefix4: c.prefix4 }), options: [right("roa"), wrong("more", 2), wrong("ignore")] },
   flapping: { id: "flapping", priority: "high", kinds: ["hosting", "eyeball", "enterprise"], params: none, options: [right("optic"), wrong("timers", 1), wrong("reset")] },
   mtu: { id: "mtu", priority: "normal", kinds: ["hosting", "enterprise"], params: none, options: [right("mtu"), wrong("bandwidth", 2), wrong("dns")] },
-  latency: { id: "latency", priority: "low", kinds: ["eyeball", "enterprise"], params: () => ({ label: UPSTREAM_A.label }), options: [right("explain"), wrong("prepend", 1), wrong("credit")] },
+  latency: { id: "latency", priority: "low", kinds: ["eyeball", "enterprise"], params: (_, s) => ({ upstream: s.names.upstreams[0]!.name }), options: [right("explain"), wrong("prepend", 1), wrong("credit")] },
   ddos: { id: "ddos", priority: "high", kinds: ["hosting", "enterprise"], params: (c) => ({ addr: attacked(c) }), options: [right("blackhole"), wrong("shut", 2), wrong("upgrade", 1)] },
   invoice: {
     id: "invoice",
@@ -64,7 +63,7 @@ export const FAULTS: Readonly<Record<string, FaultTemplate>> = {
 };
 
 /** A template's text: `part` is `subject`, `symptom`, `fixed` or `<option>.label` / `<option>.hint`. */
-export const faultText = (f: FaultTemplate, c: Customer, part: string): Text => tx(`fault.${f.id}.${part}` as MessageKey, f.params(c));
+export const faultText = (s: GameState, f: FaultTemplate, c: Customer, part: string): Text => tx(`fault.${f.id}.${part}` as MessageKey, f.params(c, s));
 
 /** Monthly chance of a fault ticket per live customer, by kind. */
 export const FAULT_CHANCE: Record<CustomerKind, number> = { hosting: 0.5, eyeball: 0.6, enterprise: 0.4, "enterprise-vx": 0.4 };
@@ -85,8 +84,8 @@ function shuffled<T>(items: readonly T[], rand: () => number): T[] {
 export function openFault(s: GameState, c: Customer, templateId: string): ServiceTicket {
   const f = FAULTS[templateId];
   if (!f) throw new Error(`no fault template ${templateId}`);
-  const subject = faultText(f, c, "subject");
-  const symptom = faultText(f, c, "symptom");
+  const subject = faultText(s, f, c, "subject");
+  const symptom = faultText(s, f, c, "symptom");
   const t = openTicket(s, {
     type: "fault",
     priority: f.priority,
@@ -95,9 +94,9 @@ export function openFault(s: GameState, c: Customer, templateId: string): Servic
     customer: c,
     dueDay: slaDue(s, f.priority),
     template: f.id,
-    options: shuffled(f.options, streamRand(s.business.rng.faults)).map(({ id }) => ({ id, label: faultText(f, c, `${id}.label`), hint: faultText(f, c, `${id}.hint`) })),
+    options: shuffled(f.options, streamRand(s.business.rng.faults)).map(({ id }) => ({ id, label: faultText(s, f, c, `${id}.label`), hint: faultText(s, f, c, `${id}.hint`) })),
   });
-  send(s, { thread: thread(c), from: customerFrom(c), subject: tx("mail.fault.subject", { ticket: t.id, subject }), body: tx("mail.fault.body", { symptom, ticket: t.id, name: c.name }), action: { kind: "ticket", ticket: t.id } });
+  send(s, { thread: thread(c), from: customerFrom(s, c), subject: tx("mail.fault.subject", { ticket: t.id, subject }), body: tx("mail.fault.body", { symptom, ticket: t.id, name: c.name }), action: { kind: "ticket", ticket: t.id } });
   return t;
 }
 
@@ -119,11 +118,11 @@ export function ticketAction(s: GameState, ticketId: string, optionId: string): 
   if (o.tried) throw new TextError(tx("error.ticket.tried", { option: optionId }));
   o.tried = true;
   const c = customerOf(s, t.customer!);
-  const subject = faultText(template, c, "subject");
+  const subject = faultText(s, template, c, "subject");
   if (f.correct) {
-    const text = faultText(template, c, "fixed");
+    const text = faultText(s, template, c, "fixed");
     resolveTicket(s, t, tx("ticket.log.fixed", { option: o.label }));
-    send(s, { thread: thread(c), from: customerFrom(c), subject: tx("mail.fault.fixedSubject", { ticket: t.id, subject }), body: tx("mail.fault.fixedBody", { text, name: c.name }) });
+    send(s, { thread: thread(c), from: customerFrom(s, c), subject: tx("mail.fault.fixedSubject", { ticket: t.id, subject }), body: tx("mail.fault.fixedBody", { text, name: c.name }) });
     return { correct: true, text };
   }
   t.state = "waiting";
@@ -142,8 +141,8 @@ export function faultsMorning(s: GameState): void {
     const c = customerOf(s, t.customer!);
     send(s, {
       thread: thread(c),
-      from: customerFrom(c),
-      subject: tx("mail.fault.brokenSubject", { ticket: t.id, subject: faultText(FAULTS[t.template]!, c, "subject") }),
+      from: customerFrom(s, c),
+      subject: tx("mail.fault.brokenSubject", { ticket: t.id, subject: faultText(s, FAULTS[t.template]!, c, "subject") }),
       body: tx("mail.fault.brokenBody", { name: c.name }),
       action: { kind: "ticket", ticket: t.id },
     });

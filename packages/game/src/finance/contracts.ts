@@ -2,7 +2,7 @@
 import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { addWorkingDays, MONTH_DAYS } from "../calendar.ts";
 import type { GameState } from "../state.ts";
-import type { UpstreamSpec } from "../world.ts";
+import type { UpstreamSpec } from "../world/names.ts";
 
 export type Party = "customer" | "supplier";
 
@@ -129,7 +129,7 @@ export const TRANSIT: Record<UpstreamSpec["label"], Quote> = {
 
 /** Signs upstream `u`'s transit contract and starts billing: called when the upstream is cabled. */
 export function signTransit(s: GameState, u: UpstreamSpec): Contract {
-  const c = signContract(s, { party: "supplier", counterparty: `Upstream ${u.label}`, device: u.id, quote: TRANSIT[u.label] });
+  const c = signContract(s, { party: "supplier", counterparty: u.name, device: u.id, quote: TRANSIT[u.label] });
   startBilling(s, c.id);
   return c;
 }

@@ -8,17 +8,15 @@ import { parsePrefix, prefixEq, type NetState } from "@bgp-tycoon/net";
 import { addWorkingDays } from "../calendar.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
-import { UPSTREAM_A } from "../world.ts";
+import { byCast } from "../cast.ts";
 import { customerOf, refreshCustomer } from "./customers.ts";
 import { customerFrom } from "./mails.ts";
-import { FOREIGN, unfilteredFamilies } from "./provisioning.ts";
+import { foreign, unfilteredFamilies } from "./provisioning.ts";
 import { adjustReputation, openTicket, REPUTATION, resolveTicket, slaDue } from "./tickets.ts";
 import type { Customer } from "./types.ts";
 
 /** Working days until the customer notices and fixes its leak by itself. */
 export const LEAK_DAYS = 5;
-
-const NOC_A = tx("sender.upstreamNoc", { label: UPSTREAM_A.label, slug: UPSTREAM_A.label.toLowerCase() });
 
 /**
  * The customer's router starts announcing a foreign prefix, in a family the player's import policy would accept
@@ -27,7 +25,7 @@ const NOC_A = tx("sender.upstreamNoc", { label: UPSTREAM_A.label, slug: UPSTREAM
 export function misannounce(s: GameState, c: Customer): boolean {
   const open = unfilteredFamilies(s, c);
   if (c.state !== "live" || c.misannounce !== null || open.length === 0) return false;
-  c.misannounce = FOREIGN[open[0]!];
+  c.misannounce = foreign(s.names)[open[0]!];
   refreshCustomer(s, c);
   s.business.securityMarks += 1;
   adjustReputation(s, c, REPUTATION.securityMark);
@@ -35,15 +33,14 @@ export function misannounce(s: GameState, c: Customer): boolean {
     type: "security",
     priority: "high",
     subject: tx("ticket.leak.subject", { asn: c.asn, prefix: c.misannounce }),
-    body: tx("ticket.leak.body", { name: c.name, asn: c.asn, prefix: c.misannounce, label: UPSTREAM_A.label, upAsn: UPSTREAM_A.asn, prefix4: c.prefix4, prefix6: c.prefix6 }),
+    body: tx("ticket.leak.body", { name: c.name, asn: c.asn, prefix: c.misannounce, upstream: s.names.upstreams[0]!.name, upAsn: s.names.upstreams[0]!.asn, prefix4: c.prefix4, prefix6: c.prefix6 }),
     customer: c,
     dueDay: slaDue(s, "high"),
   });
   send(s, {
     thread: `leak-${t.id}`,
-    from: NOC_A,
     subject: tx("mail.leak.subject", { prefix: c.misannounce, playerAsn: s.registry.asn }),
-    body: tx("mail.leak.body", { prefix: c.misannounce, asn: c.asn, name: c.name, playerAsn: s.registry.asn, label: UPSTREAM_A.label }),
+    ...byCast(s, "upstreamNoc", tx("mail.leak.body", { prefix: c.misannounce, asn: c.asn, name: c.name, playerAsn: s.registry.asn })),
     action: { kind: "ticket", ticket: t.id },
   });
   return true;
@@ -73,6 +70,6 @@ export function leaksMorning(s: GameState): void {
     const leaked = c.misannounce;
     c.misannounce = null;
     refreshCustomer(s, c);
-    send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: tx("mail.leakFixed.subject", { prefix: leaked }), body: tx("mail.leakFixed.body", { prefix: leaked, name: c.name }) });
+    send(s, { thread: `customer-${c.id}`, from: customerFrom(s, c), subject: tx("mail.leakFixed.subject", { prefix: leaked }), body: tx("mail.leakFixed.body", { prefix: leaked, name: c.name }) });
   }
 }

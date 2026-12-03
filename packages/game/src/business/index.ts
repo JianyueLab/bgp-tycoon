@@ -1,7 +1,7 @@
 /** The business layer: customers, sales, provisioning, tickets, the generator and the M3 story (spec §8). */
 import type { Flow, NetState } from "@bgp-tycoon/net";
 import type { GameState } from "../state.ts";
-import { UPSTREAM_A, UPSTREAM_B } from "../world.ts";
+import type { UpstreamSpec } from "../world/names.ts";
 import { firstHost } from "./customers.ts";
 import { faultsMorning } from "./faults.ts";
 import { generatorMorning } from "./generator.ts";
@@ -15,7 +15,7 @@ import type { BusinessState, Customer, Enquiry, ServiceTicket, StoryStep } from 
 export * from "./types.ts";
 export { customerOf, customerResources, deviceIdOf, xcIdOf } from "./customers.ts";
 export { acceptCounter, decide, marketRate, MARKET, quote, quoteScore, counterOf, penaltyFor, ACCEPT_SCORE, COUNTER_SCORE } from "./sales.ts";
-export { customerByContract, customerUp, FOREIGN, importFiltered, sendLoa, unfilteredFamilies } from "./provisioning.ts";
+export { customerByContract, customerUp, foreign, importFiltered, sendLoa, unfilteredFamilies } from "./provisioning.ts";
 export { misannounce, LEAK_DAYS } from "./leaks.ts";
 export { FAULTS, FAULT_CHANCE, openFault, ticketAction, type FaultTemplate, type TicketActionResult } from "./faults.ts";
 export { generatorOn, renew, RENEWAL_NOTICE } from "./generator.ts";
@@ -57,20 +57,21 @@ const INBOUND: Record<Customer["kind"], number> = { hosting: 0.2, eyeball: 0.8, 
 
 /**
  * Today's customer traffic for Monitor: the remote Internet behind both upstreams sends to each connected
- * customer, and each customer sends towards the Internet: even-indexed customers towards Upstream A's network,
- * odd-indexed ones towards B's, so outbound traffic spreads over both. A daily swing of ±15% around the demand
+ * customer, and each customer sends towards the Internet: even-indexed customers towards the first upstream's
+ * network, odd-indexed ones towards the second's, so outbound traffic spreads over both. A daily swing of ±15% around the demand
  * keeps the 95th percentile honest. Flows without a route are dropped by the network core.
  */
 export function customerFlows(s: GameState): Flow[] {
+  const [a, b] = s.names.upstreams as [UpstreamSpec, UpstreamSpec];
   return s.business.customers.flatMap((c, i): Flow[] => {
     if (c.device === null || c.state === "churned" || !s.world.ai.some((d) => d.id === c.device)) return [];
     const swing = 0.85 + (0.3 * ((s.day * 37 + i * 11) % 13)) / 12;
     const mbps = c.demandMbps * swing;
     const inbound = mbps * INBOUND[c.kind];
-    const out = i % 2 === 0 ? UPSTREAM_A : UPSTREAM_B;
+    const out = i % 2 === 0 ? a : b;
     return [
-      { src: UPSTREAM_A.remote, dst: firstHost(c.prefix4), mbps: inbound / 2 },
-      { src: UPSTREAM_B.remote, dst: firstHost(c.prefix4), mbps: inbound / 2 },
+      { src: a.remote, dst: firstHost(c.prefix4), mbps: inbound / 2 },
+      { src: b.remote, dst: firstHost(c.prefix4), mbps: inbound / 2 },
       { src: c.device, dst: firstHost(out.specific4), mbps: mbps - inbound },
     ];
   });

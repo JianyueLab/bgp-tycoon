@@ -9,15 +9,18 @@ import { formatIp, parsePrefix, prefixEq, runPolicy, type Af, type NetState, typ
 import { isWorkingDay } from "../calendar.ts";
 import { contractOf, startBilling, type Contract } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
-import { HOME_DC } from "../physical.ts";
+import type { WorldNames } from "../world/names.ts";
 import type { GameState } from "../state.ts";
 import { generateCustomerDevice, providerOf, refreshCustomer, xcIdOf } from "./customers.ts";
 import { cabledMail, cancelMail, liveMail, loaMail } from "./mails.ts";
 import { adjustReputation, REPUTATION, resolveTicket, setWaiting } from "./tickets.ts";
 import type { Customer, ServiceTicket } from "./types.ts";
 
-/** Prefixes inside upstream A's network: what a customer leaks in a mis-announcement, and what the filter check offers. */
-export const FOREIGN: Record<4 | 6, string> = { 4: "192.0.2.0/25", 6: "2001:db8:aaaa::/49" };
+/** Prefixes inside the first upstream's network: what a customer leaks in a mis-announcement, and what the filter check offers. */
+export function foreign(n: WorldNames): Record<4 | 6, string> {
+  const u = n.upstreams[0]!;
+  return { 4: u.specific4.replace(/\/24$/, "/25"), 6: u.specific6.replace(/\/48$/, "/49") };
+}
 
 export function customerByContract(s: GameState, contractId: string): Customer {
   const c = s.business.customers.find((x) => x.contract === contractId);
@@ -34,7 +37,8 @@ export function sendLoa(s: GameState, contractId: string): void {
   const c = customerByContract(s, contractId);
   if (c.stage !== "signed") throw new TextError(tx("error.loa.sent", { name: c.name }));
   generateCustomerDevice(s, c);
-  if (!s.dc.crossConnects.some((x) => x.id === xcIdOf(c))) s.dc.crossConnects.push({ id: xcIdOf(c), dc: HOME_DC, to: providerOf(c), panelPort: null });
+  const xc = xcIdOf(s.names, c);
+  if (!s.dc.crossConnects.some((x) => x.id === xc)) s.dc.crossConnects.push({ id: xc, dc: s.names.site, to: providerOf(c), panelPort: null });
   c.stage = "loaSent";
   c.state = "provisioning";
   const t = provisioningTicket(s, c);
@@ -70,7 +74,7 @@ function customerFamilies(s: GameState, c: Customer) {
 export function unfilteredFamilies(s: GameState, c: Customer): Af[] {
   const open = customerFamilies(s, c).filter((f) => {
     const route: PolicyRoute = {
-      prefix: parsePrefix(FOREIGN[f.af])!,
+      prefix: parsePrefix(foreign(s.names)[f.af])!,
       source: "bgp",
       attrs: { asPath: [c.asn], origin: "igp", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] },
     };
@@ -88,9 +92,10 @@ export function importFiltered(s: GameState, c: Customer): boolean {
 export function provisionCheck(s: GameState, net: NetState): void {
   for (const c of s.business.customers) {
     const t = provisioningTicket(s, c);
+    const xc = xcIdOf(s.names, c);
     if (c.stage === "loaSent") {
-      const ticket = s.tickets.find((x) => x.action.kind === "crossConnect" && x.action.xc === xcIdOf(c));
-      if (ticket || s.dc.crossConnects.find((x) => x.id === xcIdOf(c))?.panelPort) {
+      const ticket = s.tickets.find((x) => x.action.kind === "crossConnect" && x.action.xc === xc);
+      if (ticket || s.dc.crossConnects.find((x) => x.id === xc)?.panelPort) {
         c.stage = "xcOrdered";
         if (t) setWaiting(s, t, true, ticket ? tx("ticket.log.xcOrderedRh", { rh: ticket.id }) : tx("ticket.log.xcOrdered"));
       }
@@ -101,8 +106,8 @@ export function provisionCheck(s: GameState, net: NetState): void {
       send(s, cabledMail(s, c));
     } else if (c.stage === "xcOrdered" && t?.state === "waiting") {
       // The datacenter is done once the cross-connect sits on a panel port with no open job left: cabling is up to the player.
-      const pp = s.dc.crossConnects.find((x) => x.id === xcIdOf(c))?.panelPort;
-      const open = s.tickets.some((x) => !x.done && x.action.kind === "crossConnect" && x.action.xc === xcIdOf(c));
+      const pp = s.dc.crossConnects.find((x) => x.id === xc)?.panelPort;
+      const open = s.tickets.some((x) => !x.done && x.action.kind === "crossConnect" && x.action.xc === xc);
       if (pp && !open) setWaiting(s, t, false, tx("ticket.log.xcDelivered", { panel: pp.panel, port: pp.port }));
     }
     if (c.stage === "cabled" && customerUp(s, net, c)) {

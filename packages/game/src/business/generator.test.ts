@@ -5,7 +5,6 @@ import { encodeState } from "../codec.ts";
 import { newState } from "../engine.ts";
 import { signContract, startBilling, type Quote } from "../finance/contracts.ts";
 import type { GameState } from "../state.ts";
-import { UPSTREAM_A, UPSTREAM_B } from "../world.ts";
 import { deviceIdOf, firstHost, generateCustomerDevice, newCustomer } from "./customers.ts";
 import { FAULTS, faultText, openFault, ticketAction } from "./faults.ts";
 import { RENEWAL_NOTICE, renew, YEAR_DAYS } from "./generator.ts";
@@ -81,8 +80,8 @@ describe("business generator", () => {
   test("supplier maintenance takes the upstream's port down for its day only", () => {
     const { s } = live();
     const day = addWorkingDays(s.day, 2);
-    s.business.supplierMaintenance.push({ upstream: UPSTREAM_B.id, day });
-    const port = () => s.world.ai.find((d) => d.id === UPSTREAM_B.id)!.config.interfaces.find((i) => i.name === "eth1")!.up;
+    s.business.supplierMaintenance.push({ upstream: s.names.upstreams[1]!.id, day });
+    const port = () => s.world.ai.find((d) => d.id === s.names.upstreams[1]!.id)!.config.interfaces.find((i) => i.name === "eth1")!.up;
     while (s.day < day - 1) morning(s);
     expect(port()).toBe(true);
     morning(s);
@@ -139,15 +138,15 @@ describe("fault tickets", () => {
   test("templates: at least 8, each with 2–4 options, exactly one right, wrong ones cost SLA days, every option hinted", () => {
     const all = Object.values(FAULTS);
     expect(all.length).toBeGreaterThanOrEqual(8);
-    const { c } = live();
+    const { s, c } = live();
     for (const f of all) {
       expect(f.options.length).toBeGreaterThanOrEqual(2);
       expect(f.options.length).toBeLessThanOrEqual(4);
       expect(f.options.filter((o) => o.correct)).toHaveLength(1);
       expect(f.options.filter((o) => !o.correct).every((o) => o.cost >= 1)).toBe(true);
-      expect(f.options.every((o) => english(faultText(f, c, `${o.id}.hint`)).length > 20)).toBe(true);
+      expect(f.options.every((o) => english(faultText(s, f, c, `${o.id}.hint`)).length > 20)).toBe(true);
       // Every text of the template is in the catalogue: a missing key would render its placeholder braces.
-      for (const part of ["subject", "symptom", "fixed", ...f.options.flatMap((o) => [`${o.id}.label`, `${o.id}.hint`])]) expect(english(faultText(f, c, part))).not.toMatch(/[{}]/);
+      for (const part of ["subject", "symptom", "fixed", ...f.options.flatMap((o) => [`${o.id}.label`, `${o.id}.hint`])]) expect(english(faultText(s, f, c, part))).not.toMatch(/[{}]/);
     }
   });
 
@@ -167,7 +166,7 @@ describe("fault tickets", () => {
     expect(english(s.mail.at(-1)!.subject)).toBe(`Re: [${t.id}] BGP session keeps flapping — still broken`);
     expect(() => ticketAction(s, t.id, "reset")).toThrow("already tried");
     const rep = s.business.reputation;
-    expect(ticketAction(s, t.id, "optic")).toEqual({ correct: true, text: faultText(FAULTS.flapping!, c, "fixed") });
+    expect(ticketAction(s, t.id, "optic")).toEqual({ correct: true, text: faultText(s, FAULTS.flapping!, c, "fixed") });
     expect(t).toMatchObject({ state: "resolved", breached: false, resolvedDay: s.day });
     expect(s.business.reputation).toBeCloseTo(rep + 0.02);
     expect(() => ticketAction(s, t.id, "timers")).toThrow("is resolved");
@@ -200,7 +199,7 @@ test("the invoice complaint only comes after an invoice with a burst charge", ()
 test("transit contracts renew automatically even before open play starts", () => {
   const s = newState(3);
   expect(s.business.story).toBe(0);
-  const a = s.finance.contracts.find((k) => k.counterparty === "Upstream A")!;
+  const a = s.finance.contracts.find((k) => k.counterparty === s.names.upstreams[0]!.name)!;
   const end = a.end;
   morning(s, end - RENEWAL_NOTICE - s.day);
   expect(a.end).toBe(end + 12 * 28);
@@ -236,13 +235,13 @@ test("customer outbound traffic alternates between the upstreams' networks", () 
   generateCustomerDevice(s, c2);
   const out = customerFlows(s).filter((f) => f.src.startsWith("cust-")).map((f) => [f.src, f.dst]);
   expect(out).toEqual([
-    ["cust-c1", firstHost(UPSTREAM_A.specific4)],
-    ["cust-c2", firstHost(UPSTREAM_B.specific4)],
+    ["cust-c1", firstHost(s.names.upstreams[0]!.specific4)],
+    ["cust-c2", firstHost(s.names.upstreams[1]!.specific4)],
   ]);
 });
 
 test("fault hints say where to look, not what the network shows (templates do not change the network)", () => {
-  const { c } = live();
+  const { s, c } = live();
   const claims = /replies stop|is close to|spikes|far from full|are tiny|near its capacity|Established for days|points at an upstream/;
-  for (const f of Object.values(FAULTS)) for (const o of f.options) expect(`${f.id}/${o.id}: ${english(faultText(f, c, `${o.id}.hint`))}`).not.toMatch(claims);
+  for (const f of Object.values(FAULTS)) for (const o of f.options) expect(`${f.id}/${o.id}: ${english(faultText(s, f, c, `${o.id}.hint`))}`).not.toMatch(claims);
 });

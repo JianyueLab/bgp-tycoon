@@ -40,6 +40,6 @@ describe("player-facing text is stored as catalogue keys (STATE_VERSION 5)", () 
     expect(damaged((s) => Object.assign(s.mail[0]!, { subject: { key: "mail.welcome.subject", params: { company: null } } }))).toThrow("a mail message is malformed");
     expect(damaged((s) => Object.assign(s.ledger[0]!, { label: "Opening capital" }))).toThrow("a ledger entry is malformed");
     const old = { ...newState(1), version: 4 };
-    expect(() => decodeState(encodeState(old))).toThrow("save version 4 is not supported (expected 5)");
+    expect(() => decodeState(encodeState(old))).toThrow("save version 4 is not supported (expected 6)");
   });
 });

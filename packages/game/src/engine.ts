@@ -4,14 +4,15 @@ import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSe
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
-import { send, upstreamA, welcome } from "./mail.ts";
+import { provisioning, send, welcome } from "./mail.ts";
 import { checkScenario, morning, onPower, onTrace } from "./scenario.ts";
 import { catalogue, dcAct, dcView, initialDc, morningPhysical, placeOrder, settlePhysical, type CatalogueEntry, type DcActResult, type DcView } from "./physical.ts";
 import type { DcAction } from "./dc/index.ts";
 import { ackAlert, emptyMonitor, monitorDay, type Alert, type Sample } from "./monitor/monitor.ts";
 import { emptyFinance, financeMorning, forecast, profitAndLoss, signTransit, type Bill, type Contract, type ForecastMonth, type GameOver, type PnlMonth } from "./finance/index.ts";
 import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerEntry, type Mail, type PlayerDevice } from "./state.ts";
-import { companyName, newWorld, PLAYER, synthetic, UPSTREAM_A } from "./world.ts";
+import { newWorld, synthetic } from "./world.ts";
+import { DEFAULT_COMPANY, newNames } from "./world/names.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { mapView, type MapView } from "./api-map.ts";
@@ -55,7 +56,8 @@ export interface GameShellResult {
 
 /** The simulation behind the desktop's worker RPC (implements the desktop's `GameApi`). */
 export interface GameEngine extends RegistryFinanceApi {
-  newGame(seed: number): GameView;
+  /** A new game; `company` names the player's company (default `DEFAULT_COMPANY`). */
+  newGame(seed: number, company?: string): GameView;
   load(data: string): GameView;
   save(): string;
   /** Runs one line in a device session; `""` opens the session and returns its prompt. */
@@ -125,24 +127,30 @@ export interface MonitorView {
   alerts: Alert[];
 }
 
-export function newState(seed: number): GameState {
+/** The longest company name a new game accepts. */
+export const COMPANY_MAX = 60;
+
+export function newState(seed: number, company: string = DEFAULT_COMPANY): GameState {
+  const name = company.trim().replace(/\s+/g, " ").slice(0, COMPANY_MAX) || DEFAULT_COMPANY;
+  const names = newNames(seed, name);
   const state: GameState = {
     version: STATE_VERSION,
     seed,
-    company: companyName(seed),
+    names,
+    company: name,
     day: 1,
     cash: STARTING_CASH,
-    world: newWorld(),
+    world: newWorld(names),
     mail: [],
     scenario: { step: 2, maintenanceDay: null, hit: [] },
     ledger: [{ day: 1, label: tx("ledger.opening"), amount: STARTING_CASH, capital: true }],
-    dc: initialDc(),
+    dc: initialDc(names),
     rng: { remoteHands: { state: (seed ^ 0x9e3779b9) >>> 0 } },
     tickets: [],
     orders: [],
     maintenance: [],
     monitor: emptyMonitor(),
-    registry: newRegistry({ asn: PLAYER.asn, prefixes: [PLAYER.prefix4, PLAYER.prefix6], seed }),
+    registry: newRegistry({ asn: names.asn, prefixes: [names.prefix4, names.prefix6], seed }),
     finance: emptyFinance(),
     business: newBusiness(seed),
     okr: emptyOkr(seed),
@@ -151,8 +159,8 @@ export function newState(seed: number): GameState {
   regenerateFilters(state.world, state.registry);
   settlePhysical(state);
   send(state, welcome(state));
-  send(state, upstreamA());
-  signTransit(state, UPSTREAM_A);
+  send(state, provisioning(state, names.upstreams[0]!));
+  signTransit(state, names.upstreams[0]!);
   return state;
 }
 
@@ -188,7 +196,6 @@ export function createGame(): GameEngine {
   let locale: Locale = "en";
   /** M4 Task 3: CLI sessions on vendor-x devices, keyed like `sessions`. */
   let vxSessions = new Map<string, VxSession>();
-  const hops = synthetic();
 
   const current = (): GameState => {
     if (!state) throw new TextError(tx("error.noGame"));
@@ -249,7 +256,7 @@ export function createGame(): GameEngine {
     net = null;
     checkScenario(s, network());
     businessCheck(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), flows: customerFlows(s) });
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: customerFlows(s) });
     financeMorning(s);
     // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
     businessCheck(s, network());
@@ -263,13 +270,13 @@ export function createGame(): GameEngine {
   }
 
   return {
-    newGame: (seed) => reset(newState(seed)),
+    newGame: (seed, company) => reset(newState(seed, company)),
     load: (data) => reset(decodeState(data)),
     save: () => encodeState(current()),
     shell(devId, sessionId, line) {
       const s = current();
       const device = deviceOf(devId);
-      const view = netView(network(), devId, { synthetic: hops });
+      const view = netView(network(), devId, { synthetic: synthetic(s.names) });
       let res: ShellResult;
       let promptText: () => string;
       // The device's personality (M4 plan decision 4) decides who reads the line.

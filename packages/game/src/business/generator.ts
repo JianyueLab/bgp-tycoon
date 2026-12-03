@@ -10,11 +10,12 @@ import { contractOf, type Contract } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
 import { book } from "../physical.ts";
 import type { GameState } from "../state.ts";
-import { isCabled, UPSTREAMS } from "../world.ts";
+import { isCabled } from "../world.ts";
+import { byCast, byTeam, byUpstream, domainFor, teamFrom } from "../cast.ts";
 import { newCustomer, refreshCustomer } from "./customers.ts";
 import { FAULT_CHANCE, FAULTS, openFault } from "./faults.ts";
 import { misannounce } from "./leaks.ts";
-import { customerFrom, DC_NOC } from "./mails.ts";
+import { customerFrom } from "./mails.ts";
 import { customerByContract } from "./provisioning.ts";
 import { openEnquiry } from "./sales.ts";
 import { adjustReputation, REPUTATION, resolveTicket } from "./tickets.ts";
@@ -34,7 +35,6 @@ export const LEAK_CHANCE = 1;
 
 const KINDS: readonly CustomerKind[] = ["hosting", "eyeball", "enterprise"];
 const DEMAND: Record<CustomerKind, [number, number]> = { hosting: [100, 400], eyeball: [200, 500], enterprise: [50, 150], "enterprise-vx": [50, 150] };
-const IX_MEMBERS = ["Kestrel CDN", "Openmoor Video", "Gullwing Games", "Thistle Search", "Brackwater Mobile", "Puffin Social"];
 
 /** Whether open play's generator runs: once the M3 story's first customer is live. */
 export const generatorOn = (s: GameState): boolean => s.business.story >= 3;
@@ -47,7 +47,7 @@ export function renew(s: GameState, contractId: string): Contract {
   if (c.state === "churned" || s.day > k.end) throw new TextError(tx("error.renew.ended", { contract: contractId }));
   if (s.day < renewalDay(k)) throw new TextError(tx("error.renew.early", { contract: contractId, day: renewalDay(k) }));
   k.end += k.termMonths * MONTH_DAYS;
-  send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: tx("mail.renewed.subject", { contract: k.id, end: k.end }), body: tx("mail.renewed.body", { months: k.termMonths, name: c.name }) });
+  send(s, { thread: `customer-${c.id}`, from: customerFrom(s, c), subject: tx("mail.renewed.subject", { contract: k.id, end: k.end }), body: tx("mail.renewed.body", { months: k.termMonths, name: c.name }) });
   return k;
 }
 
@@ -64,7 +64,7 @@ function supplierRenewals(s: GameState): void {
     k.end += k.termMonths * MONTH_DAYS;
     send(s, {
       thread: `renewal-${k.id}`,
-      from: tx("sender.billing", { name: k.counterparty, slug: k.counterparty.toLowerCase().replace(/[^a-z]+/g, "-") }),
+      from: teamFrom(s.names.upstreams.find((u) => u.id === k.device) ?? { name: k.counterparty, domain: domainFor(k.counterparty) }, "billing"),
       subject: tx("mail.supplierRenewed.subject", { contract: k.id, end: k.end }),
       body: tx("mail.supplierRenewed.body", { contract: k.id, months: k.termMonths, name: k.counterparty }),
     });
@@ -79,7 +79,7 @@ function customerRenewals(s: GameState): void {
     if (s.day >= renewalDay(k) && s.day <= k.end && !askedToRenew(s, k)) {
       send(s, {
         thread: `customer-${c.id}`,
-        from: customerFrom(c),
+        from: customerFrom(s, c),
         subject: tx("mail.renewal.subject", { contract: k.id }),
         body: tx("mail.renewal.body", { contract: k.id, end: k.end, months: k.termMonths, name: c.name }),
         action: { kind: "renew", contract: k.id },
@@ -89,7 +89,7 @@ function customerRenewals(s: GameState): void {
       refreshCustomer(s, c);
       adjustReputation(s, c, REPUTATION.churn);
       for (const t of s.business.tickets) if (t.customer === c.id && t.state !== "resolved") resolveTicket(s, t, tx("ticket.log.left"));
-      send(s, { thread: `customer-${c.id}`, from: customerFrom(c), subject: tx("mail.goodbye.subject", { contract: k.id }), body: tx("mail.goodbye.body", { name: c.name }) });
+      send(s, { thread: `customer-${c.id}`, from: customerFrom(s, c), subject: tx("mail.goodbye.subject", { contract: k.id }), body: tx("mail.goodbye.body", { name: c.name }) });
     }
   }
 }
@@ -97,7 +97,7 @@ function customerRenewals(s: GameState): void {
 /** Upstream ports are down on their maintenance day. */
 function applySupplierMaintenance(s: GameState): void {
   s.business.supplierMaintenance = s.business.supplierMaintenance.filter((m) => m.day >= s.day);
-  for (const u of UPSTREAMS) {
+  for (const u of s.names.upstreams) {
     const iface = s.world.ai.find((d) => d.id === u.id)?.config.interfaces.find((i) => i.name === "eth1");
     if (iface) iface.up = !s.business.supplierMaintenance.some((m) => m.upstream === u.id && m.day === s.day);
   }
@@ -122,25 +122,24 @@ function events(s: GameState): void {
     const demand = Math.round((lo + demandR! * (hi - lo)) / 50) * 50;
     openEnquiry(s, newCustomer(s, kind, demand, nameR!), { requestedDays: 10 + Math.floor(daysR! * 11), requestedTermMonths: termR! < 0.6 ? 12 : 24 });
   }
-  const cabled = UPSTREAMS.filter((u) => isCabled(s.world, u));
+  const cabled = s.names.upstreams.filter((u) => isCabled(s.world, u));
   if (maintR! < 1 / WORKING_DAYS && cabled.length > 0 && b.supplierMaintenance.length === 0) {
     const u = cabled[Math.floor(upR! * cabled.length)]!;
     const day = addWorkingDays(s.day, 5);
     b.supplierMaintenance.push({ upstream: u.id, day });
     send(s, {
       thread: `maintenance-${u.id}-${day}`,
-      from: tx("sender.upstreamNoc", { label: u.label, slug: u.label.toLowerCase() }),
       subject: tx("mail.supplierMaintenance.subject", { day }),
-      body: tx("mail.supplierMaintenance.body", { day, label: u.label }),
+      ...byUpstream(s, u, "upstreamNoc", tx("mail.supplierMaintenance.body", { day })),
     });
   }
   if (ixR! < 1 / WORKING_DAYS) {
-    const name = IX_MEMBERS[Math.floor(ixPick! * IX_MEMBERS.length)]!;
+    const joiners = s.names.ix.joiners;
+    const name = joiners[Math.floor(ixPick! * joiners.length)]!.name;
     send(s, {
       thread: `ix-${s.day}`,
-      from: tx("sender.peering", { name, slug: name.toLowerCase().replace(/[^a-z]+/g, "") }),
       subject: tx("mail.peering.subject", { name }),
-      body: tx("mail.peering.body", { name, company: s.company }),
+      ...byTeam({ name, domain: domainFor(name) }, "peering", tx("mail.peering.body", { name, company: s.company, ix: `${s.names.ix.name} (${s.names.ix.short})` })),
     });
   }
   const racks = [...new Set(s.dc.devices.filter((d) => s.world.devices.some((x) => x.id === d.id)).map((d) => d.rack!))].sort();
@@ -148,7 +147,7 @@ function events(s: GameState): void {
     const feed = Math.floor(s.day / 7) % 2 === 0 ? ("B" as const) : ("A" as const);
     const day = addWorkingDays(s.day, 5);
     s.maintenance.push(...racks.map((rack) => ({ rack, feed, day })));
-    send(s, { thread: `pdu-maintenance-${day}`, from: DC_NOC, subject: tx("mail.pduMaintenance.subject", { feed, day }), body: tx("mail.pduMaintenance.body", { feed, day, racks }) });
+    send(s, { thread: `pdu-maintenance-${day}`, subject: tx("mail.pduMaintenance.subject", { feed, day }), ...byCast(s, "dcDuty", tx("mail.pduMaintenance.body", { feed, day, racks })) });
   }
 }
 
@@ -176,9 +175,8 @@ function rirReminder(s: GameState): void {
   book(s, tx("ledger.rirFee"), -RIR_ANNUAL_FEE);
   send(s, {
     thread: `rir-annual-${s.day}`,
-    from: tx("sender.rir"),
     subject: tx("mail.rirAnnual.subject"),
-    body: tx("mail.rirAnnual.body", { fee: RIR_ANNUAL_FEE, without, n: without.length }),
+    ...byCast(s, "hostmaster", tx("mail.rirAnnual.body", { fee: RIR_ANNUAL_FEE, without, n: without.length })),
   });
 }
 
