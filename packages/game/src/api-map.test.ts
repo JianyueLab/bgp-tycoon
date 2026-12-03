@@ -29,22 +29,28 @@ describe("mapView", () => {
       [`upstream:${b.id}`, "upstream"],
     ]);
     expect(v.sites.find((s) => s.id === "ix")!.connected).toBe(false);
+    const ix = n.ix.short.toLowerCase();
     expect(v.devices).toEqual([
       { id: r1, label: `${r1}.${n.domain}`, site: n.site, role: "player", asn: n.asn, model: "r-small" },
       { id: a.id, label: a.hostname, site: `upstream:${a.id}`, role: "upstream", asn: a.asn, model: null },
       { id: b.id, label: b.hostname, site: `upstream:${b.id}`, role: "upstream", asn: b.asn, model: null },
-      ...[1, 2].map((k) => ({ id: `${n.ix.short.toLowerCase()}-rs${k}`, label: `rs${k}.${n.ix.domain}`, site: "ix", role: "routeserver" as const, asn: n.ix.rsAsn, model: null })),
-      ...n.ix.members.map((m) => ({ id: `${n.ix.short.toLowerCase()}-as${m.asn}`, label: expect.any(String), site: "ix", role: "member" as const, asn: m.asn, model: null })),
+      { id: `${ix}-fabric`, label: `fabric.${n.ix.domain}`, site: "ix", role: "fabric", asn: n.ix.rsAsn, model: null },
+      ...[1, 2].map((k) => ({ id: `${ix}-rs${k}`, label: `rs${k}.${n.ix.domain}`, site: "ix", role: "routeserver" as const, asn: n.ix.rsAsn, model: null })),
+      ...n.ix.members.map((m) => ({ id: `${ix}-as${m.asn}`, label: expect.any(String), site: "ix", role: "member" as const, asn: m.asn, model: null })),
     ]);
-    // The remote Internet devices and their core links are not on the map.
-    expect(v.links.map((l) => `${l.a.dev}:${l.a.iface}|${l.b.dev}:${l.b.iface}`)).toEqual([`${r1}:${a.playerIface}|${a.id}:eth1`]);
+    // The remote Internet devices and their core links are not on the map; the IX fabric and its ports are, without a player port yet.
+    expect(v.links.map((l) => `${l.a.dev}:${l.a.iface}|${l.b.dev}:${l.b.iface}`)).toEqual([
+      `${r1}:${a.playerIface}|${a.id}:eth1`,
+      ...[1, 2].map((k) => `${ix}-fabric:p${k}|${ix}-rs${k}:eth1`),
+      ...n.ix.members.map((m) => `${ix}-fabric:p${m.host}|${ix}-as${m.asn}:eth1`),
+    ]);
     expect(v.sessions).toEqual([]);
     expect(v.ases.map((a) => [a.asn, a.relation, a.devices])).toEqual([
       [n.asn, "self", [r1]],
       [a.asn, "upstream", [a.id]],
       [b.asn, "upstream", [b.id]],
-      [n.ix.rsAsn, "peer" as const, [1, 2].map((k) => `${n.ix.short.toLowerCase()}-rs${k}`)],
-      ...n.ix.members.map((m) => [m.asn, "peer" as const, [`${n.ix.short.toLowerCase()}-as${m.asn}`]]),
+      [n.ix.rsAsn, "peer" as const, [`${ix}-fabric`, ...[1, 2].map((k) => `${ix}-rs${k}`)]],
+      ...n.ix.members.map((m) => [m.asn, "peer" as const, [`${ix}-as${m.asn}`]]),
     ]);
     expect(JSON.parse(JSON.stringify(v))).toEqual(v);
   });

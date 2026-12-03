@@ -7,6 +7,7 @@ import { generatorMorning } from "./generator.ts";
 import { leaksCheck, leaksMorning } from "./leaks.ts";
 import { provisionCheck, provisioningMorning } from "./provisioning.ts";
 import { storyCheck, storyMorning } from "./story.ts";
+import { chapterCheck } from "../ix/story.ts";
 import { MARKET, salesMorning } from "./sales.ts";
 import { ticketsMorning } from "./tickets.ts";
 import type { BusinessState, Customer, Enquiry, ServiceTicket, StoryStep } from "./types.ts";
@@ -45,13 +46,14 @@ export function businessMorning(s: GameState): void {
   generatorMorning(s);
 }
 
-/** After the network was recomputed: simulation-checked progress (provisioning, leak and fault tickets). */
+/** After the network was recomputed: simulation-checked progress (provisioning, leak and fault tickets, side stories, the M3 story and chapter 4). */
 export function businessCheck(s: GameState, net: NetState): void {
   provisionCheck(s, net);
   leaksCheck(s, net);
   faultsCheck(s, net);
   sideCheck(s, net);
   storyCheck(s, net);
+  chapterCheck(s, net);
 }
 
 /** What the desktop shows of the business: reputation, customers, enquiries and the market price table. */

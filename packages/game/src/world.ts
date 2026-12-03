@@ -107,8 +107,22 @@ function upstreamConfig(n: WorldNames, u: UpstreamSpec): RunningConfig {
   };
 }
 
-function remoteConfig(u: UpstreamSpec): RunningConfig {
-  const announced = [...AGGREGATES, u.specific4, u.specific6].map(pfx);
+/**
+ * The remote Internet behind upstream `u`: the aggregates, its own specifics, and the IX members' prefixes (members buy
+ * transit too), passed on with the member's AS in the path, so the player learns them as `[upstream, member]`.
+ */
+function remoteConfig(n: WorldNames, u: UpstreamSpec): RunningConfig {
+  const members = n.ix.members.map((m) => ({ asn: m.asn, prefixes: [m.prefix4, m.prefix6].map(pfx) }));
+  const announced = [...[...AGGREGATES, u.specific4, u.specific6].map(pfx), ...members.flatMap((m) => m.prefixes)];
+  const viaMember: Policy = {
+    kind: "rules",
+    rules: members.map((m) => ({
+      match: [{ kind: "prefix" as const, set: m.prefixes.map((prefix) => ({ prefix, ge: prefix.len, le: prefix.len })), negate: false }],
+      actions: [{ kind: "prepend" as const, asn: m.asn, count: 1 }],
+      terminal: "accept" as const,
+    })),
+    default: "accept",
+  };
   return {
     hostname: u.remoteHostname,
     routerId: ip(u.target4) as number,
@@ -129,8 +143,8 @@ function remoteConfig(u: UpstreamSpec): RunningConfig {
           multihop: false,
           rrClient: false,
           families: [
-            { af: 4, import: ALL, export: ALL, nextHopSelf: false },
-            { af: 6, import: ALL, export: ALL, nextHopSelf: false },
+            { af: 4, import: ALL, export: viaMember, nextHopSelf: false },
+            { af: 6, import: ALL, export: viaMember, nextHopSelf: false },
           ],
         },
       ],
@@ -170,7 +184,7 @@ export function newWorld(n: WorldNames): World {
   const player = playerOf(n);
   const ai: AiDevice[] = n.upstreams.flatMap((u) => [
     { id: u.id, role: "upstream" as const, config: upstreamConfig(n, u) },
-    { id: u.remote, role: "remote" as const, config: remoteConfig(u) },
+    { id: u.remote, role: "remote" as const, config: remoteConfig(n, u) },
   ]);
   return {
     topology: {

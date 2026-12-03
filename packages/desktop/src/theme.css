@@ -339,6 +339,7 @@ svg text.small, svg .small { font-size: 10px; }
 .map-dev { cursor: pointer; }
 .map-dev rect { fill: #303030; stroke: #000; stroke-width: 1; }
 .map-dev.player rect:first-child { fill: #000080; }
+.map-dev.fabric rect:first-child { fill: #806000; }
 .map-dev .map-dev-led { fill: #33ff33; stroke: none; }
 .map-dev:focus { outline: none; }
 .map-dev:focus rect:first-child, .map-dev:hover rect:first-child { stroke: #ffff00; stroke-width: 2; }

@@ -11,7 +11,14 @@ type Mode = (typeof VIEWS)[number];
 /** Logical view drawing size, px. */
 const LOGICAL = { w: 768, h: 480 };
 
-const ROLE_TEXT: Record<MapDevice["role"], MessageKey> = { player: "mapApp.role.player", upstream: "mapApp.role.upstream", customer: "mapApp.role.customer", routeserver: "mapApp.role.routeserver", member: "mapApp.role.member" };
+const ROLE_TEXT: Record<MapDevice["role"], MessageKey> = {
+  player: "mapApp.role.player",
+  upstream: "mapApp.role.upstream",
+  customer: "mapApp.role.customer",
+  routeserver: "mapApp.role.routeserver",
+  member: "mapApp.role.member",
+  fabric: "mapApp.role.fabric",
+};
 
 interface Props {
   client: Pick<Client, "mapView">;
@@ -185,9 +192,11 @@ function City({ data, device }: { data: MapView; device: DeviceFn }) {
   );
 }
 
-function Logical({ data, device }: { data: MapView; device: DeviceFn }) {
+function Logical({ data: all, device }: { data: MapView; device: DeviceFn }) {
   const t = useT();
-  const pos = logicalPositions(data, LOGICAL.w, LOGICAL.h);
+  const pos = logicalPositions(all, LOGICAL.w, LOGICAL.h);
+  // Only routers with a place in the logical view: IX members without a session and the fabric stay out.
+  const data = { ...all, devices: all.devices.filter((d) => pos.has(d.id)) };
   const { labels, size } = logicalLabels(data, pos, LOGICAL.w, LOGICAL.h);
   const edges = sessionEdges(data);
   const unplaced = unplacedSessions(data);

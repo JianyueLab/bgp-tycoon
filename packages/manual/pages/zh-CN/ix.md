@@ -21,3 +21,5 @@ transit（上游互联网接入）每兆比特都要花钱。peering（对等互
 ## 在游戏中 {#in-the-game}
 
 AMIX 成员门户（[浏览器](app-browser.md)中的 `my.amix.net`）列出各成员及其 peering 策略、route server 和端口价格。它的 route server 和上游一样根据 IRR 数据生成过滤器；参见 [RIR 与 IRR](registry.md#irr-objects)。
+
+从申请端口到让 peering 胜过 transit，加入交换中心的完整步骤见 [演练 - 加入 IX](join-ix.md)。

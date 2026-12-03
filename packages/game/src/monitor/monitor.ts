@@ -3,6 +3,7 @@ import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { parseIp, routeFlows, type Flow, type NetState } from "@bgp-tycoon/net";
 import { OPTICS, portLinkState, type DcState, type PowerReport } from "../dc/index.ts";
 import type { WorldNames } from "../world/names.ts";
+import { memberMbps } from "../ix/model.ts";
 
 export const SAMPLE_DAYS = 90;
 /** Resolved alerts kept for the alert list. */
@@ -61,11 +62,16 @@ const SEVERITY: Record<AlertRule, Severity> = {
   "pdu-trip": "critical",
 };
 
-/** Daily demand: the remote Internet sends to the player's prefix, the first router sends towards each remote. */
+/**
+ * Daily demand: the remote Internet sends to the player's prefix, the first router sends towards each remote. Part of
+ * what the Internet sends comes from the IX members; their share is left out here and sent by `ixFlows`, over the IX
+ * or over transit, so the total stays the same.
+ */
 export function demand(n: WorldNames): Flow[] {
   const to = parseIp(n.prefix4.replace("0/24", "1"))!;
+  const members = n.ix.members.reduce((t, m) => t + memberMbps(n, m), 0) / n.upstreams.length;
   return n.upstreams.flatMap((u) => [
-    { src: u.remote, dst: to, mbps: 300 },
+    { src: u.remote, dst: to, mbps: 300 - members },
     { src: n.routers[0]!, dst: parseIp(u.target4)!, mbps: 80 },
   ]);
 }

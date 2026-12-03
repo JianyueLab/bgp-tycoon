@@ -98,6 +98,25 @@ ${ibgp}
 ${mine.map((x) => customerBird(names, x)).join("")}`;
 }
 
+/**
+ * The IX part of a router's bird.conf: the `ix_in4`/`ix_in6` filters and the sessions named after the exchange
+ * (`amix_rs1`, `amix_as47050`), as the chapter 4 references write them. Kept when the player rewrites the rest.
+ */
+function ixPart(names: WorldNames, conf: string | null): string {
+  if (!conf) return "";
+  const blocks: string[] = [];
+  for (const m of conf.matchAll(new RegExp(`^(?:filter ix_in[46]|protocol bgp ${names.ix.short.toLowerCase()}_\\w+)\\b`, "gm"))) {
+    let depth = 0;
+    let i = conf.indexOf("{", m.index);
+    for (; i < conf.length; i++) {
+      if (conf[i] === "{") depth++;
+      else if (conf[i] === "}" && --depth === 0) break;
+    }
+    blocks.push(conf.slice(m.index, i + 1));
+  }
+  return blocks.length > 0 ? `\n${blocks.join("\n\n")}\n` : "";
+}
+
 /** A scripted player of one archetype; `day()` is one working day of it, ending with End day. */
 export class Player {
   /** Customer id → the router port it was given when its cross-connect was ordered. */
@@ -259,7 +278,8 @@ export class Player {
     const routers = this.routers();
     for (const r of routers) {
       const mine = cs.filter((c) => this.at.get(c.id)!.router === r);
-      const files: Record<string, string> = { "/etc/bird/bird.conf": birdConf(this.names, r, routers, all, mine.map(n)) };
+      const conf = birdConf(this.names, r, routers, all, mine.map(n)) + ixPart(this.names, this.g.readFile(r.id, "/etc/bird/bird.conf"));
+      const files: Record<string, string> = { "/etc/bird/bird.conf": conf };
       for (const c of mine) files[`/etc/systemd/network/40-${this.at.get(c.id)!.iface}.network`] = customerNetwork(n(c), this.at.get(c.id)!.iface);
       apply(this.g, r.id, files);
     }

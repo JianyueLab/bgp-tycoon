@@ -100,9 +100,10 @@ function namesProblem(n: Record<string, unknown>): string | null {
   if (!isObject(rec) || typeof rec.hosting !== "string" || typeof rec.eyeball !== "string") return "the recurring customers are malformed";
   return Number.isInteger(n.xcBase) && Number.isInteger(n.rhBase) ? null : "the order numbering is malformed";
 }
-/** M5 Task 3: the player's IX port and peering requests. */
+/** M5 Tasks 3–4: the player's IX port, peering requests and the chapter 4 step. */
 function ixProblem(ix: unknown): string | null {
   if (!isObject(ix) || !Array.isArray(ix.requests)) return "the IX state is malformed";
+  if (!Number.isInteger(ix.story) || (ix.story as number) < 0 || (ix.story as number) > 7) return "the chapter 4 step is malformed";
   const p = ix.port;
   const int = (v: unknown) => Number.isInteger(v);
   if (p !== null && !(isObject(p) && (p.speed === "10G" || p.speed === "100G") && ["dev", "iface", "xc", "contract"].every((k) => typeof p[k] === "string") && int(p.host) && int(p.applied) && (p.live === null || int(p.live)))) return "the IX port is malformed";

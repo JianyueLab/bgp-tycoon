@@ -21,3 +21,5 @@ IX で受け取るものは注意深くフィルターしてください。メ�
 ## ゲーム内では {#in-the-game}
 
 [ブラウザ](app-browser.md) で `my.amix.net` を開くと AMIX のメンバーポータルがあり、メンバーとその peering ポリシー、route server、ポート価格が載っています。route server は上流と同様に IRR のデータからフィルターを作ります。[RIR と IRR](registry.md#irr-objects) を参照してください。
+
+ポートの申し込みから transit に勝つ peering まで、エクスチェンジへの参加手順は [ウォークスルー - IX に参加する](join-ix.md) にあります。

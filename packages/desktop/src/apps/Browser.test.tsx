@@ -149,3 +149,31 @@ test("IX portal: members with policies, route servers and port prices", async ()
   await section("Peering requests");
   expect(ui().getByText("No peering requests.")).toBeTruthy();
 });
+
+test("IX portal: apply for a port, then request peering per member; declines show the reason and allow asking again", async () => {
+  const game = testGame();
+  const client = directClient(game);
+  const r = render(<Browser client={client} view={game.view()} url={`my.${N.ix.domain}`} />);
+  await waitFor(() => rows("Members"));
+  await section("Ports");
+  const form = await waitFor(() => ui().getByRole("form", { name: "Apply for a port" }));
+  await act(async () => fireEvent.click(within(form).getByRole("button", { name: "Apply" })));
+  expect(client.calls.find((c) => c.method === "ixApplyPort")!.args).toEqual([N.routers[0], "eth8", "10G"]);
+  expect(ui().getByRole("status").textContent).toContain(`Applied for a 10G port on ${N.routers[0]} eth8`);
+  await waitFor(() => ui().getByText("Your port"));
+  // The port goes live and a selective member has declined: the members table shows it.
+  const s = decodeState(game.save());
+  s.ix.port!.live = s.day;
+  const [, selective, , open] = N.ix.members as [(typeof N.ix.members)[number], (typeof N.ix.members)[number], unknown, (typeof N.ix.members)[number]];
+  s.ix.requests.push({ asn: selective.asn, day: s.day, answerDay: s.day, status: "declined", reason: "small" });
+  game.load(encodeState(s));
+  r.rerender(<Browser client={client} view={game.view()} url={`my.${N.ix.domain}`} />);
+  await section("Members");
+  const row = await waitFor(() => rows("Members").find((x) => x.firstElementChild!.textContent === selective.name)!);
+  await waitFor(() => expect(row.textContent).toContain("declined: your traffic is below their threshold"));
+  within(row).getByRole("button", { name: `Request peering from ${selective.name}` });
+  const openRow = rows("Members").find((x) => x.firstElementChild!.textContent === open.name)!;
+  await act(async () => fireEvent.click(within(openRow).getByRole("button", { name: `Request peering from ${open.name}` })));
+  expect(ui().getByRole("status").textContent).toBe(`Peering request sent to ${open.name}. They answer by mail within two working days.`);
+  await waitFor(() => expect(rows("Members").find((x) => x.firstElementChild!.textContent === open.name)!.textContent).toContain("pending"));
+});

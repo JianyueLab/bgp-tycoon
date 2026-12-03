@@ -32,6 +32,34 @@ export function apply(g: GameEngine, dev: string, files: Record<string, string>)
   }
 }
 
+/**
+ * A level-3 snippet's files: sections under `# <dev>: <path>` or `# <path>` headers (whole files) and
+ * `# <dev>: add to <path>` (appended to the device's file). Other sections (DCIM, portal steps) are skipped.
+ */
+export function snippetFiles(g: GameEngine, snippet: string): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  let target: { dev: string; path: string; add: boolean } | null = null;
+  let body: string[] = [];
+  const flush = () => {
+    if (!target) return;
+    const files = (out[target.dev] ??= {});
+    const text = `${body.join("\n").trim()}\n`;
+    files[target.path] = target.add ? `${files[target.path] ?? g.readFile(target.dev, target.path) ?? ""}\n${text}` : text;
+  };
+  for (const line of snippet.split("\n")) {
+    if (!line.startsWith("# ")) {
+      body.push(line);
+      continue;
+    }
+    flush();
+    body = [];
+    const m = /^# (?:([a-z][a-z0-9.-]*): )?(add to )?(\/[^\s,]+)(?:,.*)?$/.exec(line);
+    target = m ? { dev: m[1] ?? namesOf(g).routers[0]!, path: m[3]!, add: m[2] !== undefined } : null;
+  }
+  flush();
+  return out;
+}
+
 /** Ends days until a mail with `subject` arrives (at most 15); throws if it does not. */
 export function until(g: GameEngine, subject: string): void {
   for (let i = 0; i < 15 && !subjects(g).includes(subject); i++) g.endDay();

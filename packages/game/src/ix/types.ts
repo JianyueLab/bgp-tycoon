@@ -32,9 +32,17 @@ export interface IxRequest {
   reason: IxDecline | null;
 }
 
+/**
+ * Chapter 4 (join the IX): 0 not started, 1 apply for a port, 2 patch its cross-connect, 3 route-server sessions with
+ * import filters, 4 two bilateral sessions, 5 peering preferred over transit by local-pref, 6 peering share held for
+ * `SHARE_DAYS` days, 7 done (the savings mail is out).
+ */
+export type ChapterStep = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
 export interface IxState {
   port: IxPort | null;
   requests: IxRequest[];
+  story: ChapterStep;
 }
 
-export const emptyIx = (): IxState => ({ port: null, requests: [] });
+export const emptyIx = (): IxState => ({ port: null, requests: [], story: 0 });

@@ -3,22 +3,23 @@
  * sessions, bilateral peering requests the members answer by policy and traffic, and the peering traffic share.
  */
 import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
-import { parseIp, parsePrefix, type Flow, type NetState } from "@bgp-tycoon/net";
+import { forward, parseIp, parsePrefix, type Flow, type NetState } from "@bgp-tycoon/net";
 import { addWorkingDays } from "../calendar.ts";
-import { byCast, byTeam, domainFor } from "../cast.ts";
-import { DEVICE_MODELS } from "../dc/catalogue.ts";
+import { byCast, byCoordinator, domainFor } from "../cast.ts";
+import { DEVICE_MODELS, type PortType } from "../dc/catalogue.ts";
 import { signContract, startBilling } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
 import { regenerateFilters } from "../registry/filters.ts";
+import type { Sample } from "../monitor/monitor.ts";
 import type { GameState } from "../state.ts";
 import { xcId, type IxMemberName, type WorldNames } from "../world/names.ts";
-import { addPlayerToMember, addPlayerToRouteServers, fabricId, lanHost, memberId, PLAYER_FABRIC_PORT, playerHost, playerLan, rsAddrs, RS_HOSTS } from "./model.ts";
+import { addPlayerToMember, addPlayerToRouteServers, fabricId, lanHost, memberId, memberMbps, PLAYER_FABRIC_PORT, playerHost, playerLan, rsAddrs, RS_HOSTS } from "./model.ts";
 import type { IxDecline, IxPort, IxRequest, IxSpeed } from "./types.ts";
 
-/** IX port prices (dollars). */
-export const IX_PORTS: readonly { speed: IxSpeed; mbps: number; monthly: number; setup: number }[] = [
-  { speed: "10G", mbps: 10_000, monthly: 400, setup: 500 },
-  { speed: "100G", mbps: 100_000, monthly: 1800, setup: 1000 },
+/** IX port prices (dollars) and the router port type each speed needs. */
+export const IX_PORTS: readonly { speed: IxSpeed; port: PortType; mbps: number; monthly: number; setup: number }[] = [
+  { speed: "10G", port: "SFP+", mbps: 10_000, monthly: 400, setup: 500 },
+  { speed: "100G", port: "QSFP28", mbps: 100_000, monthly: 1800, setup: 1000 },
 ];
 /** The cross-connect `to` of the player's IX port (`physical.ts` lands it on the fabric). */
 export const IX_XC_TO = "ix:port";
@@ -76,7 +77,8 @@ export interface IxView {
   peeringLan6: string;
   routeServers: { name: string; asn: number; v4: string; v6: string }[];
   members: IxMember[];
-  ports: { speed: IxSpeed; monthly: number; setup: number }[];
+  /** Port prices and the router port type (`SFP+`, `QSFP28`) each speed needs. */
+  ports: { speed: IxSpeed; port: PortType; monthly: number; setup: number }[];
   /** Whether the player has a port (applied for or live). */
   member: boolean;
   port: IxPortView | null;
@@ -111,7 +113,7 @@ export function ixView(s: GameState): IxView {
     peeringLan6: n.ix.lan6,
     routeServers: RS_HOSTS.map((k) => ({ name: `rs${k}.${n.ix.domain}`, asn: n.ix.rsAsn, ...rsAddrs(n, k) })),
     members: [...n.ix.members].sort((a, b) => a.asn - b.asn).map((m) => ({ name: m.name, asn: m.asn, policy: m.policy, routeServer: m.routeServer, ...lanHost(n, m.host), prefixes: [m.prefix4, m.prefix6] })),
-    ports: IX_PORTS.map(({ speed, monthly, setup }) => ({ speed, monthly, setup })),
+    ports: IX_PORTS.map(({ speed, port, monthly, setup }) => ({ speed, port, monthly, setup })),
     member: port !== null,
     port: port && { speed: port.speed, dev: port.dev, iface: port.iface, ...playerLan(n, port.host), xc: port.xc, applied: port.applied, live: port.live },
     requests: [...inbound, ...out].sort((a, b) => a.day - b.day),
@@ -130,7 +132,9 @@ export function applyPort(s: GameState, dev: string, iface: string, speed: IxSpe
   if (!price) throw new TextError(tx("error.ix.speed", { speed }));
   const placed = s.dc.devices.find((d) => d.id === dev);
   if (!s.world.devices.some((d) => d.id === dev) || !placed) throw new TextError(tx("error.noDevice", { dev }));
-  if (!DEVICE_MODELS[placed.model].ports.some((p) => p.name === iface)) throw new TextError(tx("error.ix.iface", { dev, iface }));
+  const spec = DEVICE_MODELS[placed.model].ports.find((p) => p.name === iface);
+  if (!spec) throw new TextError(tx("error.ix.iface", { dev, iface }));
+  if (spec.type !== price.port) throw new TextError(tx("error.ix.portType", { dev, iface, speed, type: price.port }));
   const contract = signContract(s, { party: "supplier", counterparty: ixName(n), device: fabricId(n), quote: { portMbps: price.mbps, commitMbps: price.mbps, commitRate: price.monthly / price.mbps, burstRate: 0, termMonths: 12, deliveryDays: 10 } });
   s.cash -= price.setup;
   s.ledger.push({ day: s.day, label: tx("ledger.ixSetup", { ix: n.ix.short, speed }), amount: -price.setup });
@@ -167,9 +171,8 @@ function portLinks(s: GameState) {
   return s.world.topology.links.filter((l) => l.b.dev === fabric && l.b.iface === PLAYER_FABRIC_PORT);
 }
 
-/** The player's external traffic in the latest sample, Mbps in the busier direction: over transit and over the IX. */
-export function externalTraffic(s: GameState): { transit: number; peering: number } {
-  const sample = s.monitor.samples.at(-1);
+/** The player's external traffic in a sample (default the latest), Mbps in the busier direction: over transit and over the IX. */
+export function externalTraffic(s: GameState, sample: Sample | undefined = s.monitor.samples.at(-1)): { transit: number; peering: number } {
   const out = { transit: 0, peering: 0 };
   if (!sample) return out;
   const upstreams = new Set(s.names.upstreams.map((u) => u.id));
@@ -183,9 +186,9 @@ export function externalTraffic(s: GameState): { transit: number; peering: numbe
   return out;
 }
 
-/** Share of external traffic carried over the IX in the latest sample, 0–1. */
-export function peeringShare(s: GameState): number {
-  const t = externalTraffic(s);
+/** Share of external traffic carried over the IX in a sample (default the latest), 0–1. */
+export function peeringShare(s: GameState, sample: Sample | undefined = s.monitor.samples.at(-1)): number {
+  const t = externalTraffic(s, sample);
   return t.transit + t.peering > 0 ? t.peering / (t.transit + t.peering) : 0;
 }
 
@@ -199,9 +202,9 @@ function decide(s: GameState, m: IxMemberName): IxDecline | null {
 
 /**
  * Morning: the port goes live once its cross-connect reaches a player router (billing starts, the IX mails), and
- * members answer the requests that are due, configuring their side when they accept.
+ * members answer the requests that are due, configuring their side when they accept. Their peering coordinator writes.
  */
-export function ixMorning(s: GameState): void {
+export function portMorning(s: GameState): void {
   const n = s.names;
   const port = s.ix.port;
   if (!port) return;
@@ -216,17 +219,18 @@ export function ixMorning(s: GameState): void {
     const m = memberByAsn(n, r.asn)!;
     const reason = decide(s, m);
     const org = { name: m.name, domain: domainFor(m.name) };
+    const coordinator = n.ix.members.indexOf(m);
     const theirs = lanHost(n, m.host);
     if (reason === null) {
       r.status = "accepted";
       addPlayerToMember(s.world, n, m, player(s, port));
       changed = true;
       const lan = playerLan(n, port.host);
-      send(s, { thread: `ix-peer-${m.asn}`, subject: tx("mail.ixAccepted.subject", { name: m.name }), ...byTeam(org, "peering", tx("mail.ixAccepted.body", { name: m.name, asn: m.asn, v4: theirs.v4, v6: theirs.v6, ours4: lan.v4, ours6: lan.v6, company: s.company })) });
+      send(s, { thread: `ix-peer-${m.asn}`, subject: tx("mail.ixAccepted.subject", { name: m.name }), ...byCoordinator(org, coordinator, tx("mail.ixAccepted.body", { name: m.name, asn: m.asn, v4: theirs.v4, v6: theirs.v6, ours4: lan.v4, ours6: lan.v6, company: s.company })) });
     } else {
       r.status = "declined";
       r.reason = reason;
-      send(s, { thread: `ix-peer-${m.asn}`, subject: tx("mail.ixDeclined.subject", { name: m.name }), ...byTeam(org, "peering", tx(reason === "small" ? "mail.ixDeclined.small" : "mail.ixDeclined.restrictive", { name: m.name, mbps: m.minMbps, company: s.company })) });
+      send(s, { thread: `ix-peer-${m.asn}`, subject: tx("mail.ixDeclined.subject", { name: m.name }), ...byCoordinator(org, coordinator, tx(reason === "small" ? "mail.ixDeclined.small" : "mail.ixDeclined.restrictive", { name: m.name, mbps: m.minMbps, company: s.company })) });
     }
   }
   if (changed) regenerateFilters(s.world, s.registry);
@@ -238,22 +242,46 @@ function firstHost(p: string) {
   return typeof q.addr === "number" ? q.addr + 1 : q.addr + 1n;
 }
 
+/** Share of each customer's outbound traffic that goes to the IX members' networks, by member traffic weight. */
+export const CUSTOMER_TO_MEMBERS = 0.4;
+
 /**
- * Traffic with the IX members once the player has a port: each member sends `mbps` to the player's prefix and the
- * first router sends a third of that back. A member that has no route to the player over the IX reaches it over
- * the first upstream (its own transit); the player's routing decides the way back.
+ * Traffic with the IX members, added to the customer flows (`customer`).
+ *
+ * From the members: part of the base inbound demand (Monitor's `demand` leaves it out), each member sends
+ * `memberMbps` to the player's prefix. A member with a route to the player over the IX sends it there, and the first
+ * router answers with a third of it, routed as the player's routing decides (over transit while transit is
+ * preferred). A member without one reaches the player through its own transit, half over each upstream, as the
+ * rest of the Internet does.
+ *
+ * To the members: `CUSTOMER_TO_MEMBERS` of each customer's outbound traffic is for members' networks. The part for a
+ * member the customer's packets reach over the IX goes there; the rest stays where the customer flows send it, over
+ * transit, so a network without peering carries exactly the customer flows.
  */
-export function ixFlows(s: GameState, net: NetState): Flow[] {
-  if (!s.ix.port) return [];
+export function ixFlows(s: GameState, net: NetState, customer: readonly Flow[]): Flow[] {
   const n = s.names;
   const to = parseIp(n.prefix4.replace(/0\/24$/, "1"))!;
   const src = n.routers[0]!;
-  const fromPlayer = s.world.devices.some((d) => d.id === src);
-  return n.ix.members.flatMap((m): Flow[] => {
-    const id = memberId(n, m);
-    const route = net.fib.get(id)?.lookup(to)?.value;
-    const flows: Flow[] = [{ src: route ? id : n.upstreams[0]!.remote, dst: to, mbps: m.mbps }];
-    if (fromPlayer) flows.push({ src, dst: firstHost(m.prefix4), mbps: Math.round(m.mbps / 3) });
-    return flows;
+  // Members are only on the IX fabric: a packet that ends at the member's router went over the IX.
+  const members = n.ix.members.map((m) => ({ id: memberId(n, m), mbps: memberMbps(n, m), host: firstHost(m.prefix4) }));
+  const weight = members.reduce((t, x) => t + x.mbps, 0);
+  const customers = new Set(s.business.customers.flatMap((c) => (c.device ? [c.device] : [])));
+  const overIx = new Map<string, typeof members>();
+  const reached = (dev: string) => {
+    let out = overIx.get(dev);
+    if (!out) overIx.set(dev, (out = members.filter((x) => forward(net, dev, x.host).hops.at(-1)?.dev === x.id)));
+    return out;
+  };
+  const flows = customer.flatMap((f): Flow[] => {
+    if (!customers.has(f.src) || weight === 0) return [f];
+    const peers = reached(f.src);
+    if (peers.length === 0) return [f];
+    const diverted = peers.map((x) => ({ src: f.src, dst: x.host, mbps: (f.mbps * CUSTOMER_TO_MEMBERS * x.mbps) / weight }));
+    return [{ ...f, mbps: f.mbps - diverted.reduce((t, d) => t + d.mbps, 0) }, ...diverted];
   });
+  for (const x of members) {
+    if (!net.fib.get(x.id)?.lookup(to)) flows.push(...n.upstreams.map((u) => ({ src: u.remote, dst: to, mbps: x.mbps / n.upstreams.length })));
+    else flows.push({ src: x.id, dst: to, mbps: x.mbps }, { src, dst: x.host, mbps: Math.round(x.mbps / 3) });
+  }
+  return flows;
 }

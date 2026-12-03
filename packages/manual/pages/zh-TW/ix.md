@@ -21,3 +21,5 @@ transit 每一 Mbps 都要錢。peering（對等互連）比較便宜：兩個�
 ## 遊戲中 {#in-the-game}
 
 AMIX 的會員入口網站，也就是[瀏覽器](app-browser.md)中的 `my.amix.net`，列出了各會員及其 peering 政策、route server 和埠價格。它的 route server 跟上游一樣，依 IRR 資料建立過濾器；請參閱 [RIR 與 IRR](registry.md#irr-objects)。
+
+從申請埠到讓 peering 勝過 transit，加入交換中心的完整步驟見 [演練 - 加入 IX](join-ix.md)。
