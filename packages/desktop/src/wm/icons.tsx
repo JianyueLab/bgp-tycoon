@@ -507,6 +507,24 @@ export const ICONS = {
     "kddddddddddddddk",
     "kkkkkkkkkkkkkkkk",
   ],
+  board: [
+    "................",
+    "................",
+    ".....kkkkkk.....",
+    ".....k....k.....",
+    "kkkkkkkkkkkkkkkk",
+    "knnnnnnnnnnnnnnk",
+    "knnnnnnnnnnnnnnk",
+    "knnnnnnnnnnnnnnk",
+    "kkkkkkkyykkkkkkk",
+    "knnnnnnyynnnnnnk",
+    "knnnnnnnnnnnnnnk",
+    "knnnnnnnnnnnnnnk",
+    "knnnnnnnnnnnnnnk",
+    "knnnnnnnnnnnnnnk",
+    "kkkkkkkkkkkkkkkk",
+    "................",
+  ],
 } as const satisfies Record<string, readonly string[]>;
 
 export type IconName = keyof typeof ICONS;

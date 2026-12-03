@@ -1,8 +1,8 @@
 ---
 title: 会社の買収
 section: Business
-order: 8
-topics: acquisition, due-diligence, valuation, loan
+order: 9
+topics: acquisition, valuation, loan
 ---
 第 7 章では、あなたの会社が小さな地域 ISP を買収します。財務責任者のメールで取引が始まります。そこには先方が示す数字、当社が考える企業価値、売り手の希望価格が書かれています。そのメール（と、以後の取引に関するすべてのメール）の下のフォームで、デューデリジェンス、価格の提示、クロージングを進めます。
 

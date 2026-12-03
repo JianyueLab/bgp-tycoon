@@ -2,7 +2,7 @@
 title: Due diligence and the data room
 section: Business
 order: 8
-topics: due-diligence, data-room, acquisition
+topics: due-diligence, data-room
 ---
 Before you buy another network, you check what you are buying. The seller opens a data room in the Browser and gives you a read-only login on its routers; whatever you find wrong lowers the price you should pay. The examples use a target called Kestrel Valley Internet (AS15623, `185.112.148.0/22` and `2a0b:7e40::/32`, routers `edge1.klm1` and `edge2.klm1`); use the names in your own mail.
 

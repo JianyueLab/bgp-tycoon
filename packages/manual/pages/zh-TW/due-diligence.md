@@ -2,7 +2,7 @@
 title: 盡職調查與資料室
 section: Business
 order: 8
-topics: due-diligence, data-room, acquisition
+topics: due-diligence, data-room
 ---
 收購另一家網路之前，先查清楚你買的是什麼。賣方會在瀏覽器裡開放一個資料室，並給你一個登入其路由器的唯讀帳號；你發現的每個問題，都應該壓低你願意支付的價格。範例中的收購目標叫 Kestrel Valley Internet（AS15623，`185.112.148.0/22` 和 `2a0b:7e40::/32`，路由器 `edge1.klm1` 和 `edge2.klm1`）；請使用你自己郵件裡的名稱。
 

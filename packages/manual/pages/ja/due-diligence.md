@@ -2,7 +2,7 @@
 title: デューデリジェンスとデータルーム
 section: Business
 order: 8
-topics: due-diligence, data-room, acquisition
+topics: due-diligence, data-room
 ---
 別のネットワークを買収する前に、何を買うのかを確かめます。売り手はブラウザーにデータルームを開設し、ルーターへの読み取り専用ログインを用意します。見つけた問題はどれも、支払うべき価格を下げる材料になります。例では買収対象を Kestrel Valley Internet（AS15623、`185.112.148.0/22` と `2a0b:7e40::/32`、ルーター `edge1.klm1` と `edge2.klm1`）とします。実際にはメールに書かれた名前を使ってください。
 

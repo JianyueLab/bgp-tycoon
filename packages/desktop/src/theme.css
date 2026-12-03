@@ -376,11 +376,20 @@ svg text.small, svg .small { font-size: 10px; }
 .site-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; }
 .site-facts dt { font-weight: bold; }
 .site-facts dd { margin: 0; }
-/* Game over. */
-.game-over-backdrop { position: absolute; inset: 0; z-index: 20000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); }
-.game-over { max-width: 30em; padding: 14px 18px; background: var(--c-face); box-shadow: 4px 4px 0 var(--c-dark); }
-.game-over h2 { margin: 0 0 8px; color: #a00000; }
-.desktop .game-over button { background: var(--c-face); padding: 2px 10px; cursor: pointer; }
+/* Endings (board endings and bankruptcy): a NetOS message box full screen on the desktop colour. */
+.ending-screen { position: absolute; inset: 0; z-index: 20000; display: flex; align-items: center; justify-content: center; background: var(--c-desk); }
+.ending { position: static; display: flex; flex-direction: column; width: min(34em, 92vw); max-height: 92%; }
+.ending-body { padding: 10px 14px 4px; overflow: auto; }
+.ending h2 { margin: 0 0 8px; }
+.game-over h2 { color: #a00000; }
+.grid.record { margin: 6px 0; }
+.grid.record th { text-align: left; font-weight: normal; }
+/* Board app. */
+.board h3 { margin: 6px 0 4px; }
+.board-warning { color: var(--c-alert); font-weight: bold; }
+.board-rating.rating-good { color: var(--c-ok); }
+.board-rating.rating-poor { color: var(--c-alert); }
+.grid tr.warned td { background: #ffd6d6; }
 /* Tickets and mail actions. */
 .tickets-list { max-height: 42%; min-height: 70px; overflow: auto; border-bottom: 2px solid var(--c-dark); }
 .tickets-supplier > .muted { margin: 4px 8px; }
@@ -547,6 +556,7 @@ svg text.small, svg .small { font-size: 10px; }
 .cal-kind-ticket.cal-chip, .cal-kind-ticket .cal-chip { background: #c0f0f0; }
 .cal-kind-sideStory.cal-chip, .cal-kind-sideStory .cal-chip { background: #f0d0f0; }
 .cal-kind-reminder.cal-chip, .cal-kind-reminder .cal-chip { background: var(--c-title); color: var(--c-light); }
+.cal-kind-board.cal-chip, .cal-kind-board .cal-chip { background: #e0d0b0; }
 .cal-details h3 { margin: 2px 0 6px; }
 .cal-events { list-style: none; margin: 0 0 6px; padding: 0; }
 .cal-events li { padding: 3px 0; border-bottom: 1px dotted var(--c-shadow); }

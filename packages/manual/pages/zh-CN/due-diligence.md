@@ -2,7 +2,7 @@
 title: 尽职调查与数据室
 section: Business
 order: 8
-topics: due-diligence, data-room, acquisition
+topics: due-diligence, data-room
 ---
 收购另一家网络之前，先查清楚你买的是什么。卖方会在浏览器里开放一个数据室，并给你一个登录其路由器的只读账号；你发现的每个问题，都应该压低你愿意支付的价格。示例中的收购目标叫 Kestrel Valley Internet（AS15623，`185.112.148.0/22` 和 `2a0b:7e40::/32`，路由器 `edge1.klm1` 和 `edge2.klm1`）；请使用你自己邮件里的名称。
 

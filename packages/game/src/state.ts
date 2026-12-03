@@ -21,6 +21,7 @@ import type { DdosState } from "./ddos/types.ts";
 import type { Ch5State } from "./ch5/types.ts";
 import type { AcqState } from "./acq/types.ts";
 import type { DealState, Loan } from "./deal/types.ts";
+import type { BoardState } from "./board/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -185,6 +186,8 @@ export interface GameState {
   deal: DealState | null;
   /** M7 Task 2: bank loans, repaid or not. */
   loans: Loan[];
+  /** M7 Task 4: board meetings, capex requests, the final review and the ending. */
+  board: BoardState;
 }
 
 export interface BgpLimitHeld {

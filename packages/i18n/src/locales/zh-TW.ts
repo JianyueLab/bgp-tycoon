@@ -24,6 +24,7 @@ import { sideM6 } from "./zh-TW/side-m6.ts";
 import { ch5 } from "./zh-TW/ch5.ts";
 import { acq } from "./zh-TW/acq.ts";
 import { deal } from "./zh-TW/deal.ts";
+import { board } from "./zh-TW/board.ts";
 
 const common: Partial<Messages> = {
   "common.day": "第 {day} 天",
@@ -203,4 +204,5 @@ export const messages: Partial<Messages> = {
   ...ch5,
   ...acq,
   ...deal,
+  ...board,
 };

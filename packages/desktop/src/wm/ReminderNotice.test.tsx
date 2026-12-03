@@ -6,7 +6,7 @@ import { Taskbar } from "./Taskbar.tsx";
 
 afterEach(cleanup);
 
-const view: View = { company: "Acme Net", day: 7, cash: 0, alert: false, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: false, openTodos: 0, remindersDue: [] };
+const view: View = { company: "Acme Net", day: 7, cash: 0, alert: false, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: false, openTodos: 0, remindersDue: [], ending: null };
 const due = [
   { id: "R-1", day: 7, note: "renew C-2" },
   { id: "R-2", day: 7, note: "order optics" },

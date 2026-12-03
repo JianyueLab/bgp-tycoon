@@ -1,8 +1,8 @@
 ---
 title: Buying a company
 section: Business
-order: 8
-topics: acquisition, due-diligence, valuation, loan
+order: 9
+topics: acquisition, valuation, loan
 ---
 In chapter 7 your company buys a small regional ISP. The finance lead's mail opens the deal: it has the company's own numbers, what we think it is worth and what the seller asks. The form under that mail (and under every later mail about the deal) takes you through due diligence, the offer and the closing.
 

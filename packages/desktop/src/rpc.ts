@@ -15,6 +15,7 @@ import type {
   ReviewInput, ReviewOption, ReviewResult, ReviewView,
   AsnView, DataRoomView,
   DealView, Financing, FindingKind, FindingOption, Loan, ReportInput, ReportResult, Round,
+  BoardMeeting, BoardView, CapexRequest, Ending, EndingKind, EndingStats, MetricId, Mood, Rating,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -32,6 +33,7 @@ export type {
   ReviewInput, ReviewOption, ReviewResult, ReviewView,
   AsnView, DataRoomView,
   DealView, Financing, FindingKind, FindingOption, Loan, ReportInput, ReportResult, Round,
+  BoardMeeting, BoardView, CapexRequest, Ending, EndingKind, EndingStats, MetricId, Mood, Rating,
 };
 
 export interface DeviceView {
@@ -74,6 +76,8 @@ export interface View {
   openTodos: number;
   /** The player's reminders for today: shown as a tray notice. */
   remindersDue: Reminder[];
+  /** The ending screen while it is up (the board's ending, until the player continues in free play). */
+  ending: Ending | null;
 }
 
 export type Effect =
@@ -240,6 +244,12 @@ export interface GameApi {
   makeOffer(price: number, financing: Financing): Round;
   /** Repays part or all of a bank loan early, with the interest owed so far. Throws when not possible. */
   repayLoan(id: string, amount: number): Loan;
+  /** Board app: mood, capex limit, meetings, capex requests, the ending and the player's record. */
+  boardView(): BoardView;
+  /** Asks the board to approve a purchase above the capex limit; it answers by mail. Throws when not needed or not allowed. */
+  requestCapex(amount: number, reason: string): CapexRequest;
+  /** Closes the ending screen and goes on in free play. */
+  continueFreePlay(): View;
 }
 
 export type Method = keyof GameApi;
@@ -258,6 +268,7 @@ export const MUTATING: readonly Method[] = [
   "submitReview",
   "asnReturn",
   "submitReport", "makeOffer", "repayLoan",
+  "requestCapex", "continueFreePlay",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -297,6 +308,7 @@ const METHODS: readonly Method[] = [
   "reviewView", "submitReview",
   "dataRoomView", "rirAsns", "asnReturn",
   "dealView", "submitReport", "makeOffer", "repayLoan",
+  "boardView", "requestCapex", "continueFreePlay",
 ];
 
 export function createClient(port: Port): Client {

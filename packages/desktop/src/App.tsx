@@ -5,7 +5,8 @@ import { MANUAL_HOME, resolveLink } from "@bgp-tycoon/manual/core";
 import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import { LocaleContext, translator, useT } from "./i18n.tsx";
 import { GameOver } from "./apps/GameOver.tsx";
-import { AppSlot, Browser, Calendar, Catalogue, Dcim, Finance, Ipam, Mail, Manual, MapApp, Monitor, Notes, Okr, Saves, Settings, Terminal, Tickets, Todo } from "./apps/lazy.tsx";
+import { Ending } from "./apps/Ending.tsx";
+import { AppSlot, Board, Browser, Calendar, Catalogue, Dcim, Finance, Ipam, Mail, Manual, MapApp, Monitor, Notes, Okr, Saves, Settings, Terminal, Tickets, Todo } from "./apps/lazy.tsx";
 import type { Client, MailView, TodoLink, View } from "./rpc.ts";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
 import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, slotSettings, type Settings as S } from "./settings.ts";
@@ -33,6 +34,7 @@ const LAUNCHER = [
   { app: "map", title: "Map", rect: { w: 900, h: 620 } },
   { app: "finance", title: "Finance", rect: { w: 820, h: 520 } },
   { app: "okr", title: "OKR", rect: { w: 680, h: 480 } },
+  { app: "board", title: "Board", rect: { w: 760, h: 520 } },
   { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
   { app: "todo", title: "Todo", rect: { w: 600, h: 460 } },
   { app: "ipam", title: "IPAM", rect: { w: 820, h: 540 } },
@@ -57,6 +59,7 @@ export const HELP_PAGES: Record<string, string> = {
   monitor: "app-monitor",
   map: "app-map",
   okr: "app-okr",
+  board: "board",
   browser: "app-browser",
   finance: "app-finance",
   tickets: "app-tickets",
@@ -374,6 +377,8 @@ export function App({
         );
       case "okr":
         return <Okr client={client} view={view} />;
+      case "board":
+        return <Board client={client} view={view} />;
       case "todo":
         return <Todo client={client} view={view} onOpen={openTodoLink} />;
       case "manual":
@@ -430,6 +435,7 @@ export function App({
           }}
         />
       )}
+      {view?.ending && <Ending ending={view.ending} company={view.company} onFreePlay={() => void client.continueFreePlay()} onNewGame={() => void newGame()} />}
       {!booting && view && tour !== null && <Tour step={tour} onStep={setTour} onDone={endTour} />}
       {confirm && (
         <Confirm

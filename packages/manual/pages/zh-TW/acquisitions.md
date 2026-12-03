@@ -1,8 +1,8 @@
 ---
 title: 收購一家公司
 section: Business
-order: 8
-topics: acquisition, due-diligence, valuation, loan
+order: 9
+topics: acquisition, valuation, loan
 ---
 在第 7 章，你的公司要收購一家小型地區 ISP。財務負責人的郵件開啟這筆交易：其中有這家公司自己的數字、我們認為它值多少，以及賣方的開價。那封郵件（以及之後每封與交易有關的郵件）下方的表單會帶你完成盡職調查、出價和交割。
 

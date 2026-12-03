@@ -23,6 +23,7 @@ import { sideM6 } from "./zh-CN/side-m6.ts";
 import { ch5 } from "./zh-CN/ch5.ts";
 import { acq } from "./zh-CN/acq.ts";
 import { deal } from "./zh-CN/deal.ts";
+import { board } from "./zh-CN/board.ts";
 
 const common = {
   "common.day": "第 {day} 天",
@@ -209,4 +210,5 @@ export const messages: Partial<Messages> = {
   ...ch5,
   ...acq,
   ...deal,
+  ...board,
 };

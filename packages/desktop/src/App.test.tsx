@@ -59,7 +59,7 @@ test("the Start button, the Apps submenu and the Mail icon show the unread count
   expect([...start.querySelectorAll("[role^='menuitem']")].map((m) => m.textContent)).toEqual(["Apps2", "New game", "Saves", "Settings", "Help", "End day", "Skip days"]);
   await act(async () => fireEvent.click(entry(start, "Apps")));
   const menu = ui().getByRole("menu", { name: "Apps" });
-  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Todo", "IPAM", "Catalogue", "Notes", "Calendar", "Manual", "Settings"]);
+  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Board", "Tickets", "Todo", "IPAM", "Catalogue", "Notes", "Calendar", "Manual", "Settings"]);
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });
@@ -230,6 +230,7 @@ test("bankruptcy shows the game-over screen; Look around closes it and leaves a 
   render(<App client={directClient(game)} store={new MemorySaveStore()} />);
   const dialog = await waitFor(() => ui().getByRole("alertdialog", { name: "Game over" }));
   await waitFor(() => expect(dialog.textContent).toContain("is bankrupt on day 31: cash below zero for 30 consecutive days."));
+  await waitFor(() => expect(within(dialog).getByRole("table", { name: "Your record" }).textContent).toContain("Days played31"));
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Look around" })));
   expect(ui().queryByRole("alertdialog")).toBeNull();
   expect(ui().getByRole("alert").textContent).toContain("Game over: the company is bankrupt.");
@@ -239,6 +240,31 @@ test("bankruptcy shows the game-over screen; Look around closes it and leaves a 
   await act(async () => fireEvent.click(load));
   expect(ui().queryByRole("alertdialog")).toBeNull();
   expect(ui().getByRole("dialog", { name: "Saves" })).toBeTruthy();
+});
+
+test("a board ending fills the screen with the player's record; Continue in free play closes it and the days go on", async () => {
+  const game = testGame();
+  const s = decodeState(game.save());
+  s.board.ending = { kind: "acquired", day: 1, buyer: UP.name, stats: { day: 1, cash: 100_000, revenue: 0, marginPct: null, uptimePct: null, breaches: 0, securityMarks: 0, customers: 0, reputationPct: 50, grades: [], meetings: 1, mood: "concerned" } };
+  game.load(encodeState(s));
+  render(<App client={directClient(game)} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  const dialog = await waitFor(() => ui().getByRole("alertdialog", { name: "Acquired" }));
+  expect(dialog.textContent).toContain(`On day 1 the board sold ${game.view().company} to ${UP.name}.`);
+  expect(within(dialog).getByRole("table", { name: "Your record" }).textContent).toContain("Customer uptimen/a");
+  expect(game.endDay().day).toBe(1);
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Continue in free play" })));
+  await waitFor(() => expect(ui().queryByRole("alertdialog")).toBeNull());
+  expect(game.endDay().day).toBe(2);
+});
+
+test("the Board app opens from the launcher with the next meeting and the record; Help opens its manual page", async () => {
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
+  await launch("Board");
+  const board = ui().getByRole("dialog", { name: "Board" });
+  await waitFor(() => expect(board.textContent).toContain("Next meeting on day 339; the board pack arrives a week before."));
+  expect(within(board).getByRole("table", { name: "Your record" })).toBeTruthy();
+  await act(async () => fireEvent.click(within(board).getByRole("button", { name: "Help" })));
+  await manualPage("The board");
 });
 
 /** Runs `line` in the visible tab of the Terminal window `term` (once its code is in), typed the way the browser delivers it. */
