@@ -28,6 +28,8 @@ const settings: Partial<Messages> = {
   "settings.px": "px",
   "settings.language": "語言",
   "settings.languageLabel": "語言",
+  "settings.game": "遊戲",
+  "settings.confirmEndDay": "結束一天前先確認",
 };
 
 const manual: Partial<Messages> = {

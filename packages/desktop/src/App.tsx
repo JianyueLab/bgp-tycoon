@@ -26,9 +26,13 @@ import { initialWm, openOrder, wmReducer, type Win, type WmAction, type WmState 
 import { Taskbar, type MenuItem } from "./wm/Taskbar.tsx";
 import { Tour, TOUR } from "./wm/Tour.tsx";
 import { isCloseShortcut, Window } from "./wm/Window.tsx";
+import { Confirm } from "./wm/Confirm.tsx";
+import { unsavedFiles } from "./apps/editor/Editor.tsx";
 
 /** Most days one Skip days ends; it stops earlier on new mail or a critical alert. */
 export const SKIP_DAYS = 30;
+
+type Advance = "endDay" | "skipDays";
 
 /** Apps in the Apps menu: window title (stored in English; shown as `app.<app>`) and size. Terminal opens a new window each time; the others focus an open one. */
 const LAUNCHER = [
@@ -213,6 +217,29 @@ export function App({
     if (app === "terminal") dispatch({ type: "open", app, title, rect });
     else focusOrOpen((w) => w.app === app, { type: "open", app, title, rect });
   };
+  /** End day or Skip days on screen, waiting for OK, with what is still open. */
+  const [confirm, setConfirm] = useState<{ kind: Advance; open: Text[] } | null>(null);
+  const advance = (kind: Advance) => void (kind === "endDay" ? client.endDay() : client.skipDays(SKIP_DAYS));
+  /** Ends the day (or skips days), asking first unless the player turned that off in Settings. */
+  const askAdvance = async (kind: Advance) => {
+    if (!view) return;
+    if (!settings.confirmEndDay) return advance(kind);
+    const [monitor, tickets] = await Promise.all([client.monitorView(), client.ticketsView()]);
+    const counts = [
+      ["confirm.unread", view.unreadMail],
+      ["confirm.alerts", monitor.alerts.filter((a) => a.state === "firing").length],
+      ["confirm.tickets", tickets.filter((x) => x.state !== "resolved" && x.dueDay <= view.day).length],
+    ] as const;
+    const open: Text[] = [
+      ...counts.flatMap(([key, n]) => (n > 0 ? [{ key, params: { n } }] : [])),
+      ...unsavedFiles().map((f) => {
+        const at = f.indexOf(":");
+        const dev = f.slice(0, at);
+        return { key: "confirm.unsaved" as const, params: { file: `${view.devices.find((d) => d.id === dev)?.hostname ?? dev}:${f.slice(at + 1)}` } };
+      }),
+    ];
+    setConfirm({ kind, open });
+  };
   const menu: MenuItem[] = [
     {
       id: "apps",
@@ -242,8 +269,8 @@ export function App({
         { id: "tour", label: t("menu.tour"), icon: "tour", onSelect: () => setTour(0) },
       ],
     },
-    { id: "end-day", label: t("menu.endDay"), icon: "endDay", tour: "end-day", divider: true, onSelect: () => void (view && client.endDay()) },
-    { id: "skip-days", label: t("menu.skipDays"), icon: "skipDays", title: t("menu.skipDaysTitle"), onSelect: () => void (view && client.skipDays(SKIP_DAYS)) },
+    { id: "end-day", label: t("menu.endDay"), icon: "endDay", tour: "end-day", divider: true, onSelect: () => void askAdvance("endDay") },
+    { id: "skip-days", label: t("menu.skipDays"), icon: "skipDays", title: t("menu.skipDaysTitle"), onSelect: () => void askAdvance("skipDays") },
   ];
   /** Shows launcher app `app` with `props` (a fresh `nav` makes it act on them again), opening it when needed. */
   const showApp = (app: "dcim" | "monitor", props: Record<string, string>) => {
@@ -374,6 +401,25 @@ export function App({
         />
       )}
       {!booting && view && tour !== null && <Tour step={tour} onStep={setTour} onDone={endTour} />}
+      {confirm && (
+        <Confirm
+          title={t(confirm.kind === "endDay" ? "menu.endDay" : "menu.skipDays")}
+          onOk={() => (setConfirm(null), advance(confirm.kind))}
+          onCancel={() => setConfirm(null)}
+        >
+          <p>{confirm.kind === "endDay" ? t("confirm.endDay", { day: view?.day ?? 0 }) : t("confirm.skipDays", { n: SKIP_DAYS })}</p>
+          {confirm.open.length > 0 && (
+            <>
+              <p>{t("confirm.open")}</p>
+              <ul>
+                {confirm.open.map((x, i) => (
+                  <li key={i}>{t.text(x)}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Confirm>
+      )}
       <Taskbar
         windows={wm.windows}
         focused={wm.focused}

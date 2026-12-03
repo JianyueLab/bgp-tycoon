@@ -27,6 +27,8 @@ const settings = {
   "settings.px": "px",
   "settings.language": "言語",
   "settings.languageLabel": "言語",
+  "settings.game": "ゲーム",
+  "settings.confirmEndDay": "一日を終える前に確認する",
 };
 
 const manual = {

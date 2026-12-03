@@ -25,6 +25,8 @@ Time only moves when you end the day.
 3. **End day** in the Start menu simulates the rest of the day: traffic, costs and events. Then the next morning starts.
 4. **Skip days** ends days until something new happens, such as new mail. A critical alert also stops it.
 
+Both ask first, listing anything still open (unread mail, firing alerts, tickets due, unsaved `vi` files); press Enter for OK or Escape to cancel. [Settings](app-settings.md) can turn the question off.
+
 ## Money
 
 Cash goes down every day for rack rent. Transit and other contracts are billed once a month, and buying devices, optics, cables and remote hands costs money at the time you order. Keep an eye on the cash figure in the tray and on [Finance](app-finance.md): if cash stays below zero for 30 days in a row, the company is bankrupt. See [Transit](transit.md) for how network services are priced and [Billing and bankruptcy](billing.md) for how bills work.

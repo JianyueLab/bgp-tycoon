@@ -81,6 +81,10 @@ interface ModeChange {
   subMode?: string;
 }
 
+/** Files with unsaved changes in an open editor, as `devId:path`; End day lists them before the day ends. */
+const unsaved = new Map<object, string>();
+export const unsavedFiles = (): string[] => [...unsaved.values()];
+
 /**
  * Full-screen editor on one device file inside a terminal tab, saved back through `writeFile`: CodeMirror with the
  * file's highlighting, a status line (file, mode, modified flag, key hints, buttons) and a message line below it.
@@ -99,6 +103,11 @@ export function Editor({ client, devId, path, readOnly, fontSize, vim: vimAtStar
   const lang = languageFor(path);
 
   const modified = () => !!view.current && !view.current.state.doc.eq(saved.current);
+  useEffect(() => {
+    const key = {};
+    if (dirty) unsaved.set(key, `${devId}:${path}`);
+    return () => void unsaved.delete(key);
+  }, [dirty, devId, path]);
   const diffExtension = () => unifiedMergeView({ original: saved.current, mergeControls: false, gutter: true });
 
   const save = async (): Promise<boolean> => {

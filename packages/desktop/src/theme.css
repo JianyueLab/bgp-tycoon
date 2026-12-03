@@ -478,3 +478,12 @@ svg text.small, svg .small { font-size: 10px; }
 .okr-grade.grade-A, .okr-grade.grade-B { color: var(--c-ok); }
 .okr-grade.grade-D { color: var(--c-alert); }
 .okr-results { white-space: normal !important; }
+/* Message boxes (End day, Skip days): a modal Win95 window over the desktop. */
+.modal-backdrop { position: absolute; inset: 0; z-index: 25000; display: flex; align-items: center; justify-content: center; }
+.message-box { position: static; min-width: 300px; max-width: 30em; }
+.message-body { display: flex; gap: 12px; padding: 12px 12px 6px; }
+.message-icon { flex: none; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: bold 22px serif; color: var(--c-light); background: #000080; box-shadow: 1px 1px var(--c-dark); }
+.message-text p { margin: 0 0 6px; }
+.message-text ul { margin: 0; padding-left: 18px; }
+.message-buttons { display: flex; justify-content: center; gap: 6px; padding: 6px 12px 10px; }
+.message-buttons button { min-width: 75px; }

@@ -31,6 +31,8 @@ const settings = {
   "settings.px": "px",
   "settings.language": "Language",
   "settings.languageLabel": "Language",
+  "settings.game": "Game",
+  "settings.confirmEndDay": "Confirm before ending the day",
 } as const;
 
 const manual = {
