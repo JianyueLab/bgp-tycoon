@@ -3,8 +3,7 @@
  * valid, route origin validation on every eBGP import, import limits on customer and peer sessions, and our own
  * more-specifics of the victim's prefix at an upstream.
  */
-import { afOf, parseCidr, parsePrefix, prefixCovers, runPolicy, type Af, type BgpSession, type NetState, type Policy, type PolicyRoute, type Prefix, type RoaDb, type Route } from "@bgp-tycoon/net";
-import { compileBird, compileSet } from "@bgp-tycoon/persona";
+import { afOf, parsePrefix, prefixCovers, runPolicy, type Af, type BgpSession, type NetState, type Policy, type PolicyRoute, type Prefix, type RoaDb, type Route } from "@bgp-tycoon/net";
 import { liveCustomers } from "../faults/kinds.ts";
 import { customerById } from "../faults/overlay.ts";
 import { rov } from "../registry/index.ts";
@@ -94,29 +93,6 @@ export function rovGap(s: GameState, net: NetState): RovGap | null {
 interface Limit {
   max: number;
   action: string;
-}
-
-let limitsProbe: boolean | null = null;
-
-/**
- * Whether the routers take import limits yet: a BIRD config with `import limit` and a vendor-x one with
- * `prefix-limit` both compile. Until they do, the limits step of chapter 5 is skipped.
- */
-export function limitsSupported(): boolean {
-  if (limitsProbe !== null) return limitsProbe;
-  const conf = `router id 192.0.2.1;
-protocol bgp probe {
-  local as 64500;
-  neighbor 192.0.2.2 as 64501;
-  ipv4 { import all; export none; import limit 10 action block; };
-}`;
-  const bird = compileBird(conf, { ifaces: ["eth1"], interfaces: [{ name: "eth1", up: true, mtu: 1500, addrs: [parseCidr("192.0.2.1/24")!] }] });
-  const vx = compileSet(
-    ["set protocols bgp group probe type external", "set protocols bgp group probe peer-as 64501", "set protocols bgp group probe neighbor 192.0.2.2 family inet unicast prefix-limit maximum 10 teardown"].join("\n"),
-    { hostname: "probe" },
-  );
-  limitsProbe = bird.ok && vx.ok;
-  return limitsProbe;
 }
 
 const isLimit = (v: unknown): v is Limit => typeof v === "object" && v !== null && "max" in v && typeof v.max === "number" && "action" in v && typeof v.action === "string";

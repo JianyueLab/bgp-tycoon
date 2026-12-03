@@ -34,16 +34,10 @@ const DUAL_DAYS = 45;
 const DUAL_TERM = 24;
 
 const THREAD = "city-plan";
-/** Day a mail with this subject key arrived, if it did. */
-const mailDay = (s: GameState, key: string) => s.mail.find((m) => m.subject.key === key)?.day;
 
-/**
- * The day the chapter before this one ended, or null while it runs. Chapter 6 follows chapter 4 for now; a chapter
- * inserted in between (chapter 5) only has to change this function.
- */
+/** The day the chapter before this one (chapter 5) ended: its post-incident review was graded. Null while it runs. */
 export function previousChapterEnd(s: GameState): number | null {
-  if (s.ix.story !== 7) return null;
-  return mailDay(s, "mail.ch4.done.subject") ?? null;
+  return s.ch5.step === 8 ? (s.ch5.review?.day ?? null) : null;
 }
 
 /** Whether chapter 6 starts this morning. */

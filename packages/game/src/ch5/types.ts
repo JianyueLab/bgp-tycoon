@@ -70,8 +70,6 @@ export interface Ch5State {
   times: { hijackStart: Ch5Time; leakStart: Ch5Time; hijackEnd: Ch5Time | null; leakEnd: Ch5Time | null } | null;
   /** Day each step was done. */
   done: { confirm?: number; roa?: number; rov?: number; ticket?: number; limits?: number };
-  /** The routers could not take import limits when step 5 came up: it was skipped. */
-  limitsSkipped: boolean;
   /** Our own more-specifics of the victim's prefix: first seen at an upstream, and gone again afterwards. */
   competed: number | null;
   withdrawn: number | null;
@@ -94,7 +92,6 @@ export const emptyCh5 = (): Ch5State => ({
   leak: null,
   times: null,
   done: {},
-  limitsSkipped: false,
   competed: null,
   withdrawn: null,
   shutUpstream: null,

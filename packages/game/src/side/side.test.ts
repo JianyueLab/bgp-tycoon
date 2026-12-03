@@ -184,15 +184,25 @@ describe("2. the intern's change: find it in the history and roll it back", () =
     }
   });
 
-  test("a file without Jun's lines any more is left as it is", () => {
-    const g = game();
-    const st = begin(g, "intern-change");
-    const conf = "/etc/bird/bird.conf";
-    // The player took the block out and added their own, but has not run birdc configure yet.
-    const edited = g.readFile(st.device!, conf)!.replace(/\n# jun:[^]*$/, "") + PLAYER_BLOCK;
-    g.writeFile(st.device!, conf, edited);
-    g.declineSideStory("intern-change");
-    expect(g.readFile(st.device!, conf)).toBe(edited);
+  test("a file without Jun's lines that BIRD still runs: Dana only reconfigures, so BIRD runs the file as it is", () => {
+    for (const end of ["decline", "deadline"] as const) {
+      const g = game();
+      const st = begin(g, "intern-change");
+      const conf = "/etc/bird/bird.conf";
+      const target = state(g).names.upstreams[1]!.target4;
+      // The player took the block out and added their own, but has not run birdc configure yet.
+      const edited = g.readFile(st.device!, conf)!.replace(/\n# jun:[^]*$/, "") + PLAYER_BLOCK;
+      g.writeFile(st.device!, conf, edited);
+      expect(sh(g, st.device!, `birdc show route for ${target}`)).toContain("blackhole");
+      if (end === "decline") g.declineSideStory("intern-change");
+      else for (let i = 0; i < 8 && story(g, "intern-change").state === "active"; i++) g.endDay();
+      expect(story(g, "intern-change").state).toBe(end === "decline" ? "declined" : "failed");
+      expect(lastSubject(g)).toBe(end === "decline" ? "OK, Jun will undo it" : `I rolled back ${st.device} myself`);
+      expect(g.readFile(st.device!, conf)).toBe(edited);
+      expect(g.readFile(st.device!, "/run/bird/bird.conf")).toBe(edited);
+      expect(sh(g, st.device!, `birdc show route for ${target}`)).not.toContain("blackhole");
+      expect(sh(g, st.device!, "birdc show route for 198.51.100.1")).toContain("blackhole");
+    }
   });
 });
 

@@ -279,6 +279,23 @@ customers.
 - **More real commands.** `diff [-u]`, `grep -n`, and `birdc show route export NAME` (what a neighbour receives
   from you), with GNU and BIRD output and errors.
 
+## What M6 contains
+
+- **RPKI and ROV.** The upstreams run RPKI caches that publish yesterday's ROAs. BIRD `protocol rpki`, ROA
+  tables and `roa_check()`, and vendor-x route validation drop invalid routes; upstreams and route servers filter
+  on the published ROAs too.
+- **Route limits.** BIRD `import limit` / `receive limit` and vendor-x `prefix-limit` stop a session that sends
+  far more routes than it should (block, restart or disable).
+- **Chapter 5: the big incident.** Three mornings after chapter 4 closes, a hijack and a full-table leak arrive
+  through a careless upstream: confirm it, sign ROAs, validate with RPKI, ticket the upstream, limit customer and
+  peer sessions, then send a graded post-incident review.
+- **Chapter 6: a second city.** Three mornings after the chapter 5 review is graded: a remote datacenter worked
+  through remote hands, long-haul circuits from carrier portals, OSPF and iBGP across both cities, a local
+  upstream, a dual-homed customer, hot and cold potato, and a fibre cut.
+- **Side stories 4–6.** A competitor undercuts a renewal, an IX member asks for temporary transit, and a DDoS
+  extortion mail; upstreams accept BLACKHOLE (RFC 7999) and sell scrubbing.
+- **Editors.** Native `vim` and `nano` in the Terminal, with an Exit editor button.
+
 ## Languages
 
 The game is in English, Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`) and Japanese (`ja`).

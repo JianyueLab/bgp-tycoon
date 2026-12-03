@@ -11,7 +11,7 @@ export function ch5Problem(x: unknown): string | null {
   if (typeof x !== "object" || x === null) return "the chapter 5 state is malformed";
   const v = x as Record<string, unknown>;
   if (typeof v.step !== "number" || !STEPS.has(v.step)) return "the chapter 5 step is malformed";
-  if (typeof v.done !== "object" || v.done === null || typeof v.limitsSkipped !== "boolean" || typeof v.rfo !== "boolean") return "the chapter 5 state is malformed";
+  if (typeof v.done !== "object" || v.done === null || typeof v.rfo !== "boolean") return "the chapter 5 state is malformed";
   if (v.step > 0 && (typeof v.upstream !== "string" || typeof v.victim !== "string" || typeof v.times !== "object" || v.times === null)) return "the chapter 5 incident is malformed";
   return null;
 }

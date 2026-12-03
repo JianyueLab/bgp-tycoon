@@ -57,8 +57,8 @@ function optionLabel(part: "row" | "cause" | "action" | "improvement", id: strin
   return tx(key, params);
 }
 
-/** Action ids the form offers: limits only when that step was not skipped. */
-const actionIds = (s: GameState): string[] => ACTIONS.filter((a) => a !== "limits" || !s.ch5.limitsSkipped);
+/** Action ids the form offers. */
+const ACTION_IDS: readonly string[] = ACTIONS;
 
 /** What really happened, per action id. */
 function actionDone(s: GameState, id: string): boolean {
@@ -90,7 +90,7 @@ export function reviewView(s: GameState): ReviewView {
     days: { first: (x.start ?? s.day) - 1, last: s.day },
     rows: TIMELINE_ROWS.map(opt("row")),
     causes: CAUSES.map(opt("cause")),
-    actions: actionIds(s).map(opt("action")),
+    actions: ACTION_IDS.map(opt("action")),
     improvements: IMPROVEMENTS.map(opt("improvement")),
     result: x.review,
   });
@@ -113,7 +113,7 @@ function gradeOf(score: number): ReviewGrade {
 export function gradeReview(s: GameState, input: ReviewInput): ReviewResult {
   const times = s.ch5.times!;
   const causes = classified(CAUSES, new Set(input.causes), (id) => TRUE_CAUSES.has(id));
-  const actions = classified(actionIds(s), new Set(input.actions), (id) => actionDone(s, id));
+  const actions = classified(ACTION_IDS, new Set(input.actions), (id) => actionDone(s, id));
   let timeline = 0;
   const wrongRows: string[] = [];
   for (const row of TIMELINE_ROWS) {
@@ -176,7 +176,7 @@ export function submitReview(s: GameState, input: ReviewInput): ReviewResult {
   const clean: ReviewInput = {
     causes: input.causes.filter((c) => (CAUSES as readonly string[]).includes(c)),
     timeline: Object.fromEntries(TIMELINE_ROWS.map((row) => [row, { day: input.timeline[row]!.day, minute: input.timeline[row]!.minute }])),
-    actions: input.actions.filter((a) => actionIds(s).includes(a)),
+    actions: input.actions.filter((a) => ACTION_IDS.includes(a)),
     improvements: input.improvements.filter((i) => (IMPROVEMENTS as readonly string[]).includes(i)),
     summary: input.summary.trim().slice(0, SUMMARY_MAX),
   };

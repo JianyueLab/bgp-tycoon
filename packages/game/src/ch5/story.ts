@@ -19,7 +19,7 @@ import { rtrAddress, RTR_PORT } from "../rpki/index.ts";
 import type { GameState } from "../state.ts";
 import { BAD_ACTORS, type UpstreamSpec } from "../world/names.ts";
 import { isExcludedAsn } from "../world/exclusions.ts";
-import { competing, limitGap, limitsSupported, roasMissing, rovGap } from "./checks.ts";
+import { competing, limitGap, roasMissing, rovGap } from "./checks.ts";
 import type { Ch5Actor, Ch5State, Ch5Time } from "./types.ts";
 
 /** Mornings after the previous chapter closed before the incident. */
@@ -242,13 +242,8 @@ export function ch5Check(s: GameState, net: NetState): void {
   }
   if (x.step === 4 && ticketed(s, x.hijack) && ticketed(s, x.leak)) {
     x.done.ticket = s.day;
-    if (limitsSupported()) {
-      x.step = 5;
-      send(s, cto(s, tx("mail.ch5.limits.subject"), tx("mail.ch5.limits.body", { leaker: p.leaker.name, upstream: p.u.short }), "ch5-limits"));
-    } else {
-      x.limitsSkipped = true;
-      x.step = 6;
-    }
+    x.step = 5;
+    send(s, cto(s, tx("mail.ch5.limits.subject"), tx("mail.ch5.limits.body", { leaker: p.leaker.name, upstream: p.u.short }), "ch5-limits"));
   }
   if (x.step === 5 && limitGap(s, net) === null) {
     x.done.limits = s.day;

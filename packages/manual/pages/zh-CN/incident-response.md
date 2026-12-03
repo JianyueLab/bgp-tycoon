@@ -90,15 +90,13 @@ protocol bgp cust_brightlane {
 
 泄漏的网络对你的上游做的事，你的某个客户或对等方也可能对你做。import limit 会在一个会话突然发来远多于应有数量的路由时把它停下。给每个客户和对等通道都加上：高于该会话现在发送的数量，低于 full table，动作是 block、restart 或 disable 会话。不要给上游加：上游发来的就是 full table。
 
-```bird unsupported
+```bird
 protocol bgp cust_brightlane {
   local as 207257;
   neighbor 10.255.1.1 as 197678;
   ipv4 { import where net ~ [ 198.19.1.0/24 ]; export all; import limit 10 action block; };
 }
 ```
-
-在路由器支持 import limit 之前，第 5 章会跳过这一步。
 
 ## 可选：用更具体的前缀对抗 {#optional-compete-with-the-more-specifics}
 

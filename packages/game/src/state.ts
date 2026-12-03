@@ -22,9 +22,10 @@ import type { Ch5State } from "./ch5/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
- * 6: seeded world names (`names`), real-style identifiers, the cast.
+ * 6: seeded world names (`names`), real-style identifiers, the cast. 7: v27.2.0 (RPKI caches, route limits, chapters 5
+ * and 6, the second city, scrubbing).
  */
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {

@@ -90,15 +90,13 @@ When both are fixed, the upstream sends a reason for outage (RFO) with the start
 
 What the leaking network did to your upstream, one of your customers or peers could do to you. An import limit stops a session that suddenly sends far more routes than it should. Give every customer and peer channel one: above what the session sends today, below a full table, with an action that blocks, restarts or disables the session. Do not limit your upstreams: they send a full table.
 
-```bird unsupported
+```bird
 protocol bgp cust_brightlane {
   local as 207257;
   neighbor 10.255.1.1 as 197678;
   ipv4 { import where net ~ [ 198.19.1.0/24 ]; export all; import limit 10 action block; };
 }
 ```
-
-While the routers do not support import limits, chapter 5 skips this step.
 
 ## Optional: compete with the more-specifics
 

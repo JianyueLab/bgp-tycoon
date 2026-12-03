@@ -128,6 +128,6 @@ describe("story hints", () => {
     delete u.guided;
     expect(() => decodeState(encodeState(u as never))).toThrow("save is incomplete");
     const v3 = { ...newState(1), version: 3 };
-    expect(() => decodeState(encodeState(v3))).toThrow("save version 3 is not supported (expected 6)");
+    expect(() => decodeState(encodeState(v3))).toThrow("save version 3 is not supported (expected 7)");
   });
 });

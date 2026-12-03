@@ -10,7 +10,7 @@ import { storyHint } from "../hints.ts";
 import { send } from "../mail.ts";
 import { apply, m2Done, namesOf, snippetFiles, subjects } from "../playkit.ts";
 import type { GameState } from "../state.ts";
-import { competing, limitGap, limitsSupported, rovGap } from "./checks.ts";
+import { competing, limitGap, rovGap } from "./checks.ts";
 import { withLimits, withRov } from "./conf.ts";
 import { TIMELINE_ROWS } from "./review.ts";
 import { cast5, START_DELAY } from "./story.ts";
@@ -105,9 +105,15 @@ describe("chapter 5: the big incident", () => {
     expect(() => g.raiseSupplierTicket(p.u.id, null, "the leak")).toThrow();
     for (let i = 0; i < 4 && state(g).faults.faults.find((f) => f.id === state(g).ch5.hijack)!.state === "active"; i++) day();
     g.raiseSupplierTicket(p.u.id, null, `AS${p.leaker.asn} leaks more-specifics`);
-    expect(step(g)).toBe(limitsSupported() ? 5 : 6);
-    expect(state(g).ch5.limitsSkipped).toBe(!limitsSupported());
-    if (limitsSupported()) for (const [d, f] of Object.entries(snippetFiles(g, snippet(g, "ch5-limits")))) apply(g, d, f);
+    expect(step(g)).toBe(5);
+    expect(subjects(g)).toContain("Re: Incident — import limits");
+
+    // 5. Import limits on every customer and peer session; upstreams stay unlimited.
+    expect(limitGap(state(g), netOf(g))).not.toBeNull();
+    for (const [d, f] of Object.entries(snippetFiles(g, snippet(g, "ch5-limits")))) apply(g, d, f);
+    expect(limitGap(state(g), netOf(g))).toBeNull();
+    expect(step(g)).toBe(6);
+    expect(state(g).ch5.done.limits).toBe(state(g).day);
 
     // The RFO arrives the working day after the last fix; our more-specifics must go before the review.
     for (let i = 0; i < 6 && !state(g).ch5.rfo; i++) day();
@@ -131,7 +137,7 @@ describe("chapter 5: the big incident", () => {
     const r = g.submitReview({
       causes: ["hijack", "leak"],
       timeline: Object.fromEntries(TIMELINE_ROWS.map((row) => [row, t[row]!])),
-      actions: ["roa", "rov", "ticket", "compete", "withdraw", ...(s.ch5.limitsSkipped ? [] : ["limits"])],
+      actions: ["roa", "rov", "ticket", "limits", "compete", "withdraw"],
       improvements: ["keepRov", "roaOnProvision", "limitsEverywhere", "alerting", "upstreamFilters"],
       summary: "Hijack and leak through the same upstream.",
     });

@@ -1,6 +1,6 @@
 /** The side stories of spec §11, in the order they may trigger. */
 import { formatIp, forward, type NetState } from "@bgp-tycoon/net";
-import { birdConfigure } from "@bgp-tycoon/persona";
+import { birdConfigure, RUN_BIRD_CONF } from "@bgp-tycoon/persona";
 import { byCast } from "../cast.ts";
 import type { PlayerDevice } from "../state.ts";
 import { firstHost } from "../business/customers.ts";
@@ -82,22 +82,29 @@ const reachesTarget = (s: GameState, net: NetState, dev: string) => forward(net,
 /** The lines Jun appended to bird.conf for the blackhole towards `prefix`. */
 const internLines = (prefix: string) => ["# jun: testing a blackhole for a ticket", "protocol static intern_test {", "  ipv4;", `  route ${prefix} blackhole;`, "}"];
 
+/** Index of the first of Jun's lines in `lines`, or -1. */
+const internAt = (lines: string[], prefix: string): number => {
+  const want = internLines(prefix).map((l) => l.trim());
+  return lines.findIndex((_, i) => want.every((w, k) => lines[i + k]?.trim() === w));
+};
+
 /**
  * Takes Jun's change out again (Dana does it when the player declines or runs out of time), as an engineer would: only
- * his lines go, with the blank line he put in front of them, and whatever else the file holds now stays. A file that no
- * longer has his lines is left alone.
+ * his lines go, with the blank line he put in front of them, and whatever else the file holds now stays. Then BIRD is
+ * reconfigured so it runs the clean file. When the file no longer has his lines but BIRD still runs them (the player
+ * edited the file and did not run `birdc configure`), only the reconfigure is needed; when neither has them, nothing is.
  */
 function revertIntern(s: GameState, st: SideStory): void {
   const d = s.world.devices.find((x) => x.id === st.device);
   const conf = d?.fs[BIRD];
   if (!d || conf === undefined || !st.prefix) return;
-  const want = internLines(st.prefix).map((l) => l.trim());
   const lines = conf.split("\n");
-  const at = lines.findIndex((_, i) => want.every((w, k) => lines[i + k]?.trim() === w));
-  if (at < 0) return;
-  const from = at > 0 && lines[at - 1]!.trim() === "" ? at - 1 : at;
-  lines.splice(from, at + want.length - from);
-  d.fs[BIRD] = lines.join("\n");
+  const at = internAt(lines, st.prefix);
+  if (at >= 0) {
+    const from = at > 0 && lines[at - 1]!.trim() === "" ? at - 1 : at;
+    lines.splice(from, at + internLines(st.prefix).length - from);
+    d.fs[BIRD] = lines.join("\n");
+  } else if (internAt((d.fs[RUN_BIRD_CONF] ?? "").split("\n"), st.prefix) < 0) return;
   configure(s, d);
 }
 

@@ -90,15 +90,13 @@ protocol bgp cust_brightlane {
 
 漏洩したネットワークが上流にしたことは、自社の顧客やピアの誰かが自社にすることもありえます。import limit は、急に本来よりはるかに多くの経路を送ってきたセッションを止めます。顧客とピアのすべてのチャンネルに設定します。今そのセッションが送っている数より多く、full table より少なくし、動作はセッションを block、restart、disable するものにします。上流には設定しません。上流は full table を送ってきます。
 
-```bird unsupported
+```bird
 protocol bgp cust_brightlane {
   local as 207257;
   neighbor 10.255.1.1 as 197678;
   ipv4 { import where net ~ [ 198.19.1.0/24 ]; export all; import limit 10 action block; };
 }
 ```
-
-ルーターが import limit に対応していない間は、第 5 章はこのステップを飛ばします。
 
 ## 任意: more-specific で対抗する {#optional-compete-with-the-more-specifics}
 

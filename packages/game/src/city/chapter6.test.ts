@@ -33,10 +33,11 @@ const days = (g: GameEngine, max: number, done: () => boolean) => {
 };
 
 /**
- * M2 by script and the M3 story by a competent player; chapter 4 is played in its own test, so its last mail is sent
- * here. Random faults are switched off: the chapter brings its own fault.
+ * M2 by script and the M3 story by a competent player; chapters 4 and 5 are played in their own tests, so here
+ * chapter 4's last mail is sent and chapter 5's review is marked graded today. Random faults are switched off: the
+ * chapter brings its own fault.
  */
-function chapter4Done(): GameEngine {
+function chapter5Done(): GameEngine {
   const g = m2Done(SEED);
   const player = new Player(g, { ...ARCHETYPES.cautious, sells: false });
   for (let i = 0; i < 80 && g.businessView().story < 5; i++) player.day();
@@ -44,6 +45,20 @@ function chapter4Done(): GameEngine {
   edit(g, (s) => {
     s.ix.story = 7;
     send(s, { thread: "ix-join", subject: tx("mail.ch4.done.subject", { short: s.names.ix.short }), ...fromCto(s, tx("mail.ch4.done.body", { pct: 40, short: s.names.ix.short, finance: CAST.finance.name })) });
+    s.ch5.step = 8;
+    s.ch5.upstream = s.names.upstreams[0]!.id;
+    s.ch5.other = s.names.upstreams[1]!.id;
+    s.ch5.victim = s.business.customers[0]!.id;
+    s.ch5.times = { hijackStart: { day: s.day - 2, minute: 600 }, leakStart: { day: s.day - 2, minute: 640 }, hijackEnd: { day: s.day - 1, minute: 600 }, leakEnd: { day: s.day - 1, minute: 640 } };
+    s.ch5.rfo = true;
+    s.ch5.review = {
+      day: s.day,
+      input: { causes: [], timeline: {}, actions: [], improvements: [], summary: "" },
+      points: { cause: 0, timeline: 0, actions: 0, improvements: 0 },
+      score: 0,
+      grade: "D",
+      wrong: { causes: [], timeline: [], actions: [], improvements: [] },
+    };
     s.faults.nextDay = 1_000_000;
   });
   return g;
@@ -88,7 +103,7 @@ function coldPotato(g: GameEngine, home: string, router: string): void {
 
 describe("chapter 6: second city", () => {
   test("played end to end with the guided-mode references: router, circuit, backbone, upstream, dual-homed customer, cold potato, a cut", () => {
-    const g = chapter4Done();
+    const g = chapter5Done();
     const n = state(g).names;
     const end = previousChapterEnd(state(g))!;
     expect(end).toBe(g.view().day);
