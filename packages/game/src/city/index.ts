@@ -21,9 +21,10 @@ import { dcSender } from "./sender.ts";
 import type { CityState } from "./types.ts";
 
 export { carrierViews, orderCircuit, quotesOf, US_PER_KM, type CarrierView, type CircuitEndView, type CircuitQuote, type CircuitView } from "./carrier.ts";
-export { circuitOf, circuitPorts, isLongHaulTo, lhTo, longHaulLinks, longHaulLit } from "./longhaul.ts";
+export { circuitCut, circuitOf, circuitPorts, circuitUp, isLongHaulTo, lhTo, longHaulLinks, longHaulLit, upCircuits } from "./longhaul.ts";
 export { cityXcId, newCity } from "./names.ts";
-export type { CarrierSpec, Circuit, CircuitSpeed, CityNames, CityState } from "./types.ts";
+export { emptyCh6, type CarrierSpec, type Ch6Drill, type Ch6State, type Ch6Step, type Circuit, type CircuitSpeed, type CityNames, type CityState, type Potato } from "./types.ts";
+export { backboneUp, chapter6Check, chapter6Due, chapter6Morning, cityRouters, cityUpstreamUp, dualCustomer, dualReachable, dualUp, homeRouters, potatoOf, previousChapterEnd } from "./story.ts";
 export { dcNameOf, dcSender } from "./sender.ts";
 
 /** Inbound traffic the second city's upstream brings once it has a route to the player, Mbps. */

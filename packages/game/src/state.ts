@@ -16,7 +16,7 @@ import type { NotesState } from "./notes/index.ts";
 import type { TodoState } from "./todo/index.ts";
 import type { IpamState } from "./ipam/index.ts";
 import type { AgendaState } from "./agenda/index.ts";
-import type { CityState } from "./city/types.ts";
+import type { Ch6State, CityState } from "./city/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -156,6 +156,8 @@ export interface GameState {
   agenda: AgendaState;
   /** M6 Task 3: the second city (remote datacenter, its upstream, carriers, long-haul circuits); null until chapter 6 unlocks it. */
   city2: CityState | null;
+  /** M6 Task 4: chapter 6 (second city): its step, the dual-homed customer and the long-haul cut. */
+  ch6: Ch6State;
 }
 
 export interface OrderLine {

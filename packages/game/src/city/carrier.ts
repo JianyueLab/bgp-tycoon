@@ -11,7 +11,7 @@ import { signContract, startBilling } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import { xcId } from "../world/names.ts";
-import { lhTo } from "./longhaul.ts";
+import { circuitCut, lhTo } from "./longhaul.ts";
 import { cityXcId } from "./names.ts";
 import { dcNameOf } from "./sender.ts";
 import type { CarrierSpec, Circuit, CircuitSpeed, CityState } from "./types.ts";
@@ -130,7 +130,7 @@ export function carrierViews(s: GameState): CarrierView[] {
       quotes: quotesOf(city, c),
       circuits: city.circuits
         .filter((x) => x.carrier === c.short)
-        .map((x) => ({ id: x.id, speed: x.speed, km: x.km, rttMs: rtt(x.latencyUs), monthly: monthly(x), ordered: x.ordered, dueDay: x.dueDay, delivered: x.delivered, cut: x.cut, a: endView(s, x.xcA), b: endView(s, x.xcB) })),
+        .map((x) => ({ id: x.id, speed: x.speed, km: x.km, rttMs: rtt(x.latencyUs), monthly: monthly(x), ordered: x.ordered, dueDay: x.dueDay, delivered: x.delivered, cut: circuitCut(s, x), a: endView(s, x.xcA), b: endView(s, x.xcB) })),
     })),
   );
 }

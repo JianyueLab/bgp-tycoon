@@ -24,7 +24,7 @@ import {
   type Ticket,
 } from "./dc/index.ts";
 import type { ModelId } from "./dc/catalogue.ts";
-import { customerPort } from "./business/customers.ts";
+import { customerPort, DUAL_PORT, dualProviderOf } from "./business/customers.ts";
 import { newVxState } from "@bgp-tycoon/persona";
 import { send } from "./mail.ts";
 import type { GameState, Order, OrderLine, PlayerDevice } from "./state.ts";
@@ -97,10 +97,11 @@ function providerPort(s: GameState, to: string): ProviderPort | null {
   // M5 Task 3: the IX port lands on the fabric at the port's speed.
   if (to === IX_XC_TO && s.ix.port) return { end: { dev: fabricId(s.names), iface: PLAYER_FABRIC_PORT }, mbps: IX_PORTS.find((p) => p.speed === s.ix.port!.speed)!.mbps, latencyUs: 200 };
   if (!to.startsWith("customer:")) return null;
-  const c = s.business.customers.find((x) => `customer:${x.id}` === to);
-  if (!c?.device || !s.world.topology.devices.some((d) => d.id === c.device)) return null;
-  const mbps = s.finance.contracts.find((k) => k.id === c.contract)?.portMbps ?? 1000;
-  return { end: { dev: c.device, iface: customerPort(c) }, mbps, latencyUs: 300 };
+  // M6: a dual-homed customer's second circuit (`customer:<id>:b`) lands on its router's eth2.
+  const leg = s.business.customers.flatMap((x) => (`customer:${x.id}` === to ? [{ c: x, iface: customerPort(x) }] : x.dual && dualProviderOf(x) === to ? [{ c: x, iface: DUAL_PORT }] : []))[0];
+  if (!leg?.c.device || !s.world.topology.devices.some((d) => d.id === leg.c.device)) return null;
+  const mbps = s.finance.contracts.find((k) => k.id === leg.c.contract)?.portMbps ?? 1000;
+  return { end: { dev: leg.c.device, iface: leg.iface }, mbps, latencyUs: 300 };
 }
 
 /** Far end of a link-state key part: a device port, or a provider port; null for unmodelled providers. */
@@ -342,5 +343,5 @@ function xcName(s: GameState, to: string): string {
   if (lh) return `${lh.circuit.carrier} ${lh.circuit.id}`;
   const upstream = providerEnd(s, to);
   if (upstream) return upstream.short;
-  return s.business.customers.find((c) => `customer:${c.id}` === to)?.name ?? to;
+  return s.business.customers.find((c) => `customer:${c.id}` === to || (c.dual && dualProviderOf(c) === to))?.name ?? to;
 }

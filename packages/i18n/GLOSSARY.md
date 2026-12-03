@@ -8,7 +8,7 @@ Keep these exactly as in English, in every locale, in running text as well as in
 
 - Protocols and routing: BGP, iBGP, eBGP, OSPF, IPv4, IPv6, ASN, AS (as in `AS64500`), as-set, prefix length
   notation (`/24`), next hop, local-pref, `bgp_local_pref`, MED, community, blackhole community, route server,
-  full table, default route.
+  full table, default route, hot potato, cold potato, dual-homed.
 - Business-of-networking terms: transit, peering, IX, commit, burst, 95th (percentile billing), cross-connect, LOA,
   meet-me room, SLA.
 - Registries and security: RIR, ROA, IRR, RPKI, route object, max length.

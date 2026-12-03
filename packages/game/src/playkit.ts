@@ -1,7 +1,7 @@
 /** Scripted playthroughs of the M1 and M2 stories for tests: what a player writes and clicks. Not used by the game. */
 import { english, tx } from "@bgp-tycoon/i18n";
 import { decodeState } from "./codec.ts";
-import type { DcAction, End } from "./dc/index.ts";
+import type { DcAction, DcState, End } from "./dc/index.ts";
 import { createGame, type GameEngine } from "./engine.ts";
 import { secondUpstreamPort } from "./scenario.ts";
 import { playerConfigs } from "./testing.ts";
@@ -64,6 +64,43 @@ export function snippetFiles(g: GameEngine, snippet: string): Record<string, Rec
 export function until(g: GameEngine, subject: string): void {
   for (let i = 0; i < 15 && !subjects(g).includes(subject); i++) g.endDay();
   check(subjects(g).includes(subject), `no mail "${subject}"`);
+}
+
+/** The remote hands technician's work checked against what was asked; returns the actions still wrong. */
+function wrong(dc: DcState, acts: readonly DcAction[]): DcAction[] {
+  const portOf = (dev: string, p: string) => dc.devices.find((d) => d.id === dev)?.ports.find((x) => x.name === p);
+  const key = (e: End) => JSON.stringify(e);
+  return acts.filter((a) => {
+    if (a.kind === "insertOptic") return portOf(a.dev, a.port)?.optic !== a.optic;
+    if (a.kind === "cable") return !dc.cables.some((c) => (key(c.a) === key(a.a) && key(c.b) === key(a.b)) || (key(c.a) === key(a.b) && key(c.b) === key(a.a)));
+    if (a.kind === "power") return dc.devices.find((d) => d.id === a.dev)?.psus[a.psu] !== a.feed;
+    return false;
+  });
+}
+
+/** Ends days until every remote hands ticket is done (at most 6). */
+export function waitTickets(g: GameEngine): void {
+  for (let i = 0; i < 6 && decodeState(g.save()).tickets.some((t) => !t.done); i++) g.endDay();
+}
+
+/**
+ * Has remote hands do `acts` on router `dev`, then checks the work as a player would and has every mistake undone
+ * (stray optics in ports that were empty removed, wrong patches pulled) and the job ordered again until it is right.
+ */
+export function remoteHands(g: GameEngine, dev: string, acts: readonly DcAction[]): void {
+  const fitted = new Set(decodeState(g.save()).dc.devices.find((d) => d.id === dev)?.ports.flatMap((p) => (p.optic ? [p.name] : [])) ?? []);
+  const ports = new Set([...fitted, ...acts.flatMap((a) => (a.kind === "insertOptic" ? [a.port] : []))]);
+  for (let round = 0; round < 8; round++) {
+    const todo = wrong(decodeState(g.save()).dc, acts);
+    if (todo.length === 0) break;
+    for (const a of todo) check(g.dcAct(a).kind === "ticket", `${a.kind} on ${dev} is not a remote hands job`);
+    waitTickets(g);
+    const dc = decodeState(g.save()).dc;
+    for (const p of dc.devices.find((d) => d.id === dev)!.ports) if (p.optic && !ports.has(p.name)) g.dcAct({ kind: "removeOptic", dev, port: p.name });
+    for (const a of wrong(dc, acts)) if (a.kind === "cable" && dc.cables.some((c) => c.id === a.id)) g.dcAct({ kind: "uncable", cable: a.id });
+    waitTickets(g);
+  }
+  check(wrong(decodeState(g.save()).dc, acts).length === 0, `remote hands on ${dev} still wrong`);
 }
 
 /** The latest remote hands ticket's id. */

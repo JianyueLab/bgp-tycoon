@@ -7,6 +7,7 @@
 import { computeNet, formatPrefix, parsePrefix, prefixOf, type Flow, type IpAddr, type NetState, type Policy, type Prefix, type RunningConfig, type Rule } from "@bgp-tycoon/net";
 import type { SyntheticHop } from "@bgp-tycoon/persona";
 import { customerPort, firstHost } from "../business/customers.ts";
+import { allUpstreams } from "../city/index.ts";
 import type { Customer } from "../business/types.ts";
 import type { GameState } from "../state.ts";
 import { isCabled } from "../world.ts";
@@ -20,7 +21,8 @@ export const MTU_THROUGHPUT = 0.3;
 
 export const activeFaults = (s: GameState): Fault[] => s.faults.faults.filter((f) => f.state === "active");
 
-export const upstreamOf = (s: GameState, id: string | null): UpstreamSpec | undefined => s.names.upstreams.find((u) => u.id === id);
+/** An upstream by id: the home city's two, or the second city's once unlocked. */
+export const upstreamOf = (s: GameState, id: string | null): UpstreamSpec | undefined => allUpstreams(s).find((u) => u.id === id);
 export const customerById = (s: GameState, id: string | null): Customer | undefined => s.business.customers.find((c) => c.id === id);
 
 /** The two halves of an IPv4 prefix: more-specifics that win by longest match. */
@@ -153,7 +155,7 @@ export function playerMtuTowards(s: GameState, c: Customer): number | null {
  */
 export function faultFlows(s: GameState, flows: Flow[]): Flow[] {
   let out = flows;
-  const cabled = s.names.upstreams.filter((u) => isCabled(s.world, u));
+  const cabled = allUpstreams(s).filter((u) => isCabled(s.world, u));
   for (const f of activeFaults(s)) {
     const c = customerById(s, f.customer);
     if (!c?.device) continue;

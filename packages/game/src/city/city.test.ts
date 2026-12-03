@@ -2,8 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { english, tx } from "@bgp-tycoon/i18n";
 import { decodeState, encodeState } from "../codec.ts";
 import { createGame, newState, type GameEngine } from "../engine.ts";
-import { apply, cable, kit, m1Done, panel, port, subjects, until } from "../playkit.ts";
-import type { DcAction, DcState } from "../dc/index.ts";
+import { apply, cable, kit, m1Done, panel, port, remoteHands, subjects, until } from "../playkit.ts";
 import type { GameState } from "../state.ts";
 import { loopback, playerAddrs } from "../world.ts";
 import { allUpstreams, carrierViews, lhTo, orderCircuit, quotesOf, setCircuitCut, unlockSecondCity, US_PER_KM, type Circuit, type CityState } from "./index.ts";
@@ -124,42 +123,6 @@ describe("carrier portal", () => {
     expect(s2.dc.crossConnects.find((x) => x.id === s2.city2!.circuits[1]!.xcA)?.panelPort).toEqual({ panel: s.names.panels[0]!, port: 23 });
   });
 });
-
-/** The remote hands technician's work checked against what was asked; returns the actions still wrong. */
-function wrong(dc: DcState, acts: readonly DcAction[]): DcAction[] {
-  const portOf = (dev: string, p: string) => dc.devices.find((d) => d.id === dev)?.ports.find((x) => x.name === p);
-  const key = (e: { kind: string; dev?: string; port?: string | number; panel?: string }) => JSON.stringify(e);
-  return acts.filter((a) => {
-    if (a.kind === "insertOptic") return portOf(a.dev, a.port)?.optic !== a.optic;
-    if (a.kind === "cable") return !dc.cables.some((c) => (key(c.a) === key(a.a) && key(c.b) === key(a.b)) || (key(c.a) === key(a.b) && key(c.b) === key(a.a)));
-    if (a.kind === "power") return dc.devices.find((d) => d.id === a.dev)?.psus[a.psu] !== a.feed;
-    return false;
-  });
-}
-
-/** Ends days until every remote hands ticket is done. */
-function waitTickets(g: GameEngine): void {
-  for (let i = 0; i < 6 && state(g).tickets.some((t) => !t.done); i++) g.endDay();
-}
-
-/**
- * Has remote hands do `acts` on router `dev`, then checks the work as a player would and has every mistake undone
- * (stray optics removed, wrong patches pulled) and the job ordered again until it is right.
- */
-function remoteHands(g: GameEngine, dev: string, acts: readonly DcAction[]): void {
-  const ports = new Set(acts.flatMap((a) => (a.kind === "insertOptic" ? [a.port] : [])));
-  for (let round = 0; round < 8; round++) {
-    const todo = wrong(state(g).dc, acts);
-    if (todo.length === 0) break;
-    for (const a of todo) expect(g.dcAct(a).kind).toBe("ticket");
-    waitTickets(g);
-    const dc = state(g).dc;
-    for (const p of dc.devices.find((d) => d.id === dev)!.ports) if (p.optic && !ports.has(p.name)) g.dcAct({ kind: "removeOptic", dev, port: p.name });
-    for (const a of wrong(dc, acts)) if (a.kind === "cable" && dc.cables.some((c) => c.id === a.id)) g.dcAct({ kind: "uncable", cable: a.id });
-    waitTickets(g);
-  }
-  expect(wrong(state(g).dc, acts)).toEqual([]);
-}
 
 const net = (iface: string, v4: string, v6: string) => `[Match]\nName=${iface}\n\n[Network]\nAddress=${v4}\nAddress=${v6}\n`;
 

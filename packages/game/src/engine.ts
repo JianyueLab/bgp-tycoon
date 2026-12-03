@@ -26,7 +26,7 @@ import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
 import { addIx, applyPort, emptyIx, ixFlows, ixMorning, ixView, requestPeering, type IxSpeed, type IxView } from "./ix/index.ts";
 import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } from "./notes/index.ts";
-import { carrierViews, cityFlows, cityMorning, citySynthetic, orderCircuit, type CarrierView, type CircuitSpeed } from "./city/index.ts";
+import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitSpeed } from "./city/index.ts";
 import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
@@ -224,6 +224,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     ipam: emptyIpam(),
     agenda: newAgenda(),
     city2: null,
+    ch6: emptyCh6(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -318,6 +319,8 @@ export function createGame(): GameEngine {
     businessMorning(s);
     // M6: circuits handed over this morning light up when power and links settle below.
     cityMorning(s);
+    // M6 Task 4: chapter 6 starts, and its long-haul cut happens, before the DC state settles.
+    chapter6Morning(s);
     const power = settlePhysical(s);
     onPower(s, power);
     ixMorning(s);

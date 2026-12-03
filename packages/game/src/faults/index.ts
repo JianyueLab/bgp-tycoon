@@ -12,7 +12,8 @@ import { generatorOn } from "../business/generator.ts";
 import { adjustReputation, openTicket, resolveTicket, setWaiting, slaDue, ticketOf } from "../business/tickets.ts";
 import type { Customer } from "../business/types.ts";
 import { addWorkingDays, isWorkingDay, MONTH_DAYS, streamRand } from "../calendar.ts";
-import { byUpstream } from "../cast.ts";
+import { byTeam, byUpstream } from "../cast.ts";
+import { allUpstreams, type CarrierSpec } from "../city/index.ts";
 import { send, type MailDraft } from "../mail.ts";
 import { book } from "../physical.ts";
 import type { GameState } from "../state.ts";
@@ -82,10 +83,10 @@ export function injectFault(s: GameState, kind: FaultKind, rand: () => number = 
 }
 
 /**
- * Adds an overlay fault with targets chosen by the caller (side stories: this customer's MTU). Only for kinds whose
- * whole effect is the overlay; physical kinds change the DC state and go through `injectFault`.
+ * Adds a fault with targets chosen by the caller (side stories: this customer's MTU; chapter 6: this long-haul
+ * circuit). Only for kinds outside the player's DC; physical kinds change the DC state and go through `injectFault`.
  */
-export function addFault(s: GameState, kind: FaultKind, fields: Partial<Pick<Fault, "upstream" | "customer" | "victim" | "value" | "actor">>): Fault {
+export function addFault(s: GameState, kind: FaultKind, fields: Partial<Pick<Fault, "upstream" | "customer" | "victim" | "value" | "actor" | "circuit">>): Fault {
   if (KINDS[kind].owner === "player") throw new Error(`${kind} changes the DC state: use injectFault`);
   const f = Object.assign(blank(s, kind), fields);
   s.faults.faults.push(f);
@@ -121,26 +122,38 @@ export function faultsStrike(s: GameState): boolean {
   fs.nextDay = addWorkingDays(s.day, Math.max(2, Math.round((GAP.start + (GAP.end - GAP.start) * r) * (0.6 + 0.8 * rand()))));
   if (activeFaults(s).length >= AT_ONCE.start + Math.round((AT_ONCE.end - AT_ONCE.start) * r)) return false;
   const tier = r < 1 / 3 ? 1 : r < 2 / 3 ? 2 : 3;
-  return shuffled(FAULT_KINDS.filter((k) => KINDS[k].tier <= tier), rand).some((kind) => injectFault(s, kind, rand) !== null);
+  // A long-haul cut needs a second city; left out before, so the draws of a one-city game stay as they were.
+  const kinds = FAULT_KINDS.filter((k) => KINDS[k].tier <= tier && (k !== "longhaul-cut" || s.city2 !== null));
+  return shuffled(kinds, rand).some((kind) => injectFault(s, kind, rand) !== null);
 }
 
-/** Who a supplier ticket goes to: an upstream or a customer, with its display name. */
+/** Who a supplier ticket goes to: an upstream, a long-haul carrier or a customer, with its display name. */
 interface Party {
   name: string;
   upstream: UpstreamSpec | null;
+  carrier: CarrierSpec | null;
   customer: Customer | null;
 }
 
 function partyOf(s: GameState, party: string): Party | null {
   const u = upstreamOf(s, party);
-  if (u) return { name: u.name, upstream: u, customer: null };
+  if (u) return { name: u.name, upstream: u, carrier: null, customer: null };
+  const k = s.city2?.carriers.find((x) => x.short === party);
+  if (k) return { name: k.name, upstream: null, carrier: k, customer: null };
   const c = customerById(s, party);
-  return c && c.device !== null && c.state !== "churned" ? { name: c.name, upstream: null, customer: c } : null;
+  return c && c.device !== null && c.state !== "churned" ? { name: c.name, upstream: null, carrier: null, customer: c } : null;
 }
 
-/** A party's mail: the upstream's NOC, or the customer's. */
+/** Display name of a supplier ticket's party (an upstream, carrier or customer, even one that has gone). */
+export const partyName = (s: GameState, party: string): string => partyOf(s, party)?.name ?? s.business.customers.find((c) => c.id === party)?.name ?? party;
+
+/** A party's mail: the upstream's NOC, the carrier's NOC, or the customer's. */
 function partyMail(s: GameState, p: Party, thread: string, subject: Text, body: Text, party: string): MailDraft {
-  const signed = p.upstream ? byUpstream(s, p.upstream, "upstreamNoc", body) : { from: customerFrom(s, p.customer!), body: tx("mail.supplierTicket.customerSigned", { body, name: p.name }) };
+  const signed = p.upstream
+    ? byUpstream(s, p.upstream, "upstreamNoc", body)
+    : p.carrier
+      ? byTeam(p.carrier, "noc", body)
+      : { from: customerFrom(s, p.customer!), body: tx("mail.supplierTicket.customerSigned", { body, name: p.name }) };
   return { thread, subject, ...signed, action: { kind: "supplierTicket", party } };
 }
 
@@ -159,6 +172,7 @@ function causeText(s: GameState, f: Fault): Text {
     actorAsn: f.actor?.asn ?? 0,
     mbps: f.value ?? 0,
     company: s.company,
+    circuit: f.circuit ?? "",
   });
 }
 
@@ -204,9 +218,9 @@ function answers(s: GameState): void {
       setWaiting(s, service, false, tx("ticket.log.supplierNff", { party: p?.name ?? st.party, id: st.id }));
     }
     if (!p) continue;
-    if (p.upstream) book(s, tx("ledger.nffFee", { party: p.name, id: st.id }), -NFF_FEE);
-    else adjustReputation(s, p.customer, NFF_REPUTATION);
-    const body = p.upstream ? tx("mail.supplierTicket.nffBody", { id: st.id, fee: NFF_FEE }) : tx("mail.supplierTicket.nffCustomerBody", { id: st.id });
+    if (p.customer) adjustReputation(s, p.customer, NFF_REPUTATION);
+    else book(s, tx("ledger.nffFee", { party: p.name, id: st.id }), -NFF_FEE);
+    const body = p.customer ? tx("mail.supplierTicket.nffCustomerBody", { id: st.id }) : tx("mail.supplierTicket.nffBody", { id: st.id, fee: NFF_FEE });
     send(s, partyMail(s, p, `supplier-${st.id}`, tx("mail.supplierTicket.nffSubject", { id: st.id }), body, st.party));
   }
 }
@@ -284,9 +298,9 @@ export function supplierTicketsView(s: GameState): SupplierTicketView[] {
   return s.faults.supplierTickets.map(({ fault: _, ...t }) => structuredClone(t)).reverse();
 }
 
-/** Who a supplier ticket can go to: the upstreams, then every connected customer. */
+/** Who a supplier ticket can go to: the upstreams (the second city's too), the long-haul carriers, then every connected customer. */
 export function supplierParties(s: GameState): { id: string; name: string }[] {
-  return [...s.names.upstreams.map((u) => u.id), ...s.business.customers.map((c) => c.id)].flatMap((id) => {
+  return [...allUpstreams(s).map((u) => u.id), ...(s.city2?.carriers.map((k) => k.short) ?? []), ...s.business.customers.map((c) => c.id)].flatMap((id) => {
     const p = partyOf(s, id);
     return p ? [{ id, name: p.name }] : [];
   });

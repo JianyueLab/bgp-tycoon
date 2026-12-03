@@ -14,6 +14,7 @@ import { agendaProblem, newAgenda } from "./agenda/index.ts";
 import { newFaults } from "./faults/index.ts";
 import { newSide } from "./side/index.ts";
 import { emptyIx } from "./ix/index.ts";
+import { emptyCh6 } from "./city/types.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -52,6 +53,7 @@ export function decodeState(data: string): GameState {
   if (s.ipam === undefined) s.ipam = emptyIpam();
   if (s.agenda === undefined) s.agenda = newAgenda();
   if (s.city2 === undefined) s.city2 = null;
+  if (s.ch6 === undefined) s.ch6 = emptyCh6();
   if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
   if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =
@@ -78,7 +80,8 @@ export function decodeState(data: string): GameState {
     todosProblem(s.todos) ??
     ipamProblem(s.ipam) ??
     agendaProblem(s.agenda) ??
-    cityProblem(s.city2);
+    cityProblem(s.city2) ??
+    ch6Problem(s.ch6, s);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
@@ -136,6 +139,17 @@ function cityProblem(c: unknown): string | null {
   const circuit = (x: unknown) =>
     isObject(x) && ["id", "carrier", "xcA", "xcB", "contract"].every((k) => typeof x[k] === "string") && (x.speed === "10G" || x.speed === "100G") && [x.km, x.latencyUs, x.ordered, x.dueDay].every(int) && (x.delivered === null || int(x.delivered)) && typeof x.cut === "boolean";
   return c.circuits.every(circuit) ? null : "a long-haul circuit is malformed";
+}
+/** M6 Task 4: chapter 6's step, customer and long-haul cut, against the second city and the customers they name. */
+function ch6Problem(c: unknown, s: Record<string, unknown>): string | null {
+  const int = (v: unknown) => Number.isInteger(v);
+  if (!isObject(c) || !int(c.step) || (c.step as number) < 0 || (c.step as number) > 8) return "the chapter 6 step is malformed";
+  if (!orNull(c.customer, isStr) || !orNull(c.potato, (v) => v === "hot" || v === "cold") || !orNull(c.drillDay, int)) return "the chapter 6 state is malformed";
+  const d = c.drill;
+  if (!orNull(d, (v) => isObject(v) && int(v.day) && isStr(v.fault) && isStr(v.circuit) && typeof v.ok === "boolean" && typeof v.backbone === "boolean")) return "the chapter 6 cut is malformed";
+  const customers = (s.business as { customers: { id: string }[] }).customers;
+  if ((c.step as number) > 0 && (s.city2 === null || c.customer === null || !customers.some((x) => x.id === c.customer))) return "the chapter 6 state is malformed";
+  return null;
 }
 /** M5 Tasks 3–4: the player's IX port, peering requests and the chapter 4 step. */
 function ixProblem(ix: unknown): string | null {
@@ -305,7 +319,9 @@ const isCustomer = (c: unknown): boolean =>
   orNull(c.filtered, (v) => typeof v === "boolean") &&
   orNull(c.misannounce, isPrefix) &&
   isNum(c.reputationEffect) &&
-  (c.mtu === undefined || isNum(c.mtu));
+  (c.mtu === undefined || isNum(c.mtu)) &&
+  (c.site === undefined || isStr(c.site)) &&
+  (c.dual === undefined || isStr(c.dual));
 
 const isEnquiry = (e: unknown): boolean =>
   isObject(e) &&

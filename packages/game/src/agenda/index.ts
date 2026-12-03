@@ -5,6 +5,7 @@
  */
 import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { isWorkingDay, MONTH_DAYS, monthEnd, monthOf, monthStart } from "../calendar.ts";
+import { partyName } from "../faults/index.ts";
 import { QUARTER_DAYS } from "../okr/index.ts";
 import type { GameState } from "../state.ts";
 
@@ -87,8 +88,7 @@ export function calendarEvents(s: GameState, from: number, to: number): Calendar
   for (const t of s.tickets) if (!t.done) add(t.dueDay, "ticket", tx("calendar.event.remoteHands", { ticket: t.id }));
   for (const t of s.faults.supplierTickets) {
     if (t.state !== "open") continue;
-    const name = s.names.upstreams.find((u) => u.id === t.party)?.name ?? s.business.customers.find((c) => c.id === t.party)?.name ?? t.party;
-    add(t.answerDay, "ticket", tx("calendar.event.supplierAnswer", { ticket: t.id, name }));
+    add(t.answerDay, "ticket", tx("calendar.event.supplierAnswer", { ticket: t.id, name: partyName(s, t.party) }));
   }
   for (const st of s.side.stories) if (st.state === "active") add(st.deadline, "sideStory", tx("calendar.event.sideStory", { story: st.id }));
   return out.sort((a, b) => a.day - b.day);

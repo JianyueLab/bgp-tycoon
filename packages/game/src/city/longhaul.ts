@@ -9,6 +9,12 @@ import { OPTICS, portLinkState, resolvePath, type DcState, type LinkState } from
 import type { GameState } from "../state.ts";
 import type { Circuit, CircuitSpeed } from "./types.ts";
 
+/**
+ * Whether circuit `c` is cut: by hand (`setCircuitCut`), or by an active `longhaul-cut` fault, which the carrier
+ * repairs after its SLA once ticketed, or later on by itself (the fault's self-fix day).
+ */
+export const circuitCut = (s: GameState, c: Circuit): boolean => c.cut || s.faults.faults.some((f) => f.state === "active" && f.kind === "longhaul-cut" && f.circuit === c.id);
+
 const LH = "lh:";
 export const CIRCUIT_GBPS: Record<CircuitSpeed, number> = { "10G": 10, "100G": 100 };
 
@@ -42,6 +48,17 @@ function portOn(dc: DcState, to: string): LinkEnd | null {
 /** The router ports patched to a circuit's A and B ends, where patched. */
 export const circuitPorts = (s: GameState, c: Circuit): { a: LinkEnd | null; b: LinkEnd | null } => ({ a: portOn(s.dc, lhTo(c.id, "a")), b: portOn(s.dc, lhTo(c.id, "b")) });
 
+const sameEnd = (x: LinkEnd, y: LinkEnd) => x.dev === y.dev && x.iface === y.iface;
+
+/** Whether circuit `c` is an up link of the settled topology (handed over, patched at both ends, lit, not cut). */
+export function circuitUp(s: GameState, c: Circuit): boolean {
+  const { a, b } = circuitPorts(s, c);
+  return a !== null && b !== null && s.world.topology.links.some((l) => l.up && ((sameEnd(l.a, a) && sameEnd(l.b, b)) || (sameEnd(l.a, b) && sameEnd(l.b, a))));
+}
+
+/** Up long-haul circuits: the backbone between the two cities. */
+export const upCircuits = (s: GameState): Circuit[] => (s.city2?.circuits ?? []).filter((c) => circuitUp(s, c));
+
 /**
  * Links of handed-over circuits, from the per-end link states that `linkStates` keyed `<dev>:<port>|lh:…`. An end
  * that is not patched yet leaves the circuit off the network.
@@ -61,7 +78,7 @@ export function longHaulLinks(s: GameState, states: ReadonlyMap<string, LinkStat
     const a = halves.get(lhTo(c.id, "a"));
     const b = halves.get(lhTo(c.id, "b"));
     if (c.delivered === null || !a || !b) return [];
-    const up = a.up && b.up && !c.cut && handoffOk(s.dc, a.end, c) && handoffOk(s.dc, b.end, c);
+    const up = a.up && b.up && !circuitCut(s, c) && handoffOk(s.dc, a.end, c) && handoffOk(s.dc, b.end, c);
     return [{ a: a.end, b: b.end, mbps: CIRCUIT_GBPS[c.speed] * 1000, latencyUs: c.latencyUs, up }];
   });
 }
@@ -72,7 +89,7 @@ export function longHaulLinks(s: GameState, states: ReadonlyMap<string, LinkStat
  */
 export function longHaulLit(s: GameState, to: string, powered: ReadonlySet<string>): boolean {
   const hit = circuitOf(s, to);
-  if (!hit || hit.circuit.delivered === null || hit.circuit.cut) return false;
+  if (!hit || hit.circuit.delivered === null || circuitCut(s, hit.circuit)) return false;
   const far = portOn(s.dc, lhTo(hit.circuit.id, hit.end === "a" ? "b" : "a"));
   return far !== null && handoffOk(s.dc, far, hit.circuit) && portLinkState(s.dc, far.dev, far.iface, { powered }).up;
 }

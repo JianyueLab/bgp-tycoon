@@ -62,3 +62,38 @@ export interface CityState {
   /** The upstream's transit contract; billing starts the first morning its port is up. */
   transit: string;
 }
+
+/**
+ * Chapter 6, second city (`GameState.ch6`): 0 not started, 1 rack a router in the remote datacenter, 2 order a
+ * long-haul circuit, 3 OSPF and iBGP across the cities, 4 the second city's upstream, 5 the dual-homed customer on
+ * both legs, 6 hot or cold potato, 7 the long-haul cut, 8 done.
+ */
+export type Ch6Step = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+export type Potato = "hot" | "cold";
+
+/** The long-haul cut chapter 6 ends with, while it lasts and as it was graded. */
+export interface Ch6Drill {
+  /** Day of the cut. */
+  day: number;
+  /** The `longhaul-cut` fault and its circuit. */
+  fault: string;
+  circuit: string;
+  /** The dual-homed customer stayed reachable at every check during the cut. */
+  ok: boolean;
+  /** Another long-haul circuit carried the backbone at every check during the cut. */
+  backbone: boolean;
+}
+
+export interface Ch6State {
+  step: Ch6Step;
+  /** The dual-homed customer the sales lead brings in. */
+  customer: string | null;
+  /** The traffic engineering the network ran when step 6 was done. */
+  potato: Potato | null;
+  drill: Ch6Drill | null;
+  /** Working day of the next cut, after step 6 or after a failed one. */
+  drillDay: number | null;
+}
+
+export const emptyCh6 = (): Ch6State => ({ step: 0, customer: null, potato: null, drill: null, drillDay: null });
