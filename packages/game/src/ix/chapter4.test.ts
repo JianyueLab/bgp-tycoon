@@ -135,6 +135,14 @@ describe("chapter 4: join the IX", () => {
     // The IX port carries the members' traffic in Monitor.
     const ixLink = Object.entries(last.at(-1)!.links).find(([k]) => k.startsWith(`${port.dev}:${port.iface}|`))![1];
     expect(Math.max(ixLink.ab, ixLink.ba)).toBeGreaterThan(100);
+    // The Map shows the player's IX link to the fabric with that traffic, and the exchange's site lit.
+    const map = g.mapView();
+    const fabric = `${short.toLowerCase()}-fabric`;
+    const mapLink = map.links.find((l) => l.a.dev === port.dev && l.a.iface === port.iface && l.b.dev === fabric)!;
+    expect(mapLink).toMatchObject({ up: true, capacity: 10_000 });
+    expect(mapLink.ba).toBeGreaterThan(100);
+    expect(map.sites.find((x) => x.id === "ix")!.connected).toBe(true);
+    expect(map.sessions.filter((x) => x.peerDev === `${short.toLowerCase()}-rs1`).map((x) => x.state)).toEqual(["Established", "Established"]);
     // The IX config survived the player's days, and the save round-trips.
     expect(g.readFile(port.dev, "/etc/bird/bird.conf")).toContain("bgp_local_pref = 300;");
     expect(decodeState(encodeState(s)).ix.story).toBe(7);

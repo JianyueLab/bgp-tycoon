@@ -41,9 +41,11 @@ route server（ルートサーバー）（AS{rsAsn}）には AS{asn} とのセ�
   "error.ix.hasPort": "{ix} のポートはすでにあります",
   "error.ix.speed": "{speed} は IX のポート速度ではありません",
   "error.ix.iface": "{dev} にポート {iface} はありません",
+  "error.ix.portType": "{speed} ポートには {type} のルーターポートが必要ですが、{dev} {iface} は違います",
   "error.ix.noMember": "AS{asn} は {ix} の会員ではありません",
   "error.ix.noPort": "{ix} のポートはまだ開通していません",
   "error.ix.requested": "{name} にはすでに peering を申し込んでいます",
   "ledger.ixSetup": "{ix} {speed} ポート初期費用",
   "mapApp.role.member": "IX 会員",
+  "mapApp.role.fabric": "IX スイッチファブリック",
 };

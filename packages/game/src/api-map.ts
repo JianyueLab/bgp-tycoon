@@ -18,7 +18,7 @@ export interface MapSite {
   connected: boolean;
 }
 
-export type MapDeviceRole = "player" | "upstream" | "customer" | "routeserver" | "member";
+export type MapDeviceRole = "player" | "upstream" | "customer" | "routeserver" | "member" | "fabric";
 
 export interface MapDevice {
   id: string;
@@ -125,11 +125,12 @@ export function mapView(s: GameState, net: NetState): MapView {
     configs.set(d.id, d.applied);
   }
   for (const d of s.world.ai) {
-    const asn = d.config.bgp?.localAs ?? 0;
+    // The fabric is a switch without BGP: it belongs to the exchange's AS.
+    const asn = d.role === "fabric" ? s.names.ix.rsAsn : (d.config.bgp?.localAs ?? 0);
     let site: string | null = null;
     if (d.role === "upstream") site = `upstream:${d.id}`;
     else if (d.role === "customer") site = customerSite.get(d.id) ?? null;
-    else if (d.role === "routeserver" || d.role === "member") site = "ix";
+    else if (d.role === "routeserver" || d.role === "member" || d.role === "fabric") site = "ix";
     if (site === null) continue;
     devices.push({ id: d.id, label: d.config.hostname, site, role: d.role as MapDeviceRole, asn, model: null });
     configs.set(d.id, d.config);
@@ -145,16 +146,17 @@ export function mapView(s: GameState, net: NetState): MapView {
     const ba = Math.round(t.bToA);
     links.push({ a: { ...l.a }, b: { ...l.b }, up: l.up, capacity: l.mbps, ab, ba, utilisation: l.mbps > 0 ? Math.max(ab, ba) / l.mbps : 0 });
   });
+  // A site is connected once one of its devices has an up link to a player router (the IX's own links do not count).
   const siteOf = new Map(devices.map((d) => [d.id, d.site]));
+  const players = new Set(s.world.devices.map((d) => d.id));
   for (const l of links) {
-    if (!l.up) continue;
+    if (!l.up || !(players.has(l.a.dev) || players.has(l.b.dev))) continue;
     for (const site of sites) if (site.id === siteOf.get(l.a.dev) || site.id === siteOf.get(l.b.dev)) site.connected = true;
   }
 
   /** Interface address → device, to place a session whose neighbour does not answer. */
   const owner = new Map<string, string>();
   for (const [id, cfg] of configs) for (const iface of cfg?.interfaces ?? []) for (const a of iface.addrs) owner.set(formatIp(a.addr), id);
-  const players = new Set(s.world.devices.map((d) => d.id));
   const sessions: MapSession[] = net.sessions
     .filter((x) => players.has(x.dev))
     .map((x) => {

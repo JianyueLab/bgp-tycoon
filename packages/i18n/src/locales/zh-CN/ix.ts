@@ -41,9 +41,11 @@ route server（路由服务器）（AS{rsAsn}）已为 AS{asn} 配置好会话�
   "error.ix.hasPort": "您在 {ix} 已有端口",
   "error.ix.speed": "{speed} 不是 IX 端口速率",
   "error.ix.iface": "{dev} 没有端口 {iface}",
+  "error.ix.portType": "{speed} 端口需要 {type} 路由器端口，{dev} {iface} 不是",
   "error.ix.noMember": "AS{asn} 不是 {ix} 的成员",
   "error.ix.noPort": "您的 {ix} 端口尚未开通",
   "error.ix.requested": "您已经向 {name} 申请过 peering",
   "ledger.ixSetup": "{ix} {speed} 端口开通费",
   "mapApp.role.member": "IX 成员",
+  "mapApp.role.fabric": "IX 交换矩阵",
 };

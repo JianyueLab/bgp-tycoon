@@ -17,14 +17,15 @@ function setup(load: () => Promise<MapView>) {
   return { ...r, calls, refresh: (n: number) => r.rerender(<MapApp client={client} view={n} {...props} />) };
 }
 
-test("city view of a new game: sites, devices and the cabled upstream link", async () => {
+test("city view of a new game: sites, devices, the cabled upstream link and the IX fabric", async () => {
   const { container } = setup(() => directClient(testGame()).mapView());
   const city = await waitFor(() => ui().getByRole("group", { name: "City map" }));
   for (const site of [N.dc.name, `${N.ix.name} (${N.ix.short})`, UP.name, UP_B.name]) within(city).getByRole("img", { name: site });
   within(city).getByRole("button", { name: host(R1) });
   within(city).getByRole("button", { name: UP.hostname });
-  // Unconfigured: the link is up (lit) but carries nothing.
-  expect([...container.querySelectorAll(".map-link")].map((l) => l.getAttribute("data-load"))).toEqual(["idle"]);
+  // Unconfigured: the upstream link and the IX fabric's ports are up (lit) but carry nothing; the IX stays dark without our port.
+  expect([...container.querySelectorAll(".map-link")].map((l) => l.getAttribute("data-load"))).toEqual(Array(1 + 2 + N.ix.members.length).fill("idle"));
+  within(city).getByRole("button", { name: `fabric.${N.ix.domain}` });
   expect(container.querySelector(".map-site.ix")!.classList.contains("dark")).toBe(true);
 });
 

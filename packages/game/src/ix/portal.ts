@@ -6,7 +6,7 @@ import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { forward, parseIp, parsePrefix, type Flow, type NetState } from "@bgp-tycoon/net";
 import { addWorkingDays } from "../calendar.ts";
 import { byCast, byCoordinator, domainFor } from "../cast.ts";
-import { DEVICE_MODELS } from "../dc/catalogue.ts";
+import { DEVICE_MODELS, type PortType } from "../dc/catalogue.ts";
 import { signContract, startBilling } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
 import { regenerateFilters } from "../registry/filters.ts";
@@ -16,10 +16,10 @@ import { xcId, type IxMemberName, type WorldNames } from "../world/names.ts";
 import { addPlayerToMember, addPlayerToRouteServers, fabricId, lanHost, memberId, memberMbps, PLAYER_FABRIC_PORT, playerHost, playerLan, rsAddrs, RS_HOSTS } from "./model.ts";
 import type { IxDecline, IxPort, IxRequest, IxSpeed } from "./types.ts";
 
-/** IX port prices (dollars). */
-export const IX_PORTS: readonly { speed: IxSpeed; mbps: number; monthly: number; setup: number }[] = [
-  { speed: "10G", mbps: 10_000, monthly: 400, setup: 500 },
-  { speed: "100G", mbps: 100_000, monthly: 1800, setup: 1000 },
+/** IX port prices (dollars) and the router port type each speed needs. */
+export const IX_PORTS: readonly { speed: IxSpeed; port: PortType; mbps: number; monthly: number; setup: number }[] = [
+  { speed: "10G", port: "SFP+", mbps: 10_000, monthly: 400, setup: 500 },
+  { speed: "100G", port: "QSFP28", mbps: 100_000, monthly: 1800, setup: 1000 },
 ];
 /** The cross-connect `to` of the player's IX port (`physical.ts` lands it on the fabric). */
 export const IX_XC_TO = "ix:port";
@@ -77,7 +77,8 @@ export interface IxView {
   peeringLan6: string;
   routeServers: { name: string; asn: number; v4: string; v6: string }[];
   members: IxMember[];
-  ports: { speed: IxSpeed; monthly: number; setup: number }[];
+  /** Port prices and the router port type (`SFP+`, `QSFP28`) each speed needs. */
+  ports: { speed: IxSpeed; port: PortType; monthly: number; setup: number }[];
   /** Whether the player has a port (applied for or live). */
   member: boolean;
   port: IxPortView | null;
@@ -112,7 +113,7 @@ export function ixView(s: GameState): IxView {
     peeringLan6: n.ix.lan6,
     routeServers: RS_HOSTS.map((k) => ({ name: `rs${k}.${n.ix.domain}`, asn: n.ix.rsAsn, ...rsAddrs(n, k) })),
     members: [...n.ix.members].sort((a, b) => a.asn - b.asn).map((m) => ({ name: m.name, asn: m.asn, policy: m.policy, routeServer: m.routeServer, ...lanHost(n, m.host), prefixes: [m.prefix4, m.prefix6] })),
-    ports: IX_PORTS.map(({ speed, monthly, setup }) => ({ speed, monthly, setup })),
+    ports: IX_PORTS.map(({ speed, port, monthly, setup }) => ({ speed, port, monthly, setup })),
     member: port !== null,
     port: port && { speed: port.speed, dev: port.dev, iface: port.iface, ...playerLan(n, port.host), xc: port.xc, applied: port.applied, live: port.live },
     requests: [...inbound, ...out].sort((a, b) => a.day - b.day),
@@ -131,7 +132,9 @@ export function applyPort(s: GameState, dev: string, iface: string, speed: IxSpe
   if (!price) throw new TextError(tx("error.ix.speed", { speed }));
   const placed = s.dc.devices.find((d) => d.id === dev);
   if (!s.world.devices.some((d) => d.id === dev) || !placed) throw new TextError(tx("error.noDevice", { dev }));
-  if (!DEVICE_MODELS[placed.model].ports.some((p) => p.name === iface)) throw new TextError(tx("error.ix.iface", { dev, iface }));
+  const spec = DEVICE_MODELS[placed.model].ports.find((p) => p.name === iface);
+  if (!spec) throw new TextError(tx("error.ix.iface", { dev, iface }));
+  if (spec.type !== price.port) throw new TextError(tx("error.ix.portType", { dev, iface, speed, type: price.port }));
   const contract = signContract(s, { party: "supplier", counterparty: ixName(n), device: fabricId(n), quote: { portMbps: price.mbps, commitMbps: price.mbps, commitRate: price.monthly / price.mbps, burstRate: 0, termMonths: 12, deliveryDays: 10 } });
   s.cash -= price.setup;
   s.ledger.push({ day: s.day, label: tx("ledger.ixSetup", { ix: n.ix.short, speed }), amount: -price.setup });
