@@ -82,10 +82,10 @@ export const ch4: { readonly [K in keyof typeof en]: string } = {
   "mail.ch4.retry.subject": "再问问 {name}？",
   "mail.ch4.retry.body": `我们的外部流量已达到 {mbps} Mbps，超过了 {name} 要求的 {min} Mbps。请在门户（{site}）中重新发送 peering 申请。`,
 
-  "hint.ix-apply": `在浏览器中打开 {site}，在 Ports 页面申请一个 {speed} 端口。选择 {dev} 和一个没插光模块也没接线的端口（{iface} 是空的）。开通费当场支付，月费从端口开通起计。交换中心会用邮件发来我们的 LAN 地址，并订购一条 cross-connect。`,
+  "hint.ix-apply": `在浏览器中打开 {site}，在 端口 页面申请一个 {speed} 端口。选择 {dev} 和一个没插光模块也没接线的端口（{iface} 是空的）。开通费当场支付，月费从端口开通起计。交换中心会用邮件发来我们的 LAN 地址，并订购一条 cross-connect。`,
   "hint.ix-patch": "在 DCIM 中打开装有 {panel} 的机柜，点击一个空闲的配线架端口，把 cross-connect {xc} 送到那里（远程协助，1–2 个工作日）。如果手头没有，趁这段时间订购 LR 光模块和跳线。工单完成后，确认它实际落在哪里，在 {dev} {iface} 插入光模块，并跳接到那个配线架端口。端口第二天早上开通。",
   "hint.ix-rs": `在 {dev} 上，用一个 .network 文件把 {v4} 和 {v6} 配到 {iface}。在 bird.conf 中添加两个导入过滤器（IPv4、IPv6），拒绝默认路由、我们自己的前缀（{prefix4}、{prefix6}）以及长于 /24 或 /48 的前缀，其余接受。然后建四个 BGP 会话：rs1 和 rs2，AS{rsAsn}，每台每个地址族各一个，用这两个过滤器导入，用 announce 过滤器导出。"birdc show protocols" 应该显示四个都是 Established。`,
-  "hint.ix-bilateral": `在 {site} 打开 Members，向至少 {target} 个成员申请 peering：开放型成员会在两个工作日内接受。{selective} 是选择型，在我们规模变大之前可能会婉拒。每封接受邮件都写着成员的地址：在 {dev} 上为每个地址族各加一个会话，使用 IX 导入过滤器。`,
+  "hint.ix-bilateral": `在 {site} 打开 成员，向至少 {target} 个成员申请 peering：开放型成员会在两个工作日内接受。{selective} 是选择型，在我们规模变大之前可能会婉拒。每封接受邮件都写着成员的地址：在 {dev} 上为每个地址族各加一个会话，使用 IX 导入过滤器。`,
   "hint.ix-bilateral.selective": "{member}，选择型：可能婉拒",
   "hint.ix-localpref": `在 {dev} 上执行 "birdc show route for {prefix} all"，会看到成员的前缀出现两次：一条来自交换中心，一条来自 transit，带着 {upstream} 的 local-pref 200。local preference 高者胜出，所以请在两个 IX 导入过滤器里把 bgp_local_pref 设到 200 以上（比如 300），再执行 "birdc configure"。`,
   "hint.ix-share": `不用配置，只需观察：监控中 {dev} {iface} 显示在 transit 链路旁边，占比按每条链路较忙的方向计算。如果一直偏低，就在 {site} 里找出流量仍走 transit 的成员，向他们申请 peering。`,
@@ -96,11 +96,11 @@ export const ch4: { readonly [K in keyof typeof en]: string } = {
   "hint.ix-share.restrictive": "走 transit：限制型，不做 peering",
   "hint.ix-share.declined": "走 transit：已婉拒，要求 {min} Mbps",
   "hint.ix-share.ask": "走 transit：去申请 peering",
-  "hint.snippet.ix-apply": `浏览器：{site} → Ports
+  "hint.snippet.ix-apply": `浏览器：{site} → 端口
   路由器  {dev}
   端口    {iface}
   速率    {speed}
-  → 申请端口`,
+  → 申请`,
   "hint.snippet.ix-patch": `产品目录，{dc}：
   1 × SFP+-10G-LR
   1 × 跳线 SMF 3 m
@@ -114,7 +114,7 @@ DCIM：
 
 # {dev}：添加到 /etc/bird/bird.conf
 {bird}`,
-  "hint.snippet.ix-bilateral": `浏览器：{site} → Members → 申请 peering
+  "hint.snippet.ix-bilateral": `浏览器：{site} → 成员 → 申请 peering
 {members, lines}
 
 # {dev}：每个成员接受后，添加到 /etc/bird/bird.conf

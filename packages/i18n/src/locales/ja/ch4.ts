@@ -87,10 +87,10 @@ transit リンクには伸びしろができました。
   "mail.ch4.retry.body": `当社の外部トラフィックが {mbps} Mbps に達し、{name} が求めていた {min} Mbps を超えました。ポータル（{site}）から改めて
 peering を申し込んでください。`,
 
-  "hint.ix-apply": `ブラウザで {site} を開き、Ports ページで {speed} ポートを申し込みます。{dev} と、光モジュールもケーブルも挿さっていないポートを選びます（{iface} が空いています）。初期費用はその場で支払い、月額料金はポートの開通から始まります。エクスチェンジから LAN アドレスがメールで届き、cross-connect が手配されます。`,
+  "hint.ix-apply": `ブラウザで {site} を開き、ポート ページで {speed} ポートを申し込みます。{dev} と、光モジュールもケーブルも挿さっていないポートを選びます（{iface} が空いています）。初期費用はその場で支払い、月額料金はポートの開通から始まります。エクスチェンジから LAN アドレスがメールで届き、cross-connect が手配されます。`,
   "hint.ix-patch": "DCIM で {panel} のあるラックを開き、空いているパネルポートをクリックして cross-connect {xc} をそこへ届けてもらいます（リモートハンズ、1〜2 営業日）。手元になければ、その間に LR の光モジュールとパッチケーブルを注文します。作業が終わったら実際に届いた場所を確認し、{dev} {iface} に光モジュールを挿してそのパネルポートへパッチします。翌朝ポートが開通します。",
   "hint.ix-rs": `{dev} では、.network ファイルで {iface} に {v4} と {v6} を設定します。bird.conf には、デフォルトルート、当社自身のプレフィックス（{prefix4}、{prefix6}）、/24 や /48 より長いものを拒否し、残りを受け入れるインポートフィルターを 2 つ（IPv4、IPv6）追加します。続いて BGP セッションを 4 つ：rs1 と rs2（AS{rsAsn}）に、それぞれアドレスファミリーごとに 1 つずつ、そのフィルターでインポートし、広報フィルターでエクスポートします。"birdc show protocols" で 4 つとも Established になるはずです。`,
-  "hint.ix-bilateral": `{site} で Members を開き、少なくとも {target} 社に peering を申し込みます。オープンな会員は 2 営業日以内に承諾します。{selective} は選択的で、当社が大きくなるまでは断るかもしれません。承諾のメールには会員のアドレスが書かれているので、{dev} にアドレスファミリーごとに 1 つずつ、IX のインポートフィルター付きでセッションを追加します。`,
+  "hint.ix-bilateral": `{site} で メンバー を開き、少なくとも {target} 社に peering を申し込みます。オープンな会員は 2 営業日以内に承諾します。{selective} は選択的で、当社が大きくなるまでは断るかもしれません。承諾のメールには会員のアドレスが書かれているので、{dev} にアドレスファミリーごとに 1 つずつ、IX のインポートフィルター付きでセッションを追加します。`,
   "hint.ix-bilateral.selective": "{member}、選択的：断られるかもしれません",
   "hint.ix-localpref": `{dev} で "birdc show route for {prefix} all" を実行すると、会員のプレフィックスが 2 回表示されます。エクスチェンジからのものと、{upstream} の local-pref 200 が付いた transit からのものです。local preference が高い方が勝つので、両方の IX インポートフィルターで bgp_local_pref を 200 より上（たとえば 300）にして "birdc configure" を実行します。`,
   "hint.ix-share": `設定することはなく、見守るだけです。モニターでは {dev} {iface} が transit リンクの隣に表示され、比率は各リンクの多い方向で数えます。低いままなら、{site} でトラフィックがまだ transit 経由の会員を探して peering を申し込みます。`,
@@ -101,11 +101,11 @@ peering を申し込んでください。`,
   "hint.ix-share.restrictive": "transit 経由：制限的ポリシーで peering しない",
   "hint.ix-share.declined": "transit 経由：お断り、{min} Mbps を求めている",
   "hint.ix-share.ask": "transit 経由：peering を申し込む",
-  "hint.snippet.ix-apply": `ブラウザ：{site} → Ports
+  "hint.snippet.ix-apply": `ブラウザ：{site} → ポート
   ルーター  {dev}
   ポート    {iface}
   速度      {speed}
-  → ポートを申し込む`,
+  → 申し込む`,
   "hint.snippet.ix-patch": `カタログ、{dc}：
   1 × SFP+-10G-LR
   1 × パッチケーブル SMF 3 m
@@ -119,7 +119,7 @@ DCIM：
 
 # {dev}：/etc/bird/bird.conf に追加
 {bird}`,
-  "hint.snippet.ix-bilateral": `ブラウザ：{site} → Members → peering を申し込む
+  "hint.snippet.ix-bilateral": `ブラウザ：{site} → メンバー → Peering を申し込む
 {members, lines}
 
 # {dev}：各会員が承諾したら /etc/bird/bird.conf に追加

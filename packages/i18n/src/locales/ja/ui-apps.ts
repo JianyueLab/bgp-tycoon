@@ -244,7 +244,7 @@ export const uiApps: { readonly [K in keyof typeof en]: string } = {
   "ix.guest": "ゲスト：まだポートがありません",
   "ix.memberCol": "メンバー",
   "ix.policy": "Peering ポリシー",
-  "ix.policyValue": "{policy, select, open {open} selective {selective} restrictive {restrictive} other {{policy}}}",
+  "ix.policyValue": "{policy, select, open {オープン} selective {選択的} restrictive {制限的} other {{policy}}}",
   "ix.routeServer": "Route server",
   "ix.yes": "あり",
   "ix.no": "なし",
