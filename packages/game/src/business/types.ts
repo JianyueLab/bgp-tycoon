@@ -37,6 +37,8 @@ export interface Customer {
   reputationEffect: number;
   /** The MTU the customer's router keeps on our link once the player matched ours to it (a customer-mtu fault); absent: 1500. */
   mtu?: number;
+  /** M6: the datacenter the customer's circuit lands in, when it is the second city's; absent: the home datacenter. */
+  site?: string;
 }
 
 export type EnquiryState = "open" | "quoted" | "countered" | "accepted" | "declined" | "expired";

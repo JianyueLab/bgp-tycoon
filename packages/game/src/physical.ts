@@ -30,7 +30,7 @@ import { send } from "./mail.ts";
 import type { GameState, Order, OrderLine, PlayerDevice } from "./state.ts";
 import { fqdn, linuxDevice, playerOf } from "./world.ts";
 import { rhId, type UpstreamSpec, type WorldNames } from "./world/names.ts";
-import { byCast } from "./cast.ts";
+import { allUpstreams, circuitOf, dcSender, isLongHaulTo, longHaulLinks, longHaulLit } from "./city/index.ts";
 import { fabricId, IX_PORTS, IX_XC_TO, PLAYER_FABRIC_PORT } from "./ix/index.ts";
 
 const SUPPLIER = tx("sender.supplier");
@@ -39,7 +39,7 @@ export const DELIVERY_DAYS = 3;
 
 /** The cross-connect `to` name of an upstream and the provider port it lands on. */
 const providerOf = (u: UpstreamSpec) => `upstream:${u.label}`;
-const providerEnd = (s: GameState, to: string) => s.names.upstreams.find((u) => providerOf(u) === to);
+const providerEnd = (s: GameState, to: string) => allUpstreams(s).find((u) => providerOf(u) === to);
 
 /** Day-1 DC: the first router in the first rack fed from A and B, LR optics in eth1/eth2, the first upstream delivered on the first panel's port 1 and patched to eth1. */
 export function initialDc(n: WorldNames): DcState {
@@ -131,8 +131,11 @@ export function settlePhysical(s: GameState): PowerReport {
   s.dc = dc;
   const dcIds = new Set(dc.devices.map((d) => d.id));
   const links: Link[] = [];
-  for (const [key, st] of linkStates(dc, { powered: report.powered })) {
+  const states = linkStates(dc, { powered: report.powered });
+  for (const [key, st] of states) {
     const [p, q] = key.split("|") as [string, string];
+    // M6: the two ends of a long-haul circuit become one link below.
+    if (isLongHaulTo(p) || isLongHaulTo(q)) continue;
     const pe = netEnd(s, p);
     const qe = netEnd(s, q);
     if (!pe || !qe) continue;
@@ -142,6 +145,7 @@ export function settlePhysical(s: GameState): PowerReport {
     const optic = dc.devices.find((d) => d.id === x.dev)?.ports.find((pt) => pt.name === x.iface)?.optic;
     links.push({ a: x, b: y, mbps: provider.mbps ?? (optic ? OPTICS[optic].gbps : 10) * 1000, latencyUs: provider.latencyUs ?? 5, up: st.up });
   }
+  links.push(...longHaulLinks(s, states));
   const topo = s.world.topology;
   topo.links = [...links, ...topo.links.filter((l) => !dcIds.has(l.a.dev) && !dcIds.has(l.b.dev))];
   return report;
@@ -263,7 +267,7 @@ export function morningPhysical(s: GameState): void {
   syncDevices(s);
   for (const c of r.completed) {
     const subject = tx(c.error ? "mail.rh.failedSubject" : "mail.rh.doneSubject", { ticket: c.ticket.id });
-    send(s, { thread: `rh-${c.ticket.id}`, subject, ...byCast(s, "dcDuty", tx(c.error ? "mail.rh.failedBody" : "mail.rh.doneBody", { ticket: c.ticket.id, action: describe(c.ticket.action), error: c.error ?? "" })) });
+    send(s, { thread: `rh-${c.ticket.id}`, subject, ...dcSender(s, actionSite(s.dc, c.ticket.action), tx(c.error ? "mail.rh.failedBody" : "mail.rh.doneBody", { ticket: c.ticket.id, action: describe(c.ticket.action), error: c.error ?? "" })) });
   }
 }
 
@@ -318,7 +322,8 @@ export interface DcView {
 export function dcView(s: GameState): DcView {
   const { report } = settlePower(s.dc, downToday(s));
   // The optical level the router itself reads: loss of light while the far end is down.
-  const links = [...linkStates(s.dc, { powered: report.powered, farLit: providerLit(s) })].map(([key, st]) => ({ key, ...st }));
+  const lit = providerLit(s);
+  const links = [...linkStates(s.dc, { powered: report.powered, farLit: (to) => (isLongHaulTo(to) ? longHaulLit(s, to, report.powered) : lit(to)) })].map(([key, st]) => ({ key, ...st }));
   return {
     dc: structuredClone(s.dc),
     links,
@@ -333,6 +338,8 @@ export function dcView(s: GameState): DcView {
 
 function xcName(s: GameState, to: string): string {
   if (to === IX_XC_TO) return s.names.ix.name;
+  const lh = circuitOf(s, to);
+  if (lh) return `${lh.circuit.carrier} ${lh.circuit.id}`;
   const upstream = providerEnd(s, to);
   if (upstream) return upstream.short;
   return s.business.customers.find((c) => `customer:${c.id}` === to)?.name ?? to;

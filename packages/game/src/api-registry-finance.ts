@@ -5,6 +5,7 @@ import { TRANSIT, type Quote } from "./finance/index.ts";
 import { MIN_JUSTIFICATION, registryAct, RIR_LENS, RIR_POOLS, rov, type Allocation, type Application, type AsSet, type Holder, type RegistryAction, type Roa, type RouteObject, type RovStatus } from "./registry/index.ts";
 import type { GameState } from "./state.ts";
 import { isCabled } from "./world.ts";
+import { allUpstreams } from "./city/index.ts";
 import type { UpstreamSpec } from "./world/names.ts";
 
 /** A ROA with who maintains it as people read it: `you` or the customer's name. */
@@ -34,7 +35,7 @@ export interface RegistryView {
 
 /** A transit supplier's portal: its price list and whether its port is cabled. */
 export interface SupplierView {
-  label: "A" | "B";
+  label: UpstreamSpec["label"];
   /** The counterparty name on its contracts and bills. */
   name: string;
   asn: number;
@@ -109,6 +110,6 @@ export function registryFinanceApi(current: () => GameState, changed: () => void
     },
     asSetSet: (members) => act({ kind: "setAsSet", members }),
     suppliersView: () =>
-      current().names.upstreams.map((u) => ({ label: u.label, name: u.name, asn: u.asn, site: supplierSite(u), quote: { ...TRANSIT[u.label] }, cabled: isCabled(current().world, u) })),
+      allUpstreams(current()).map((u) => ({ label: u.label, name: u.name, asn: u.asn, site: supplierSite(u), quote: { ...TRANSIT[u.label] }, cabled: isCabled(current().world, u) })),
   };
 }

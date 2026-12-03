@@ -60,6 +60,8 @@ export function newCustomer(s: GameState, kind: CustomerKind, demandMbps: number
     misannounce: null,
     reputationEffect: 0,
   };
+  // M6: once the second city is open, every third new customer is there.
+  if (s.city2 && n % 3 === 0) c.site = s.city2.names.site;
   s.business.customers.push(c);
   return c;
 }
@@ -71,8 +73,11 @@ export const customerOf = (s: GameState, id: string): Customer => {
 };
 
 export const deviceIdOf = (c: Customer): string => `cust-${c.id}`;
-/** The customer circuit's cross-connect order number. */
-export const xcIdOf = (names: WorldNames, c: Customer): string => xcId(names, 10 + Number(c.id.slice(1)));
+/** The customer circuit's cross-connect order number, at the datacenter it lands in (the second city's for `site`). */
+export const xcIdOf = (names: WorldNames, c: Customer): string => {
+  const id = xcId(names, 10 + Number(c.id.slice(1)));
+  return c.site ? id.replace(`-${names.siteCode}-`, `-${c.site.toUpperCase()}-`) : id;
+};
 /** Cross-connect `to` of a customer's circuit; `physical.ts` maps it to the customer router's eth1. */
 export const providerOf = (c: Customer): string => `customer:${c.id}`;
 

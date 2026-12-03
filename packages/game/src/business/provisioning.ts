@@ -38,7 +38,7 @@ export function sendLoa(s: GameState, contractId: string): void {
   if (c.stage !== "signed") throw new TextError(tx("error.loa.sent", { name: c.name }));
   generateCustomerDevice(s, c);
   const xc = xcIdOf(s.names, c);
-  if (!s.dc.crossConnects.some((x) => x.id === xc)) s.dc.crossConnects.push({ id: xc, dc: s.names.site, to: providerOf(c), panelPort: null });
+  if (!s.dc.crossConnects.some((x) => x.id === xc)) s.dc.crossConnects.push({ id: xc, dc: c.site ?? s.names.site, to: providerOf(c), panelPort: null });
   c.stage = "loaSent";
   c.state = "provisioning";
   const t = provisioningTicket(s, c);

@@ -125,6 +125,8 @@ export function contractStatus(c: Contract, day: number): "pending" | "live" | "
 export const TRANSIT: Record<UpstreamSpec["label"], Quote> = {
   A: { portMbps: 1000, commitMbps: 600, commitRate: 1.85, burstRate: 2.5, termMonths: 12, deliveryDays: 0 },
   B: { portMbps: 1000, commitMbps: 600, commitRate: 2.55, burstRate: 3.5, termMonths: 12, deliveryDays: 0 },
+  /** M6: the second city's upstream (`city/`). */
+  C: { portMbps: 1000, commitMbps: 600, commitRate: 2.1, burstRate: 2.9, termMonths: 12, deliveryDays: 0 },
 };
 
 /** Signs upstream `u`'s transit contract and starts billing: called when the upstream is cabled. */
