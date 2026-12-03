@@ -11,6 +11,7 @@ import type {
   SystemTodo, Todo, TodoLink, TodoView,
   IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
   CalendarEvent, CalendarView, Reminder,
+  ReviewInput, ReviewOption, ReviewResult, ReviewView,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -24,6 +25,7 @@ export type {
   SystemTodo, Todo, TodoLink, TodoView,
   IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
   CalendarEvent, CalendarView, Reminder,
+  ReviewInput, ReviewOption, ReviewResult, ReviewView,
 };
 
 export interface DeviceView {
@@ -201,6 +203,10 @@ export interface GameApi {
   /** Adds a reminder for `day` (today or later). Throws on a past day or an empty or too long note. */
   addReminder(day: number, note: string): Reminder;
   deleteReminder(id: string): void;
+  /** Chapter 5: the post-incident review form (options, timeline days) and its graded result once sent. */
+  reviewView(): ReviewView;
+  /** Sends the post-incident review; graded at once, answered by mail. Throws when not due or incomplete. */
+  submitReview(input: ReviewInput): ReviewResult;
 }
 
 export type Method = keyof GameApi;
@@ -215,6 +221,7 @@ export const MUTATING: readonly Method[] = [
   "todoAdd", "todoSet", "todoMove", "todoRemove",
   "ipamSave", "ipamRemove", "ipamImport",
   "addReminder", "deleteReminder",
+  "submitReview",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -250,6 +257,7 @@ const METHODS: readonly Method[] = [
   "notesView", "noteCreate", "noteUpdate", "noteDelete",
   "todoView", "todoAdd", "todoSet", "todoMove", "todoRemove",
   "calendarView", "addReminder", "deleteReminder",
+  "reviewView", "submitReview",
 ];
 
 export function createClient(port: Port): Client {

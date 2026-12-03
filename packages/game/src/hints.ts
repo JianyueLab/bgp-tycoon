@@ -8,6 +8,7 @@ import { customerResources, customerOf } from "./business/customers.ts";
 import { recordLevel3Hint } from "./okr/index.ts";
 import type { GameState, Mail } from "./state.ts";
 import { IX_HINTS } from "./ix/hints.ts";
+import { CH5_HINTS } from "./ch5/hints.ts";
 import { loopback, playerAddrs } from "./world.ts";
 import type { UpstreamSpec, WorldNames } from "./world/names.ts";
 
@@ -262,6 +263,7 @@ protocol bgp cust_c${c.n}_6 {
     };
   },
   ...IX_HINTS,
+  ...CH5_HINTS,
 };
 
 /** Every hint id, in story order. */

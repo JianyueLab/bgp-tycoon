@@ -116,7 +116,7 @@ describe("supplier API", () => {
   });
 });
 
-test("registryView names the maintainer: you, or the customer whose LOA put its objects in the IRR", () => {
+test("registryView names the maintainer: you, or the customer whose LOA put its objects in the IRR; we sign and remove its ROAs as sponsoring LIR", () => {
   const g = m2Done(1);
   g.endDay();
   g.quote("E-1", { portMbps: 1000, commitMbps: 200, commitRate: 6, burstRate: 7.8, termMonths: 12, deliveryDays: 15 });
@@ -130,5 +130,10 @@ test("registryView names the maintainer: you, or the customer whose LOA put its 
     [c.prefix4, c.name],
     [c.prefix6, c.name],
   ]);
-  expect(v.roas.at(-1)!.maintainer).toBe(c.name);
+  // Its space has no ROAs until we sign them for it.
+  expect(v.roas.some((r) => r.asn === c.asn)).toBe(false);
+  g.roaAdd(c.prefix4, Number(c.prefix4.split("/")[1]), c.asn);
+  expect(g.registryView().roas.at(-1)).toMatchObject({ prefix: c.prefix4, holder: c.id, maintainer: c.name });
+  g.roaRemove(c.prefix4, Number(c.prefix4.split("/")[1]), c.asn);
+  expect(g.registryView().roas.some((r) => r.asn === c.asn)).toBe(false);
 });
