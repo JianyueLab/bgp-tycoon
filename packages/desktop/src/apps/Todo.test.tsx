@@ -77,6 +77,17 @@ test("Alt+Down and Alt+Up move a todo and keep it focused; dropping a dragged to
   await waitFor(() => expect(texts()).toEqual(["three", "two", "one"]));
 });
 
+test("a cancelled drag leaves nothing behind: a later drop from outside moves no todo", async () => {
+  const { rows, add, texts, game } = setup();
+  for (const x of ["one", "two"]) await add(x);
+  const dataTransfer = { setData() {}, effectAllowed: "" };
+  fireEvent.dragStart(rows()[1]!, { dataTransfer });
+  fireEvent.dragEnd(rows()[1]!, { dataTransfer });
+  await act(async () => fireEvent.drop(rows()[0]!, { dataTransfer }));
+  expect(texts()).toEqual(["one", "two"]);
+  expect(game.todoView().mine.map((t) => t.text)).toEqual(["one", "two"]);
+});
+
 test("system todos come from the game, link back, and cannot be deleted", async () => {
   const { r, opened, game } = setup();
   const system = await waitFor(() => r.getByRole("list", { name: "System todos" }));

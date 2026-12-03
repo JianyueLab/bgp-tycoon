@@ -23,7 +23,7 @@ import { Todo } from "./apps/Todo.tsx";
 import type { Client, MailView, TodoLink, View } from "./rpc.ts";
 import { Ipam } from "./apps/Ipam.tsx";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
-import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S } from "./settings.ts";
+import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, slotSettings, type Settings as S } from "./settings.ts";
 import { Boot } from "./wm/Boot.tsx";
 import { DesktopIcons } from "./wm/DesktopIcons.tsx";
 import { initialWm, openOrder, wmReducer, type Win, type WmAction, type WmState } from "./wm/state.ts";
@@ -344,8 +344,7 @@ export function App({
             onLoad={async (slot) => {
               const { layout, settings: restored } = await loadSlot(client, store, slot);
               switchTo(layout);
-              // The tour is per browser: a slot saved before it was done does not bring it back.
-              setSettings({ ...restored, tourDone: restored.tourDone || settings.tourDone });
+              setSettings(slotSettings(restored, settings));
             }}
           />
         );

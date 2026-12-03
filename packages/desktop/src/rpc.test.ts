@@ -94,3 +94,10 @@ test("a failing view push does not fail the call", async () => {
   console.error = original;
   close();
 });
+
+test("the client exposes every method of the game engine (the tests' direct client takes them from the engine)", () => {
+  const { client, close } = harness();
+  const methods = Object.keys(client).filter((k) => k !== "onView");
+  expect(new Set(methods)).toEqual(new Set(Object.keys(createGame())));
+  close();
+});

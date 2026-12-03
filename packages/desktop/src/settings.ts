@@ -57,3 +57,11 @@ export function loadLocale(storage: Pick<Storage, "getItem">, languages: readonl
 export function storeLocale(storage: Pick<Storage, "setItem">, locale: Locale): void {
   storage.setItem(LOCALE_KEY, locale);
 }
+
+/**
+ * The settings a loaded slot brings: its scale and font size. The tour and the end-day prompt belong to this browser,
+ * so a slot saved before they changed (or before the prompt existed) does not bring them back.
+ */
+export function slotSettings(restored: Settings, current: Settings): Settings {
+  return { ...restored, tourDone: restored.tourDone || current.tourDone, confirmEndDay: current.confirmEndDay };
+}

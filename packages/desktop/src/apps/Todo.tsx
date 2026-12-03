@@ -49,6 +49,7 @@ function Row({
   onAct,
   onOpen,
   onDragStart,
+  onDragEnd,
   onDrop,
   onKey,
 }: {
@@ -57,6 +58,8 @@ function Row({
   onAct: (f: (c: TodoClient) => Promise<unknown>) => Promise<boolean>;
   onOpen: (link: TodoLink) => void;
   onDragStart: () => void;
+  /** The drag finished, dropped or cancelled. */
+  onDragEnd: () => void;
   onDrop: () => void;
   onKey: (e: KeyboardEvent<HTMLLIElement>) => void;
 }) {
@@ -78,6 +81,7 @@ function Row({
         e.dataTransfer.setData("text/plain", todo.id);
         onDragStart();
       }}
+      onDragEnd={onDragEnd}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
@@ -206,6 +210,8 @@ export function Todo({ client, view, onOpen }: { client: TodoClient; view: unkno
                   onAct={act}
                   onOpen={onOpen}
                   onDragStart={() => (dragged.current = x.id)}
+                  // A cancelled drag (Escape, or dropped outside the list) must not leave its todo to a later drop.
+                  onDragEnd={() => (dragged.current = null)}
                   onDrop={() => {
                     const id = dragged.current;
                     dragged.current = null;
