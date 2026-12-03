@@ -110,3 +110,18 @@ describe("BIRD compiler", () => {
     expect(res.config.originate.map((p) => p.len)).toEqual([31]);
   });
 });
+
+describe("rs client", () => {
+  const conf = (neighbor: string) => `router id 198.51.100.1;
+protocol bgp m1 { local as 64900; neighbor ${neighbor}; rs client; ipv4 { import all; export all; }; }
+`;
+  test("marks an eBGP session as a route server client", () => {
+    const res = compileBird(conf("198.51.100.0 as 64510"), CTX);
+    if (!res.ok) throw new Error(res.error.message);
+    expect(res.config.bgp?.sessions[0]?.rsClient).toBe(true);
+  });
+  test("is refused on an iBGP session", () => {
+    const res = compileBird(conf("198.51.100.0 internal"), CTX);
+    expect(res.ok ? "" : res.error.message).toBe("Only external neighbor can be RS client");
+  });
+});

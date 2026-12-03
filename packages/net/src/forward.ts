@@ -1,7 +1,7 @@
 import type { NetState } from "./compute.ts";
 import type { Fib } from "./fib.ts";
 import { afOf, type IpAddr } from "./ip.ts";
-import type { IfaceState, L2 } from "./l2.ts";
+import { resolveOnLink, type IfaceState, type L2 } from "./l2.ts";
 
 /**
  * - `delivered`: the destination is an address of the last hop.
@@ -23,6 +23,8 @@ export interface Hop {
   /** Outgoing link (index into `topology.links`) and its direction. */
   link: number | null;
   aToB: boolean;
+  /** When the outgoing link ends at a switch (`Device.bridge`): the switch port's link on to the next device. */
+  bridged?: { link: number; aToB: boolean };
 }
 
 export interface Trace {
@@ -57,14 +59,20 @@ export function traceFrom(l2: L2, fibs: ReadonlyMap<string, Fib>, dev: string, d
     const out = l2.ifaces.get(cur)?.find((i) => i.name === nh.iface);
     if (!out?.oper || !out.peer || out.link === null) return { outcome: "hostUnreachable", hops };
     const target = nh.via ?? dst;
-    // Address resolution: the far end must own the target, except for on-link routes without a gateway address.
-    if ((route.source === "direct" || nh.via !== null) && !ownsAddr(l2, out.peer.dev, target)) return { outcome: "hostUnreachable", hops };
+    // Address resolution: the far end must own the target, except for on-link routes without a gateway address;
+    // behind a switch the port owning the target answers.
+    const next = route.source === "direct" || nh.via !== null || l2.bridges.has(out.peer.dev) ? resolveOnLink(l2, out, target) : out.peer;
+    if (!next) return { outcome: "hostUnreachable", hops };
     const link = l2.topology.links[out.link]!;
     hop.outIface = out.name;
     hop.link = out.link;
     hop.aToB = link.a.dev === cur && link.a.iface === out.name;
-    cur = out.peer.dev;
-    inIface = out.peer.iface;
+    if (l2.bridges.has(out.peer.dev)) {
+      const on = l2.ifaces.get(next.dev)!.find((i) => i.name === next.iface)!.link!;
+      hop.bridged = { link: on, aToB: l2.topology.links[on]!.b.dev === next.dev };
+    }
+    cur = next.dev;
+    inIface = next.iface;
   }
   return { outcome: "ttlExceeded", hops };
 }

@@ -77,7 +77,8 @@ export type ProtoItem =
   | { k: "neighbor"; pos: Pos; addr: IpExpr; as: NumExpr | null; kind: "as" | "internal" | "external" | null }
   | { k: "source"; pos: Pos; addr: IpExpr }
   | { k: "multihop"; pos: Pos; on: boolean }
-  | { k: "rrClient"; pos: Pos; on: boolean };
+  | { k: "rrClient"; pos: Pos; on: boolean }
+  | { k: "rsClient"; pos: Pos; on: boolean };
 
 export type ProtoType = "device" | "direct" | "kernel" | "static" | "ospf" | "bgp";
 
@@ -676,6 +677,15 @@ class Parser {
         this.next();
         this.punct(";");
         return { k: "multihop", pos: t, on: false };
+      case "rs":
+        if (this.isW("client", 1)) {
+          this.next();
+          this.next();
+          const on = this.yesNo();
+          this.punct(";");
+          return { k: "rsClient", pos: t, on };
+        }
+        break;
       case "rr":
         if (this.isW("client", 1)) {
           this.next();

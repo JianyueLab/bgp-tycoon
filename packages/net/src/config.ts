@@ -64,6 +64,8 @@ export interface BgpSession {
   multihop: boolean;
   /** The peer is our route-reflector client. */
   rrClient: boolean;
+  /** The peer is our route-server client (eBGP): routes go out without our AS prepended and with the next hop unchanged. */
+  rsClient?: true;
   /** Per family; `nextHopSelf` rewrites the next hop of every route exported over iBGP, reflected ones included. */
   families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean }[];
 }

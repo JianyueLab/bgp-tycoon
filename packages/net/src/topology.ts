@@ -9,6 +9,8 @@ export interface Device {
   asn: number;
   /** Physical interfaces. `lo` need not be listed. */
   ifaces: string[];
+  /** An L2 switch (e.g. an IX peering fabric): its ports form one broadcast domain and it has no config. */
+  bridge?: true;
 }
 
 export interface LinkEnd {

@@ -47,7 +47,8 @@ export function routeFlows(net: NetState, flows: Flow[]): Traffic {
   // Each link direction is a slot: 2 * link + (aToB ? 0 : 1).
   const paths = flows.map((f) => {
     const t = forward(net, f.src, f.dst);
-    return { t, slots: t.hops.filter((h) => h.link !== null).map((h) => 2 * h.link! + (h.aToB ? 0 : 1)) };
+    const slots = t.hops.flatMap((h) => [...(h.link === null ? [] : [2 * h.link + (h.aToB ? 0 : 1)]), ...(h.bridged ? [2 * h.bridged.link + (h.bridged.aToB ? 0 : 1)] : [])]);
+    return { t, slots };
   });
   const capacity = links.flatMap((l) => [l.capacity, l.capacity]);
   let share = capacity.map(() => 1);
