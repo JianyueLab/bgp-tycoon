@@ -286,17 +286,61 @@ test("focusing, minimising and restoring windows never moves or remounts them; t
   expect(editor.state.selection.main.head).toBe(4);
 });
 
-test("End day and Skip days advance the game; the autosave slot follows", async () => {
+/** The End day / Skip days message box on screen. */
+const confirmBox = () => waitFor(() => ui().getByRole("alertdialog"));
+
+test("End day and Skip days ask first, then advance the game; the autosave slot follows", async () => {
   const store = new MemorySaveStore();
   render(<App client={directClient(testGame())} store={store} autosaveDelayMs={0} />);
   const date = () => document.querySelector(".tray-date")?.textContent;
   await waitFor(() => expect(date()).toBe("Day 1"));
   await pick("End day");
+  const box = await confirmBox();
+  expect(box.getAttribute("aria-label")).toBe("End day");
+  expect(box.querySelector("p")!.textContent).toBe("End day 1?");
+  // The welcome mail is unread.
+  expect([...box.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["2 unread messages"]);
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "OK" })));
   await waitFor(() => expect(date()).toBe("Day 2"));
+  expect(ui().queryByRole("alertdialog")).toBeNull();
   // Nothing is scheduled before the session with the first upstream is up, so every skipped day runs.
   await pick("Skip days");
+  const skip = await confirmBox();
+  expect(skip.querySelector("p")!.textContent).toBe(`Skip up to ${SKIP_DAYS} days? Stops early on new mail or critical alerts.`);
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Enter" }));
   await waitFor(() => expect(date()).toBe(`Day ${2 + SKIP_DAYS}`));
   await waitFor(async () => expect((await store.get(AUTOSAVE))?.day).toBe(2 + SKIP_DAYS));
+});
+
+test("Cancel, Escape and the close button keep the day; unsaved vi files are listed; Settings can turn the question off", async () => {
+  const layout = wmReducer(initialWm, { type: "open", app: "terminal", title: "Terminal" });
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} />);
+  const date = () => document.querySelector(".tray-date")?.textContent;
+  await waitFor(() => expect(date()).toBe("Day 1"));
+  const term = () => ui().getByRole("dialog", { name: "Terminal" });
+  await shell(term())(`ssh ${host(R1)}`);
+  await shell(term())("vi /etc/bird/bird.conf");
+  const editor = await waitFor(() => editorView(term())!);
+  editor.contentDOM.blur();
+  await act(async () => editor.dispatch({ changes: { from: 0, insert: "# mine\n" } }));
+  await pick("End day");
+  let box = await confirmBox();
+  expect([...box.querySelectorAll("li")].map((li) => li.textContent)).toContain(`Unsaved in vi: ${host(R1)}:/etc/bird/bird.conf`);
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Cancel" })));
+  expect(ui().queryByRole("alertdialog")).toBeNull();
+  await pick("Skip days");
+  box = await confirmBox();
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }));
+  expect(ui().queryByRole("alertdialog")).toBeNull();
+  await pick("End day");
+  box = await confirmBox();
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Close" })));
+  expect(date()).toBe("Day 1");
+  await pick("Settings");
+  await act(async () => fireEvent.click(within(ui().getByRole("dialog", { name: "Settings" })).getByRole("checkbox", { name: "Confirm before ending the day" })));
+  await pick("End day");
+  await waitFor(() => expect(date()).toBe("Day 2"));
+  expect(ui().queryByRole("alertdialog")).toBeNull();
 });
 
 test("loading a slot reopens its windows on the loaded game, even where window ids match", async () => {

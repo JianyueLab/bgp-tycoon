@@ -379,12 +379,14 @@ svg text.small, svg .small { font-size: 10px; }
 .site-ix .site-header { background: #b45f06; }
 .site-home, .site-error { padding: 10px 16px; }
 .bookmarks { list-style: none; padding: 0; display: grid; gap: 6px; }
-.site-status { margin: 4px 0; padding: 2px 6px; background: #e6f4e6; border: 1px solid #5a5; }
-.site-status.error { background: #ffe6e6; border-color: var(--c-alert); color: #a00000; }
-.site-form { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: flex-end; margin: 6px 0 10px; padding: 6px 8px; background: #f6f6f6; border: 1px solid #ccc; }
+.site-status { margin: 4px 0; padding: 2px 6px; background: var(--c-light); box-shadow: var(--bevel-sunken); }
+.site-status.error { color: #a00000; }
+/* Portal and mail forms are Win95 group boxes: etched frame, the form's label as caption, face-coloured body. */
+.site-form { position: relative; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: flex-end; margin: 14px 0 10px; padding: 14px 10px 10px; background: var(--c-face); border: 1px solid var(--c-shadow); box-shadow: 1px 1px var(--c-light), inset 1px 1px var(--c-light); }
+.site-form::before { content: attr(aria-label); position: absolute; top: -0.7em; left: 8px; padding: 0 3px; background: var(--c-face); line-height: 1.4; }
+.site-form .site-status { flex-basis: 100%; }
 .site-form label.wide { display: flex; flex-direction: column; flex-basis: 100%; }
 .site-form textarea, .site-form label.wide input { width: 100%; font: inherit; }
-.desktop .site-form button { background: var(--c-face); padding: 0 8px; cursor: pointer; }
 .site-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; }
 .site-facts dt { font-weight: bold; }
 .site-facts dd { margin: 0; }
@@ -476,3 +478,12 @@ svg text.small, svg .small { font-size: 10px; }
 .okr-grade.grade-A, .okr-grade.grade-B { color: var(--c-ok); }
 .okr-grade.grade-D { color: var(--c-alert); }
 .okr-results { white-space: normal !important; }
+/* Message boxes (End day, Skip days): a modal Win95 window over the desktop. */
+.modal-backdrop { position: absolute; inset: 0; z-index: 25000; display: flex; align-items: center; justify-content: center; }
+.message-box { position: static; min-width: 300px; max-width: 30em; }
+.message-body { display: flex; gap: 12px; padding: 12px 12px 6px; }
+.message-icon { flex: none; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: bold 22px serif; color: var(--c-light); background: #000080; box-shadow: 1px 1px var(--c-dark); }
+.message-text p { margin: 0 0 6px; }
+.message-text ul { margin: 0; padding-left: 18px; }
+.message-buttons { display: flex; justify-content: center; gap: 6px; padding: 6px 12px 10px; }
+.message-buttons button { min-width: 75px; }

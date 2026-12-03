@@ -54,7 +54,7 @@ test("taskbar lists windows in open order, marks focus and minimised", () => {
 });
 
 test("settings shows current scale, font size and language", () => {
-  const html = renderToString(<Settings settings={{ scale: 1.5, fontSize: 18, tourDone: true }} onChange={() => {}} locale="zh-TW" onLocale={() => {}} />);
+  const html = renderToString(<Settings settings={{ scale: 1.5, fontSize: 18, tourDone: true, confirmEndDay: true }} onChange={() => {}} locale="zh-TW" onLocale={() => {}} />);
   expect(html).toContain('value="zh-TW" lang="zh-TW" selected=""');
   expect(html).toContain('value="1.5" selected=""');
   expect(html).toContain('value="18"');
@@ -65,7 +65,7 @@ test("desktop applies settings as CSS variables and renders windows as labelled 
   let layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
   layout = wmReducer(layout, { type: "open", app: "saves", title: "Saves" });
   const html = renderToString(
-    <App client={createClient(port)} store={new MemorySaveStore()} initialLayout={layout} initialSettings={{ scale: 2, fontSize: 16, tourDone: true }} />,
+    <App client={createClient(port)} store={new MemorySaveStore()} initialLayout={layout} initialSettings={{ scale: 2, fontSize: 16, tourDone: true, confirmEndDay: true }} />,
   );
   expect(html).toContain("--ui-scale:2");
   expect(html).toContain("--ui-font:16px");
