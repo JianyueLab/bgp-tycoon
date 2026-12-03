@@ -149,12 +149,13 @@ describe("2. the intern's change: find it in the history and roll it back", () =
     expect(sh(g, st.device!, `birdc show route for ${target}`)).not.toContain("blackhole");
   });
 
-  test("declining or running out of time: Dana restores the backup", () => {
+  test("declining or running out of time: Jun's change is taken out again", () => {
     const g = game();
     const st = begin(g, "intern-change");
+    const before = state(g).world.devices.find((d) => d.id === st.device)!.fs["/etc/bird/bird.conf.bak"]!;
     g.declineSideStory("intern-change");
     expect(lastSubject(g)).toBe("OK, Jun will undo it");
-    expect(g.readFile(st.device!, "/etc/bird/bird.conf")).not.toContain("intern_test");
+    expect(g.readFile(st.device!, "/etc/bird/bird.conf")).toBe(before);
     const late = game();
     begin(late, "intern-change");
     for (let i = 0; i < 8 && story(late, "intern-change").state === "active"; i++) late.endDay();
@@ -162,6 +163,36 @@ describe("2. the intern's change: find it in the history and roll it back", () =
     expect(late.view().mail.some((m) => english(m.subject) === `I rolled back ${st.device} myself`)).toBe(true);
     // The network the game shows that day already has the rollback.
     expect(sh(late, st.device!, `birdc show route for ${state(late).names.upstreams[1]!.target4}`)).not.toContain("blackhole");
+  });
+
+  const PLAYER_BLOCK = "\n# ours: discard a documentation prefix\nprotocol static ours {\n  ipv4;\n  route 198.51.100.0/24 blackhole;\n}\n";
+
+  test("the rollback takes out only Jun's lines: config the player added after his change stays, running", () => {
+    for (const end of ["decline", "deadline"] as const) {
+      const g = game();
+      const st = begin(g, "intern-change");
+      const conf = "/etc/bird/bird.conf";
+      const before = state(g).world.devices.find((d) => d.id === st.device)!.fs["/etc/bird/bird.conf.bak"]!;
+      g.writeFile(st.device!, conf, g.readFile(st.device!, conf)! + PLAYER_BLOCK);
+      sh(g, st.device!, "birdc configure");
+      if (end === "decline") g.declineSideStory("intern-change");
+      else for (let i = 0; i < 8 && story(g, "intern-change").state === "active"; i++) g.endDay();
+      expect(story(g, "intern-change").state).toBe(end === "decline" ? "declined" : "failed");
+      expect(g.readFile(st.device!, conf)).toBe(before + PLAYER_BLOCK);
+      expect(sh(g, st.device!, "birdc show route for 198.51.100.1")).toContain("blackhole");
+      expect(sh(g, st.device!, `birdc show route for ${state(g).names.upstreams[1]!.target4}`)).not.toContain("blackhole");
+    }
+  });
+
+  test("a file without Jun's lines any more is left as it is", () => {
+    const g = game();
+    const st = begin(g, "intern-change");
+    const conf = "/etc/bird/bird.conf";
+    // The player took the block out and added their own, but has not run birdc configure yet.
+    const edited = g.readFile(st.device!, conf)!.replace(/\n# jun:[^]*$/, "") + PLAYER_BLOCK;
+    g.writeFile(st.device!, conf, edited);
+    g.declineSideStory("intern-change");
+    expect(g.readFile(st.device!, conf)).toBe(edited);
   });
 });
 

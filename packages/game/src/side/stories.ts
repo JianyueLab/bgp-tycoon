@@ -79,11 +79,25 @@ function configure(s: GameState, d: PlayerDevice): boolean {
 
 const reachesTarget = (s: GameState, net: NetState, dev: string) => forward(net, dev, firstHost(internTarget(s).specific4)).outcome === "delivered";
 
-/** Puts the intern's backup back (Dana does it when the player declines or runs out of time). */
-function restore(s: GameState, st: SideStory): void {
+/** The lines Jun appended to bird.conf for the blackhole towards `prefix`. */
+const internLines = (prefix: string) => ["# jun: testing a blackhole for a ticket", "protocol static intern_test {", "  ipv4;", `  route ${prefix} blackhole;`, "}"];
+
+/**
+ * Takes Jun's change out again (Dana does it when the player declines or runs out of time), as an engineer would: only
+ * his lines go, with the blank line he put in front of them, and whatever else the file holds now stays. A file that no
+ * longer has his lines is left alone.
+ */
+function revertIntern(s: GameState, st: SideStory): void {
   const d = s.world.devices.find((x) => x.id === st.device);
-  if (!d?.fs[BACKUP]) return;
-  d.fs[BIRD] = d.fs[BACKUP];
+  const conf = d?.fs[BIRD];
+  if (!d || conf === undefined || !st.prefix) return;
+  const want = internLines(st.prefix).map((l) => l.trim());
+  const lines = conf.split("\n");
+  const at = lines.findIndex((_, i) => want.every((w, k) => lines[i + k]?.trim() === w));
+  if (at < 0) return;
+  const from = at > 0 && lines[at - 1]!.trim() === "" ? at - 1 : at;
+  lines.splice(from, at + want.length - from);
+  d.fs[BIRD] = lines.join("\n");
   configure(s, d);
 }
 
@@ -104,7 +118,7 @@ const internChange: SideStoryDef = {
     const u = internTarget(s);
     const before = d.fs[BIRD]!;
     d.fs[BACKUP] = before;
-    d.fs[BIRD] = `${before}\n# jun: testing a blackhole for a ticket\nprotocol static intern_test {\n  ipv4;\n  route ${u.specific4} blackhole;\n}\n`;
+    d.fs[BIRD] = `${before}\n${internLines(u.specific4).join("\n")}\n`;
     if (!configure(s, d)) {
       d.fs[BIRD] = before;
       delete d.fs[BACKUP];
@@ -122,7 +136,7 @@ const internChange: SideStoryDef = {
   fail: () => false,
   end(s, st, how) {
     const params = { router: st.device!, target: internTarget(s).target4, day: st.deadline };
-    if (how !== "done") restore(s, st);
+    if (how !== "done") revertIntern(s, st);
     if (how === "failed") adjustReputation(s, null, -0.02);
     const who = how === "done" ? "intern" : "cto";
     send(s, { thread: thread(st), subject: tx(`side.intern-change.${how}.subject`, params), ...byCast(s, who, tx(`side.intern-change.${how}.body`, params)) });

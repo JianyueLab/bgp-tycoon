@@ -11,7 +11,6 @@ import { createGame, newState, type GameEngine } from "../engine.ts";
 import { storyHint } from "../hints.ts";
 import { freePanelPort } from "../ix/story.ts";
 import { fromCto, send } from "../mail.ts";
-import { STORIES } from "../side/index.ts";
 import { apply, cable, m2Done, panel, port, remoteHands, snippetFiles, subjects, waitTickets } from "../playkit.ts";
 import { settlePhysical } from "../physical.ts";
 import type { GameState } from "../state.ts";
@@ -23,27 +22,29 @@ const state = (g: GameEngine): GameState => decodeState(g.save());
 const step = (g: GameEngine) => state(g).ch6.step;
 const snippet = (g: GameEngine, id: string) => english(storyHint(state(g), id).snippet);
 const lastMail = (g: GameEngine, subject: string) => g.view().mail.findLast((m) => english(m.subject) === subject);
+/** A day of the chapter's player, who answers every side story with Decline the morning it arrives. */
+const endDay = (g: GameEngine) => {
+  g.endDay();
+  for (const st of g.sideStories()) if (st.state === "active") g.declineSideStory(st.id);
+};
 const days = (g: GameEngine, max: number, done: () => boolean) => {
-  for (let i = 0; i < max && !done(); i++) g.endDay();
+  for (let i = 0; i < max && !done(); i++) endDay(g);
   expect(done()).toBe(true);
 };
 
 /**
  * M2 by script and the M3 story by a competent player; chapter 4 is played in its own test, so its last mail is sent
- * here. Random faults and side stories are switched off (as if each side story had been declined): the chapter
- * brings its own fault, and a side story's rollback would undo the chapter's configuration.
+ * here. Random faults are switched off: the chapter brings its own fault.
  */
 function chapter4Done(): GameEngine {
   const g = m2Done(SEED);
   const player = new Player(g, { ...ARCHETYPES.cautious, sells: false });
   for (let i = 0; i < 80 && g.businessView().story < 5; i++) player.day();
   expect(g.businessView().story).toBe(5);
-  for (const st of g.sideStories()) if (st.state === "active") g.declineSideStory(st.id);
   edit(g, (s) => {
     s.ix.story = 7;
     send(s, { thread: "ix-join", subject: tx("mail.ch4.done.subject", { short: s.names.ix.short }), ...fromCto(s, tx("mail.ch4.done.body", { pct: 40, short: s.names.ix.short, finance: CAST.finance.name })) });
     s.faults.nextDay = 1_000_000;
-    for (const def of STORIES) if (!s.side.stories.some((x) => x.id === def.id)) s.side.stories.push({ id: def.id, state: "declined", day: s.day, deadline: s.day, endDay: s.day, step: 0, customer: null, fault: null, device: null, prefix: null, choice: null });
   });
   return g;
 }
@@ -129,7 +130,7 @@ describe("chapter 6: second city", () => {
       { kind: "power", dev: r2, psu: 0, feed: "A" },
       { kind: "power", dev: r2, psu: 1, feed: "B" },
     ]);
-    g.endDay();
+    endDay(g);
     expect(step(g)).toBe(2);
     expect(lastMail(g, `Re: Our second city: ${cn.city} — a long-haul circuit`)?.hint?.id).toBe("city-circuit");
     // The customer signed meanwhile; both LOAs go out, one to each datacenter.
@@ -143,7 +144,7 @@ describe("chapter 6: second city", () => {
     const carrier = [...city.carriers].sort((a, b) => a.leadDays - b.leadDays)[0]!;
     expect(snippet(g, "city-circuit")).toContain(`portal.${carrier.domain}`);
     g.carrierOrder(carrier.short, "10G");
-    g.endDay();
+    endDay(g);
     expect(step(g)).toBe(3);
     const circuit = state(g).city2!.circuits[0]!;
 
@@ -313,7 +314,7 @@ describe("chapter 6: second city", () => {
     expect(previousChapterEnd(s)).toBeNull();
     const g = createGame();
     g.newGame(SEED);
-    for (let i = 0; i < 5; i++) g.endDay();
+    for (let i = 0; i < 5; i++) endDay(g);
     expect(step(g)).toBe(0);
     s.ch6.step = 9 as 8;
     expect(() => decodeState(encodeState(s))).toThrow("the chapter 6 step is malformed");
