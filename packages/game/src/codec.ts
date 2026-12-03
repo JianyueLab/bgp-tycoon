@@ -7,6 +7,7 @@ import { quoteProblem, type Quote } from "./finance/contracts.ts";
 import { OBJECTIVES } from "./okr/index.ts";
 import { TEMPLATE_BY_ID } from "./okr/templates.ts";
 import { HINT_IDS } from "./hints.ts";
+import { notesProblem } from "./notes/index.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -37,6 +38,7 @@ export function decodeState(data: string): GameState {
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new TextError(tx("error.save.incomplete"));
   if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
+  if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =
     namesProblem(s.names) ??
     worldProblem(s.world) ??
@@ -56,7 +58,8 @@ export function decodeState(data: string): GameState {
     guidedProblem(s.guided) ??
     ixProblem(s.ix) ??
     faultsProblem(s.faults, s.business) ??
-    sideProblem(s.side);
+    sideProblem(s.side) ??
+    notesProblem(s.notes);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.

@@ -52,7 +52,7 @@ test("the Start button, the Apps submenu and the Mail icon show the unread count
   expect([...start.querySelectorAll("[role^='menuitem']")].map((m) => m.textContent)).toEqual(["Apps2", "New game", "Saves", "Settings", "Help", "End day", "Skip days"]);
   await act(async () => fireEvent.click(entry(start, "Apps")));
   const menu = ui().getByRole("menu", { name: "Apps" });
-  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Catalogue", "Manual", "Settings"]);
+  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Catalogue", "Notes", "Manual", "Settings"]);
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });
@@ -142,6 +142,31 @@ test("DCIM, Monitor and Catalogue open from the launcher; Help opens the Manual 
   // The alert light opens (or focuses) Monitor.
   await act(async () => fireEvent.click(ui().getByRole("button", { name: "ok" })));
   expect(document.querySelector(".window.focused")!.getAttribute("aria-label")).toBe("Monitor");
+});
+
+test("Notes opens from its desktop icon; a page typed in it is in the autosave and comes back after loading it", async () => {
+  const store = new MemorySaveStore();
+  const game = testGame();
+  render(<App client={directClient(game)} store={store} initialSettings={TOURED} autosaveDelayMs={0} />);
+  const icon = await waitFor(() => ui().getByRole("option", { name: "Notes" }));
+  await act(async () => fireEvent.doubleClick(icon));
+  const notes = ui().getByRole("dialog", { name: "Notes" });
+  await act(async () => fireEvent.click(await waitFor(() => within(notes).getByRole("button", { name: "New page" }))));
+  await waitFor(() => within(notes).getByRole("option", { name: "Untitled" }));
+  await act(async () => fireEvent.change(within(notes).getByRole("textbox", { name: "Title" }), { target: { value: "Peering plan" } }));
+  await act(async () => fireEvent.change(within(notes).getByRole("textbox", { name: "Text" }), { target: { value: "ask the IX for a 10G port" } }));
+  // Leaving the text sends it to the game at once; the pushed view then triggers the autosave.
+  await act(async () => fireEvent.blur(within(notes).getByRole("textbox", { name: "Text" })));
+  await waitFor(async () => expect(decodeState((await store.get(AUTOSAVE))!.data).notes.pages).toEqual([{ id: "n1", title: "Peering plan", body: "ask the IX for a 10G port", day: 1 }]));
+  // Help opens the app's manual page.
+  await act(async () => fireEvent.click(within(notes).getByRole("button", { name: "Help" })));
+  expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Notes");
+  // Another game in the same worker, then the autosave back: the notebook follows the game.
+  const saved = (await store.get(AUTOSAVE))!.data;
+  game.newGame(2);
+  expect(game.notesView()).toEqual([]);
+  game.load(saved);
+  expect(game.notesView().map((n) => n.title)).toEqual(["Peering plan"]);
 });
 
 test("Map opens from the launcher; its device menu opens DCIM on the router, ssh in a Terminal and Monitor for the router", async () => {
@@ -495,7 +520,7 @@ test("desktop icons: a click selects, a double click or Enter opens, arrows move
   render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
   const icons = await waitFor(() => ui().getByRole("listbox", { name: "Desktop" }));
   const icon = (name: string) => within(icons).getByRole("option", { name: new RegExp(`^${name}`) });
-  expect(within(icons).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Terminal", "Mail 2 unread", "Browser", "DCIM", "Monitor", "Map", "Finance", "Tickets", "Manual"]);
+  expect(within(icons).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Terminal", "Mail 2 unread", "Browser", "DCIM", "Monitor", "Map", "Finance", "Tickets", "Notes", "Manual"]);
   // One tab stop: the first icon until another is selected.
   expect(within(icons).getAllByRole("option").filter((o) => o.tabIndex === 0).map((o) => o.textContent)).toEqual(["Terminal"]);
   await act(async () => fireEvent.click(icon("DCIM")));

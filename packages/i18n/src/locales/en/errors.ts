@@ -77,4 +77,9 @@ export const errors = {
   "error.save.version": "save version {version} is not supported (expected {expected})",
   "error.save.incomplete": "save is incomplete",
   "error.save.damaged": "save is damaged: {problem}",
+
+  "error.notes.titleLong": "the title is longer than {max} characters",
+  "error.notes.bodyLong": "the text is longer than {max} characters",
+  "error.notes.full": "the notebook is full ({max} pages)",
+  "error.notes.noPage": "no page {id}",
 } as const;

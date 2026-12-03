@@ -23,6 +23,7 @@ import type { Quote } from "./finance/index.ts";
 import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
 import { addIx, applyPort, emptyIx, ixFlows, ixMorning, ixView, requestPeering, type IxSpeed, type IxView } from "./ix/index.ts";
+import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } from "./notes/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -127,6 +128,13 @@ export interface GameEngine extends RegistryFinanceApi {
   ixRequestPeering(asn: number): IxView;
   /** Language of `man` and `--help` in every terminal; not part of the save. */
   setLocale(locale: Locale): void;
+  /** M5 Notes app: every page, in creation order. */
+  notesView(): Note[];
+  /** Adds an empty page; throws once the notebook is full. */
+  noteCreate(title: string): Note;
+  /** Replaces a page's title and text; throws when too long. */
+  noteUpdate(id: string, title: string, body: string): Note;
+  noteDelete(id: string): void;
 }
 
 /** What the Finance app shows. */
@@ -178,6 +186,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     ix: emptyIx(),
     faults: newFaults(seed),
     side: newSide(),
+    notes: newNotes(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -438,6 +447,10 @@ export function createGame(): GameEngine {
       requestPeering(current(), asn);
       return ixView(current());
     },
+    notesView: () => notesView(current()),
+    noteCreate: (title) => createNote(current(), title),
+    noteUpdate: (id, title, body) => updateNote(current(), id, title, body),
+    noteDelete: (id) => deleteNote(current(), id),
     setLocale(l) {
       locale = l;
     },

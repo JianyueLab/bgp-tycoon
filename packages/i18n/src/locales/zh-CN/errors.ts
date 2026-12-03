@@ -77,4 +77,9 @@ export const errors = {
   "error.save.version": "不支持存档版本 {version}（应为 {expected}）",
   "error.save.incomplete": "存档不完整",
   "error.save.damaged": "存档已损坏：{problem}",
+
+  "error.notes.titleLong": "标题超过 {max} 个字符",
+  "error.notes.bodyLong": "正文超过 {max} 个字符",
+  "error.notes.full": "笔记本已满（{max} 页）",
+  "error.notes.noPage": "没有页面 {id}",
 } as const;

@@ -16,6 +16,7 @@ import { Saves } from "./apps/Saves.tsx";
 import { Settings } from "./apps/Settings.tsx";
 import { Terminal } from "./apps/Terminal.tsx";
 import { Okr } from "./apps/Okr.tsx";
+import { Notes } from "./apps/Notes.tsx";
 import { Tickets } from "./apps/Tickets.tsx";
 import type { Client, MailView, View } from "./rpc.ts";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
@@ -46,13 +47,14 @@ const LAUNCHER = [
   { app: "okr", title: "OKR", rect: { w: 680, h: 480 } },
   { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
+  { app: "notes", title: "Notes", rect: { w: 640, h: 460 } },
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
   { app: "settings", title: "Settings", rect: { w: 340, h: 260 } },
 ] as const;
 type Launched = (typeof LAUNCHER)[number]["app"];
 
-/** Apps with a desktop icon: the ones a player opens daily; the rest are in Start → Apps. One column fits an 800px-high screen. */
-const DESKTOP_APPS: readonly Launched[] = ["terminal", "mail", "browser", "dcim", "monitor", "map", "finance", "tickets", "manual"];
+/** Apps with a desktop icon: the ones a player opens daily; the rest are in Start → Apps. Icons fill columns top to bottom. */
+const DESKTOP_APPS: readonly Launched[] = ["terminal", "mail", "browser", "dcim", "monitor", "map", "finance", "tickets", "notes", "manual"];
 
 /** The manual page behind each window's Help button. */
 export const HELP_PAGES: Record<string, string> = {
@@ -68,6 +70,7 @@ export const HELP_PAGES: Record<string, string> = {
   finance: "app-finance",
   tickets: "app-tickets",
   catalogue: "app-catalogue",
+  notes: "app-notes",
   manual: "app-manual",
 };
 
@@ -335,6 +338,8 @@ export function App({
         return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} />;
       case "catalogue":
         return <Catalogue client={client} view={view} />;
+      case "notes":
+        return <Notes client={client} fontSize={settings.fontSize} />;
       case "map":
         return (
           <MapApp

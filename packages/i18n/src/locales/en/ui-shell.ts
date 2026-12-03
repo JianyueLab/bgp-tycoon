@@ -10,6 +10,7 @@ export const uiShell = {
   "app.okr": "OKR",
   "app.tickets": "Tickets",
   "app.catalogue": "Catalogue",
+  "app.notes": "Notes",
   "app.manual": "Manual",
   "app.settings": "Settings",
   "app.saves": "Saves",

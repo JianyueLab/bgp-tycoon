@@ -7,6 +7,7 @@ import type {
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
+  Note,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -16,6 +17,7 @@ export type {
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
+  Note,
 };
 
 export interface DeviceView {
@@ -161,6 +163,13 @@ export interface GameApi {
   setGuided(on: boolean): void;
   /** Language of `man` and `--help` in the terminals; the desktop calls it when the locale changes. */
   setLocale(locale: Locale): void;
+  /** Notes app: every page, in creation order. */
+  notesView(): Note[];
+  /** Adds an empty page titled `title`; throws once the notebook is full. */
+  noteCreate(title: string): Note;
+  /** Replaces a page's title and text (saved with the game); throws when too long. */
+  noteUpdate(id: string, title: string, body: string): Note;
+  noteDelete(id: string): void;
 }
 
 export type Method = keyof GameApi;
@@ -171,6 +180,7 @@ export const MUTATING: readonly Method[] = [
   "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet", "ixApplyPort", "ixRequestPeering",
   "quote", "acceptCounter", "sendLoa", "raiseSupplierTicket", "declineSideStory", "renew",
   "revealHint", "setGuided",
+  "noteCreate", "noteUpdate", "noteDelete",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -202,6 +212,7 @@ const METHODS: readonly Method[] = [
   "mapView",
   "revealHint", "setGuided",
   "setLocale",
+  "notesView", "noteCreate", "noteUpdate", "noteDelete",
 ];
 
 export function createClient(port: Port): Client {

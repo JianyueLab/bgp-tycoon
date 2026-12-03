@@ -12,6 +12,7 @@ import type { WorldNames } from "./world/names.ts";
 import type { IxState } from "./ix/types.ts";
 import type { FaultsState } from "./faults/types.ts";
 import type { SideState } from "./side/types.ts";
+import type { NotesState } from "./notes/index.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -141,6 +142,8 @@ export interface GameState {
   faults: FaultsState;
   /** M5 Task 5 (side stories): stories started so far and how they ended. */
   side: SideState;
+  /** M5 Notes app: the player's own pages of text. */
+  notes: NotesState;
 }
 
 export interface OrderLine {

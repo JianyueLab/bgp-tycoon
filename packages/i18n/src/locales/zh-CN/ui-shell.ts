@@ -10,6 +10,7 @@ export const uiShell = {
   "app.okr": "OKR",
   "app.tickets": "工单",
   "app.catalogue": "产品目录",
+  "app.notes": "笔记",
   "app.manual": "手册",
   "app.settings": "设置",
   "app.saves": "存档",

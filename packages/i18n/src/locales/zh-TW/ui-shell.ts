@@ -12,6 +12,7 @@ export const uiShell: Partial<Messages> = {
   "app.okr": "OKR",
   "app.tickets": "工單",
   "app.catalogue": "產品目錄",
+  "app.notes": "筆記",
   "app.manual": "手冊",
   "app.settings": "設定",
   "app.saves": "存檔",

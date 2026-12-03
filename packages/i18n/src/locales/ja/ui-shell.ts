@@ -12,6 +12,7 @@ export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "app.okr": "OKR",
   "app.tickets": "チケット",
   "app.catalogue": "カタログ",
+  "app.notes": "メモ",
   "app.manual": "マニュアル",
   "app.settings": "設定",
   "app.saves": "セーブ",

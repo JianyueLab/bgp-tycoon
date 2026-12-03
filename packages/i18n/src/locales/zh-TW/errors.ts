@@ -79,4 +79,9 @@ export const errors: Partial<Messages> = {
   "error.save.version": "不支援存檔版本 {version}（應為 {expected}）",
   "error.save.incomplete": "存檔不完整",
   "error.save.damaged": "存檔已損毀：{problem}",
+
+  "error.notes.titleLong": "標題超過 {max} 個字元",
+  "error.notes.bodyLong": "內文超過 {max} 個字元",
+  "error.notes.full": "筆記本已滿（{max} 頁）",
+  "error.notes.noPage": "沒有頁面 {id}",
 };
