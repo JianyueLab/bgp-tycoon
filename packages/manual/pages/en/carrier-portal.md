@@ -35,3 +35,5 @@ The **Circuits** section of the portal lists your circuits with their state and 
 ## When a circuit fails
 
 A fibre cut takes the light away at both ends at once: both routers read LOS and OSPF drops the adjacency. Traffic between the cities then needs another path: a second circuit from a different carrier, or transit in each city. A customer connected in both cities stays up as long as one of its links still reaches the Internet.
+
+Only the carrier can splice the fibre. Raise a [supplier ticket](app-tickets.md#supplier-tickets) with it from the Tickets app: it repairs the cut within its SLA, the next working day, and mails the cause. Left alone, it finds the cut itself about a week later. The [second city walkthrough](second-city.md#7-the-cut) ends with such a cut.

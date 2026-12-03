@@ -62,6 +62,7 @@ export const SLUGS: readonly string[] = [
   "remote-hands",
   "rpki",
   "sales",
+  "second-city",
   "second-router",
   "transit",
   "troubleshooting",
