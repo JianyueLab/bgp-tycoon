@@ -17,7 +17,7 @@ import { newRegistry, regenerateFilters, registryMorning } from "./registry/inde
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
-import { faultsStrike, faultSynthetic, newFaults, raiseSupplierTicket, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
+import { faultsStrike, faultSynthetic, newFaults, raiseSupplierTicket, supplierParties, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
 import { declineSideStory, newSide, sideStoriesView, type SideStory } from "./side/index.ts";
 import type { Quote } from "./finance/index.ts";
 import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
@@ -98,6 +98,8 @@ export interface GameEngine extends RegistryFinanceApi {
   ticketsView(): ServiceTicket[];
   /** M5 Task 2: tickets raised with upstreams and customers, newest first. */
   supplierTickets(): SupplierTicketView[];
+  /** M5 Task 6: who a supplier ticket can go to (upstreams, connected customers), with display names. */
+  supplierParties(): { id: string; name: string }[];
   /**
    * M5 Task 2: raises a ticket with upstream or customer `party` (its id) about a problem on their side, optionally
    * for service ticket `ticket`; they answer by mail. Throws for an unknown party or one with a ticket still open.
@@ -409,6 +411,7 @@ export function createGame(): GameEngine {
     },
     ticketsView: () => ticketsView(current()),
     supplierTickets: () => supplierTicketsView(current()),
+    supplierParties: () => supplierParties(current()),
     raiseSupplierTicket: (party, ticket, note) => raiseSupplierTicket(current(), party, ticket, note),
     sideStories: () => sideStoriesView(current()),
     declineSideStory(id) {

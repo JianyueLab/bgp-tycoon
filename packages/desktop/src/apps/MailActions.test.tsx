@@ -36,6 +36,12 @@ function setup(mail: MailView[], b: BusinessView, contracts: Contract[] = [contr
       calls.push(["renew", id]);
       throw new Error(`${id} is not up for renewal before day 300`);
     },
+    supplierParties: async () => [{ id: "bit", name: "Bastion IP Transit" }],
+    ticketsView: async () => [],
+    raiseSupplierTicket: async (party: string, ticket: string | null, note: string) => (
+      calls.push(["raiseSupplierTicket", party, ticket, note]), { id: "BIT-0001", party, day: 3, ticket, note, state: "open" as const, answerDay: 5 }
+    ),
+    declineSideStory: async (id: string) => void calls.push(["declineSideStory", id]),
   };
   const r = render(<Mail mail={mail} onRead={() => {}} client={client} onOpenTicket={(id) => opened.push(id)} />);
   /** Re-renders with a fresh mail list, as a view push does. */
@@ -128,4 +134,17 @@ test("with the real game: the M3 story's enquiry is quoted from Mail and signed;
   expect(game.businessView().customers[0]!.stage).toBe("loaSent");
   rerender();
   await waitFor(() => expect(ui().getByText("LOA sent.")).toBeTruthy());
+});
+
+test("a party's mail raises a supplier ticket with it; a side story's mail declines it", async () => {
+  const { calls } = setup([mailOf("m1", { kind: "supplierTicket", party: "bit" }), mailOf("m2", { kind: "sideStory", story: "slow-internet" })], biz({ story: 5 }));
+  await openThread("m1");
+  const form = await waitFor(() => ui().getByRole("form", { name: "Raise a ticket with Bastion IP Transit" }));
+  fireEvent.change(within(form).getByRole("textbox"), { target: { value: "Our prefix is missing from your looking glass." } });
+  await act(async () => fireEvent.click(within(form).getByRole("button", { name: "Raise ticket with Bastion IP Transit" })));
+  expect(calls).toContainEqual(["raiseSupplierTicket", "bit", null, "Our prefix is missing from your looking glass."]);
+  expect(ui().getByRole("status").textContent).toBe("Ticket BIT-0001 raised with Bastion IP Transit; they answer by day 5.");
+  await openThread("m2");
+  await act(async () => fireEvent.click(ui().getByRole("button", { name: "Decline" })));
+  expect(calls).toContainEqual(["declineSideStory", "slow-internet"]);
 });

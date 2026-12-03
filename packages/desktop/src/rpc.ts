@@ -141,6 +141,8 @@ export interface GameApi {
   ticketsView(): ServiceTicket[];
   /** Tickets raised with upstreams and customers, newest first. */
   supplierTickets(): SupplierTicketView[];
+  /** Who a supplier ticket can go to: upstreams and connected customers, by id with display name. */
+  supplierParties(): { id: string; name: string }[];
   /** Raises a ticket with upstream or customer `party` (its id), optionally for a service ticket; they answer by mail. Throws when not allowed. */
   raiseSupplierTicket(party: string, ticket: string | null, note: string): SupplierTicketView;
   /** Side stories started so far, with how they ended. */
@@ -195,7 +197,7 @@ export interface Port {
 const METHODS: readonly Method[] = [
   "newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
   "financeView", "suppliersView", "ixView", "ixApplyPort", "ixRequestPeering", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
-  "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "supplierTickets", "raiseSupplierTicket", "sideStories", "declineSideStory", "renew",
+  "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "supplierTickets", "supplierParties", "raiseSupplierTicket", "sideStories", "declineSideStory", "renew",
   "okrView",
   "mapView",
   "revealHint", "setGuided",

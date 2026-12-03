@@ -2,6 +2,7 @@ import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useEffect, useState } from "react";
 import type { BusinessView, Client, Customer, ServiceTicket } from "../rpc.ts";
 import { useLoad } from "./useLoad.ts";
+import { SupplierTicketForm, SupplierTicketList } from "./SupplierTickets.tsx";
 import { useT, type Translator } from "../i18n.tsx";
 
 /** Day 1 is a Monday; Saturdays and Sundays are not working days (the game's calendar). */
@@ -64,10 +65,22 @@ function Provisioning({ c }: { c: Customer }) {
 }
 
 /** Tickets app: provisioning, fault and security tickets with their SLA and log. Fault tickets close when the network shows them fixed. */
-export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<Client, "ticketsView" | "businessView">; view: { day: number } | null; ticket?: string | undefined; nav?: string | undefined }) {
+export function Tickets({
+  client,
+  view,
+  ticket = "",
+  nav = "",
+}: {
+  client: Pick<Client, "ticketsView" | "businessView" | "supplierTickets" | "supplierParties" | "raiseSupplierTicket">;
+  view: { day: number } | null;
+  ticket?: string | undefined;
+  nav?: string | undefined;
+}) {
   const tr = useT();
   const tickets = useLoad(() => client.ticketsView(), view);
   const biz = useLoad<BusinessView>(() => client.businessView(), view);
+  const supplier = useLoad(() => client.supplierTickets(), view);
+  const parties = useLoad(() => client.supplierParties(), view).data ?? [];
   const [state, setState] = useState<StateFilter>("active");
   const [type, setType] = useState<TypeFilter>("all");
   const [selected, setSelected] = useState<string | null>(ticket || null);
@@ -154,6 +167,11 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
           </table>
         )}
       </div>
+      <details className="tickets-supplier">
+        <summary>{tr("supplierTicket.title")}</summary>
+        <SupplierTicketList tickets={supplier.data ?? []} parties={parties} />
+        <SupplierTicketForm client={client} parties={parties} tickets={tickets.data ?? []} onRaised={supplier.reload} />
+      </details>
       <div className="app-scroll tickets-detail" aria-label={tr("tickets.ticket")}>
         {t ? (
           <article className="ticket-detail" aria-label={tr("tickets.ticketLabel", { id: t.id })}>
@@ -172,6 +190,12 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
             <pre>{tr.text(t.body)}</pre>
             {t.type === "provisioning" && customer(t.customer) && <Provisioning c={customer(t.customer)!} />}
             {t.type === "fault" && t.state !== "resolved" && <p className="muted">{tr("tickets.diagnose")}</p>}
+            {(supplier.data ?? []).some((x) => x.ticket === t.id) && (
+              <>
+                <h4>{tr("supplierTicket.history")}</h4>
+                <SupplierTicketList tickets={supplier.data!.filter((x) => x.ticket === t.id)} parties={parties} />
+              </>
+            )}
             <h4>{tr("tickets.log")}</h4>
             <ul className="ticket-log">
               {t.log.map((l, i) => (

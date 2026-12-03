@@ -279,6 +279,14 @@ export function supplierTicketsView(s: GameState): SupplierTicketView[] {
   return s.faults.supplierTickets.map(({ fault: _, ...t }) => structuredClone(t)).reverse();
 }
 
+/** Who a supplier ticket can go to: the upstreams, then every connected customer. */
+export function supplierParties(s: GameState): { id: string; name: string }[] {
+  return [...s.names.upstreams.map((u) => u.id), ...s.business.customers.map((c) => c.id)].flatMap((id) => {
+    const p = partyOf(s, id);
+    return p ? [{ id, name: p.name }] : [];
+  });
+}
+
 /** The longest note a supplier ticket keeps. */
 export const NOTE_MAX = 500;
 

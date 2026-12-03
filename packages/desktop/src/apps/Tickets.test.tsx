@@ -27,6 +27,11 @@ function setup(tickets: ServiceTicket[], props: { ticket?: string } = {}) {
   const client = {
     ticketsView: async () => structuredClone(tickets),
     businessView: async () => biz([customer()]),
+    supplierTickets: async () => [],
+    supplierParties: async () => [],
+    raiseSupplierTicket: async (): Promise<never> => {
+      throw new Error("not in this test");
+    },
   };
   const r = render(<Tickets client={client} view={{ day: 8 }} {...props} />);
   return { ...r, refresh: (day: number) => r.rerender(<Tickets client={client} view={{ day }} {...props} />) };

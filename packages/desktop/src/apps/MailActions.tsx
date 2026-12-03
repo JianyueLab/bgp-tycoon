@@ -2,9 +2,18 @@ import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useState, type ReactNode } from "react";
 import { useT } from "../i18n.tsx";
 import type { BusinessView, Client, Contract, Enquiry, MailAction, Quote } from "../rpc.ts";
-import { errorText } from "./useLoad.ts";
+import { errorText, useLoad } from "./useLoad.ts";
+import { SupplierTicketForm } from "./SupplierTickets.tsx";
 
-export type ActionClient = Pick<Client, "quote" | "acceptCounter" | "sendLoa" | "renew">;
+export type ActionClient = Pick<Client, "quote" | "acceptCounter" | "sendLoa" | "renew" | "raiseSupplierTicket" | "supplierParties" | "ticketsView" | "declineSideStory">;
+
+/** The supplier-ticket form under a party's mail: the party is fixed, the service ticket and note are the player's. */
+function SupplierAction({ client, party }: { client: ActionClient; party: string }) {
+  const parties = useLoad(() => client.supplierParties(), party).data;
+  const tickets = useLoad(() => client.ticketsView(), party).data;
+  if (!parties || !tickets) return null;
+  return <SupplierTicketForm client={client} parties={parties} party={party} tickets={tickets} />;
+}
 
 /** Port speeds the quote form offers, Mbps. */
 export const PORTS = [100, 1000, 10000] as const;
@@ -165,6 +174,16 @@ export function MailActions({
       body = (
         <button type="button" onClick={() => onOpenTicket(action.ticket)}>
           {t("ticket.open", { ticket: action.ticket })}
+        </button>
+      );
+      break;
+    case "supplierTicket":
+      body = <SupplierAction client={client} party={action.party} />;
+      break;
+    case "sideStory":
+      body = (
+        <button type="button" onClick={() => void run(async () => (await client.declineSideStory(action.story), t("side.declined")))}>
+          {t("side.decline")}
         </button>
       );
       break;
