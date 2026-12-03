@@ -1,0 +1,101 @@
+$ birdc configure
+BIRD 2.15 ready.
+Reading configuration from /etc/bird/bird.conf
+Reconfigured
+$ birdc show protocols
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+device1     Device     ---        up     00:00:00
+direct1     Direct     ---        up     00:00:00
+static1     Static     ---        up     00:00:00
+static6     Static     ---        up     00:00:00
+core        OSPF       ---        up     00:00:00      Running
+core6       OSPF       ---        up     00:00:00      Running
+rpki1       RPKI       ---        up     00:00:00      Established
+rpki3       RPKI       ---        up     00:00:00      Established
+upstream_a  BGP        ---        up     00:00:00      Established
+upstream_a6 BGP        ---        down   00:00:00      Automatic shutdown: Route limit exceeded
+upstream_b  BGP        ---        start  00:00:00      Active        Received: Bad peer AS
+$ birdc show protocols all upstream_a
+BIRD 2.15 ready.
+Name       Proto      Table      State  Since         Info
+upstream_a BGP        ---        up     00:00:00      Established
+  BGP state:          Established
+    Neighbor address: 198.51.100.0
+    Neighbor AS:      64600
+    Local AS:         64512
+    Neighbor ID:      198.51.100.64
+  Channel ipv4
+    State:          UP
+    Table:          master4
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  (unnamed)
+    Receive limit:  10
+      Action:       warn
+    Import limit:   3 [HIT]
+      Action:       block
+    Routes:         3 imported, 1 filtered, 0 exported, 3 preferred
+
+$ birdc show protocols all upstream_a6
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+upstream_a6 BGP        ---        down   00:00:00      Automatic shutdown: Route limit exceeded
+  BGP state:          Down
+    Neighbor address: 2001:db8:ffff::
+    Neighbor AS:      64600
+    Local AS:         64512
+    Last error:       Automatic shutdown: Route limit exceeded
+  Channel ipv6
+    State:          DOWN
+    Table:          master6
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  REJECT
+    Import limit:   1 [HIT]
+      Action:       disable
+
+$ birdc show protocols all rpki3
+BIRD 2.15 ready.
+Name       Proto      Table      State  Since         Info
+rpki3      RPKI       ---        up     00:00:00      Established
+  Cache server:     192.0.2.1
+  Cache port:       3323
+  Status:           Established
+  Transport:        Unprotected over TCP
+  Protocol version: 1
+  Session ID:       27341
+  Serial number:    12
+  Last update:      before 60.000 s
+  Refresh timer   : 3540.000/3600
+  Retry timer     : ---
+  Expire timer    : 7140.000/7200
+  Channel roa4
+    State:          UP
+    Table:          r4
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  REJECT
+    Routes:         3 imported, 0 exported, 0 preferred
+  No roa6 channel
+
+$ birdc show route table r4
+BIRD 2.15 ready.
+Table r4:
+64.0.0.0/2-8 AS64999  [rpki1 00:00:00] * (100)
+                      [rpki3 00:00:00] (100)
+192.0.2.0/24-24 AS64600  [rpki1 00:00:00] * (100)
+                      [rpki3 00:00:00] (100)
+203.0.113.0/24-24 AS64512  [rpki1 00:00:00] * (100)
+                      [rpki3 00:00:00] (100)
+$ birdc show route protocol rpki3
+BIRD 2.15 ready.
+Table r4:
+64.0.0.0/2-8 AS64999  [rpki3 00:00:00] (100)
+192.0.2.0/24-24 AS64600  [rpki3 00:00:00] (100)
+203.0.113.0/24-24 AS64512  [rpki3 00:00:00] (100)
+$ birdc show route filtered
+BIRD 2.15 ready.
+Table master4:
+64.0.0.0/2           unicast [upstream_a 00:00:00] (100) [AS64600?]
+	via 198.51.100.0 on eth1

@@ -8,7 +8,7 @@ Keep these exactly as in English, in every locale, in running text as well as in
 
 - Protocols and routing: BGP, iBGP, eBGP, OSPF, IPv4, IPv6, ASN, AS (as in `AS64500`), as-set, prefix length
   notation (`/24`), next hop, local-pref, `bgp_local_pref`, MED, community, blackhole community, route server,
-  full table, default route.
+  full table, default route, hot potato, cold potato, dual-homed.
 - Business-of-networking terms: transit, peering, IX, commit, burst, 95th (percentile billing), cross-connect, LOA,
   meet-me room, SLA.
 - Registries and security: RIR, ROA, IRR, RPKI, route object, max length.
@@ -70,6 +70,8 @@ word in brackets on its first use in each manual page or mail, e.g. zh-CN `光�
 | system tray | 系统托盘 | 系統匣 | タスクトレイ |
 | desktop icon | 桌面图标 | 桌面圖示 | デスクトップアイコン |
 | submenu | 子菜单 | 子選單 | サブメニュー |
+| carrier (long-haul) | 运营商 | 電信業者 | キャリア |
+| long-haul circuit | 长途电路 | 長途電路 | 長距離回線 |
 
 ## Style
 

@@ -1,8 +1,8 @@
-/** Side stories (M5 plan decision 6, spec §11 "Side stories"): state stored in `GameState.side`. Plain JSON. */
-import type { NetState } from "@bgp-tycoon/net";
+/** Side stories (M5 plan decision 6, spec §11 "Side stories", §12 M6): state stored in `GameState.side`. Plain JSON. */
+import type { Flow, NetState, RunningConfig } from "@bgp-tycoon/net";
 import type { GameState } from "../state.ts";
 
-export type SideStoryId = "slow-internet" | "intern-change" | "fibre-degrading";
+export type SideStoryId = "slow-internet" | "intern-change" | "fibre-degrading" | "competitor-undercut" | "ix-transit" | "ddos-extortion";
 export type SideStoryState = "active" | "declined" | "done" | "failed";
 
 export interface SideStory {
@@ -14,11 +14,13 @@ export interface SideStory {
   endDay: number | null;
   /** Steps done so far. */
   step: number;
-  /** The customer, fault, player device (or `dev:port`) and prefix the story is about, as it needs. */
+  /** The customer, fault, player device (or `dev:port`, or AI device) and prefix the story is about, as it needs. */
   customer: string | null;
   fault: string | null;
   device: string | null;
   prefix: string | null;
+  /** M6: how the player answered or what decided the ending (a renewal's `match`, a transit leak's `leak:<asn>`). */
+  choice: string | null;
 }
 
 export interface SideState {
@@ -43,4 +45,12 @@ export interface SideStoryDef {
   fail(s: GameState, net: NetState, st: SideStory): boolean;
   /** Mail and consequences of the way it ended. */
   end(s: GameState, st: SideStory, how: "declined" | "done" | "failed"): void;
+  /** Answers its offer mail gives besides Decline; choosing one records it in `choice` and finishes the story. */
+  choices?: readonly string[];
+  /** Every morning while it runs, after the deadline check and before the network is recomputed (timed mail). */
+  morning?(s: GameState, st: SideStory): void;
+  /** Changes it makes to running configs while it runs (an AI router's side of a deal). */
+  configs?(s: GameState, st: SideStory, configs: Record<string, RunningConfig | null>): Record<string, RunningConfig | null>;
+  /** Traffic it adds to today's flows while it runs (an attack). */
+  flows?(s: GameState, st: SideStory): Flow[];
 }

@@ -1,1 +1,1 @@
-3:10 [unsupported] protocol rpki: not supported by the game
+3:10 [unsupported] protocol babel: not supported by the game

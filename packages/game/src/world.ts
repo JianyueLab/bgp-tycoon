@@ -48,7 +48,7 @@ export function synthetic(n: WorldNames): Record<string, SyntheticHop[]> {
 
 const ALL: Policy = { kind: "all" };
 
-function upstreamConfig(n: WorldNames, u: UpstreamSpec): RunningConfig {
+export function upstreamConfig(n: WorldNames, u: UpstreamSpec): RunningConfig {
   // Accept the player's prefixes and nothing else, as an upstream with an IRR-built filter would.
   const customer: Policy = {
     kind: "rules",
@@ -111,7 +111,7 @@ function upstreamConfig(n: WorldNames, u: UpstreamSpec): RunningConfig {
  * The remote Internet behind upstream `u`: the aggregates, its own specifics, and the IX members' prefixes (members buy
  * transit too), passed on with the member's AS in the path, so the player learns them as `[upstream, member]`.
  */
-function remoteConfig(n: WorldNames, u: UpstreamSpec): RunningConfig {
+export function remoteConfig(n: WorldNames, u: UpstreamSpec): RunningConfig {
   const members = n.ix.members.map((m) => ({ asn: m.asn, prefixes: [m.prefix4, m.prefix6].map(pfx) }));
   const announced = [...[...AGGREGATES, u.specific4, u.specific6].map(pfx), ...members.flatMap((m) => m.prefixes)];
   const viaMember: Policy = {

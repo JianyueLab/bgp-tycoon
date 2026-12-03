@@ -39,6 +39,7 @@ noc@cr1#
 |`show version`|主机名、型号和软件|
 |`ping ADDRESS [count N] [source ADDRESS]`|除非用 `count` 指定，否则 ping 五次|
 |`traceroute ADDRESS [source ADDRESS]`|到某地址的路径|
+|`clear bgp neighbor [ADDRESS]`|重置与该邻居的 BGP 会话，或所有会话；不输出任何内容。被 `prefix-limit teardown` 保持在 `Idle` 的会话也会重新连接|
 |`file list`、`file show FILE`|`/var/tmp` 中的文件|
 |`file edit FILE`|在终端标签页内的编辑器中打开 `/var/tmp` 中的文件（不存在时新建）|
 |`help`|简短的命令列表|

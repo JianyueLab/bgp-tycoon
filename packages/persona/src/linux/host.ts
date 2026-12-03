@@ -29,6 +29,10 @@ export type Effect =
   | { kind: "exit" }
   /** `host.applied` changed; recompute the network. */
   | { kind: "applied"; what: "networkd" | "bird" | "vendor-x" }
+  /** `birdc enable`: BIRD protocol `proto`, disabled by a route limit, runs again; recompute the network. */
+  | { kind: "enable"; proto: string }
+  /** vendor-x `clear bgp neighbor`: session `proto`, down for a route limit, reconnects; recompute the network. */
+  | { kind: "clearBgp"; proto: string }
   | { kind: "trace"; dst: IpAddr; reached: boolean }
   /** `man`: show `text` in the terminal pager. */
   | { kind: "pager"; title: string; text: string };

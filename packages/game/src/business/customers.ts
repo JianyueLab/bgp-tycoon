@@ -5,7 +5,7 @@
 import { TextError, tx } from "@bgp-tycoon/i18n";
 import { afOf, formatIp, parseCidr, parseIp, parsePrefix, type IpAddr, type Policy, type Prefix, type RunningConfig } from "@bgp-tycoon/net";
 import { compileSet } from "@bgp-tycoon/persona";
-import { addRoa, addRoute, regenerateFilters } from "../registry/index.ts";
+import { addRoute, regenerateFilters } from "../registry/index.ts";
 import type { AiDevice, GameState } from "../state.ts";
 import { CUSTOMER_COMPANIES, xcId, type WorldNames } from "../world/names.ts";
 import type { Customer, CustomerKind } from "./types.ts";
@@ -23,6 +23,20 @@ export function customerLink(n: number) {
     link6: `fd00:c:${hex}::/127`,
     peer4: `10.255.${n}.1`,
     peer6: `fd00:c:${hex}::1`,
+  };
+}
+
+/** The customer router's port on its second circuit, when dual-homed across both cities (M6). */
+export const DUAL_PORT = "eth2";
+
+/** The link nets of customer `n`'s second circuit: the next /31 and /127 after its first. */
+export function dualLink(n: number) {
+  const hex = n.toString(16);
+  return {
+    link4: `10.255.${n}.2/31`,
+    link6: `fd00:c:${hex}::2/127`,
+    peer4: `10.255.${n}.3`,
+    peer6: `fd00:c:${hex}::3`,
   };
 }
 
@@ -60,6 +74,8 @@ export function newCustomer(s: GameState, kind: CustomerKind, demandMbps: number
     misannounce: null,
     reputationEffect: 0,
   };
+  // M6: once the second city is open, every third new customer is there.
+  if (s.city2 && n % 3 === 0) c.site = s.city2.names.site;
   s.business.customers.push(c);
   return c;
 }
@@ -71,10 +87,16 @@ export const customerOf = (s: GameState, id: string): Customer => {
 };
 
 export const deviceIdOf = (c: Customer): string => `cust-${c.id}`;
-/** The customer circuit's cross-connect order number. */
-export const xcIdOf = (names: WorldNames, c: Customer): string => xcId(names, 10 + Number(c.id.slice(1)));
+/** The customer circuit's cross-connect order number, at the datacenter it lands in (the second city's for `site`). */
+export const xcIdOf = (names: WorldNames, c: Customer): string => {
+  const id = xcId(names, 10 + Number(c.id.slice(1)));
+  return c.site ? id.replace(`-${names.siteCode}-`, `-${c.site.toUpperCase()}-`) : id;
+};
 /** Cross-connect `to` of a customer's circuit; `physical.ts` maps it to the customer router's eth1. */
 export const providerOf = (c: Customer): string => `customer:${c.id}`;
+/** The second circuit of a dual-homed customer: its cross-connect at the second site (`dual`), and that circuit's `to`. */
+export const dualXcIdOf = (names: WorldNames, c: Customer): string => xcId(names, 600 + Number(c.id.slice(1))).replace(`-${names.siteCode}-`, `-${(c.dual ?? names.site).toUpperCase()}-`);
+export const dualProviderOf = (c: Customer): string => `customer:${c.id}:b`;
 
 const pfx = (p: string): Prefix => parsePrefix(p)!;
 const ip = (a: string): IpAddr => parseIp(a)!;
@@ -137,13 +159,14 @@ function baseConfig(c: Customer, playerAsn: number, up: boolean): RunningConfig 
   const n = Number(c.id.slice(1));
   const r = customerLink(n);
   const nets = [c.prefix4, c.prefix6, ...(c.misannounce ? [c.misannounce] : [])].map(pfx);
-  const ours4 = pfx(r.link4).addr;
-  const ours6 = pfx(r.link6).addr;
+  const session = (name: string, peer: IpAddr, af: 4 | 6) => ({ name, peer, peerAs: playerAsn, source: null, multihop: false, rrClient: false, families: [{ af, import: ALL, export: OWN_ROUTES, nextHopSelf: false }] });
+  const d = dualLink(n);
   return {
     hostname: hostnameOf(c),
     routerId: ip(r.peer4) as number,
     interfaces: [
       { name: "eth1", up, mtu: 1500, addrs: [parseCidr(`${r.peer4}/31`)!, parseCidr(`${r.peer6}/127`)!] },
+      ...(c.dual ? [{ name: DUAL_PORT, up, mtu: 1500, addrs: [parseCidr(`${d.peer4}/31`)!, parseCidr(`${d.peer6}/127`)!] }] : []),
       { name: "lo", up: true, mtu: 65536, addrs: [{ addr: firstHost(c.prefix4), len: 32 }, { addr: firstHost(c.prefix6), len: 128 }] },
     ],
     statics: nets.map((net) => ({ net, via: null, blackhole: true })),
@@ -151,8 +174,9 @@ function baseConfig(c: Customer, playerAsn: number, up: boolean): RunningConfig 
     bgp: {
       localAs: c.asn,
       sessions: [
-        { name: "transit4", peer: ours4, peerAs: playerAsn, source: null, multihop: false, rrClient: false, families: [{ af: 4, import: ALL, export: OWN_ROUTES, nextHopSelf: false }] },
-        { name: "transit6", peer: ours6, peerAs: playerAsn, source: null, multihop: false, rrClient: false, families: [{ af: 6, import: ALL, export: OWN_ROUTES, nextHopSelf: false }] },
+        session("transit4", pfx(r.link4).addr, 4),
+        session("transit6", pfx(r.link6).addr, 6),
+        ...(c.dual ? [session("transit4b", pfx(d.link4).addr, 4), session("transit6b", pfx(d.link6).addr, 6)] : []),
       ],
     },
     originate: nets,
@@ -170,8 +194,9 @@ export function refreshCustomer(s: GameState, c: Customer): void {
 }
 
 /**
- * Puts the customer's router on the network (no links yet: those come from DC cabling) and its route objects and
- * ROAs in the IRR. Upstreams accept them once the player adds the customer's ASN to its as-set.
+ * Puts the customer's router on the network (no links yet: those come from DC cabling) and its route objects in the
+ * IRR. Upstreams accept them once the player adds the customer's ASN to its as-set. Its provider-independent space
+ * has no ROAs: the player, as its sponsoring LIR, creates them in the RIR portal (chapter 5).
  */
 export function generateCustomerDevice(s: GameState, c: Customer): void {
   const n = Number(c.id.slice(1));
@@ -183,17 +208,15 @@ export function generateCustomerDevice(s: GameState, c: Customer): void {
   c.peer6 = r.peer6;
   if (!s.world.ai.some((d) => d.id === c.device)) {
     s.world.ai.push({ id: c.device, role: "customer", config: customerConfig(c, s.names.asn) });
-    s.world.topology.devices.push({ id: c.device, asn: c.asn, ifaces: [customerPort(c)] });
+    s.world.topology.devices.push({ id: c.device, asn: c.asn, ifaces: c.dual ? [customerPort(c), DUAL_PORT] : [customerPort(c)] });
   }
-  for (const prefix of [c.prefix4, c.prefix6]) {
-    addRoute(s.registry, { prefix, origin: c.asn, holder: c.id });
-    addRoa(s.registry, { prefix, maxLen: pfx(prefix).len, asn: c.asn, holder: c.id });
-  }
+  for (const prefix of [c.prefix4, c.prefix6]) addRoute(s.registry, { prefix, origin: c.asn, holder: c.id });
   regenerateFilters(s.world, s.registry);
 }
 
-/** Player-side and customer-side addresses as text, for mail. */
-export function linkText(c: Customer): { ours4: string; ours6: string; peer4: string; peer6: string } {
-  const r = customerLink(Number(c.id.slice(1)));
+/** Player-side and customer-side addresses as text, for mail; `leg` b is a dual-homed customer's second circuit. */
+export function linkText(c: Customer, leg: "a" | "b" = "a"): { ours4: string; ours6: string; peer4: string; peer6: string } {
+  const n = Number(c.id.slice(1));
+  const r = leg === "a" ? customerLink(n) : dualLink(n);
   return { ours4: formatIp(pfx(r.link4).addr), ours6: formatIp(pfx(r.link6).addr), peer4: r.peer4, peer6: r.peer6 };
 }

@@ -2,7 +2,7 @@ import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { MapView } from "../rpc.ts";
-import { host, N, R1, R2, UP, UP_B, VIEW } from "../test/map.ts";
+import { CIRCUIT, CITY2, host, N, R1, R2, R_REMOTE, UP, UP_B, VIEW, VIEW2 } from "../test/map.ts";
 import { directClient, testGame } from "../test/util.ts";
 import { MapApp } from "./Map.tsx";
 
@@ -85,4 +85,37 @@ test("the map reloads when the game view changes", async () => {
   day = 10;
   refresh(1);
   await waitFor(() => ui().getByText(`Day 10 · AS${N.asn}`));
+});
+
+test("two cities: a city picker in the city view and a backbone view with the long-haul link", async () => {
+  const { container } = setup(async () => structuredClone(VIEW2));
+  const city = await waitFor(() => ui().getByRole("group", { name: "City map" }));
+  within(city).getByRole("button", { name: host(R1) });
+  expect(within(city).queryByRole("button", { name: host(R_REMOTE) })).toBeNull();
+  const pick = ui().getByRole("combobox", { name: "City" }) as HTMLSelectElement;
+  expect([...pick.options].map((o) => o.textContent)).toEqual([N.city, CITY2.name]);
+  await act(async () => fireEvent.change(pick, { target: { value: CITY2.id } }));
+  const second = ui().getByRole("group", { name: "City map" });
+  within(second).getByRole("img", { name: CITY2.dc });
+  within(second).getByRole("button", { name: host(R_REMOTE) });
+  expect(within(second).queryByRole("button", { name: host(R1) })).toBeNull();
+  // The long-haul link runs between the cities: neither city view draws it.
+  expect(container.querySelectorAll(".map-link").length).toBe(0);
+  await act(async () => fireEvent.click(ui().getByRole("tab", { name: "Backbone" })));
+  const backbone = ui().getByRole("group", { name: "Backbone map" });
+  within(backbone).getByRole("img", { name: N.city });
+  within(backbone).getByText(`${CITY2.name}, ${CITY2.km} km`);
+  const link = container.querySelector(".map-link")!;
+  expect(link.getAttribute("data-load")).toBe("low");
+  expect(link.querySelector("text")!.textContent).toBe("551 km · 5.5 ms");
+  expect(link.querySelector("title")!.textContent).toStartWith(`${CIRCUIT} (GPT): 551 km, 5.5 ms RTT`);
+  within(backbone).getByRole("button", { name: host(R_REMOTE) });
+  expect(ui().queryByRole("combobox", { name: "City" })).toBeNull();
+});
+
+test("one city: no backbone view and no city picker", async () => {
+  setup(async () => structuredClone(VIEW));
+  await waitFor(() => ui().getByRole("group", { name: "City map" }));
+  expect(ui().getAllByRole("tab").map((x) => x.textContent)).toEqual(["City", "Logical"]);
+  expect(ui().queryByRole("combobox")).toBeNull();
 });

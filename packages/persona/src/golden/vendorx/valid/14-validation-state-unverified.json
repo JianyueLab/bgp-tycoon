@@ -1,0 +1,43 @@
+{
+  "hostname": "r3.city1",
+  "routerId": "0.0.0.0",
+  "interfaces": [],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream-a-1",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [
+                    "roa_check(, net, bgp_path.last) ~ []"
+                  ],
+                  "actions": [],
+                  "terminal": "reject"
+                },
+                {
+                  "match": [],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "accept"
+            },
+            "export": "none"
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [],
+  "originateOspf": false
+}

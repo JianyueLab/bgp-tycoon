@@ -31,3 +31,5 @@ Technicians make mistakes about one time in ten: the cable, optic or cross-conne
 - received power in Monitor: is there light on the port?
 
 If something is wrong, order a correction. It is a new job and costs another $150. See [Finding a wrong cable](dc-cabling.md#finding-a-wrong-cable).
+
+The datacenter in your second city works entirely this way. See [Remote datacenter](remote-datacenter.md).

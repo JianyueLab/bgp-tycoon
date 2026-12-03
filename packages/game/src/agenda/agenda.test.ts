@@ -42,7 +42,7 @@ describe("month view", () => {
       s.business.supplierMaintenance.push({ upstream: s.names.upstreams[0]!.id, day: 10 });
       s.orders.push({ id: "ORD-1", dc: s.dc.datacenters[0]!.id, lines: [], total: 0, dueDay: 4, delivered: false }, { id: "ORD-2", dc: s.dc.datacenters[0]!.id, lines: [], total: 0, dueDay: 5, delivered: true });
       s.tickets.push({ id: "RH-1", action: { kind: "unrack", dev: "x" } as never, dueDay: 3, done: false, wrong: null });
-      s.side.stories.push({ id: "intern-change", state: "active", day: 1, deadline: 12, endDay: null, step: 0, customer: null, fault: null, device: s.world.devices[0]!.id, prefix: null });
+      s.side.stories.push({ id: "intern-change", state: "active", day: 1, deadline: 12, endDay: null, step: 0, customer: null, fault: null, device: s.world.devices[0]!.id, prefix: null, choice: null });
       return { up: s.names.upstreams[0]!.name, rack: s.dc.racks[0]!.name, contract: c };
     });
     expect(lines(g)).toEqual([

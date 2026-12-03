@@ -23,4 +23,6 @@ RPKI（Resource Public Key Infrastructure，資源公開金鑰基礎建設）讓
 
 ## 遊戲中 {#in-the-game}
 
-ROA 在[瀏覽器](app-browser.md)中的 RIR 入口網站建立。你的上游和 IX route server 會把你送來的路由與 ROA 比對，丟棄 invalid 的路由，所以 ROA 一錯，你的前綴會立刻從網際網路上消失。遊戲中的 `linux-bird` 路由器自己不驗證路由：不支援 `protocol rpki`、ROA 表和 `roa_check`。請參閱[不支援的 BIRD 功能](bird-unsupported.md#rpki)與 [RIR 與 IRR](registry.md)。
+ROA 在[瀏覽器](app-browser.md)中的 RIR 入口網站建立。你的上游和 IX route server 會把你送來的路由與它們的 RPKI 快取伺服器當天早上發布的 ROA 比對，丟棄 invalid 的路由，所以 ROA 一錯，隔天你的前綴就會從網際網路上消失。
+
+你自己的路由器也可以驗證收到的路由。每個上游都執行一台公開的 RPKI 快取伺服器，每天早上發布一次 ROA，所以今天建立的 ROA 要到明天才會到達做驗證的路由器。`linux-bird` 路由器請參閱 [BIRD 中的 RPKI](bird-rpki.md)，`vendor-x` 路由器請參閱 [vendor-x 路由驗證](vx-rpki.md)，另見 [RIR 與 IRR](registry.md)。

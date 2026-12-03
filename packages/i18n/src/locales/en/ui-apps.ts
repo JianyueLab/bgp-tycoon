@@ -222,7 +222,7 @@ export const uiApps = {
   "supplier.term": "Term",
   "supplier.termRow": "{months} months",
   "supplier.monthly": "Monthly commit charge",
-  "supplier.noOrders": "New ports and commit changes are arranged with your account manager; this portal does not take orders yet.",
+  "supplier.noOrders": "New ports and commit changes are arranged with your account manager; this portal only takes DDoS protection orders.",
 
   "ix.members": "Members",
   "ix.routeServers": "Route servers",
@@ -280,7 +280,7 @@ export const uiApps = {
   "supplierTicket.raise": "Raise ticket with {name}",
   "supplierTicket.raised": "Ticket {id} raised with {name}; they answer by day {day}.",
   "supplierTicket.pending": "{id} is open with {name}; they answer by day {day}.",
-  "supplierTicket.state": "{state, select, open {open, answer by day {day}} fixed {fixed on their side} noFault {no fault found} other {{state}}}",
+  "supplierTicket.state": "{state, select, open {open, answer by day {day}} fixed {fixed on their side} noFault {no fault found} advised {attack confirmed, mitigation offered} other {{state}}}",
   "side.decline": "Decline",
   "side.declined": "Declined. Nobody will follow it up.",
   "side.ended": "{state, select, done {Done.} failed {Not done in time.} declined {Declined.} other {Closed.}}",

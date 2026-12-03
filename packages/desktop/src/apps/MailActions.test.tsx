@@ -4,7 +4,7 @@ import { MARKET } from "@bgp-tycoon/game";
 import { tx } from "@bgp-tycoon/i18n";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { m2Done } from "../../../game/src/playkit.ts";
-import type { BusinessView, Contract, Customer, Enquiry, FinanceView, MailAction, MailView, Quote, SideStory, SupplierTicketView } from "../rpc.ts";
+import type { BusinessView, Contract, Customer, Enquiry, FinanceView, MailAction, MailView, Quote, ReviewInput, ReviewView, SideStory, SupplierTicketView } from "../rpc.ts";
 import { directClient } from "../test/util.ts";
 import { Mail } from "./Mail.tsx";
 import { draftQuote, monthlyAtDemand } from "./MailActions.tsx";
@@ -27,7 +27,12 @@ function setup(mail: MailView[], b: BusinessView, contracts: Contract[] = [contr
   const calls: unknown[][] = [];
   const opened: string[] = [];
   const raised: SupplierTicketView[] = [];
-  const stories: SideStory[] = [{ id: "slow-internet", state: "active", day: 3, deadline: 11, endDay: null, step: 0, customer: "c1", fault: "F-1", device: null, prefix: null }];
+  const stories: SideStory[] = [
+    { id: "slow-internet", state: "active", day: 3, deadline: 11, endDay: null, step: 0, customer: "c1", fault: "F-1", device: null, prefix: null, choice: null },
+    { id: "competitor-undercut", state: "active", day: 3, deadline: 8, endDay: null, step: 0, customer: "c1", fault: null, device: null, prefix: null, choice: null },
+  ];
+  const opt = (id: string) => ({ id, label: tx("common.verbatim", { text: `option ${id}` }) });
+  const review: ReviewView = { open: true, days: { first: 2, last: 6 }, rows: [opt("hijackStart")], causes: [opt("hijack"), opt("fibre")], actions: [opt("roa")], improvements: [opt("keepRov")], result: null };
   const client = {
     businessView: async () => structuredClone(b),
     financeView: async () => ({ contracts: structuredClone(contracts) }) as FinanceView,
@@ -50,7 +55,18 @@ function setup(mail: MailView[], b: BusinessView, contracts: Contract[] = [contr
     sideStories: async () => structuredClone(stories),
     declineSideStory: async (id: string) => {
       calls.push(["declineSideStory", id]);
-      stories[0]!.state = "declined";
+      stories.find((x) => x.id === id)!.state = "declined";
+    },
+    chooseSideStory: async (id: string, choice: string) => {
+      calls.push(["chooseSideStory", id, choice]);
+      Object.assign(stories.find((x) => x.id === id)!, { state: "done", choice });
+    },
+    reviewView: async () => structuredClone(review),
+    submitReview: async (input: ReviewInput) => {
+      calls.push(["submitReview", input]);
+      const result = { day: 6, input, points: { cause: 30, timeline: 30, actions: 20, improvements: 20 }, score: 100, grade: "A" as const, wrong: { causes: [], timeline: [], actions: [], improvements: [] } };
+      Object.assign(review, { open: false, result });
+      return result;
     },
   };
   const r = render(<Mail mail={mail} onRead={() => {}} client={client} onOpenTicket={(id) => opened.push(id)} />);
@@ -162,4 +178,34 @@ test("a party's mail raises a supplier ticket with it, then says when they answe
   expect(ui().getByRole("status").textContent).toBe("Declined. Nobody will follow it up.");
   await waitFor(() => expect(ui().getByText("Declined.")).toBeTruthy());
   expect(ui().queryByRole("button", { name: "Decline" })).toBeNull();
+});
+
+test("a renewal under threat offers match, improve and let go; an answer sends it and the mail says it is done", async () => {
+  const { calls } = setup([mailOf("m1", { kind: "sideStory", story: "competitor-undercut" })], biz({ story: 5 }));
+  await openThread("m1");
+  await waitFor(() => ui().getByRole("button", { name: "Let them go" }));
+  expect(ui().queryByRole("button", { name: "Decline" })).toBeNull();
+  await act(async () => fireEvent.click(ui().getByRole("button", { name: "Improve the terms" })));
+  expect(calls).toContainEqual(["chooseSideStory", "competitor-undercut", "improve"]);
+  expect(ui().getByRole("status").textContent).toBe("Sent. They will answer by mail.");
+  await waitFor(() => expect(ui().getByText("Done.")).toBeTruthy());
+  expect(ui().queryByRole("button", { name: "Match the price" })).toBeNull();
+});
+
+test("the review request's form: causes, a timeline with day and time pickers, actions and improvements; sent once, then its grade", async () => {
+  const { calls, refresh } = setup([mailOf("m1", { kind: "review" })], biz({ story: 5 }));
+  await openThread("m1");
+  const form = await waitFor(() => ui().getByRole("form", { name: "Post-incident review" }));
+  fireEvent.click(within(form).getByLabelText("option hijack"));
+  fireEvent.change(within(form).getByLabelText("Day"), { target: { value: "5" } });
+  fireEvent.change(within(form).getByLabelText("Time"), { target: { value: "18:42" } });
+  fireEvent.click(within(form).getByLabelText("option roa"));
+  fireEvent.click(within(form).getByLabelText("option keepRov"));
+  fireEvent.change(within(form).getByLabelText("Summary (not graded)"), { target: { value: "Hijack via the upstream." } });
+  await act(async () => fireEvent.click(within(form).getByRole("button", { name: "Send the review" })));
+  expect(calls).toContainEqual(["submitReview", { causes: ["hijack"], timeline: { hijackStart: { day: 5, minute: 18 * 60 + 42 } }, actions: ["roa"], improvements: ["keepRov"], summary: "Hijack via the upstream." }]);
+  // Sent: the form gives way to the grade it got.
+  await refresh();
+  await waitFor(() => expect(ui().queryByRole("form", { name: "Post-incident review" })).toBeNull());
+  expect(ui().getByText("Review sent: grade A, 100 of 100.")).toBeTruthy();
 });

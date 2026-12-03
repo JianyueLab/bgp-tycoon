@@ -1,0 +1,20 @@
+$ birdc show protocols upstream_a6
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+upstream_a6 BGP        ---        down   00:00:00      Automatic shutdown: Route limit exceeded
+$ birdc configure
+BIRD 2.15 ready.
+Reading configuration from /etc/bird/bird.conf
+Reconfigured
+$ birdc show protocols upstream_a6
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+upstream_a6 BGP        ---        up     00:00:00      Established
+$ birdc enable upstream_a6
+BIRD 2.15 ready.
+upstream_a6: already enabled
+$ tail -n 4 /var/log/bird.log
+<INFO> Reconfigured
+<INFO> Reconfiguring
+<INFO> Enabling protocol upstream_a6
+<INFO> Reconfigured

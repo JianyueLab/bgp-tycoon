@@ -1,0 +1,43 @@
+$ birdc show protocols upstream_a6
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+upstream_a6 BGP        ---        down   00:00:00      Automatic shutdown: Route limit exceeded
+$ birdc show protocols all upstream_a6
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+upstream_a6 BGP        ---        down   00:00:00      Automatic shutdown: Route limit exceeded
+  BGP state:          Down
+    Neighbor address: 2001:db8:ffff::
+    Neighbor AS:      64600
+    Local AS:         64512
+    Last error:       Automatic shutdown: Route limit exceeded
+  Channel ipv6
+    State:          DOWN
+    Table:          master6
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  REJECT
+    Import limit:   5 [HIT]
+      Action:       disable
+
+$ birdc enable upstream_a
+BIRD 2.15 ready.
+upstream_a: already enabled
+$ birdc enable nosuch
+BIRD 2.15 ready.
+syntax error, unexpected CF_SYM_UNDEFINED, expecting CF_SYM_KNOWN or TEXT or ALL
+$ birdc enable r4
+BIRD 2.15 ready.
+r4 is not a protocol
+$ birdc enable upstream_a6
+BIRD 2.15 ready.
+upstream_a6: enabled
+$ birdc show protocols upstream_a6
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+upstream_a6 BGP        ---        up     00:00:00      Established
+$ tail -n 4 /var/log/bird.log
+<INFO> Reconfigured
+<INFO> Reconfiguring
+<INFO> Reconfigured
+<INFO> Enabling protocol upstream_a6

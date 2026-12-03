@@ -20,7 +20,7 @@ Insert an optic in a free router port and patch that port to the panel port the 
 
 ## 4. Check its IRR data
 
-In the RIR portal ([Browser](app-browser.md)), its route objects and ROAs are listed with the customer as maintainer. Add its AS number to your as-set: your upstreams accept a customer's prefixes only when its origin is in your as-set. See [RIR and IRR](registry.md#irr-objects).
+In the RIR portal ([Browser](app-browser.md)), its route objects are listed with the customer as maintainer. Its space has no ROAs yet: you are its sponsoring LIR, so you create them, with its AS as the origin (see [Walkthrough - responding to a hijack](incident-response.md#2-roas-for-every-prefix)). Add its AS number to your as-set: your upstreams accept a customer's prefixes only when its origin is in your as-set. See [RIR and IRR](registry.md#irr-objects).
 
 ## 5. Configure the sessions
 

@@ -1,6 +1,6 @@
 /** The side stories of spec §11, in the order they may trigger. */
 import { formatIp, forward, type NetState } from "@bgp-tycoon/net";
-import { birdConfigure } from "@bgp-tycoon/persona";
+import { birdConfigure, RUN_BIRD_CONF } from "@bgp-tycoon/persona";
 import { byCast } from "../cast.ts";
 import type { PlayerDevice } from "../state.ts";
 import { firstHost } from "../business/customers.ts";
@@ -15,6 +15,8 @@ import { activeFaults, customerById } from "../faults/overlay.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import type { SideStory, SideStoryDef } from "./types.ts";
+import { M6_STORIES } from "./m6.ts";
+import { enableProtocol } from "../limits.ts";
 
 const thread = (st: SideStory) => `side-${st.id}`;
 const action = (st: SideStory) => ({ kind: "sideStory" as const, story: st.id });
@@ -68,22 +70,47 @@ const internRouter = (s: GameState): PlayerDevice | undefined => s.world.devices
 /** The remote network the intern blackholed: the second upstream's. */
 const internTarget = (s: GameState) => s.names.upstreams[1]!;
 
-/** Applies the router's bird.conf as `birdc configure` would; false when it does not compile. */
-function configure(s: GameState, d: PlayerDevice): boolean {
+/** Applies the router's bird.conf as `birdc configure` would, which also enables protocols their limits disabled; null when it loaded, else BIRD's error line. */
+function configure(s: GameState, d: PlayerDevice): string | null {
   const host = { ifaces: s.world.topology.devices.find((x) => x.id === d.id)?.ifaces ?? [], fs: d.fs, applied: d.applied };
-  const ok = birdConfigure(host, [], false).ok;
+  const disabled = s.bgpLimits.flatMap((h) => (h.dev === d.id && h.down?.action === "disable" ? [h.name] : []));
+  const res = birdConfigure(host, [], false, disabled);
   d.applied = host.applied;
-  return ok;
+  if (res.ok) for (const name of disabled) enableProtocol(s, d.id, name);
+  return res.ok ? null : res.out.at(-1)!;
 }
 
 const reachesTarget = (s: GameState, net: NetState, dev: string) => forward(net, dev, firstHost(internTarget(s).specific4)).outcome === "delivered";
 
-/** Puts the intern's backup back (Dana does it when the player declines or runs out of time). */
-function restore(s: GameState, st: SideStory): void {
+/** The lines Jun appended to bird.conf for the blackhole towards `prefix`. */
+const internLines = (prefix: string) => ["# jun: testing a blackhole for a ticket", "protocol static intern_test {", "  ipv4;", `  route ${prefix} blackhole;`, "}"];
+
+/** Index of the first of Jun's lines in `lines`, or -1. */
+const internAt = (lines: string[], prefix: string): number => {
+  const want = internLines(prefix).map((l) => l.trim());
+  return lines.findIndex((_, i) => want.every((w, k) => lines[i + k]?.trim() === w));
+};
+
+/**
+ * Takes Jun's change out again (Dana does it when the player declines or runs out of time), as an engineer would: only
+ * his lines go, with the blank line he put in front of them, and whatever else the file holds now stays. Then BIRD is
+ * reconfigured so it runs the clean file. When the file no longer has his lines but BIRD still runs them (the player
+ * edited the file and did not run `birdc configure`), only the reconfigure is needed; when neither has them, nothing is.
+ * Returns BIRD's error when the file does not load: the error is in someone else's edit, which an engineer leaves to
+ * its author, so BIRD keeps running the old configuration (blackhole included).
+ */
+function revertIntern(s: GameState, st: SideStory): string | null {
   const d = s.world.devices.find((x) => x.id === st.device);
-  if (!d?.fs[BACKUP]) return;
-  d.fs[BIRD] = d.fs[BACKUP];
-  configure(s, d);
+  const conf = d?.fs[BIRD];
+  if (!d || conf === undefined || !st.prefix) return null;
+  const lines = conf.split("\n");
+  const at = internAt(lines, st.prefix);
+  if (at >= 0) {
+    const from = at > 0 && lines[at - 1]!.trim() === "" ? at - 1 : at;
+    lines.splice(from, at + internLines(st.prefix).length - from);
+    d.fs[BIRD] = lines.join("\n");
+  } else if (internAt((d.fs[RUN_BIRD_CONF] ?? "").split("\n"), st.prefix) < 0) return null;
+  return configure(s, d);
 }
 
 /**
@@ -103,8 +130,8 @@ const internChange: SideStoryDef = {
     const u = internTarget(s);
     const before = d.fs[BIRD]!;
     d.fs[BACKUP] = before;
-    d.fs[BIRD] = `${before}\n# jun: testing a blackhole for a ticket\nprotocol static intern_test {\n  ipv4;\n  route ${u.specific4} blackhole;\n}\n`;
-    if (!configure(s, d)) {
+    d.fs[BIRD] = `${before}\n${internLines(u.specific4).join("\n")}\n`;
+    if (configure(s, d) !== null) {
       d.fs[BIRD] = before;
       delete d.fs[BACKUP];
       configure(s, d);
@@ -121,8 +148,12 @@ const internChange: SideStoryDef = {
   fail: () => false,
   end(s, st, how) {
     const params = { router: st.device!, target: internTarget(s).target4, day: st.deadline };
-    if (how !== "done") restore(s, st);
+    const error = how === "done" ? null : revertIntern(s, st);
     if (how === "failed") adjustReputation(s, null, -0.02);
+    if (error !== null) {
+      send(s, { thread: thread(st), subject: tx("side.intern-change.stuck.subject", params), ...byCast(s, "cto", tx("side.intern-change.stuck.body", { ...params, error })) });
+      return;
+    }
     const who = how === "done" ? "intern" : "cto";
     send(s, { thread: thread(st), subject: tx(`side.intern-change.${how}.subject`, params), ...byCast(s, who, tx(`side.intern-change.${how}.body`, params)) });
   },
@@ -176,4 +207,5 @@ const fibreDegrading: SideStoryDef = {
   },
 };
 
-export const STORIES: readonly SideStoryDef[] = [slowInternet, internChange, fibreDegrading];
+/** Spec §11's stories, then §12's (M6), in the order they may trigger. */
+export const STORIES: readonly SideStoryDef[] = [slowInternet, internChange, fibreDegrading, ...M6_STORIES];

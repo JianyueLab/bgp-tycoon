@@ -1,0 +1,1 @@
+3:15 [semantic] IP address or hostname of cache server must be set

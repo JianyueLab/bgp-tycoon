@@ -4,10 +4,11 @@ import { useT, type Translator } from "../i18n.tsx";
 import type { BusinessView, Client, Contract, Enquiry, MailAction, Quote } from "../rpc.ts";
 import { errorText, useLoad } from "./useLoad.ts";
 import { SupplierTicketForm } from "./SupplierTickets.tsx";
+import { ReviewForm } from "./ReviewForm.tsx";
 
 export type ActionClient = Pick<
   Client,
-  "quote" | "acceptCounter" | "sendLoa" | "renew" | "raiseSupplierTicket" | "supplierParties" | "ticketsView" | "supplierTickets" | "sideStories" | "declineSideStory"
+  "quote" | "acceptCounter" | "sendLoa" | "renew" | "raiseSupplierTicket" | "supplierParties" | "ticketsView" | "supplierTickets" | "sideStories" | "declineSideStory" | "chooseSideStory" | "reviewView" | "submitReview"
 >;
 
 /**
@@ -26,17 +27,30 @@ function SupplierAction({ client, party, stamp }: { client: ActionClient; party:
   return <SupplierTicketForm client={client} parties={parties} party={party} tickets={tickets} onRaised={supplier.reload} />;
 }
 
-/** Decline a running side story; once it has ended, how it ended. */
+/** Answers a side story's offer gives besides Decline (game `SideStoryDef.choices`), and what Decline means there. */
+const SIDE_CHOICES: Readonly<Record<string, { choices: readonly ("match" | "improve")[]; decline: MessageKey }>> = {
+  "competitor-undercut": { choices: ["match", "improve"], decline: "side.letGo" },
+};
+
+/** A running side story's answers and Decline; once it has ended, how it ended. */
 function SideStoryAction({ client, story, stamp, run }: { client: ActionClient; story: string; stamp: unknown; run: (f: () => Promise<(t: Translator) => string>) => Promise<void> }) {
   const t = useT();
   const stories = useLoad(() => client.sideStories(), stamp);
   const st = stories.data?.find((x) => x.id === story);
   if (!st) return null;
   if (st.state !== "active") return <p className="muted">{t("side.ended", { state: st.state })}</p>;
+  const answers = SIDE_CHOICES[story];
   return (
-    <button type="button" onClick={() => void run(async () => (await client.declineSideStory(story), stories.reload(), (tr) => tr("side.declined")))}>
-      {t("side.decline")}
-    </button>
+    <>
+      {answers?.choices.map((c) => (
+        <button key={c} type="button" onClick={() => void run(async () => (await client.chooseSideStory(story, c), stories.reload(), (tr) => tr("side.chose")))}>
+          {t(`side.choice.${c}`)}
+        </button>
+      ))}
+      <button type="button" onClick={() => void run(async () => (await client.declineSideStory(story), stories.reload(), (tr) => tr("side.declined")))}>
+        {t(answers?.decline ?? "side.decline")}
+      </button>
+    </>
   );
 }
 
@@ -213,6 +227,9 @@ export function MailActions({
       break;
     case "supplierTicket":
       body = <SupplierAction client={client} party={action.party} stamp={biz} />;
+      break;
+    case "review":
+      body = <ReviewForm client={client} stamp={biz} />;
       break;
     case "sideStory":
       body = <SideStoryAction client={client} story={action.story} stamp={biz} run={run} />;

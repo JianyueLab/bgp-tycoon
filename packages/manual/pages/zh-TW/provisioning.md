@@ -20,7 +20,7 @@ topics: provisioning, loa, customer
 
 ## 4. 檢查它的 IRR 資料 {#4-check-its-irr-data}
 
-在 RIR 入口網站（[瀏覽器](app-browser.md)）中，它的 route object 和 ROA 會以客戶為維護者列出。把它的 AS 號碼加進你的 as-set：只有起源在你 as-set 中時，上游才會接受客戶的前綴。請參閱 [RIR 與 IRR](registry.md#irr-objects)。
+在 RIR 入口網站（[瀏覽器](app-browser.md)）中，它的 route object 會以客戶為維護者列出。它的位址空間還沒有 ROA：你是它的贊助 LIR，由你以它的 AS 為起源來建立（請參閱 [演練 - 應對劫持](incident-response.md#2-roas-for-every-prefix)）。把它的 AS 號碼加進你的 as-set：只有起源在你 as-set 中時，上游才會接受客戶的前綴。請參閱 [RIR 與 IRR](registry.md#irr-objects)。
 
 ## 5. 設定會話 {#5-configure-the-sessions}
 

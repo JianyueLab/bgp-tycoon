@@ -20,6 +20,7 @@ import { cable, m2Done, port } from "../playkit.ts";
 import type { GameState } from "../state.ts";
 import { businessMorning } from "../business/index.ts";
 import { faultsStrike, injectFault, KINDS, ramp, RAMP_DAYS, type Fault, type FaultKind } from "./index.ts";
+import { symptomText, type Report } from "./kinds.ts";
 
 const STOCK = [
   { dc: "", item: { kind: "optic" as const, optic: "SFP+-10G-LR" as const }, qty: 4 },
@@ -506,5 +507,16 @@ describe("schedule and supplier tickets", () => {
     expect(t.breached).toBe(true);
     expect(t.state).toBe("resolved");
     expect(g.view().mail.some((m) => english(m.subject) === "Reason for outage: problem on our side resolved")).toBe(true);
+  });
+});
+
+describe("symptom text", () => {
+  test("a long-haul cut is reported without blaming the customer's maintenance", () => {
+    const s = newState(3);
+    const customer = { name: "Acme", id: "c1", prefix4: "198.51.100.0/24" } as unknown as Report["customer"];
+    const text = (kind: FaultKind) => english(symptomText(s, { kind, value: null } as unknown as Fault, { customer, symptom: "offline", upstream: null }).body);
+    expect(text("customer-wrong-as")).toContain("maintenance");
+    expect(text("longhaul-cut")).not.toContain("maintenance");
+    expect(text("longhaul-cut")).toContain("we changed nothing");
   });
 });

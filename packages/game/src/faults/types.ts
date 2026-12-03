@@ -18,7 +18,8 @@ export type FaultKind =
   | "customer-saturation"
   | "remote-hijack"
   | "route-leak"
-  | "ddos";
+  | "ddos"
+  | "longhaul-cut";
 
 /** Who can remove the cause: the player (DCIM, configs), an upstream, a customer, or someone on the Internet. */
 export type FaultOwner = "player" | "supplier" | "customer" | "internet";
@@ -46,13 +47,13 @@ export interface Fault {
   reporter: string | null;
   /** The reported symptom, with the upstream whose part of the Internet it is about. */
   symptom: { kind: Symptom; upstream: string | null } | null;
-  /** Upstream id the fault sits in or arrives through. */
+  /** Upstream id the fault sits in or arrives through; for a long-haul cut, the carrier's `short`. */
   upstream: string | null;
   /** Customer id the fault is about (the offender for an extra prefix, the victim for a hijack or attack). */
   customer: string | null;
   /** Second customer: the victim of another customer's extra prefix. */
   victim: string | null;
-  /** Cross-connect `to` of the circuit a physical fault hits (`upstream:A`, `customer:c2`). */
+  /** Cross-connect `to` of the circuit a physical fault hits (`upstream:A`, `customer:c2`); a long-haul cut's circuit id. */
   circuit: string | null;
   /** Cable id (degrading patch); the unplugged patch's ends are in `ends`. */
   cable: string | null;
@@ -70,7 +71,8 @@ export interface Fault {
   selfFixDay: number | null;
 }
 
-export type SupplierTicketState = "open" | "fixed" | "noFault";
+/** `advised`: no fault of theirs, but they saw what hits the player (an attack) and said what they offer. */
+export type SupplierTicketState = "open" | "fixed" | "noFault" | "advised";
 
 /** A ticket the player raised with an upstream or a customer about a problem on their side. */
 export interface SupplierTicket {

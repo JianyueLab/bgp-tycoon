@@ -4,8 +4,9 @@ import type { Contract } from "../finance/contracts.ts";
 import type { MailDraft } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import { byCast, customerSender } from "../cast.ts";
-import { customerVxSnippet, linkText, xcIdOf } from "./customers.ts";
+import { customerVxSnippet, dualXcIdOf, linkText, xcIdOf } from "./customers.ts";
 import type { Customer, Enquiry } from "./types.ts";
+import { dcNameOf, dcSender } from "../city/sender.ts";
 
 export const customerFrom = (s: GameState, c: Customer): Text => customerSender(s, c.name);
 const thread = (c: Customer) => `customer-${c.id}`;
@@ -15,7 +16,7 @@ export const enquiryMail = (s: GameState, c: Customer, e: Enquiry): MailDraft =>
   from: customerFrom(s, c),
   subject: tx("mail.enquiry.subject", { mbps: e.demandMbps }),
   body: tx("mail.enquiry.body", {
-    dc: s.names.dc.name,
+    dc: c.dual ? tx("mail.enquiry.dual", { a: dcNameOf(s, c.site), b: dcNameOf(s, c.dual) }) : dcNameOf(s, c.site),
     company: s.company,
     what: tx(`mail.enquiry.what.${c.kind === "enterprise-vx" ? "enterprise" : c.kind}`),
     mbps: e.demandMbps,
@@ -68,7 +69,14 @@ export const signedMail = (s: GameState, c: Customer, k: Contract, ticket: strin
 export const loaMail = (s: GameState, c: Customer): MailDraft => ({
   thread: thread(c),
   subject: tx("mail.loa.subject", { name: c.name, xc: xcIdOf(s.names, c) }),
-  ...byCast(s, "dcDuty", tx("mail.loa.body", { company: s.company, name: c.name, xc: xcIdOf(s.names, c) })),
+  ...dcSender(s, c.site, tx("mail.loa.body", { company: s.company, name: c.name, xc: xcIdOf(s.names, c) })),
+});
+
+/** A dual-homed customer's second LOA, at the second city's datacenter (M6). */
+export const dualLoaMail = (s: GameState, c: Customer): MailDraft => ({
+  thread: thread(c),
+  subject: tx("mail.loa.subject", { name: c.name, xc: dualXcIdOf(s.names, c) }),
+  ...dcSender(s, c.dual, tx("mail.loa.body", { company: s.company, name: c.name, xc: dualXcIdOf(s.names, c) })),
 });
 
 export function cabledMail(s: GameState, c: Customer): MailDraft {

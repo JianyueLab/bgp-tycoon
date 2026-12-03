@@ -1,4 +1,4 @@
-import type { IpAddr, Prefix, Route } from "@bgp-tycoon/net";
+import type { IpAddr, LimitDir, Prefix, RoaDb, Route, RpkiSessionState } from "@bgp-tycoon/net";
 
 /**
  * What the network-dependent commands (`ip`, `ping`, `traceroute`, `mtr`, `networkctl`, `birdc show`)
@@ -15,6 +15,12 @@ export interface NetView {
   ospfNeighbors(): OspfNeighborView[];
   /** Forwarding path from this device towards `dst`; replies go to `src` (default: the egress interface's address). */
   trace(dst: IpAddr, src?: IpAddr): TraceView;
+  /** M6: this device's RPKI cache sessions (absent on stub views: none). */
+  rpki?(): RpkiSessionState[];
+  /** M6: this device's ROA tables by name. */
+  roaTables?(): RoaDb;
+  /** M6: BGP routes this device's import policies rejected, in session order. */
+  filtered?(): Route[];
 }
 
 export interface IfaceView {
@@ -39,7 +45,14 @@ export interface SessionView {
   /** Neighbour's router id once Established. */
   neighborId: number | null;
   /** Route counts per negotiated family, and the prefixes exported to the neighbour; empty unless Established. */
-  routes: { af: 4 | 6; imported: number; filtered: number; exported: Prefix[]; preferred: number }[];
+  routes: { af: 4 | 6; imported: number; filtered: number; exported: Prefix[]; preferred: number; limitHit?: LimitDir[] }[];
+  /**
+   * Our own route limit took the session down (`disable`: the protocol is down until enabled or reconfigured).
+   * `trips`: times in a row; `fresh`: how many of them happened since the network was last computed.
+   */
+  limit?: { dir: LimitDir; action: "restart" | "disable"; trips: number; fresh: number };
+  /** Times route limits took the session down (vendor-x `Flaps`); absent when none. */
+  flaps?: number;
 }
 
 export interface OspfNeighborView {

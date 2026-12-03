@@ -117,6 +117,11 @@ set protocols bgp group core neighbor 185.232.112.2
 |`multihop`|The eBGP neighbor is not directly connected|
 |`cluster A.B.C.D`|Internal group only: this router reflects routes to the group's neighbors (route reflector)|
 |`family inet unicast`, `family inet6 unicast`|Limit the group to these families|
+|`family inet unicast prefix-limit maximum N`|Count the prefixes each neighbor sends in that family, hidden ones included. Going over N changes nothing on its own|
+|`family inet unicast prefix-limit teardown`|Going over N closes the session: `Idle` in `show bgp summary`, which counts a flap. It is re-established a short time later; in the game that is the next morning, when it goes down again with another flap if the neighbor still sends too many. A commit that changes the session's configuration brings it back at once|
+|`family inet unicast prefix-limit teardown idle-timeout M`|The same, but the session comes back after M minutes (1–2400). A game day counts as 1440 minutes|
+|`family inet unicast prefix-limit teardown idle-timeout forever`|The session stays down, through commits, until `clear bgp neighbor ADDRESS`|
+|`family inet unicast prefix-limit teardown P`|P (1–100) is the percentage of N where Junos starts logging warnings; shown on one line with the rest, e.g. `teardown 80 idle-timeout 30;`. It changes nothing else|
 |`description TEXT`|A note|
 
 `set … import P` adds P to the end of the chain; it does not replace what is there. Use `delete … import OLD` to remove a policy from the chain, and check with `show`.

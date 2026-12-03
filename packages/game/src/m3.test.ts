@@ -53,7 +53,8 @@ describe("M3 story", () => {
     // 3. Their IRR data is registered under their own ASN; add it to our as-set; session with a filter.
     const reg = decodeState(g.save()).registry;
     expect(reg.routes.filter((r) => r.origin === c.asn).map((r) => r.prefix)).toEqual([c.prefix4, c.prefix6]);
-    expect(reg.roas.filter((r) => r.asn === c.asn).map((r) => r.prefix)).toEqual([c.prefix4, c.prefix6]);
+    // Their space has no ROAs: we sign those as their sponsoring LIR (chapter 5).
+    expect(reg.roas.filter((r) => r.asn === c.asn)).toEqual([]);
     player.configure();
     expect(g.businessView().customers[0]).toMatchObject({ state: "live", stage: "configured", filtered: true });
     // 4. Billing has started; their prefixes are visible through upstream A, and through B via r2's iBGP.

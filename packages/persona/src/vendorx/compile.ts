@@ -13,6 +13,8 @@ import {
   type Action,
   type AsPathPattern,
   type BgpSession,
+  type RouteLimit,
+  type RouteLimits,
   type Interface,
   type IpAddr,
   type LargeCommunity,
@@ -22,6 +24,9 @@ import {
   type Policy,
   type Prefix,
   type PrefixRange,
+  type RoaState,
+  type RoaTable,
+  type RpkiCache,
   type Rule,
   type RunningConfig,
   type StaticRoute,
@@ -63,6 +68,11 @@ export const coreIface = (name: string): string => {
 /** vendor-x logical interface name of a running-config interface (`lo` → `lo0.0`, `xe-0/0/0` → `xe-0/0/0.0`). */
 export const vxUnit = (name: string): string => `${name === "lo" ? LOOPBACK : name}.0`;
 
+/** ROA tables behind `routing-options validation`: every session fills both. */
+export const VX_ROA_TABLES = { 4: "rv.inet.0", 6: "rv.inet6.0" } as const;
+/** Default TCP port of an RPKI cache session. */
+export const VX_RPKI_PORT = 2222;
+
 const areaNum = (dotted: string): number => dotted.split(".").reduce((acc, x) => acc * 256 + Number(x), 0);
 
 /** AS path regular expression → pattern: numbers, `.` any one AS, `.*` any run. */
@@ -100,6 +110,10 @@ interface Defs {
   communities: Map<string, Member[]>;
   asPaths: Map<string, AsPathPattern>;
   policies: Map<string, TNode>;
+  /** `routing-options validation` is configured. */
+  validation: boolean;
+  /** `routing-options autonomous-system`: the origin of routes with an empty AS path (RFC 6811). */
+  localAs: number | null;
 }
 
 const SOURCES: Record<string, Match & { kind: "source" }> = {
@@ -162,6 +176,14 @@ function termRules(term: TNode, path: string[], defs: Defs, errors: CommitError[
     );
   }
   const prefixMatch: Match[] = set.length || listOf(from, "prefix-list").length || (from?.kids ?? []).some((k) => k.kw === "prefix-list-filter") ? [{ kind: "prefix", set, negate: false }] : [];
+  // Only BGP routes are validated; without `routing-options validation` they are all unverified and match no state.
+  const state = leafOf(from, "validation-state") as RoaState | null;
+  const validationMatch: Match[] =
+    state === null
+      ? []
+      : defs.validation
+        ? [{ kind: "source", source: "bgp" }, { kind: "roa", tables: [VX_ROA_TABLES[4], VX_ROA_TABLES[6]], origin: null, ...(defs.localAs !== null && { emptyOrigin: defs.localAs }), states: [state], negate: false }]
+        : [{ kind: "roa", tables: [], origin: null, states: [], negate: false }];
 
   const actions: Action[] = [];
   const lp = leafOf(then, "local-preference");
@@ -185,7 +207,7 @@ function termRules(term: TNode, path: string[], defs: Defs, errors: CommitError[
   }
   const terminal = flagOf(then, "accept") ? "accept" : flagOf(then, "reject") ? "reject" : null;
   const rules = product(alternatives).map((alt): Rule => {
-    const match = [...prefixMatch, ...alt.flat()];
+    const match = [...prefixMatch, ...validationMatch, ...alt.flat()];
     return { match, actions, terminal };
   });
   return { rules, nextHopSelf: leafOf(then, "next-hop") === "self" };
@@ -295,17 +317,33 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
     });
   }
 
+  // RPKI cache sessions, each filling both validation tables; a session listed in two groups counts once.
+  const validation = kid(ro, "validation");
+  const rpki: RpkiCache[] = [];
+  for (const g of namedKids(validation, "group")) {
+    for (const s of namedKids(g, "session")) {
+      if (rpki.some((c) => c.name === s.value)) continue;
+      const port = leafOf(s, "port");
+      // Junos keeps a lost session's records for record-lifetime seconds (default 3600).
+      const lifetime = leafOf(s, "record-lifetime");
+      rpki.push({ name: s.value, remote: parseIp(s.value)!, port: port === null ? VX_RPKI_PORT : Number(port), tables: [{ af: 4, table: VX_ROA_TABLES[4] }, { af: 6, table: VX_ROA_TABLES[6] }], expire: lifetime === null ? 3600 : Number(lifetime) });
+    }
+  }
+  const roaTables: RoaTable[] = validation ? [{ name: VX_ROA_TABLES[4], af: 4 }, { name: VX_ROA_TABLES[6], af: 6 }] : [];
+
+  const asText = leafOf(ro, "autonomous-system");
+  const localAs = asText === null ? null : Number(asText);
   const po = kid(root, "policy-options");
   const defs: Defs = {
     prefixLists: new Map(namedKids(po, "prefix-list").map((l) => [l.value, l.kids.map((e) => parsePrefix(e.value)!)])),
     communities: new Map(namedKids(po, "community").map((c) => [c.value, listOf(c, "members").map(member)])),
     asPaths: new Map((po?.kids ?? []).filter((k) => k.kw === "as-path").map((a) => [a.value, asPattern(a.values[0]!)])),
     policies: new Map(namedKids(po, "policy-statement").map((p) => [p.value, p])),
+    validation: validation !== undefined,
+    localAs,
   };
 
   const bgpNode = kid(protocols, "bgp");
-  const asText = leafOf(ro, "autonomous-system");
-  const localAs = asText === null ? null : Number(asText);
   const sessions: BgpSession[] = [];
   const seen = new Map<string, string>();
   const groups = namedKids(bgpNode, "group");
@@ -321,6 +359,23 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
     const internal = type === "internal";
     if (!internal && kid(g, "cluster")) errors.push({ path: gpath, message: "'cluster' is only valid in an internal group" });
     const families = namedKids(g, "family").map((f) => (f.value === "inet" ? 4 : 6));
+    // Junos prefix-limit counts every prefix received, hidden ones included. teardown closes the session: without
+    // idle-timeout it is re-established a short time later, with idle-timeout N after N minutes, with `forever` only
+    // after `clear bgp neighbor`. The limit-threshold percentage only starts warnings in the log.
+    const limits = new Map<4 | 6, RouteLimits>();
+    for (const f of namedKids(g, "family")) {
+      const pl = kid(kid(f, "unicast"), "prefix-limit");
+      if (!pl) continue;
+      const max = leafOf(pl, "maximum");
+      if (max === null) {
+        errors.push({ path: [...gpath, `family ${f.value}`, "unicast", "prefix-limit"], message: "'maximum' is required" });
+        continue;
+      }
+      const teardown = kid(pl, "teardown");
+      const idle = leafOf(teardown, "idle-timeout");
+      const limit: RouteLimit = !teardown ? { max: Number(max), action: "warn" } : idle === "forever" ? { max: Number(max), action: "disable" } : idle === null ? { max: Number(max), action: "restart" } : { max: Number(max), action: "restart", idle: Number(idle) * 60 };
+      limits.set(f.value === "inet" ? 4 : 6, { receive: limit });
+    }
     neighbors.forEach((n, i) => {
       const peer = parseIp(n.value)!;
       const npath = [...gpath, `neighbor ${n.value}`];
@@ -356,7 +411,8 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
         source,
         multihop: flagOf(g, "multihop"),
         rrClient: internal && kid(g, "cluster") !== undefined,
-        families: families.length && !families.includes(af) ? [] : [{ af, import: importPolicy, export: exportPolicy, nextHopSelf: internal && ec.nextHopSelf }],
+        // Junos keeps rejected routes as hidden ones; they count towards the prefix limit.
+        families: families.length && !families.includes(af) ? [] : [{ af, import: importPolicy, export: exportPolicy, nextHopSelf: internal && ec.nextHopSelf, ...(limits.has(af) && { limits: limits.get(af)!, keepFiltered: true as const }) }],
       });
     });
   }
@@ -376,6 +432,8 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
       bgp: localAs === null && sessions.length === 0 ? null : { localAs: localAs ?? 0, sessions },
       originate: [...originate.values()].sort(comparePrefix),
       originateOspf: ospf.length > 0,
+      ...(roaTables.length > 0 ? { roaTables } : {}),
+      ...(rpki.length > 0 ? { rpki } : {}),
     },
   };
 }

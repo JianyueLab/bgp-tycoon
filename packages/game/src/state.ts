@@ -1,5 +1,5 @@
 import type { Text } from "@bgp-tycoon/i18n";
-import type { RunningConfig, Topology } from "@bgp-tycoon/net";
+import type { IpAddr, LimitDir, Roa, RunningConfig, Topology } from "@bgp-tycoon/net";
 import type { VxState } from "@bgp-tycoon/persona";
 import type { DcState, Feed, InventoryItem, Ticket } from "./dc/index.ts";
 import type { RegistryState } from "./registry/registry.ts";
@@ -16,12 +16,16 @@ import type { NotesState } from "./notes/index.ts";
 import type { TodoState } from "./todo/index.ts";
 import type { IpamState } from "./ipam/index.ts";
 import type { AgendaState } from "./agenda/index.ts";
+import type { Ch6State, CityState } from "./city/types.ts";
+import type { DdosState } from "./ddos/types.ts";
+import type { Ch5State } from "./ch5/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
- * 6: seeded world names (`names`), real-style identifiers, the cast.
+ * 6: seeded world names (`names`), real-style identifiers, the cast. 7: v27.2.0 (RPKI caches, route limits, chapters 5
+ * and 6, the second city, scrubbing).
  */
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
@@ -78,7 +82,9 @@ export type MailAction =
   /** M5 Task 2: raise a ticket with an upstream or customer (`raiseSupplierTicket`); the form is the desktop's. */
   | { kind: "supplierTicket"; party: string }
   /** M5 Task 5: decline a running side story (`declineSideStory`). */
-  | { kind: "sideStory"; story: string };
+  | { kind: "sideStory"; story: string }
+  /** M6 chapter 5: the post-incident review form (`submitReview`). */
+  | { kind: "review" };
 
 /** One cash movement; costs are negative. */
 export interface LedgerEntry {
@@ -153,6 +159,47 @@ export interface GameState {
   ipam: IpamState;
   /** M5 Calendar app: the player's reminders (events are derived, not saved). */
   agenda: AgendaState;
+  /** M6 chapter 5, the big incident: the incident, the steps done and the review. */
+  ch5: Ch5State;
+  /** M6 Task 3: the second city (remote datacenter, its upstream, carriers, long-haul circuits); null until chapter 6 unlocks it. */
+  city2: CityState | null;
+  /** M6 Task 4: chapter 6 (second city): its step, the dual-homed customer and the long-haul cut. */
+  ch6: Ch6State;
+  /** M6 Task 5: scrubbing orders bought from upstreams (DDoS mitigation). */
+  ddos: DdosState;
+  /**
+   * M6: ROAs each router holds from an RPKI cache it synchronised with, as of its last update. `lostDay`: the day the
+   * cache was lost (null while it is up); the ROAs stay until the cache's expire time has passed since then.
+   */
+  rpkiCarry: RpkiHeld[];
+  /** M6: what route limits did to the player's BGP sessions: flap counts, and the sessions they keep down. */
+  bgpLimits: BgpLimitHeld[];
+}
+
+export interface BgpLimitHeld {
+  dev: string;
+  /** The session's name on the device (BIRD protocol, vendor-x neighbor session). */
+  name: string;
+  /** Times a route limit took the session down. */
+  flaps: number;
+  /**
+   * While the session is down for its limit: which one, how many times in a row, the day it last tripped, the
+   * restart delay (seconds; null: BIRD's error wait, retried the next morning) and a fingerprint of the device's
+   * configuration then. A configuration change brings the session back.
+   */
+  down: { dir: LimitDir; action: "restart" | "disable"; trips: number; day: number; idle: number | null; conf: string } | null;
+}
+
+export interface RpkiHeld {
+  dev: string;
+  /** The cache session's name on the device, and where it connects. */
+  name: string;
+  remote: IpAddr;
+  port: number;
+  sessionId: number;
+  serial: number;
+  roas: Roa[];
+  lostDay: number | null;
 }
 
 export interface OrderLine {

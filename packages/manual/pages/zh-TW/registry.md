@@ -32,9 +32,9 @@ topics: rir, irr, route-object, as-set
 - 沒有 route object 的前綴，
 - 比 route object 更細的前綴，
 - 起源 AS 不是你、也不在你 as-set 中的前綴，
-- RPKI invalid 的路由（請參閱 [RPKI](rpki.md)）。
+- 依上游的 RPKI 快取伺服器當天早上發布的 ROA 判定為 RPKI invalid 的路由（請參閱 [RPKI](rpki.md)）。
 
-你一修改物件，過濾器就立即重建，因此對網路的影響是即時的：前綴一失去 route object，就不再經由那個上游到達網際網路。宣告新前綴之前，先建立它的 route object 和 ROA。客戶開始透過你宣告自己的前綴時，把它的 AS 加進你的 as-set，上游才會接受。
+你一修改物件，過濾器就立即重建，因此對網路的影響是即時的：前綴一失去 route object，就不再經由那個上游到達網際網路。ROA 是例外：要等快取伺服器下一次發布，也就是隔天早上，才會生效。宣告新前綴之前，先建立它的 route object 和 ROA。客戶開始透過你宣告自己的前綴時，把它的 AS 加進你的 as-set，上游才會接受。
 
 ## 範例 {#example}
 

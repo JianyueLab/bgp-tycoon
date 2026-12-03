@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { formatIp, type IpAddr } from "@bgp-tycoon/net";
+import { formatIp, formatPrefix, parseIp, parsePrefix, runPolicy, type IpAddr, type RoaDb } from "@bgp-tycoon/net";
 import { EMPTY_NET } from "../linux/netview.ts";
 import type { Effect } from "../linux/host.ts";
 import { describeRunning } from "../testing/describe.ts";
 import { golden, goldenFiles, readText, stableJson } from "../testing/golden.ts";
-import { vxLabNetwork } from "../testing/network.ts";
+import { VX_NET_CONFIG, vxLabNetwork } from "../testing/network.ts";
 import { appliedVx, MAX_HISTORY, newVxSession, newVxState, runVx, vxComplete, vxMorning, vxPrompt, type VxDevice } from "./cli.ts";
-import { compileSet } from "./compile.ts";
+import { compileSet, VX_ROA_TABLES } from "./compile.ts";
 import { compare, parseConfig, renderKids, serialize } from "./tree.ts";
 
 const DIR = join(import.meta.dir, "../golden/vendorx");
@@ -192,5 +192,43 @@ describe("vendor-x candidate and commits", () => {
     expect(compare(a, a)).toEqual([]);
     expect(compare(a, b)).toEqual(["[edit protocols bgp group a]", "-   peer-as 1;", "+   peer-as 2;"]);
     expect(renderKids(b)).toEqual(["protocols {", "    bgp {", "        group a {", "            type external;", "            peer-as 2;", "        }", "    }", "}"]);
+  });
+});
+
+describe("vendor-x route origin validation", () => {
+  const VALIDATION = "set routing-options validation group rpki session 192.0.2.1\nset routing-options validation group rpki session 192.0.2.9\n";
+  const roa = (asn: number, caches: string[]) => ({ prefix: parsePrefix("64.0.0.0/2")!, maxLen: 8, asn, caches });
+  const db = (asn: number, caches: string[]): RoaDb => new Map([[VX_ROA_TABLES[4], { af: 4 as const, roas: [roa(asn, caches)] }], [VX_ROA_TABLES[6], { af: 6 as const, roas: [] }]]);
+
+  test("an empty AS path originates in the router's own AS (RFC 6811), in show route and in policies", () => {
+    const world = vxLabNetwork();
+    const res = compileSet(`${VX_NET_CONFIG}${VALIDATION}set policy-options policy-statement rov term invalid from validation-state invalid\nset policy-options policy-statement rov term invalid then reject\nset policy-options policy-statement rov then accept\n`, { hostname: "r1.city1" });
+    if (!res.ok) throw new Error(res.errors.join("\n"));
+    world.dev.applied = res.config;
+    const base = world.view();
+    const own = base.routes().find((r) => r.source === "bgp" && formatPrefix(r.prefix) === "64.0.0.0/2")!;
+    const ibgp = { ...own, bgp: { ...own.bgp!, asPath: [] } };
+    const net = { ...base, routes: () => [ibgp], roaTables: () => db(64512, ["192.0.2.1"]) };
+    expect(runVx(world.dev, newVxSession(), "show route 64.0.0.0/2 exact", net, 1).output).toContain("validation-state: valid");
+    // The rov import chain: an empty path is checked as our own AS; against a ROA of another AS it is invalid and rejected.
+    const chain = compileSet(`${VX_NET_CONFIG.replace("upstream-a import accept-all", "upstream-a import rov")}${VALIDATION}set policy-options policy-statement rov term invalid from validation-state invalid\nset policy-options policy-statement rov term invalid then reject\nset policy-options policy-statement rov then accept\n`, { hostname: "r1.city1" });
+    if (!chain.ok) throw new Error(chain.errors.join("\n"));
+    const imp = chain.config.bgp!.sessions[0]!.families[0]!.import;
+    expect(runPolicy(imp, { prefix: ibgp.prefix, source: "bgp", attrs: { ...ibgp.bgp } }, db(64512, ["192.0.2.1"]))).toBe(true);
+    expect(runPolicy(imp, { prefix: ibgp.prefix, source: "bgp", attrs: { ...ibgp.bgp } }, db(64999, ["192.0.2.1"]))).toBe(false);
+  });
+
+  test("the database lists kept records of a lost session and each record under every session that supplied it", () => {
+    const world = vxLabNetwork();
+    const res = compileSet(`${VX_NET_CONFIG}${VALIDATION}`, { hostname: "r1.city1" });
+    if (!res.ok) throw new Error(res.errors.join("\n"));
+    world.dev.applied = res.config;
+    const session = (name: string, info: "established" | "timeout", stale: number | null) => ({ dev: "r1", name, remote: parseIp(name)!, port: 3323, info, server: null, sessionId: 1, serial: 1, records: { 4: 1, 6: 0 }, stale });
+    const net = { ...world.view(), rpki: () => [session("192.0.2.1", "timeout", 600), session("192.0.2.9", "established", null)], roaTables: () => db(64999, ["192.0.2.1", "192.0.2.9"]) };
+    const out = (line: string) => runVx(world.dev, newVxSession(), line, net, 1).output.split("\n");
+    expect(out("show validation session").slice(1)).toEqual([`${"192.0.2.1".padEnd(41)}Connect     0   00:00:00 1/0`, `${"192.0.2.9".padEnd(41)}Up          0   00:00:00 1/0`]);
+    const dbLines = out("show validation database");
+    expect(dbLines.filter((l) => l.startsWith("64.0.0.0/2-8"))).toEqual([`${"64.0.0.0/2-8".padEnd(22)}${"64999".padStart(10)} ${"192.0.2.1".padEnd(40)}valid`, `${"64.0.0.0/2-8".padEnd(22)}${"64999".padStart(10)} ${"192.0.2.9".padEnd(40)}valid`]);
+    expect(dbLines).toContain("  IPv4 records: 2");
   });
 });

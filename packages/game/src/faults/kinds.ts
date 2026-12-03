@@ -11,6 +11,7 @@ import type { Customer, Priority } from "../business/types.ts";
 import { feedKey, FEEDS, OPTICS, portLinkState, resolvePath, settlePower, type Cable, type DcState, type Feed } from "../dc/index.ts";
 import { demand } from "../monitor/monitor.ts";
 import type { GameState } from "../state.ts";
+import { allUpstreams, upCircuits } from "../city/index.ts";
 import { isCabled } from "../world.ts";
 import { BAD_ACTORS, type UpstreamSpec } from "../world/names.ts";
 import { isExcludedAsn } from "../world/exclusions.ts";
@@ -50,7 +51,7 @@ const pickOf = <T>(xs: readonly T[], rand: () => number): T | undefined => (xs.l
 
 /** Live customers with a router on the network. */
 export const liveCustomers = (s: GameState): Customer[] => s.business.customers.filter((c) => c.state === "live" && c.stage === "live" && c.device !== null && s.world.ai.some((d) => d.id === c.device));
-export const cabledUpstreams = (s: GameState): UpstreamSpec[] => s.names.upstreams.filter((u) => isCabled(s.world, u));
+export const cabledUpstreams = (s: GameState): UpstreamSpec[] => allUpstreams(s).filter((u) => isCabled(s.world, u));
 
 /** Targets an active fault already holds: one fault per customer, upstream, circuit and feed at a time. */
 function busy(s: GameState): Set<string> {
@@ -132,7 +133,7 @@ function circuitReport(s: GameState, net: NetState, to: string, errors: boolean)
   if (st.up && !(errors && st.low)) return null;
   const c = s.business.customers.find((x) => circuitOf(x) === to);
   if (c) return liveCustomers(s).includes(c) ? { customer: c, symptom: st.up ? "linkErrors" : "linkDown", upstream: null } : null;
-  const u = s.names.upstreams.find((x) => upstreamCircuit(x) === to);
+  const u = allUpstreams(s).find((x) => upstreamCircuit(x) === to);
   if (!u || st.up) return null;
   const who = anyCustomer(s, (x) => !toTarget(net, x, u));
   return who ? { customer: who, symptom: "remote", upstream: u } : null;
@@ -489,6 +490,30 @@ const ddos: KindSpec = {
   },
 };
 
+/**
+ * A carrier's fibre cut on a long-haul circuit (M6): both ends go dark. Only the carrier can splice it: quickly once
+ * the player raises a ticket with it, much later otherwise. Customers notice only if the backbone has no way around.
+ */
+const longhaulCut: KindSpec = {
+  kind: "longhaul-cut",
+  owner: "supplier",
+  tier: 2,
+  priority: "high",
+  selfFix: 5,
+  answerDays: 1,
+  inject(s, f, rand) {
+    const taken = busy(s);
+    const c = pickOf(upCircuits(s).filter((x) => !taken.has(x.id)), rand);
+    if (!c) return false;
+    Object.assign(f, { circuit: c.id, upstream: c.carrier });
+    return true;
+  },
+  report(s, net, f) {
+    const who = anyCustomer(s, (c) => symptomPresent(s, net, f, { customer: c, symptom: "offline", upstream: null }));
+    return who ? { customer: who, symptom: "offline", upstream: null } : null;
+  },
+};
+
 export const KINDS: Readonly<Record<FaultKind, KindSpec>> = {
   "optic-degrade": opticDegrade,
   "patch-unplugged": patchUnplugged,
@@ -504,6 +529,7 @@ export const KINDS: Readonly<Record<FaultKind, KindSpec>> = {
   "remote-hijack": remoteHijack,
   "route-leak": routeLeak,
   ddos,
+  "longhaul-cut": longhaulCut,
 };
 export const FAULT_KINDS = Object.keys(KINDS) as FaultKind[];
 
@@ -548,5 +574,7 @@ export function symptomText(s: GameState, f: Fault, r: Report): { subject: Text;
   const c = r.customer;
   const u = r.upstream;
   const p = { name: c.name, xc: xcIdOf(s.names, c), target: u ? u.target4 : "", specific: u ? u.specific4 : "", addr: formatIp(r.symptom === "flood" ? floodTarget(c) : firstHost(c.prefix4)), probe: s.names.probe4, mtu: f.value ?? 0 };
-  return { subject: tx(`fault.${r.symptom}.subject`, p), body: tx(`fault.${r.symptom}.body`, p) };
+  // A long-haul cut leaves the customer's own link and session up: it saw no maintenance, only the outage.
+  const body = f.kind === "longhaul-cut" && r.symptom === "offline" ? ("fault.offline.backbone.body" as const) : (`fault.${r.symptom}.body` as const);
+  return { subject: tx(`fault.${r.symptom}.subject`, p), body: tx(body, p) };
 }

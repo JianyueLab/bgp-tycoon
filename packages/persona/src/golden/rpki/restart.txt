@@ -1,0 +1,30 @@
+$ birdc configure
+BIRD 2.15 ready.
+Reading configuration from /etc/bird/bird.conf
+Reconfigured
+$ birdc show protocols upstream_a6
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+upstream_a6 BGP        ---        start  00:00:00      Idle          Automatic shutdown: Route limit exceeded
+$ birdc show protocols all upstream_a6
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+upstream_a6 BGP        ---        start  00:00:00      Idle          Automatic shutdown: Route limit exceeded
+  BGP state:          Idle
+    Neighbor address: 2001:db8:ffff::
+    Neighbor AS:      64600
+    Local AS:         64512
+    Error wait:       120.000/240
+    Last error:       Automatic shutdown: Route limit exceeded
+  Channel ipv6
+    State:          DOWN
+    Table:          master6
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  REJECT
+    Import limit:   1
+      Action:       restart
+
+$ birdc enable upstream_a6
+BIRD 2.15 ready.
+upstream_a6: already enabled

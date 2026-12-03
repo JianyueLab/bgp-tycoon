@@ -17,6 +17,10 @@ import { ch4 } from "./ja/ch4.ts";
 import { todo } from "./ja/todo.ts";
 import { ipam } from "./ja/ipam.ts";
 import { calendar } from "./ja/calendar.ts";
+import { city } from "./ja/city.ts";
+import { ch6 } from "./ja/ch6.ts";
+import { sideM6 } from "./ja/side-m6.ts";
+import { ch5 } from "./ja/ch5.ts";
 
 const common = {
   "common.day": "{day} 日目",
@@ -171,4 +175,4 @@ const cast = {
 };
 
 /** ja catalogue; a missing key falls back to `en`. */
-export const messages: Messages = { ...common, ...settings, ...manual, ...storyMail, ...cast, ...businessMail, ...m3Mail, ...openPlayMail, ...systemMail, ...faults, ...tickets, ...ledger, ...okr, ...monitor, ...hints, ...uiShell, ...uiApps, ...senders, ...errors, ...ix, ...ch4, ...todo, ...ipam, ...calendar };
+export const messages: Messages = { ...common, ...settings, ...manual, ...storyMail, ...cast, ...businessMail, ...m3Mail, ...openPlayMail, ...systemMail, ...faults, ...tickets, ...ledger, ...okr, ...monitor, ...hints, ...uiShell, ...uiApps, ...senders, ...errors, ...ix, ...ch4, ...todo, ...ipam, ...calendar, ...city, ...ch6, ...sideM6, ...ch5 };

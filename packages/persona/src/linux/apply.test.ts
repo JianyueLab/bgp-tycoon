@@ -93,8 +93,8 @@ describe("birdc configure", () => {
     const run = sh(host);
     run("networkctl reload");
     run("birdc configure");
-    host.fs["/etc/bird/bird.conf"] = `${BIRD_CONF}\nprotocol rpki { }\n`;
-    expect(run("birdc configure").output.split("\n").at(-1)).toBe("/etc/bird/bird.conf:27:10 protocol rpki: not supported by the game");
+    host.fs["/etc/bird/bird.conf"] = `${BIRD_CONF}\nprotocol babel { }\n`;
+    expect(run("birdc configure").output.split("\n").at(-1)).toBe("/etc/bird/bird.conf:27:10 protocol babel: not supported by the game");
     expect(host.fs["/run/bird/bird.conf"]).toBe(BIRD_CONF);
   });
 

@@ -99,6 +99,18 @@ test("a TextError reads English as its message and renders in any locale, also a
   expect(errorMessage("en", new Error("plain"))).toBe("plain");
 });
 
+test("chapter-6 hints name the carrier portal's Order tab and the RIR portal as each locale labels them", () => {
+  for (const locale of LOCALES) {
+    expect(template(locale, "hint.snippet.city-circuit")).toContain(`→ ${template(locale, "carrier.order")} →`);
+    expect(template(locale, "hint.snippet.city-drill")).toContain(`→ ${template(locale, "carrier.order")}`);
+    expect(template(locale, "hint.snippet.city-dual").split("\n").find((l) => l.includes("{asSet}"))).toStartWith(template(locale, "hint.snippet.m3-deliver").split("：")[0]!.split(":")[0]!);
+  }
+});
+
+test("translated chapter-5 hints carry no English words around cache addresses", () => {
+  for (const locale of LOCALES) if (locale !== "en") expect(template(locale, "hint.ch5-rov.cache").replace(/\{[^}]*\}/g, "")).not.toContain("port");
+});
+
 test("chapter-4 hints name the IX portal's tabs and buttons as each locale labels them", () => {
   for (const locale of LOCALES) {
     expect(template(locale, "hint.snippet.ix-apply")).toContain(`→ ${template(locale, "ix.ports")}\n`);

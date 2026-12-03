@@ -20,7 +20,7 @@ LOA（接続委任状）は、顧客の回線を受け入れることをデー�
 
 ## 4. IRR データを確認する {#4-check-its-irr-data}
 
-RIR ポータル（[ブラウザ](app-browser.md)）では、顧客の route object と ROA が、その顧客をメンテナーとして表示されています。顧客の AS 番号を自社の as-set に追加してください。上流は、発信元が自社の as-set に含まれる場合にだけ顧客のプレフィックスを受け入れます。[RIR と IRR](registry.md#irr-objects) を参照してください。
+RIR ポータル（[ブラウザ](app-browser.md)）では、顧客の route object が、その顧客をメンテナーとして表示されています。顧客のアドレス空間にはまだ ROA がありません。自社がその顧客のスポンサー LIR なので、顧客の AS を発信元として自社で作成します（[ウォークスルー - ハイジャックに対応する](incident-response.md#2-roas-for-every-prefix) を参照）。顧客の AS 番号を自社の as-set に追加してください。上流は、発信元が自社の as-set に含まれる場合にだけ顧客のプレフィックスを受け入れます。[RIR と IRR](registry.md#irr-objects) を参照してください。
 
 ## 5. セッションを設定する {#5-configure-the-sessions}
 

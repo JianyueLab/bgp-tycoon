@@ -85,7 +85,7 @@ Small packets work and large ones vanish:
 On Monitor's **Traffic** tab, find the customer's link and the upstream links.
 
 - Traffic from the customer fills their port: it is their traffic. Your network cannot carry more than the port, and they are the party to talk to.
-- Traffic towards one customer address fills their port and arrives through one upstream: that is a flood from outside. Dropping it on your router does not help, because it has already used the upstream link and the customer's port. The upstream can filter it before it reaches you.
+- Traffic towards one customer address fills their port and arrives through one upstream: that is a flood from outside. Dropping it on your router does not help, because it has already used the upstream link and the customer's port. The upstream can filter it before it reaches you, and you can stop it there yourself: blackhole the address with the BLACKHOLE community or order scrubbing. See [Blackholing and DDoS](blackholing.md).
 
 ## Routing around
 

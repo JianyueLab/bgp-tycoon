@@ -1,0 +1,65 @@
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "device1 Device",
+    "upstream_a BGP",
+    "upstream_b BGP"
+  ],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [
+                    "roa_check(master4, net, bgp_path.last) ~ [ROA_INVALID] (runtime error, line 10)"
+                  ],
+                  "actions": [],
+                  "terminal": "reject"
+                },
+                {
+                  "match": [],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": "none",
+            "keepFiltered": true,
+            "limits": [
+              "receive limit 2000 action warn",
+              "import limit 1000 action block",
+              "export limit 10 action disable"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "upstream_b",
+        "peer": "198.51.100.2 AS64700",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "all",
+            "export": "none"
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [],
+  "originateOspf": false
+}

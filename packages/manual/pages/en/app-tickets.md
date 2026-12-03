@@ -50,6 +50,8 @@ A supplier ticket asks an upstream or a connected customer to look at a problem 
 
 You can have one open supplier ticket with each party at a time. The **Supplier tickets** section lists every ticket raised, with its party, day, the fault ticket it belongs to and its outcome. Test before you raise one: a wrong guess costs money or goodwill, and a day of SLA.
 
+Once the second city is open, its upstream and the long-haul carriers take supplier tickets too. A carrier splices a cut circuit the next working day after your ticket, and bills $150 like an upstream when it finds nothing wrong.
+
 ## SLA
 
 |Priority|SLA|

@@ -29,8 +29,8 @@ describe("manual covers the shell", () => {
 describe("manual config examples compile", () => {
   test("the vendor-x reference has its pages, with vendorx examples on the configuration pages", () => {
     const vx = pages.filter((p) => p.section === "vendor-x reference").map((p) => p.slug);
-    expect(vx).toEqual(["vx-cli", "vx-hierarchy", "vx-policy", "vx-show", "vx-differences"]);
-    for (const slug of ["vx-hierarchy", "vx-policy", "vx-differences"]) expect(pages.find((p) => p.slug === slug)!.code.some((c) => c.lang === "vendorx")).toBe(true);
+    expect(vx).toEqual(["vx-cli", "vx-hierarchy", "vx-policy", "vx-show", "vx-differences", "vx-rpki"]);
+    for (const slug of ["vx-hierarchy", "vx-policy", "vx-differences", "vx-rpki"]) expect(pages.find((p) => p.slug === slug)!.code.some((c) => c.lang === "vendorx")).toBe(true);
   });
   for (const p of pages) {
     for (const block of p.code.filter((c) => c.lang === "bird")) {

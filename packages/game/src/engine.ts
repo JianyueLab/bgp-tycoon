@@ -1,6 +1,6 @@
 import { TextError, tx, type Locale } from "@bgp-tycoon/i18n";
 import type { NetState } from "@bgp-tycoon/net";
-import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
+import { appendLog, BIRD_LOG, birdEvents, COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
@@ -14,11 +14,14 @@ import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerE
 import { newWorld, synthetic } from "./world.ts";
 import { DEFAULT_COMPANY, newNames } from "./world/names.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
+import { publishRpki, syncRpkiCarry } from "./rpki/index.ts";
+import { clearSession, enableProtocol, syncBgpLimits } from "./limits.ts";
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
 import { faultsStrike, faultSynthetic, marginalPorts, newFaults, raiseSupplierTicket, supplierParties, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
-import { declineSideStory, newSide, sideStoriesView, type SideStory } from "./side/index.ts";
+import { chooseSideStory, declineSideStory, newSide, sideStoriesView, type SideStory } from "./side/index.ts";
+import { newDdos, orderScrubbing, scrubbingView, type ScrubbingView, type ScrubOrder } from "./ddos/index.ts";
 import { emptyIpam, ipamImport, ipamRemove, ipamSave, ipamView, type IpamEntry, type IpamInput, type IpamView } from "./ipam/index.ts";
 import { addReminder, calendarView, deleteReminder, newAgenda, remindersDue, type CalendarView, type Reminder } from "./agenda/index.ts";
 import type { Quote } from "./finance/index.ts";
@@ -26,7 +29,9 @@ import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
 import { addIx, applyPort, emptyIx, ixFlows, ixMorning, ixView, requestPeering, type IxSpeed, type IxView } from "./ix/index.ts";
 import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } from "./notes/index.ts";
+import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitSpeed } from "./city/index.ts";
 import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
+import { ch5Morning, ch5Trace, emptyCh5, reviewView, submitReview, type ReviewInput, type ReviewResult, type ReviewView } from "./ch5/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -117,6 +122,12 @@ export interface GameEngine extends RegistryFinanceApi {
   sideStories(): SideStory[];
   /** M5 Task 5 (mail action): declines a running side story. */
   declineSideStory(id: string): void;
+  /** M6 Task 5 (mail action): answers a running side story that offers choices (a renewal: match, improve). */
+  chooseSideStory(id: string, choice: string): void;
+  /** M6 Task 5 (supplier portal): the upstreams' scrubbing price and the player's orders. */
+  scrubbingView(): ScrubbingView;
+  /** M6 Task 5 (supplier portal): orders scrubbing of `prefix` from upstream `upstream` (its id); throws when not allowed. */
+  orderScrubbing(upstream: string, prefix: string): ScrubOrder;
   /** Mail action: renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
   /** M4 Task 1: this quarter's objectives with live progress, and graded quarters. */
@@ -163,6 +174,14 @@ export interface GameEngine extends RegistryFinanceApi {
   /** Adds a reminder for `day` (today or later); throws on a past day or an empty or long note. */
   addReminder(day: number, note: string): Reminder;
   deleteReminder(id: string): void;
+  /** M6 Task 3: the long-haul carriers' portals (empty until the second city is unlocked). */
+  carrierView(): CarrierView[];
+  /** Orders a long-haul circuit between the two datacenters from carrier `short`; throws when refused. */
+  carrierOrder(carrier: string, speed: CircuitSpeed): CarrierView[];
+  /** M6 chapter 5: the post-incident review form: options, the timeline's days, and the graded review once sent. */
+  reviewView(): ReviewView;
+  /** Sends the post-incident review: graded at once, with the CTO's and the finance lead's answers by mail. */
+  submitReview(input: ReviewInput): ReviewResult;
 }
 
 /** What the Finance app shows. */
@@ -218,9 +237,16 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     todos: emptyTodos(),
     ipam: emptyIpam(),
     agenda: newAgenda(),
+    city2: null,
+    ch6: emptyCh6(),
+    ddos: newDdos(),
+    rpkiCarry: [],
+    bgpLimits: [],
+    ch5: emptyCh5(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
+  publishRpki(state);
   settlePhysical(state);
   send(state, welcome(state));
   send(state, provisioning(state, names.upstreams[0]!));
@@ -283,14 +309,49 @@ export function createGame(): GameEngine {
     if (!s) vxSessions.set(key, (s = newVxSession()));
     return s;
   };
-  /** The computed network; recomputed after configs or cabling change. */
-  const network = (): NetState => (net ??= worldNet(current()));
+  /**
+   * Per BIRD device, the state log lines the last computed network implied; only new ones are written to its log.
+   * Event lines (a limit taking a session down) are written each time they happen.
+   */
+  let logged = new Map<string, Set<string>>();
+  const birdLines = (s: GameState, n: NetState): Map<string, { state: Set<string>; events: string[] }> =>
+    new Map(
+      s.world.devices
+        .filter((d) => d.persona === "linux-bird")
+        .map((d) => {
+          const { state, events } = birdEvents(d.applied, netView(n, d.id));
+          return [d.id, { state: new Set(state), events }];
+        }),
+    );
+  /**
+   * The computed network; recomputed after configs or cabling change. Routers remember their RPKI caches' ROAs and
+   * what route limits did to their sessions, and log what BIRD would.
+   */
+  const network = (): NetState => {
+    if (net) return net;
+    const s = current();
+    const n = worldNet(s);
+    syncRpkiCarry(s, n);
+    syncBgpLimits(s, n);
+    const lines = birdLines(s, n);
+    for (const d of s.world.devices) {
+      const got = lines.get(d.id);
+      if (!got) continue;
+      const fresh = [...got.events, ...[...got.state].filter((l) => !logged.get(d.id)?.has(l))];
+      if (fresh.length > 0) appendLog(d.fs, BIRD_LOG, fresh);
+    }
+    logged = new Map([...lines].map(([id, l]) => [id, l.state]));
+    return (net = n);
+  };
   /** Switches to `s` only once its view and network have been built, so a bad save leaves the current game intact. */
   const reset = (s: GameState): GameView => {
     const v = viewOf(s);
     const n = worldNet(s);
+    syncRpkiCarry(s, n);
+    syncBgpLimits(s, n);
     state = s;
     net = n;
+    logged = new Map([...birdLines(s, n)].map(([id, l]) => [id, l.state]));
     sessions = new Map();
     vxSessions = new Map();
     return v;
@@ -309,14 +370,22 @@ export function createGame(): GameEngine {
     morning(s);
     vendorxMorning(s);
     registryMorning(s);
+    // M6: yesterday's ROAs reach the RPKI caches.
+    publishRpki(s);
     businessMorning(s);
+    // M6: circuits handed over this morning light up when power and links settle below.
+    cityMorning(s);
+    // M6 Task 4: chapter 6 starts, and its long-haul cut happens, before the DC state settles.
+    chapter6Morning(s);
     const power = settlePhysical(s);
     onPower(s, power);
     ixMorning(s);
+    // M6 chapter 5: the incident may start (its faults change the network), the upstream's RFO follows its fixes.
+    ch5Morning(s);
     net = null;
     checkScenario(s, network());
     businessCheck(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: ixFlows(s, network(), customerFlows(s)) });
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...ixFlows(s, network(), customerFlows(s)), ...cityFlows(s, network())] });
     financeMorning(s);
     // M5 Task 2: faults strike during the working day, after the morning sample; the check below opens their tickets.
     if (faultsStrike(s)) {
@@ -341,7 +410,7 @@ export function createGame(): GameEngine {
     shell(devId, sessionId, line) {
       const s = current();
       const device = deviceOf(devId);
-      const view = netView(network(), devId, { synthetic: faultSynthetic(s, synthetic(s.names)), marginal: marginalPorts(s, devId) });
+      const view = netView(network(), devId, { synthetic: faultSynthetic(s, { ...synthetic(s.names), ...citySynthetic(s) }), marginal: marginalPorts(s, devId) });
       let res: ShellResult;
       let promptText: () => string;
       // The device's personality (M4 plan decision 4) decides who reads the line.
@@ -367,7 +436,15 @@ export function createGame(): GameEngine {
         else if (e.kind === "applied") {
           net = null;
           check = true;
-        } else if (e.kind === "trace") onTrace(s, devId, e.dst, e.reached);
+        } else if (e.kind === "enable" || e.kind === "clearBgp") {
+          if (e.kind === "enable") enableProtocol(s, devId, e.proto);
+          else clearSession(s, devId, e.proto);
+          net = null;
+          check = true;
+        } else if (e.kind === "trace") {
+          onTrace(s, devId, e.dst, e.reached);
+          ch5Trace(s, e.dst);
+        }
       }
       if (check) {
         checkScenario(s, network());
@@ -455,12 +532,29 @@ export function createGame(): GameEngine {
     ticketsView: () => ticketsView(current()),
     supplierTickets: () => supplierTicketsView(current()),
     supplierParties: () => supplierParties(current()),
-    raiseSupplierTicket: (party, ticket, note) => raiseSupplierTicket(current(), party, ticket, note),
+    raiseSupplierTicket(party, ticket, note) {
+      const st = raiseSupplierTicket(current(), party, ticket, note);
+      // A ticket can be a story step (chapter 5).
+      businessCheck(current(), network());
+      return st;
+    },
     sideStories: () => sideStoriesView(current()),
     declineSideStory(id) {
       declineSideStory(current(), id);
       // Declining may roll a change back (the intern's): recompute the network.
       net = null;
+    },
+    chooseSideStory(id, choice) {
+      chooseSideStory(current(), id, choice);
+      net = null;
+    },
+    scrubbingView: () => scrubbingView(current()),
+    orderScrubbing(upstream, prefix) {
+      const s = current();
+      const order = orderScrubbing(s, upstream, prefix);
+      // Scrubbing changes today's traffic: a running attack may be over.
+      businessCheck(s, network());
+      return order;
     },
     renew: (contractId) => structuredClone(renew(current(), contractId)),
     okrView: () => okrView(current(), network()),
@@ -500,5 +594,16 @@ export function createGame(): GameEngine {
     calendarView: (month) => calendarView(current(), month),
     addReminder: (day, note) => addReminder(current(), day, note),
     deleteReminder: (id) => deleteReminder(current(), id),
+    carrierView: () => carrierViews(current()),
+    carrierOrder(carrier, speed) {
+      const s = current();
+      orderCircuit(s, carrier, speed);
+      net = null;
+      // A new order moves chapter 6 on at once (its step waits for an ordered circuit).
+      businessCheck(s, network());
+      return carrierViews(s);
+    },
+    reviewView: () => reviewView(current()),
+    submitReview: (input) => submitReview(current(), input),
   };
 }

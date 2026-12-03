@@ -8,6 +8,8 @@ import { leaksCheck, leaksMorning } from "./leaks.ts";
 import { provisionCheck, provisioningMorning } from "./provisioning.ts";
 import { storyCheck, storyMorning } from "./story.ts";
 import { chapterCheck } from "../ix/story.ts";
+import { chapter6Check } from "../city/story.ts";
+import { ch5Check } from "../ch5/story.ts";
 import { MARKET, salesMorning } from "./sales.ts";
 import { ticketsMorning } from "./tickets.ts";
 import type { BusinessState, Customer, Enquiry, ServiceTicket, StoryStep } from "./types.ts";
@@ -54,6 +56,8 @@ export function businessCheck(s: GameState, net: NetState): void {
   sideCheck(s, net);
   storyCheck(s, net);
   chapterCheck(s, net);
+  chapter6Check(s, net);
+  ch5Check(s, net);
 }
 
 /** What the desktop shows of the business: reputation, customers, enquiries and the market price table. */

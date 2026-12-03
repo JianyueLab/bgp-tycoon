@@ -11,9 +11,13 @@ import { newNotes, notesProblem } from "./notes/index.ts";
 import { emptyTodos, todosProblem } from "./todo/index.ts";
 import { emptyIpam, ipamProblem } from "./ipam/index.ts";
 import { agendaProblem, newAgenda } from "./agenda/index.ts";
+import { newDdos } from "./ddos/types.ts";
 import { newFaults } from "./faults/index.ts";
 import { newSide } from "./side/index.ts";
-import { emptyIx } from "./ix/index.ts";
+import { emptyIx, memberId } from "./ix/index.ts";
+import { emptyCh6 } from "./city/types.ts";
+import { allUpstreams } from "./city/index.ts";
+import { ch5Problem, emptyCh5 } from "./ch5/index.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -51,6 +55,12 @@ export function decodeState(data: string): GameState {
   if (s.todos === undefined) s.todos = emptyTodos();
   if (s.ipam === undefined) s.ipam = emptyIpam();
   if (s.agenda === undefined) s.agenda = newAgenda();
+  if (s.city2 === undefined) s.city2 = null;
+  if (s.ch6 === undefined) s.ch6 = emptyCh6();
+  if (s.ddos === undefined) s.ddos = newDdos();
+  if (s.rpkiCarry === undefined) s.rpkiCarry = [];
+  if (s.bgpLimits === undefined) s.bgpLimits = [];
+  if (s.ch5 === undefined) s.ch5 = emptyCh5();
   if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
   if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =
@@ -76,7 +86,13 @@ export function decodeState(data: string): GameState {
     notesProblem(s.notes) ??
     todosProblem(s.todos) ??
     ipamProblem(s.ipam) ??
-    agendaProblem(s.agenda);
+    agendaProblem(s.agenda) ??
+    cityProblem(s.city2) ??
+    ch6Problem(s.ch6, s) ??
+    ddosProblem(s.ddos, s) ??
+    (Array.isArray(s.rpkiCarry) && s.rpkiCarry.every((h: unknown) => isObject(h) && typeof h.dev === "string" && typeof h.name === "string" && Array.isArray(h.roas)) ? null : "an RPKI cache record is malformed") ??
+    (Array.isArray(s.bgpLimits) && s.bgpLimits.every((h: unknown) => isObject(h) && typeof h.dev === "string" && typeof h.name === "string" && typeof h.flaps === "number" && (h.down === null || isObject(h.down))) ? null : "a BGP route limit record is malformed") ??
+    ch5Problem(s.ch5);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
@@ -92,7 +108,7 @@ const isIpText = (v: unknown): boolean => typeof v === "string" && parseIp(v) !=
 const UPSTREAM_STRINGS = ["id", "remote", "name", "short", "domain", "hostname", "remoteHostname", "xc", "playerIface"] as const;
 const UPSTREAM_PREFIXES = ["link4", "link6", "core4", "core6", "specific4", "specific6"] as const;
 
-function isUpstream(u: unknown, label: "A" | "B"): boolean {
+function isUpstream(u: unknown, label: "A" | "B" | "C"): boolean {
   if (!isObject(u) || u.label !== label || !UPSTREAM_STRINGS.every((k) => typeof u[k] === "string" && u[k] !== "")) return false;
   if (!["open", "selective", "restrictive"].includes(u.policy as string) || !isAsn(u.asn) || typeof u.linkLatencyUs !== "number") return false;
   if (!UPSTREAM_PREFIXES.every((k) => isPrefixText(u[k])) || !isIpText(u.target4) || !isIpText(u.target6)) return false;
@@ -120,6 +136,32 @@ function namesProblem(n: Record<string, unknown>): string | null {
   if (!isObject(rec) || typeof rec.hosting !== "string" || typeof rec.eyeball !== "string") return "the recurring customers are malformed";
   return Number.isInteger(n.xcBase) && Number.isInteger(n.rhBase) ? null : "the order numbering is malformed";
 }
+/** M6 Task 3: the second city, null until unlocked. */
+function cityProblem(c: unknown): string | null {
+  if (c === null) return null;
+  if (!isObject(c) || !isObject(c.names) || !isUpstream(c.upstream, "C") || typeof c.transit !== "string" || !Array.isArray(c.carriers) || !Array.isArray(c.circuits)) return "the second city is malformed";
+  const n = c.names;
+  const dc = n.dc;
+  if (!["city", "stem", "site", "siteCode"].every((k) => typeof n[k] === "string" && n[k] !== "") || !isObject(dc) || !["name", "operator", "domain"].every((k) => typeof dc[k] === "string")) return "the second city's names are malformed";
+  if (!isStrings(n.racks) || n.racks.length === 0 || !isStrings(n.panels) || n.panels.length !== n.racks.length || !Number.isInteger(n.distanceKm) || !Number.isInteger(n.xcBase)) return "the second city's names are malformed";
+  const carrier = (x: unknown) => isObject(x) && ["name", "short", "domain"].every((k) => typeof x[k] === "string") && [x.routeFactor, x.price].every((v) => typeof v === "number" && v > 0) && Number.isInteger(x.leadDays);
+  if (!c.carriers.every(carrier)) return "a carrier is malformed";
+  const int = (v: unknown) => Number.isInteger(v);
+  const circuit = (x: unknown) =>
+    isObject(x) && ["id", "carrier", "xcA", "xcB", "contract"].every((k) => typeof x[k] === "string") && (x.speed === "10G" || x.speed === "100G") && [x.km, x.latencyUs, x.ordered, x.dueDay].every(int) && (x.delivered === null || int(x.delivered)) && typeof x.cut === "boolean";
+  return c.circuits.every(circuit) ? null : "a long-haul circuit is malformed";
+}
+/** M6 Task 4: chapter 6's step, customer and long-haul cut, against the second city and the customers they name. */
+function ch6Problem(c: unknown, s: Record<string, unknown>): string | null {
+  const int = (v: unknown) => Number.isInteger(v);
+  if (!isObject(c) || !int(c.step) || (c.step as number) < 0 || (c.step as number) > 8) return "the chapter 6 step is malformed";
+  if (!orNull(c.customer, isStr) || !orNull(c.potato, (v) => v === "hot" || v === "cold") || !orNull(c.drillDay, int)) return "the chapter 6 state is malformed";
+  const d = c.drill;
+  if (!orNull(d, (v) => isObject(v) && int(v.day) && isStr(v.fault) && isStr(v.circuit) && typeof v.ok === "boolean" && typeof v.backbone === "boolean")) return "the chapter 6 cut is malformed";
+  const customers = (s.business as { customers: { id: string }[] }).customers;
+  if ((c.step as number) > 0 && (s.city2 === null || c.customer === null || !customers.some((x) => x.id === c.customer))) return "the chapter 6 state is malformed";
+  return null;
+}
 /** M5 Tasks 3–4: the player's IX port, peering requests and the chapter 4 step. */
 function ixProblem(ix: unknown): string | null {
   if (!isObject(ix) || !Array.isArray(ix.requests)) return "the IX state is malformed";
@@ -132,7 +174,7 @@ function ixProblem(ix: unknown): string | null {
 }
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
-const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract", supplierTicket: "party", sideStory: "story" };
+const MAIL_ACTIONS: Record<string, string | null> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract", supplierTicket: "party", sideStory: "story", review: null };
 
 function isMail(m: unknown): boolean {
   if (!isObject(m) || !["id", "thread", "to"].every((k) => typeof m[k] === "string") || !isText(m.from) || !isText(m.subject) || !isText(m.body) || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
@@ -140,8 +182,8 @@ function isMail(m: unknown): boolean {
   if (!("action" in m) || m.action === undefined) return true;
   const a = m.action;
   if (!isObject(a) || typeof a.kind !== "string" || !Object.hasOwn(MAIL_ACTIONS, a.kind)) return false;
-  const field = MAIL_ACTIONS[a.kind]!;
-  return Object.keys(a).length === 2 && typeof a[field] === "string";
+  const field = MAIL_ACTIONS[a.kind] ?? null;
+  return field === null ? Object.keys(a).length === 1 : Object.keys(a).length === 2 && typeof a[field] === "string";
 }
 
 function scenarioProblem(sc: unknown): string | null {
@@ -288,7 +330,9 @@ const isCustomer = (c: unknown): boolean =>
   orNull(c.filtered, (v) => typeof v === "boolean") &&
   orNull(c.misannounce, isPrefix) &&
   isNum(c.reputationEffect) &&
-  (c.mtu === undefined || isNum(c.mtu));
+  (c.mtu === undefined || isNum(c.mtu)) &&
+  (c.site === undefined || isStr(c.site)) &&
+  (c.dual === undefined || isStr(c.dual));
 
 const isEnquiry = (e: unknown): boolean =>
   isObject(e) &&
@@ -393,7 +437,7 @@ const isFault = (f: unknown): boolean =>
   orNull(f.selfFixDay, isNum);
 
 const isSupplierTicket = (t: unknown): boolean =>
-  isObject(t) && isStr(t.id) && isStr(t.party) && isNum(t.day) && orNull(t.ticket, isStr) && isStr(t.note) && oneOf(t.state, ["open", "fixed", "noFault"]) && isNum(t.answerDay) && orNull(t.fault, isStr);
+  isObject(t) && isStr(t.id) && isStr(t.party) && isNum(t.day) && orNull(t.ticket, isStr) && isStr(t.note) && oneOf(t.state, ["open", "fixed", "noFault", "advised"]) && isNum(t.answerDay) && orNull(t.fault, isStr);
 
 /** M5 Task 2: faults and supplier tickets, and their references to service tickets and customers. */
 function faultsProblem(f: Record<string, unknown>, b: Record<string, unknown>): string | null {
@@ -410,10 +454,28 @@ function faultsProblem(f: Record<string, unknown>, b: Record<string, unknown>): 
   return null;
 }
 
-const SIDE_IDS = ["slow-internet", "intern-change", "fibre-degrading"];
+const SIDE_IDS = ["slow-internet", "intern-change", "fibre-degrading", "competitor-undercut", "ix-transit", "ddos-extortion"];
 
-/** References each running story dereferences: slow-internet its customer and fault, intern-change its router, fibre-degrading its fault (with its circuit) and port. */
-const SIDE_NEEDS: Record<string, readonly ("customer" | "fault" | "device")[]> = { "slow-internet": ["customer", "fault"], "intern-change": ["device"], "fibre-degrading": ["fault", "device"] };
+/**
+ * References each running story dereferences: slow-internet its customer and fault, intern-change its router,
+ * fibre-degrading its fault (with its circuit) and port; M6: the renewal its customer (with its contract), transit its
+ * IX member, the attack its customer, upstream and target.
+ */
+const SIDE_NEEDS: Record<string, readonly ("customer" | "fault" | "device" | "prefix")[]> = {
+  "slow-internet": ["customer", "fault"],
+  "intern-change": ["device"],
+  "fibre-degrading": ["fault", "device"],
+  "competitor-undercut": ["customer"],
+  "ix-transit": ["device"],
+  "ddos-extortion": ["customer", "device", "prefix"],
+};
+
+/** M6: what a story's `choice` may hold: the renewal's answer, who saw a transit leak (or that it broke), how an attack was stopped. */
+const SIDE_CHOICES: Record<string, (v: string) => boolean> = {
+  "competitor-undercut": (v) => v === "match" || v === "improve",
+  "ix-transit": (v) => v === "broke" || /^leak:\d+$/.test(v),
+  "ddos-extortion": (v) => v === "scrub" || v === "blackhole",
+};
 
 /** M5 Task 5: side stories, each at most once, their references present. */
 function sideProblem(side: Record<string, unknown>, s: Partial<GameState>): string | null {
@@ -424,20 +486,32 @@ function sideProblem(side: Record<string, unknown>, s: Partial<GameState>): stri
     [st.day, st.deadline, st.step].every(isNum) &&
     orNull(st.endDay, isNum) &&
     (st.state === "active") === (st.endDay === null) &&
-    [st.customer, st.fault, st.device, st.prefix].every((v) => orNull(v, isStr));
+    [st.customer, st.fault, st.device, st.prefix].every((v) => orNull(v, isStr)) &&
+    (st.choice === null || (typeof st.choice === "string" && SIDE_CHOICES[st.id as string]?.(st.choice) === true));
   if (!listOf(side.stories, ok)) return "a side story is malformed";
-  const stories = side.stories as { id: string; state: string; customer: string | null; fault: string | null; device: string | null }[];
+  const stories = side.stories as { id: string; state: string; customer: string | null; fault: string | null; device: string | null; prefix: string | null }[];
   const ids = stories.map((x) => x.id);
   if (new Set(ids).size !== ids.length) return "a side story repeats";
-  const customers = new Set(s.business!.customers.map((c) => c.id));
+  const customers = new Map(s.business!.customers.map((c) => [c.id, c]));
   const faults = new Map(s.faults!.faults.map((f) => [f.id, f]));
   const devices = new Set(s.world!.devices.map((d) => d.id));
+  const names = s.names!;
   for (const st of stories) {
     if ((st.customer !== null && !customers.has(st.customer)) || (st.fault !== null && !faults.has(st.fault))) return "a side story's reference is missing";
     if (st.state !== "active") continue;
     if (SIDE_NEEDS[st.id]!.some((k) => st[k] === null)) return "a side story's reference is missing";
     if (st.id === "intern-change" && !devices.has(st.device!)) return "a side story's reference is missing";
     if (st.id === "fibre-degrading" && faults.get(st.fault!)!.circuit === null) return "a side story's reference is missing";
+    if (st.id === "competitor-undercut" && !s.finance!.contracts.some((k) => k.id === customers.get(st.customer!)!.contract)) return "a side story's reference is missing";
+    if (st.id === "ix-transit" && !names.ix.members.some((m) => memberId(names, m) === st.device)) return "a side story's reference is missing";
+    if (st.id === "ddos-extortion" && (!names.upstreams.some((u) => u.id === st.device) || !/^[\d.]+\/32$/.test(st.prefix!) || parsePrefix(st.prefix!) === null)) return "a side story's reference is missing";
   }
   return null;
+}
+
+/** M6 Task 5: scrubbing orders with known upstreams (the second city's too) and IPv4 prefixes. */
+function ddosProblem(d: unknown, s: Partial<GameState>): string | null {
+  const upstreams = new Set(allUpstreams(s as GameState).map((u) => u.id));
+  const ok = (o: unknown) => isObject(o) && typeof o.id === "string" && typeof o.upstream === "string" && upstreams.has(o.upstream) && typeof o.prefix === "string" && parsePrefix(o.prefix) !== null && isNum(o.day) && isNum(o.until);
+  return isObject(d) && listOf(d.scrubs, ok) ? null : "a scrubbing order is malformed";
 }

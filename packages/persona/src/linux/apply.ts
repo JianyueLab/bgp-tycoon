@@ -1,9 +1,10 @@
-import type { RunningConfig } from "@bgp-tycoon/net";
-import { compileBird, type BirdConfig } from "./bird/compile.ts";
-import type { IncludeSource } from "./bird/lexer.ts";
+import type { Policy, RunningConfig } from "@bgp-tycoon/net";
+import { compileBird, compileBirdWhere, type BirdConfig } from "./bird/compile.ts";
+import type { Diagnostic, IncludeSource } from "./bird/lexer.ts";
 import { appendLog, BIRD_CONF, BIRD_LOG, filesIn, NETWORKD_DIR, RUN_BIRD_CONF, RUN_BIRD_INCLUDE_DIR, RUN_NETWORKD_DIR, type Files } from "./fs.ts";
 import { hostnameOf, type Effect, type LinuxHost } from "./host.ts";
 import { compileNetworkd, formatNetworkdDiag } from "./networkd.ts";
+import type { NetView } from "./netview.ts";
 
 export const BIRD_VERSION = "2.15";
 export const BIRD_READY = `BIRD ${BIRD_VERSION} ready.`;
@@ -41,6 +42,13 @@ export function appliedBird(host: LinuxHost): BirdConfig | null {
   return res.ok ? res.config : null;
 }
 
+/** `birdc show route where COND` against the running configuration; null when BIRD runs no configuration. */
+export function appliedBirdWhere(host: LinuxHost, cond: string): { ok: true; policy: Policy } | { ok: false; error: Diagnostic } | null {
+  const text = host.fs[RUN_BIRD_CONF];
+  if (text === undefined) return null;
+  return compileBirdWhere(text, { ifaces: host.ifaces, interfaces: host.applied?.interfaces ?? [], runningRouterId: host.applied?.routerId }, appliedBirdSource(host.fs), cond);
+}
+
 /**
  * Running config for `interfaces` plus the BIRD snapshot under `/run`. The BIRD half is recompiled against the
  * interfaces (router id default, `protocol direct` prefixes); if that fails the previous BIRD half is kept, as BIRD
@@ -55,13 +63,15 @@ function assemble(host: LinuxHost, interfaces: RunningConfig["interfaces"]): Run
     bgp: prev?.bgp ?? null,
     originate: prev?.originate ?? [],
     originateOspf: prev?.originateOspf ?? false,
+    ...(prev?.roaTables && { roaTables: prev.roaTables }),
+    ...(prev?.rpki && { rpki: prev.rpki }),
   };
   const text = host.fs[RUN_BIRD_CONF];
   if (text !== undefined) {
     const res = compileBird(text, { ifaces: host.ifaces, interfaces, runningRouterId: prev?.routerId }, appliedBirdSource(host.fs));
     if (res.ok) {
-      const { routerId, statics, ospf, bgp, originate, originateOspf } = res.config;
-      bird = { routerId, statics, ospf, bgp, originate, originateOspf };
+      const { routerId, statics, ospf, bgp, originate, originateOspf, roaTables, rpki } = res.config;
+      bird = { routerId, statics, ospf, bgp, originate, originateOspf, ...(roaTables.length > 0 && { roaTables }), ...(rpki.length > 0 && { rpki }) };
     }
   } else {
     const v4 = interfaces.flatMap((i) => i.addrs.map((a) => a.addr)).filter((a): a is number => typeof a === "number");
@@ -89,8 +99,15 @@ export function networkdReload(host: LinuxHost, effects: Effect[]): ApplyResult 
   return { ok: true, out: [] };
 }
 
-/** `birdc configure [check]`: compile `/etc/bird/bird.conf`; on success snapshot and apply, otherwise keep the old one. */
-export function birdConfigure(host: LinuxHost, effects: Effect[], check: boolean): ApplyResult {
+/** Protocols a route limit disabled, which the next successful `birdc configure` enables. */
+export const limitDisabled = (net: NetView): string[] => net.sessions().flatMap((s) => (s.limit?.action === "disable" ? [s.name] : []));
+
+/**
+ * `birdc configure [check]`: compile `/etc/bird/bird.conf`; on success snapshot and apply, otherwise keep the old one.
+ * `disabled`: protocols a route limit disabled. Like BIRD 2.15 (nest/proto.c `proto_reconfigure` returns 0 for a down
+ * protocol, `protos_commit` restarts it), any successful configure, changed or not, enables those still configured.
+ */
+export function birdConfigure(host: LinuxHost, effects: Effect[], check: boolean, disabled: readonly string[] = []): ApplyResult {
   const out = [BIRD_READY, `Reading configuration from ${BIRD_CONF}`];
   const text = host.fs[BIRD_CONF];
   if (text === undefined) {
@@ -112,7 +129,9 @@ export function birdConfigure(host: LinuxHost, effects: Effect[], check: boolean
   for (const [k, t] of included) host.fs[k] = t;
   // The interfaces stay as networkd last applied them; a host set up without a networkd snapshot keeps its own.
   host.applied = assemble(host, host.applied?.interfaces ?? []);
-  appendLog(host.fs, BIRD_LOG, ["<INFO> Reconfiguring", "<INFO> Reconfigured"]);
+  const enabled = disabled.filter((name) => res.config.protocols.some((p) => p.name === name));
+  appendLog(host.fs, BIRD_LOG, ["<INFO> Reconfiguring", ...enabled.map((name) => `<INFO> Enabling protocol ${name}`), "<INFO> Reconfigured"]);
   effects.push({ kind: "applied", what: "bird" });
+  for (const proto of enabled) effects.push({ kind: "enable", proto });
   return { ok: true, out: [...out, "Reconfigured"] };
 }

@@ -1,5 +1,5 @@
 /**
- * Guided mode (spec §9, M4 plan decision 7): every story step (M1–M3, chapter 4) has three hint levels — the approach, manual
+ * Guided mode (spec §9, M4 plan decision 7): every story step (M1–M3, chapters 4 and 6) has three hint levels — the approach, manual
  * pages, and a reference configuration. Story mail carries the step's hint id; the Mail app reveals one level at a
  * time while guided mode is on. Revealing level 3 is recorded on the OKR page, without penalty.
  */
@@ -8,6 +8,8 @@ import { customerResources, customerOf } from "./business/customers.ts";
 import { recordLevel3Hint } from "./okr/index.ts";
 import type { GameState, Mail } from "./state.ts";
 import { IX_HINTS } from "./ix/hints.ts";
+import { CITY_HINTS } from "./city/hints.ts";
+import { CH5_HINTS } from "./ch5/hints.ts";
 import { loopback, playerAddrs } from "./world.ts";
 import type { UpstreamSpec, WorldNames } from "./world/names.ts";
 
@@ -262,6 +264,8 @@ protocol bgp cust_c${c.n}_6 {
     };
   },
   ...IX_HINTS,
+  ...CITY_HINTS,
+  ...CH5_HINTS,
 };
 
 /** Every hint id, in story order. */

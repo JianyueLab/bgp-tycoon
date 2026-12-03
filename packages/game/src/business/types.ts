@@ -37,6 +37,13 @@ export interface Customer {
   reputationEffect: number;
   /** The MTU the customer's router keeps on our link once the player matched ours to it (a customer-mtu fault); absent: 1500. */
   mtu?: number;
+  /** M6: the datacenter the customer's circuit lands in, when it is the second city's; absent: the home datacenter. */
+  site?: string;
+  /**
+   * M6 chapter 6: a customer dual-homed across both cities has a second circuit (cross-connect `customer:<id>:b` to
+   * its router's eth2, link nets from `dualLink`) in this datacenter, the second city's.
+   */
+  dual?: string;
 }
 
 export type EnquiryState = "open" | "quoted" | "countered" | "accepted" | "declined" | "expired";

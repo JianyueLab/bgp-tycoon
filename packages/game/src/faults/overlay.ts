@@ -7,8 +7,14 @@
 import { computeNet, formatPrefix, parsePrefix, prefixOf, type Flow, type IpAddr, type NetState, type Policy, type Prefix, type RunningConfig, type Rule } from "@bgp-tycoon/net";
 import type { SyntheticHop } from "@bgp-tycoon/persona";
 import { customerPort, firstHost } from "../business/customers.ts";
+import { allUpstreams } from "../city/index.ts";
 import type { Customer } from "../business/types.ts";
+import { bgpLimitMemory } from "../limits.ts";
+import { rpkiMemory } from "../rpki/index.ts";
 import type { GameState } from "../state.ts";
+import { blackholed, discarding } from "../ddos/blackhole.ts";
+import { scrubbed } from "../ddos/scrubbing.ts";
+import { sideConfigs, sideFlows } from "../side/overlay.ts";
 import { isCabled } from "../world.ts";
 import type { UpstreamSpec } from "../world/names.ts";
 import type { Fault } from "./types.ts";
@@ -20,15 +26,18 @@ export const MTU_THROUGHPUT = 0.3;
 
 export const activeFaults = (s: GameState): Fault[] => s.faults.faults.filter((f) => f.state === "active");
 
-export const upstreamOf = (s: GameState, id: string | null): UpstreamSpec | undefined => s.names.upstreams.find((u) => u.id === id);
+/** An upstream by id: the home city's two, or the second city's once unlocked. */
+export const upstreamOf = (s: GameState, id: string | null): UpstreamSpec | undefined => allUpstreams(s).find((u) => u.id === id);
 export const customerById = (s: GameState, id: string | null): Customer | undefined => s.business.customers.find((c) => c.id === id);
 
-/** The two halves of an IPv4 prefix: more-specifics that win by longest match. */
+/** The two halves of a prefix: more-specifics that win by longest match. */
 export function halves(prefix: string): Prefix[] {
   const p = parsePrefix(prefix)!;
-  const size = 2 ** (32 - p.len - 1);
-  return [prefixOf(p.addr, p.len + 1), prefixOf((p.addr as number) + size, p.len + 1)];
+  const second = typeof p.addr === "number" ? p.addr + 2 ** (32 - p.len - 1) : p.addr + (1n << BigInt(128 - p.len - 1));
+  return [prefixOf(p.addr, p.len + 1), prefixOf(second, p.len + 1)];
 }
+/** `Fault.value` of a route leak that carries the leaker's whole table (chapter 5), not just one upstream's prefix. */
+export const FULL_TABLE_LEAK = 1;
 export const halvesText = (prefix: string): string[] => halves(prefix).map(formatPrefix);
 
 /** The address a flood aims at: the tenth host of the customer's IPv4 prefix (its main servers answer on the first). */
@@ -57,7 +66,7 @@ function originateFrom(cfg: RunningConfig, nets: Prefix[], path: number[]): Runn
     originate: [...cfg.originate, ...nets],
     bgp: cfg.bgp && {
       ...cfg.bgp,
-      sessions: cfg.bgp.sessions.map((x) => ({ ...x, families: x.families.map((f) => (f.af === 4 ? { ...f, export: f.export.kind === "rules" ? { ...f.export, rules: [rule, ...f.export.rules] } : { kind: "rules" as const, rules: [rule], default: f.export.kind === "all" ? ("accept" as const) : ("reject" as const) } } : f)) })),
+      sessions: cfg.bgp.sessions.map((x) => ({ ...x, families: x.families.map((f) => ({ ...f, export: f.export.kind === "rules" ? { ...f.export, rules: [rule, ...f.export.rules] } : { kind: "rules" as const, rules: [rule], default: f.export.kind === "all" ? ("accept" as const) : ("reject" as const) } })) })),
     },
   };
 }
@@ -90,7 +99,13 @@ function changeConfig(s: GameState, f: Fault, id: string, cfg: RunningConfig): R
       return id === u?.remote && c ? originateFrom(cfg, halves(c.prefix4), [f.actor!.asn]) : cfg;
     case "route-leak": {
       const leaked = upstreamOf(s, f.victim);
-      return id === u?.remote && leaked ? originateFrom(cfg, halves(leaked.specific4), [f.actor!.asn, leaked.asn]) : cfg;
+      if (id !== u?.remote || !leaked) return cfg;
+      if (f.value !== FULL_TABLE_LEAK) return originateFrom(cfg, halves(leaked.specific4), [f.actor!.asn, leaked.asn]);
+      // A multihomed network's route optimiser leaks more-specifics of the networks it reaches through `leaked`: every
+      // IX member that buys transit there. (`leaked`'s own prefix stays out: its NOC, traceroute target and RPKI cache.)
+      let out = cfg;
+      for (const m of s.names.ix.members) out = originateFrom(out, [m.prefix4, m.prefix6].flatMap(halves), [f.actor!.asn, leaked.asn, m.asn]);
+      return out;
     }
     default:
       return cfg;
@@ -99,33 +114,37 @@ function changeConfig(s: GameState, f: Fault, id: string, cfg: RunningConfig): R
 
 /**
  * The network the game runs: every device's running config (player devices' applied one, AI devices' generated
- * one) with active faults applied on top, over the saved topology or a copy whose congested upstream core links
- * carry less.
+ * one) with active faults and running side stories applied on top, over the saved topology or a copy whose
+ * congested upstream core links carry less. Upstreams then discard what the player asked them to blackhole.
  */
 export function worldNet(s: GameState): NetState {
-  const configs: Record<string, RunningConfig | null> = {};
+  let configs: Record<string, RunningConfig | null> = {};
   for (const d of s.world.devices) configs[d.id] = d.applied;
   for (const d of s.world.ai) configs[d.id] = d.config;
   const active = activeFaults(s);
   for (const f of active) {
     for (const [id, cfg] of Object.entries(configs)) if (cfg) configs[id] = changeConfig(s, f, id, cfg);
   }
+  configs = sideConfigs(s, configs);
   const congested = active.filter((f) => f.kind === "upstream-congestion");
-  const topo = s.world.topology;
-  if (congested.length === 0) return computeNet(topo, configs);
-  return computeNet(
-    {
-      devices: topo.devices,
-      links: topo.links.map((l) => {
-        const f = congested.find((x) => {
-          const u = upstreamOf(s, x.upstream);
-          return u && [l.a.dev, l.b.dev].includes(u.id) && [l.a.dev, l.b.dev].includes(u.remote);
-        });
-        return f ? { ...l, mbps: f.value! } : l;
-      }),
-    },
-    configs,
-  );
+  const saved = s.world.topology;
+  const topo =
+    congested.length === 0
+      ? saved
+      : {
+          devices: saved.devices,
+          links: saved.links.map((l) => {
+            const f = congested.find((x) => {
+              const u = upstreamOf(s, x.upstream);
+              return u && [l.a.dev, l.b.dev].includes(u.id) && [l.a.dev, l.b.dev].includes(u.remote);
+            });
+            return f ? { ...l, mbps: f.value! } : l;
+          }),
+        };
+  const memory = { ...rpkiMemory(s), bgpLimits: bgpLimitMemory(s) };
+  const net = computeNet(topo, configs, memory);
+  const holes = blackholed(s, net);
+  return holes.size === 0 ? net : computeNet(topo, discarding(configs, holes), memory);
 }
 
 /** Traceroute's routers inside each upstream, with the queueing delay of a congested one. */
@@ -149,11 +168,12 @@ export function playerMtuTowards(s: GameState, c: Customer): number | null {
 
 /**
  * Today's traffic with active faults: a customer's surge fills its port, a flood arrives through the upstream that
- * carries it, and a customer behind mismatched MTUs gets a fraction of its traffic through.
+ * carries it (unless that upstream scrubs it), and a customer behind mismatched MTUs gets a fraction of its traffic
+ * through. Running side stories add theirs (an attack).
  */
 export function faultFlows(s: GameState, flows: Flow[]): Flow[] {
   let out = flows;
-  const cabled = s.names.upstreams.filter((u) => isCabled(s.world, u));
+  const cabled = allUpstreams(s).filter((u) => isCabled(s.world, u));
   for (const f of activeFaults(s)) {
     const c = customerById(s, f.customer);
     if (!c?.device) continue;
@@ -164,8 +184,8 @@ export function faultFlows(s: GameState, flows: Flow[]): Flow[] {
       out = [...out, ...cabled.map((u) => ({ src: c.device!, dst: firstHost(u.specific4), mbps: f.value! / cabled.length }))];
     } else if (f.kind === "ddos") {
       const u = upstreamOf(s, f.upstream);
-      if (u && cabled.includes(u)) out = [...out, { src: u.remote, dst: floodTarget(c), mbps: f.value! }];
+      if (u && cabled.includes(u) && !scrubbed(s, u.id, floodTarget(c))) out = [...out, { src: u.remote, dst: floodTarget(c), mbps: f.value! }];
     }
   }
-  return out;
+  return [...out, ...sideFlows(s)];
 }

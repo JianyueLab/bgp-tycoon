@@ -15,6 +15,7 @@ $ show interfaces
 $ ?
 # noc@r3> ?
 Possible completions:
+  clear
   configure
   exit
   file
@@ -33,6 +34,7 @@ Possible completions:
   ospf3
   route
   system
+  validation
   version
 $ configure
 # noc@r3> configure

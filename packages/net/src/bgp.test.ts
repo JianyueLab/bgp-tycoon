@@ -68,7 +68,7 @@ describe("sessions", () => {
     const n = net(lab);
     expect(sess(n, "r1", "a")).toMatchObject({ state: "Established", info: { code: "established" }, ebgp: true, peerDev: "a", peerAs: 64600, localAddr: ip("198.51.100.1") });
     const fam = sess(n, "r1", "a").families;
-    expect(fam.map((f) => ({ ...f, exported: f.exported.map(formatPrefix) }))).toEqual([{ af: 4, imported: 1, filtered: 0, exported: ["203.0.113.0/24"], preferred: 1 }]);
+    expect(fam.map((f) => ({ ...f, exported: f.exported.map(formatPrefix) }))).toEqual([{ af: 4, imported: 1, filtered: 0, exported: ["203.0.113.0/24"], preferred: 1, limitHit: [] }]);
     const [r] = bgpRoutes(n, "r1");
     expect(r).toMatchObject({ proto: "a", best: true, nexthop: { kind: "iface", iface: "eth1", via: ip("198.51.100.0") }, bgp: { asPath: [64600], localPref: 100, ebgp: true, nextHop: ip("198.51.100.0"), igpMetric: 0 } });
     expect(bgpRoutes(n, "a", "203.0.113.0/24")[0]?.bgp?.asPath).toEqual([64512]);
@@ -478,5 +478,83 @@ describe("loops and convergence", () => {
     }
     const n = net(lab);
     expect(n.oscillating).toBe(true);
+  });
+});
+
+describe("route limits", () => {
+  /** a announces three prefixes to r1. */
+  function three() {
+    const u = upstream();
+    u.lab.announce("a", "198.18.0.0/24", "198.18.1.0/24");
+    return u;
+  }
+  const prefixesOf = (n: NetState, dev: string) => (n.rib.get(dev) ?? []).filter((r) => r.source === "bgp").map((r) => formatPrefix(r.prefix)).sort();
+
+  test("warn changes nothing but marks the limit hit", () => {
+    const { lab, r1Side } = three();
+    r1Side.families[0]!.limits = { import: { max: 2, action: "warn" } };
+    const n = net(lab);
+    expect(sess(n, "r1", "a").families[0]).toMatchObject({ imported: 3, limitHit: ["import"] });
+  });
+
+  test("import block keeps the first routes and counts the rest as filtered", () => {
+    const { lab, r1Side } = three();
+    r1Side.families[0]!.limits = { import: { max: 2, action: "block" } };
+    const n = net(lab);
+    expect(sess(n, "r1", "a").families[0]).toMatchObject({ imported: 2, filtered: 1, limitHit: ["import"] });
+    expect(n.filtered.get("r1")).toHaveLength(1);
+  });
+
+  test("receive block forgets the excess routes; with keep filtered, rejected routes count too", () => {
+    const { lab, r1Side } = three();
+    r1Side.families[0]!.limits = { receive: { max: 2, action: "block" } };
+    expect(sess(net(lab), "r1", "a").families[0]).toMatchObject({ imported: 2, filtered: 0, limitHit: ["receive"] });
+    setImport(r1Side, rules({ match: [{ kind: "prefix", set: [{ prefix: pfx(P), ge: 24, le: 24 }], negate: false }], terminal: "reject" }, {}));
+    expect(sess(net(lab), "r1", "a").families[0]).toMatchObject({ imported: 2, filtered: 1, limitHit: [] });
+    r1Side.families[0]!.keepFiltered = true;
+    expect(sess(net(lab), "r1", "a").families[0]).toMatchObject({ imported: 1, filtered: 1, limitHit: ["receive"] });
+  });
+
+  test("export block sends only the first routes", () => {
+    const { lab, aSide } = three();
+    aSide.families[0]!.limits = { export: { max: 1, action: "block" } };
+    const n = net(lab);
+    expect(sess(n, "a", "r1").families[0]).toMatchObject({ limitHit: ["export"] });
+    expect(sess(n, "a", "r1").families[0]!.exported).toHaveLength(1);
+    expect(prefixesOf(n, "r1")).toHaveLength(1);
+  });
+
+  test("restart and disable take the session down on both sides", () => {
+    const { lab, r1Side, aSide } = three();
+    r1Side.families[0]!.limits = { import: { max: 2, action: "disable" } };
+    let n = net(lab);
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Idle", info: { code: "limit", side: "local", dir: "import", action: "disable" }, families: [] });
+    expect(sess(n, "a", "r1")).toMatchObject({ state: "Active", info: { code: "limit", side: "remote", dir: "import", action: "disable" } });
+    expect(prefixesOf(n, "r1")).toEqual([]);
+    r1Side.families[0]!.limits = { import: { max: 3, action: "restart" } };
+    expect(sess(net(lab), "r1", "a").state).toBe("Established");
+    delete r1Side.families[0]!.limits;
+    aSide.families[0]!.limits = { export: { max: 2, action: "restart" } };
+    n = net(lab);
+    expect(sess(n, "a", "r1").info).toEqual({ code: "limit", side: "local", dir: "export", action: "restart", trips: 1, fresh: 1 });
+    expect(sess(n, "r1", "a").info).toEqual({ code: "limit", side: "remote", dir: "export", action: "restart", trips: 1, fresh: 1 });
+    expect(sess(n, "a", "r1").flaps).toBe(1);
+  });
+
+  test("a held session stays down with no route over the limit; released, it reconnects or trips again", () => {
+    const { lab, r1Side } = three();
+    r1Side.families[0]!.limits = { import: { max: 5, action: "disable" } };
+    const held = { dev: "r1", name: "a", flaps: 1, down: { dir: "import" as const, action: "disable" as const, trips: 1 }, hold: true };
+    let n = computeNet(lab.topology, lab.configs, { bgpLimits: [held] });
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Idle", info: { code: "limit", side: "local", dir: "import", action: "disable", trips: 1, fresh: 0 }, flaps: 1 });
+    expect(sess(n, "a", "r1")).toMatchObject({ state: "Active", info: { code: "limit", side: "remote" } });
+    expect(prefixesOf(n, "r1")).toEqual([]);
+    // Enabled again: under the limit it comes up, keeping its flap count.
+    n = computeNet(lab.topology, lab.configs, { bgpLimits: [{ ...held, down: null, hold: false }] });
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Established", flaps: 1 });
+    // A restart limit retried after a night of cycles counts each of them.
+    r1Side.families[0]!.limits = { import: { max: 2, action: "restart" } };
+    n = computeNet(lab.topology, lab.configs, { bgpLimits: [{ dev: "r1", name: "a", flaps: 3, down: { dir: "import", action: "restart", trips: 3 }, hold: false, cycles: 480 }] });
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Idle", info: { action: "restart", trips: 483, fresh: 480 }, flaps: 483 });
   });
 });
