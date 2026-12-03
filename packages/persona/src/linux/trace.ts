@@ -48,21 +48,50 @@ function stats(v: number[]): { min: number; avg: number; max: number; dev: numbe
   return { min: Math.min(...v), avg, max: Math.max(...v), dev: Math.sqrt(v.reduce((a, b) => a + (b - avg) ** 2, 0) / v.length) };
 }
 
-/** What becomes of an echo request of `bytes` (IP packet) along a path's MTUs, with or without the don't-fragment bit. */
+/** What becomes of one echo of `bytes` (IP packet) along a path's MTUs and back. */
 type Fate = { kind: "ok" } | { kind: "local"; mtu: number } | { kind: "tooBig"; from: IpAddr; mtu: number } | { kind: "lost" };
+type Mtus = NonNullable<TraceView["mtus"]>;
+type PmtuMode = "do" | "want" | "dont" | "probe";
 
-function fate(mtus: NonNullable<TraceView["mtus"]>, bytes: number, df: boolean): Fate {
+/**
+ * One echo request as Linux sends it. `do` and `want` set DF and use the path MTU learned so far (`learned`): `do`
+ * refuses a bigger packet locally, `want` fragments it locally. `probe` sets DF and ignores what was learned; `dont`
+ * clears DF. IPv6 routers never fragment: whatever the mode, a too-big packet gets "Packet too big".
+ */
+function request(mtus: Mtus, bytes: number, mode: PmtuMode, v6: boolean, learned: number | null): Fate {
   let size = bytes;
   for (const l of mtus) {
-    if (size > l.egress) {
-      if (df) return l.from === null ? { kind: "local", mtu: l.egress } : { kind: "tooBig", from: l.from, mtu: l.egress };
-      // Without the bit the sender or router fragments; the pieces travel on.
+    if (l.from === null) {
+      const limit = learned !== null && (mode === "do" || mode === "want") ? Math.min(l.egress, learned) : l.egress;
+      if (size > limit) {
+        if (mode === "do" || mode === "probe") return { kind: "local", mtu: limit };
+        // Fragmented by the sender; the fragments carry no DF.
+        size = limit;
+      }
+    } else if (size > l.egress) {
+      if (v6 || (mode !== "dont" && size === bytes)) return { kind: "tooBig", from: l.from, mtu: l.egress };
       size = l.egress;
     }
     // A frame bigger than the receiving interface's MTU is dropped without a word: the classic MTU mismatch.
     if (size > l.ingress) return { kind: "lost" };
   }
   return { kind: "ok" };
+}
+
+/**
+ * The echo reply, as big as the request, along the same links backwards. The kernel sends replies without DF over
+ * IPv4; over IPv6 only the replying host may fragment, so a smaller link further back loses the reply.
+ */
+function replyArrives(mtus: Mtus, bytes: number, v6: boolean): boolean {
+  let size = bytes;
+  for (const [i, l] of [...mtus].reverse().entries()) {
+    if (size > l.ingress) {
+      if (v6 && i > 0) return false;
+      size = l.ingress;
+    }
+    if (size > l.egress) return false;
+  }
+  return true;
 }
 
 /**
@@ -119,10 +148,18 @@ export function ping(args: string[], ctx: CommandCtx): CommandOut {
   const d = formatIp(dst);
   const out = [v4 ? `PING ${d} (${d})${from} ${size}(${size + 28}) bytes of data.` : `PING ${d} (${d})${from} ${size} data bytes`];
   const last = tr.hops[tr.hops.length - 1];
-  const way = tr.outcome === "reached" ? fate(tr.mtus ?? [], size + (v4 ? 28 : 48), mode === "do" || mode === "probe") : null;
+  const bytes = size + (v4 ? 28 : 48);
+  // The kernel remembers a "too big" answer as the path MTU; later probes in `do`/`want` mode use it.
+  let learned: number | null = null;
   const times: number[] = [];
   let errors = 0;
   for (let seq = 1; seq <= count; seq++) {
+    let way: Fate | null = null;
+    if (tr.outcome === "reached") {
+      way = request(tr.mtus ?? [], bytes, mode as PmtuMode, !v4, learned);
+      if (way.kind === "ok" && !replyArrives(tr.mtus ?? [], bytes, !v4)) way = { kind: "lost" };
+      if (way.kind === "tooBig") learned = way.mtu;
+    }
     if (way?.kind === "ok" && last) {
       const v = sample(last.rttMs, seq);
       times.push(v);

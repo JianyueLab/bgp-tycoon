@@ -149,12 +149,13 @@ function counterSeed(mac: string, dir: number): number {
 }
 
 /**
- * `ip -s` counters in iproute2's layout. A link with carrier has passed traffic; an admin-up port without carrier
- * counts carrier errors on transmit and receives nothing; a down port has counted nothing.
+ * `ip -s link` counters in iproute2's layout. A configured interface has passed traffic since boot, and its counters
+ * survive losing carrier; without carrier it counts carrier errors on transmit. Marginal light shows as receive (CRC)
+ * errors. An interface never brought up has counted nothing.
  */
 function statLines(l: Link): string[] {
   const counts = (dir: number): [number, number] => {
-    if (!l.view.oper) return [0, 0];
+    if (!l.view.admin && !l.view.oper) return [0, 0];
     const h = counterSeed(l.view.mac, l.loopback ? 0 : dir);
     const packets = 20_000 + (h % 900_000);
     return [packets * (90 + ((h >>> 20) % 400)), packets];
@@ -162,10 +163,11 @@ function statLines(l: Link): string[] {
   const [rxBytes, rxPackets] = counts(1);
   const [txBytes, txPackets] = counts(2);
   const carrier = l.view.admin && !l.view.oper && !l.loopback ? 1 + (counterSeed(l.view.mac, 3) % 9) : 0;
+  const rxErrors = l.view.marginal ? Math.ceil(rxPackets / 50) + (counterSeed(l.view.mac, 4) % 97) : 0;
   const row = (values: number[]) => `    ${values.map((v, i) => String(v).padStart([10, 8, 7, 8, 8, 8][i]!)).join("")}`;
   return [
     "    RX:  bytes packets errors dropped  missed   mcast",
-    row([rxBytes, rxPackets, 0, 0, 0, 0]),
+    row([rxBytes, rxPackets, rxErrors, 0, 0, 0]),
     "    TX:  bytes packets errors dropped carrier collsns",
     row([txBytes, txPackets, carrier, 0, carrier, 0]),
   ];
@@ -216,5 +218,6 @@ export function ip(args: string[], ctx: CommandCtx): CommandOut {
   const shown = dev === null ? all : all.filter((l) => l.name === dev);
   if (dev !== null && shown.length === 0) return fail([`Device "${dev}" does not exist.`]);
   if (brief) return ok(shown.map((l) => briefLine(l, obj, af)));
-  return ok(shown.flatMap((l) => [...linkLines(l), ...(obj === "address" ? addrLines(l, af) : []), ...(stats ? statLines(l) : [])]));
+  // iproute2 prints the counters for `ip -s link` only (`do_link && show_stats` in ipaddress.c).
+  return ok(shown.flatMap((l) => [...linkLines(l), ...(obj === "address" ? addrLines(l, af) : []), ...(stats && obj === "link" ? statLines(l) : [])]));
 }

@@ -27,6 +27,8 @@ export interface IfaceView {
   addrs: { addr: IpAddr; len: number }[];
   /** `52:54:00:xx:xx:xx`; the IPv6 link-local address derives from it. */
   mac: string;
+  /** Carrier, but received light barely above sensitivity: frames arrive with CRC errors (`ip -s link` counts them). */
+  marginal?: boolean;
 }
 
 export interface SessionView {

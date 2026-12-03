@@ -12,6 +12,8 @@ export interface SyntheticHop {
 export interface NetViewOptions {
   /** Per device id: routers shown (in order) just before the device, e.g. an upstream's path to its remote Internet. */
   synthetic?: Readonly<Record<string, readonly SyntheticHop[]>>;
+  /** This device's interfaces whose received light is barely above the optic's sensitivity: frames arrive damaged. */
+  marginal?: ReadonlySet<string>;
 }
 
 /** `birdc show protocols` detail for a session that is not Established. */
@@ -93,7 +95,7 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
 
   return {
     ifaces: (): IfaceView[] =>
-      (net.ifaceState.get(dev) ?? []).map((i) => ({ name: i.name, admin: i.admin, oper: i.oper, mtu: i.mtu, addrs: i.addrs, mac: macFor(dev, i.name) })),
+      (net.ifaceState.get(dev) ?? []).map((i) => ({ name: i.name, admin: i.admin, oper: i.oper, mtu: i.mtu, addrs: i.addrs, mac: macFor(dev, i.name), marginal: i.oper && (opts.marginal?.has(i.name) ?? false) })),
     routes: () => net.rib.get(dev) ?? [],
     sessions: (): SessionView[] =>
       net.sessions

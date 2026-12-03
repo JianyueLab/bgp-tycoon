@@ -54,7 +54,7 @@ root@br1:~# ip -6 route get 2a00:9e8:11c::30
 
 ## ip -s link
 
-`-s` adds packet and byte counters under each interface. An interface with carrier has passed traffic. A port that is up but has no carrier counts `carrier` errors on transmit and receives nothing, the same loss of light DCIM shows for that port.
+`-s` adds packet and byte counters under each interface (`ip -s link` only; `ip -s addr` shows none). A configured interface has passed traffic, and its counters stay when carrier goes. A port that is up but has no carrier counts `carrier` errors on transmit and receives nothing more, the same loss of light DCIM shows for that port. A port whose received light is barely above the optic's sensitivity counts receive `errors`: frames arriving damaged.
 
 ```text
 root@br1:~# ip -s link show dev eth1
