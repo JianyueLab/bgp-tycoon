@@ -137,6 +137,37 @@ describe("RPKI in the network", () => {
     ]);
   });
 
+  test("a cache reachable only over a route another cache's ROAs validate is retried until it is established", () => {
+    // r1 accepts only valid routes. Cache a (static route) has the ROA for 198.18.0.0/24, where b's cache sits;
+    // b announces that prefix over BGP, so cache b is reachable only after a's ROAs arrive.
+    const lab = new Lab();
+    lab.device("r1", 64512, "203.0.113.1");
+    lab.device("a", 64600, "192.0.2.10");
+    lab.device("b", 64700, "198.18.0.10");
+    lab.p2p("r1:eth1", "a:eth1", "10.9.0.0/31");
+    lab.iface("a:lo", "192.0.2.10/32");
+    lab.static("r1", "192.0.2.10/32", "10.9.0.1");
+    lab.cfg("a").rtrServer = { port: 3323, sessionId: 1, serial: 1, roas: [roa("198.18.0.0/24", 24, 64700)] };
+    const [toB] = lab.peer("r1:eth2", "b:eth1", "198.51.100.0/31");
+    toB.families[0]!.import = { kind: "rules", rules: [{ match: [{ kind: "roa", tables: ["r4"], origin: null, states: ["valid"], negate: false }], actions: [], terminal: "accept" }], default: "reject" };
+    lab.iface("b:lo", "198.18.0.10/32");
+    lab.announce("b", "198.18.0.0/24", "10.3.0.0/24");
+    lab.cfg("b").rtrServer = { port: 3323, sessionId: 2, serial: 7, roas: [roa("10.3.0.0/16", 24, 64700)] };
+    const r1 = lab.cfg("r1");
+    r1.roaTables = [{ name: "r4", af: 4 }];
+    r1.rpki = [
+      { name: "rpki_a", remote: ip("192.0.2.10"), port: 3323, tables: [{ af: 4, table: "r4" }] },
+      { name: "rpki_b", remote: ip("198.18.0.10"), port: 3323, tables: [{ af: 4, table: "r4" }] },
+    ];
+    const net = computeNet(lab.topology, lab.configs);
+    expect(net.rpki.map((s) => [s.name, s.info, s.server])).toEqual([
+      ["rpki_a", "established", "a"],
+      ["rpki_b", "established", "b"],
+    ]);
+    expect(prefixes(net.roa.get("r1")!.get("r4")!.roas.map((r) => ({ prefix: r.prefix })))).toEqual(["10.3.0.0/16", "198.18.0.0/24"]);
+    expect(prefixes(net.rib.get("r1")!.filter((r) => r.source === "bgp"))).toEqual(["10.3.0.0/24", "198.18.0.0/24"]);
+  });
+
   test("a lost cache's ROAs stay until they expire", () => {
     const lab = world();
     lab.cfg("r1").rpki![0]!.remote = ip("192.0.2.99");

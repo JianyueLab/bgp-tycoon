@@ -34,7 +34,9 @@ export interface NetMemory {
 
 /**
  * Routing in phases: interfaces, OSPF, BGP, then RPKI. RPKI caches are reached over the full FIBs, so BGP first runs
- * with the ROAs routers still hold from earlier syncs, and runs again with the caches' ROAs. The cache stays up even
+ * with the ROAs routers still hold from earlier syncs, and runs again with the caches' ROAs. A cache not reached yet
+ * is retried, as BIRD's retry timer does, after each routing pass that brought new ROAs: one reachable only over a
+ * route that validation accepts once another cache's ROAs arrive still comes up. An established cache stays up even
  * if validation then withdraws the route to it, as the router keeps the ROAs until they expire.
  */
 export function computeNet(topology: Topology, configs: Configs, memory: NetMemory = {}): NetState {
@@ -60,10 +62,18 @@ export function computeNet(topology: Topology, configs: Configs, memory: NetMemo
   const carried = memory.rpkiCarry?.length ? computeRpki(l2, new Map(), memory.rpkiCarry).dbs : undefined;
   let bgp = computeBgp(l2, igpFibs, igpRoutes, carried);
   let { rib, fib } = tables(bgp);
-  const rpki = computeRpki(l2, fib, memory.rpkiCarry);
+  let rpki = computeRpki(l2, fib, memory.rpkiCarry);
   if (carried || [...rpki.dbs.values()].some((db) => [...db.values()].some((t) => t.roas.length > 0))) {
-    bgp = computeBgp(l2, igpFibs, igpRoutes, rpki.dbs);
-    ({ rib, fib } = tables(bgp));
+    // Each pass that connects another cache brings its ROAs; there are only so many caches, so this ends.
+    for (;;) {
+      bgp = computeBgp(l2, igpFibs, igpRoutes, rpki.dbs);
+      ({ rib, fib } = tables(bgp));
+      const up = new Map(rpki.sessions.filter((s) => s.server !== null).map((s) => [`${s.dev}\0${s.name}`, s.server!]));
+      const next = computeRpki(l2, fib, memory.rpkiCarry, up);
+      const more = next.sessions.filter((s) => s.server !== null).length > up.size;
+      rpki = next;
+      if (!more) break;
+    }
   }
   return { l2, ifaceState: l2.ifaces, ospfNeighbors: ospf.neighbors, sessions: bgp.sessions, rib, fib, oscillating: bgp.oscillating, rpki: rpki.sessions, roa: rpki.dbs, filtered: bgp.filtered };
 }

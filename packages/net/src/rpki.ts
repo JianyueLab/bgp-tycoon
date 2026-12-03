@@ -99,8 +99,9 @@ function compareRoa(a: Roa, b: Roa): number {
 /**
  * RPKI-to-router sessions over the given FIBs (the full ones: a cache usually sits behind BGP routes), and the ROA
  * tables they fill. The connection leaves from the egress interface's address; the cache must route the reply back.
+ * `up`: sessions (`dev\0name`) established on an earlier routing pass, by validator device; they stay connected.
  */
-export function computeRpki(l2: L2, fibs: ReadonlyMap<string, Fib>, carry?: readonly RpkiCarry[]): RpkiResult {
+export function computeRpki(l2: L2, fibs: ReadonlyMap<string, Fib>, carry?: readonly RpkiCarry[], up?: ReadonlyMap<string, string>): RpkiResult {
   const sessions: RpkiSessionState[] = [];
   const dbs = new Map<string, RoaDb>();
   const sourceOf = (dev: string, egress: string | null, af: 4 | 6): IpAddr | null => {
@@ -127,7 +128,8 @@ export function computeRpki(l2: L2, fibs: ReadonlyMap<string, Fib>, carry?: read
     const tables = new Map<string, { af: 4 | 6; roas: Map<string, { roa: Roa; caches: string[] }> }>();
     for (const t of cfg.roaTables ?? []) if (!tables.has(t.name)) tables.set(t.name, { af: t.af, roas: new Map() });
     for (const c of cfg.rpki ?? []) {
-      const { info, server } = connect(dev, c);
+      const was = up?.get(`${dev}\0${c.name}`);
+      const { info, server } = was !== undefined && l2.configs[was]?.rtrServer ? { info: "established" as const, server: was } : connect(dev, c);
       const srv = server === null ? null : l2.configs[server]!.rtrServer!;
       // A lost cache's ROAs from its last update stay until they expire.
       const kept = srv ? null : (carry?.find((k) => k.dev === dev && k.name === c.name && k.remote === c.remote && k.port === c.port && k.age < (c.expire ?? RPKI_EXPIRE)) ?? null);
