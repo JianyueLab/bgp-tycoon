@@ -26,6 +26,8 @@ topics: browser, portal
 
 每個 transit 供應商的網站都會顯示你的埠狀態、你與它的合約、它開給你的帳單及明細和 95th 百分位，以及它的價目表。新埠和 commit 變更要透過供應商的客戶經理處理，而不是入口網站。請參閱[帳單](billing.md)。
 
+在 **DDoS 防護** 下，可以為你或線上客戶位址空間內的前綴訂購流量清洗：輸入前綴，點選 **訂購清洗**。訂單立即收費，持續 7 天。請參閱[黑洞與 DDoS](blackholing.md#scrubbing)。
+
 ## IX 入口網站 {#ix-portal}
 
 交換中心的會員及其 AS 號碼、peering 政策和 peering LAN 位址；它的 route server；埠價格；以及 peering 請求。在你還沒有埠之前就能瀏覽。請參閱[網際網路交換中心](ix.md)。

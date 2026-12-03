@@ -153,11 +153,15 @@ function importsOnlyTheirs(s: GameState, m: IxMemberName): boolean {
   return families.length > 0 && families.every((f) => runPolicy(f.import, offered(theirs[f.af], [m.asn])) && !runPolicy(f.import, offered(foreign[f.af], [m.asn, u.asn])));
 }
 
-/** The first eBGP neighbour other than the member that a player router sends the member's prefixes to, by AS. */
+/**
+ * The first upstream, route server or other IX member that a player router sends the member's prefixes to, by AS.
+ * Customers getting them is transit as usual.
+ */
 function leakedTo(s: GameState, net: NetState, m: IxMemberName): number | null {
   const mine = players(s);
   const theirs = new Set([m.prefix4, m.prefix6]);
-  const x = net.sessions.find((y) => mine.has(y.dev) && y.ebgp && y.peerAs !== m.asn && y.families.some((f) => f.exported.some((p) => theirs.has(formatPrefix(p)))));
+  const peers = new Set(s.world.ai.filter((d) => (d.role === "upstream" || d.role === "routeserver" || d.role === "member") && d.id !== memberId(s.names, m)).map((d) => d.id));
+  const x = net.sessions.find((y) => mine.has(y.dev) && y.peerDev !== null && peers.has(y.peerDev) && y.families.some((f) => f.exported.some((p) => theirs.has(formatPrefix(p)))));
   return x ? x.peerAs : null;
 }
 
