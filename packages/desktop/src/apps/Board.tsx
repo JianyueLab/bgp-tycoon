@@ -51,7 +51,7 @@ function Meetings({ meetings }: { meetings: BoardMeeting[] }) {
 }
 
 function requestState(t: Translator, r: CapexRequest, today: number): string {
-  const used = r.used !== null ? "yes" : r.expires !== null && today > r.expires ? "expired" : "no";
+  const used = r.used === "deal" ? "deal" : r.used !== null ? "yes" : r.expires !== null && today > r.expires ? "expired" : "no";
   return t("boardApp.state", { state: r.state, day: r.answerDay, used, order: r.used ?? "", expires: r.expires ?? 0 });
 }
 

@@ -18,7 +18,7 @@ const MEETING: BoardMeeting = {
 const VIEW: BoardView = { mood: "concerned", capexLimit: 15_000, warning: true, nextMeeting: { day: 675, final: false }, meetings: [MEETING], requests: [], ending: null, freePlay: false, stats: STATS };
 
 test("status, meetings with ratings, the record; the capex form shows the board's refusal, then the request sent", async () => {
-  const request: CapexRequest = { id: "BR-1", day: 400, amount: 20_000, reason: "routers", answerDay: 403, state: "pending", denied: null, expires: null, used: null };
+  const request: CapexRequest = { id: "BR-1", day: 400, purpose: "order", amount: 20_000, reason: "routers", answerDay: 403, state: "pending", denied: null, expires: null, used: null };
   const sent: [number, string][] = [];
   const client = {
     boardView: async () => VIEW,

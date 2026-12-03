@@ -3,7 +3,7 @@ import { useT, type Translator } from "../i18n.tsx";
 import type { Client, DealView, FindingKind, Round } from "../rpc.ts";
 import { errorText, useLoad } from "./useLoad.ts";
 
-export type DealClient = Pick<Client, "dealView" | "submitReport" | "makeOffer">;
+export type DealClient = Pick<Client, "dealView" | "submitReport" | "makeOffer" | "requestCapex">;
 
 type Status = { text: (t: Translator) => string; error: boolean } | null;
 
@@ -133,6 +133,15 @@ function OfferForm({ v, client, onDone }: { v: DealView; client: DealClient; onD
       setStatus({ text: (tr) => errorText(tr, err), error: true });
     }
   };
+  // The board approves the price as a capex request for the acquisition; it answers by mail.
+  const ask = async () => {
+    try {
+      const r = await client.requestCapex(price, t("deal.capex.reason", { name: v.name }), "deal");
+      setStatus({ text: (tr) => tr("deal.capex.sent", { id: r.id, day: r.answerDay }), error: false });
+    } catch (err) {
+      setStatus({ text: (tr) => errorText(tr, err), error: true });
+    }
+  };
   return (
     <form
       className="site-form"
@@ -153,10 +162,16 @@ function OfferForm({ v, client, onDone }: { v: DealView; client: DealClient; onD
       </p>
       <p className="wide muted">{t("deal.loanTerms", { share: Math.round(v.loan.share * 100), rate: Math.round(v.loan.rate * 1000) / 10, months: v.loan.months, cash: v.cash })}</p>
       <p className="wide muted">{t("deal.roundsLeft", { n: v.maxRounds - v.rounds.length })}</p>
+      {v.capexLimit !== null && <p className="wide muted">{t("deal.capex.limit", { limit: v.capexLimit, approved: v.approved === null ? "none" : "some", amount: v.approved ?? 0 })}</p>}
       <button type="submit">{t("deal.send")}</button>
       <button type="button" onClick={() => void send(v.ask)}>
         {t("deal.acceptAsk", { ask: v.ask })}
       </button>
+      {v.capexLimit !== null && price > v.capexLimit && (v.approved === null || price > v.approved) && (
+        <button type="button" onClick={() => void ask()}>
+          {t("deal.capex.ask", { price })}
+        </button>
+      )}
       <StatusLine status={status} />
     </form>
   );

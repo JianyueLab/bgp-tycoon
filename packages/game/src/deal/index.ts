@@ -6,6 +6,7 @@
  * from that day), and the hooks registered with `onClose` run.
  */
 import { TextError, tx, type MessageKey, type Text } from "@bgp-tycoon/i18n";
+import { approveCapex, capexLimit } from "../board/index.ts";
 import { streamRand } from "../calendar.ts";
 import { byCast, byTeam, domainFor } from "../cast.ts";
 import { signContract, startBilling } from "../finance/contracts.ts";
@@ -166,7 +167,8 @@ function answerOf(d: DealState, price: number, n: number): { answer: Round["answ
 /**
  * Sends an offer of `price` dollars, paid with `financing` (cash plus a bank loan of at most `LOAN_SHARE` of the
  * price). The seller answers at once by mail; an accepted offer closes the deal. Throws when the seller is not taking
- * offers or the offer cannot be paid.
+ * offers or the offer cannot be paid, or when the price is above the board's capex limit without an approved capex
+ * request for the acquisition.
  */
 export function makeOffer(s: GameState, price: number, financing: Financing): Round {
   const d = dealOf(s);
@@ -174,6 +176,7 @@ export function makeOffer(s: GameState, price: number, financing: Financing): Ro
   if (d.phase !== "negotiating") throw new TextError(tx(d.phase === "diligence" ? "error.deal.noReport" : "error.deal.closed"));
   const problem = offerProblem(s, price, financing);
   if (problem) throw new TextError(problem);
+  const approval = approveCapex(s, price, "deal");
   const n = d.rounds.length + 1;
   const { answer, counter } = answerOf(d, price, n);
   const round: Round = { day: s.day, offer: price, financing: { cash: financing.cash, loan: financing.loan }, answer, counter };
@@ -189,6 +192,7 @@ export function makeOffer(s: GameState, price: number, financing: Financing): Ro
     send(s, { thread: "deal", subject: tx("mail.deal.walk.subject", { name }), ...seller(s, d, tx("mail.deal.walk.body", { name, offer: price, day: d.reopenDay, last: n >= MAX_ROUNDS ? "yes" : "no" })) });
   } else {
     send(s, { thread: "deal", subject: tx("mail.deal.accept.subject", { name }), ...seller(s, d, tx("mail.deal.accept.body", { name, price })) });
+    if (approval) approval.used = "deal";
     closeDeal(s, d, price, financing);
   }
   return structuredClone(round);
@@ -272,6 +276,10 @@ export interface DealView {
   loan: { rate: number; share: number; months: number };
   /** Cash today, for the financing split. */
   cash: number;
+  /** The board's capex limit: a higher price needs an approved capex request for the acquisition; null: none. */
+  capexLimit: number | null;
+  /** The largest price an approved, unused capex request for the acquisition covers, or null. */
+  approved: number | null;
 }
 
 export function dealView(s: GameState): DealView | null {
@@ -299,6 +307,8 @@ export function dealView(s: GameState): DealView | null {
     closedDay: d.closedDay,
     loan: { rate: LOAN_RATE, share: LOAN_SHARE, months: LOAN_MONTHS },
     cash: s.cash,
+    capexLimit: capexLimit(s),
+    approved: s.board.requests.filter((r) => r.purpose === "deal" && r.state === "approved" && r.used === null && r.expires !== null && s.day <= r.expires).reduce<number | null>((m, r) => Math.max(m ?? 0, r.amount), null),
   });
 }
 

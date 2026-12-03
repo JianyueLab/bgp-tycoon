@@ -39,7 +39,7 @@ The board reviewed:
 
 {paragraphs, lines}`,
   "mail.board.capex.subject": "Capex request {id}: {state, select, approved {approved} other {declined}}",
-  "mail.board.capex.approved": "The board approves capex request {id} ({reason}): one equipment order of up to {amount, money}, placed by day {day}.",
+  "mail.board.capex.approved": "The board approves capex request {id} ({reason}): {purpose, select, deal {the acquisition at a price of up to {amount, money}, agreed by day {day}} other {one equipment order of up to {amount, money}, placed by day {day}}}.",
   "mail.board.capex.denied": "The board declines capex request {id} ({reason}) for {amount, money}. {why, select, mood {After its last meeting the board approves no purchases above the capex limit of {limit, money}.} other {The company has {cash, money} in cash and cannot pay for it.}}",
 
   "error.board.capex": "the order total of {total, money} is above the board's capex limit of {limit, money}: it needs an approved capex request (Board app)",
@@ -87,7 +87,7 @@ The board reviewed:
   "boardApp.col.amount": "Amount",
   "boardApp.col.reason": "What for",
   "boardApp.col.state": "State",
-  "boardApp.state": "{state, select, pending {waiting; answer on day {day}} approved {approved{used, select, yes {, used by order {order}} expired {, expired} other {, usable until day {expires}}}} other {declined}}",
+  "boardApp.state": "{state, select, pending {waiting; answer on day {day}} approved {approved{used, select, deal {, used for the acquisition} yes {, used by order {order}} expired {, expired} other {, usable until day {expires}}}} other {declined}}",
   "boardApp.record": "Your record",
 
   "ending.titlebar": "NetOS",

@@ -41,7 +41,7 @@ export const board: { readonly [K in keyof typeof en]: string } = {
 
 {paragraphs, lines}`,
   "mail.board.capex.subject": "资本支出申请 {id}：{state, select, approved {已批准} other {已拒绝}}",
-  "mail.board.capex.approved": "董事会批准资本支出（capex）申请 {id}（{reason}）：一笔不超过 {amount, money} 的设备订单，需在第 {day} 天前下单。",
+  "mail.board.capex.approved": "董事会批准资本支出（capex）申请 {id}（{reason}）：{purpose, select, deal {一笔价格不超过 {amount, money} 的收购，需在第 {day} 天前达成。} other {一笔不超过 {amount, money} 的设备订单，需在第 {day} 天前下单。}}",
   "mail.board.capex.denied": "董事会拒绝资本支出（capex）申请 {id}（{reason}），金额 {amount, money}。{why, select, mood {上次会议之后，董事会不批准任何超过资本支出上限 {limit, money} 的采购。} other {公司现金只有 {cash, money}，付不起这笔钱。}}",
 
   "error.board.capex": "订单总额 {total, money} 超过董事会的资本支出上限 {limit, money}：需要一份已批准的资本支出申请（“董事会”应用）",
@@ -89,7 +89,7 @@ export const board: { readonly [K in keyof typeof en]: string } = {
   "boardApp.col.amount": "金额",
   "boardApp.col.reason": "用途",
   "boardApp.col.state": "状态",
-  "boardApp.state": "{state, select, pending {等待中；第 {day} 天答复} approved {已批准{used, select, yes {，已用于订单 {order}} expired {，已过期} other {，第 {expires} 天前有效}}} other {已拒绝}}",
+  "boardApp.state": "{state, select, pending {等待中；第 {day} 天答复} approved {已批准{used, select, deal {，已用于收购} yes {，已用于订单 {order}} expired {，已过期} other {，第 {expires} 天前有效}}} other {已拒绝}}",
   "boardApp.record": "你的成绩",
 
   "ending.titlebar": "NetOS",

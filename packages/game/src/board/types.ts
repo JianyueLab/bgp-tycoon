@@ -87,12 +87,17 @@ export interface Ending {
 
 export type CapexRequestState = "pending" | "approved" | "denied";
 
+/** What a capex request is for: an equipment order, or the chapter 7 acquisition (its price, cash and loan together). */
+export const CAPEX_PURPOSES = ["order", "deal"] as const;
+export type CapexPurpose = (typeof CAPEX_PURPOSES)[number];
+
 /** A request for board approval of a purchase above the capex limit. */
 export interface CapexRequest {
   /** `BR-<n>`. */
   id: string;
   day: number;
-  /** Dollars: the largest order it approves. */
+  purpose: CapexPurpose;
+  /** Dollars: the largest order (or acquisition price) it approves. */
   amount: number;
   reason: string;
   /** The day the board answers. */
@@ -102,7 +107,7 @@ export interface CapexRequest {
   denied: "mood" | "cash" | null;
   /** Approved: the last day an order can use it. */
   expires: number | null;
-  /** The order that used the approval. */
+  /** The order that used the approval, or `deal` for the acquisition. */
   used: string | null;
 }
 

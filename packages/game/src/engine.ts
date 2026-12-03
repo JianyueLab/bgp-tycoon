@@ -34,7 +34,7 @@ import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView
 import { ch5Morning, ch5Trace, emptyCh5, reviewView, submitReview, type ReviewInput, type ReviewResult, type ReviewView } from "./ch5/index.ts";
 import { acqFlows, acqShellDevices, acqSynthetic, dataRoomView, returnAsn, rirAsns, type AsnView, type DataRoomView } from "./acq/index.ts";
 import { dealMorning, dealView, makeOffer, repayLoan, submitReport, type DealView, type Financing, type Loan, type ReportInput, type ReportResult, type Round } from "./deal/index.ts";
-import { boardHalted, boardMorning, boardView, continueFreePlay, emptyBoard, pendingEnding, requestCapex, type BoardView, type CapexRequest, type Ending } from "./board/index.ts";
+import { boardHalted, boardMorning, boardView, continueFreePlay, emptyBoard, pendingEnding, requestCapex, type BoardView, type CapexPurpose, type CapexRequest, type Ending } from "./board/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -204,7 +204,7 @@ export interface GameEngine extends RegistryFinanceApi {
   /** M7 Task 4: the board's mood, capex limit, meetings, capex requests, the ending and the player's record. */
   boardView(): BoardView;
   /** Asks the board to approve a purchase above the capex limit; it answers by mail. Throws when not needed or not allowed. */
-  requestCapex(amount: number, reason: string): CapexRequest;
+  requestCapex(amount: number, reason: string, purpose?: CapexPurpose): CapexRequest;
   /** Closes the ending screen and goes on in free play; throws before an ending. */
   continueFreePlay(): GameView;
 }
@@ -662,7 +662,7 @@ export function createGame(): GameEngine {
     },
     repayLoan: (id, amount) => structuredClone(repayLoan(current(), id, amount)),
     boardView: () => boardView(current()),
-    requestCapex: (amount, reason) => requestCapex(current(), amount, reason),
+    requestCapex: (amount, reason, purpose) => requestCapex(current(), amount, reason, purpose),
     continueFreePlay() {
       continueFreePlay(current());
       return view();

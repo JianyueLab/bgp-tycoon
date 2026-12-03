@@ -75,6 +75,9 @@ function setup(mail: MailView[], b: BusinessView, contracts: Contract[] = [contr
     makeOffer: async () => {
       throw new Error("no deal");
     },
+    requestCapex: async () => {
+      throw new Error("no deal");
+    },
   };
   const r = render(<Mail mail={mail} onRead={() => {}} client={client} onOpenTicket={(id) => opened.push(id)} />);
   /** Re-renders with a fresh mail list, as a view push does. */

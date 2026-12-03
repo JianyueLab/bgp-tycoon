@@ -15,7 +15,7 @@ import type {
   ReviewInput, ReviewOption, ReviewResult, ReviewView,
   AsnView, DataRoomView,
   DealView, Financing, FindingKind, FindingOption, Loan, ReportInput, ReportResult, Round,
-  BoardMeeting, BoardView, CapexRequest, Ending, EndingKind, EndingStats, MetricId, Mood, Rating,
+  BoardMeeting, BoardView, CapexPurpose, CapexRequest, Ending, EndingKind, EndingStats, MetricId, Mood, Rating,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -33,7 +33,7 @@ export type {
   ReviewInput, ReviewOption, ReviewResult, ReviewView,
   AsnView, DataRoomView,
   DealView, Financing, FindingKind, FindingOption, Loan, ReportInput, ReportResult, Round,
-  BoardMeeting, BoardView, CapexRequest, Ending, EndingKind, EndingStats, MetricId, Mood, Rating,
+  BoardMeeting, BoardView, CapexPurpose, CapexRequest, Ending, EndingKind, EndingStats, MetricId, Mood, Rating,
 };
 
 export interface DeviceView {
@@ -247,7 +247,7 @@ export interface GameApi {
   /** Board app: mood, capex limit, meetings, capex requests, the ending and the player's record. */
   boardView(): BoardView;
   /** Asks the board to approve a purchase above the capex limit; it answers by mail. Throws when not needed or not allowed. */
-  requestCapex(amount: number, reason: string): CapexRequest;
+  requestCapex(amount: number, reason: string, purpose?: CapexPurpose): CapexRequest;
   /** Closes the ending screen and goes on in free play. */
   continueFreePlay(): View;
 }

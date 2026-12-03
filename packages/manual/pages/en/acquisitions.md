@@ -64,6 +64,8 @@ The bank lends up to 70% of the price at 9% a year. Interest is charged on the f
 
 The cash part must be in the bank on the day you offer. The price and the loan are capital: they are not revenue or costs in the profit and loss. The interest is a cost, and the forecast counts it.
 
+After the first [board](board.md) meeting, the price is capex like any other purchase. If it is above the board's capex limit, the offer form says so and offers **Ask the board to approve** the price: that files a capex request for the acquisition, answered by mail in three working days. An approval covers any price up to its amount for 28 days; it is used by the offer the seller accepts. For an acquisition the board only checks that the company can pay the cash part, since the bank may lend the rest. Approvals for equipment orders do not count for the acquisition, nor the other way round.
+
 ## Closing {#closing}
 
 An accepted offer closes the same day. The loan is drawn and the price paid. Every customer contract of the company becomes yours, with the months it has left, and is billed from that day like any other (see [Billing and bankruptcy](billing.md)); its supplier contracts, such as its transit, move to you as well. They are in Finance under **Contracts**. What happens to their network next is the rest of the chapter.

@@ -36,4 +36,4 @@ export type { AsnView, DataRoomView } from "./acq/index.ts";
 export { FINDING_KINDS, LOAN_MONTHS, LOAN_RATE, LOAN_SHARE, MAX_ROUNDS, onClose, startDeal, valuation, VALUATION_MONTHS } from "./deal/index.ts";
 export type { CloseHook, DealPhase, DealState, DealView, Financing, FindingKind, FindingOption, Loan, ReportInput, ReportResult, Round, Target, TargetCustomer, TargetFlaw, TargetSupplier, Valuation } from "./deal/index.ts";
 export { BOARD_TARGETS, CAPEX_LIMITS, finalBoardReview, METRICS } from "./board/index.ts";
-export type { BoardMeeting, BoardReview, BoardView, CapexRequest, CapexRequestState, Ending, EndingKind, EndingStats, MetricId, Mood, Rating } from "./board/index.ts";
+export type { BoardMeeting, BoardReview, BoardView, CapexPurpose, CapexRequest, CapexRequestState, Ending, EndingKind, EndingStats, MetricId, Mood, Rating } from "./board/index.ts";

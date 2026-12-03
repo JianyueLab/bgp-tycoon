@@ -5,6 +5,7 @@ import { decodeState, encodeState } from "../codec.ts";
 import { createGame, newState } from "../engine.ts";
 import { forecast, profitAndLoss } from "../finance/index.ts";
 import type { GameState } from "../state.ts";
+import { boardMorning, CAPEX_LIMITS, requestCapex, type BoardMeeting } from "../board/index.ts";
 import {
   ASK_PREMIUM,
   dealMorning,
@@ -318,6 +319,33 @@ describe("loans", () => {
     const after = forecast(s).map((m) => m.costs);
     const month = Math.round((100_000 * 0.09 * MONTH_DAYS) / YEAR_DAYS);
     expect(after.map((c, i) => c - before[i]!)).toEqual([month, month, month]);
+  });
+});
+
+describe("the board's capex limit", () => {
+  test("a price above the limit needs an approved capex request for the acquisition, used once at closing", () => {
+    const s = reported();
+    s.board.meetings.push({ mood: "concerned" } as BoardMeeting);
+    const ask = s.deal!.ask;
+    expect(dealView(s)!.capexLimit).toBe(CAPEX_LIMITS.concerned);
+    expect(() => makeOffer(s, ask, { cash: ask, loan: 0 })).toThrow(`an offer of $${ask.toLocaleString("en-US")} is above the board's capex limit of $15,000: ask the board to approve the price first`);
+    expect(s.deal!.rounds).toEqual([]);
+    // An approval for an equipment order does not cover the acquisition.
+    const order = requestCapex(s, ask, "routers");
+    s.day = order.answerDay;
+    boardMorning(s);
+    expect(() => makeOffer(s, ask, { cash: ask, loan: 0 })).toThrow("capex limit");
+    // The bank's share of the price is not cash the company must hold.
+    s.cash = ask - Math.floor(ask * LOAN_SHARE);
+    const r = requestCapex(s, ask, "Acquisition of Kestrel Online", "deal");
+    s.day = r.answerDay;
+    boardMorning(s);
+    expect(s.board.requests.find((x) => x.id === r.id)!.state).toBe("approved");
+    expect(dealView(s)!.approved).toBe(ask);
+    const loan = Math.floor(ask * LOAN_SHARE);
+    expect(makeOffer(s, ask, { cash: ask - loan, loan }).answer).toBe("accept");
+    expect(s.board.requests.find((x) => x.id === r.id)!.used).toBe("deal");
+    expect(s.board.requests.find((x) => x.id === order.id)!.used).toBeNull();
   });
 });
 

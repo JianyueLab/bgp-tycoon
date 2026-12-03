@@ -9,7 +9,7 @@ import { DealForm } from "./DealForm.tsx";
 
 export type ActionClient = Pick<
   Client,
-  "quote" | "acceptCounter" | "sendLoa" | "renew" | "raiseSupplierTicket" | "supplierParties" | "ticketsView" | "supplierTickets" | "sideStories" | "declineSideStory" | "chooseSideStory" | "reviewView" | "submitReview" | "dealView" | "submitReport" | "makeOffer"
+  "quote" | "acceptCounter" | "sendLoa" | "renew" | "raiseSupplierTicket" | "supplierParties" | "ticketsView" | "supplierTickets" | "sideStories" | "declineSideStory" | "chooseSideStory" | "reviewView" | "submitReview" | "dealView" | "submitReport" | "makeOffer" | "requestCapex"
 >;
 
 /**

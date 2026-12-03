@@ -41,7 +41,7 @@ export const board: { readonly [K in keyof typeof en]: string } = {
 
 {paragraphs, lines}`,
   "mail.board.capex.subject": "設備投資の申請 {id}：{state, select, approved {承認} other {却下}}",
-  "mail.board.capex.approved": "取締役会は設備投資（capex）の申請 {id}（{reason}）を承認します。{day} 日目までに発注する、{amount, money} 以下の機器の注文 1 件が対象です。",
+  "mail.board.capex.approved": "取締役会は設備投資（capex）の申請 {id}（{reason}）を承認します。{purpose, select, deal {{day} 日目までに合意する、{amount, money} 以下の価格での買収が対象です。} other {{day} 日目までに発注する、{amount, money} 以下の機器の注文 1 件が対象です。}}",
   "mail.board.capex.denied": "取締役会は設備投資（capex）の申請 {id}（{reason}、{amount, money}）を却下します。{why, select, mood {前回の会議以降、取締役会は設備投資の上限 {limit, money} を超える購入を承認しません。} other {会社の現金は {cash, money} しかなく、支払えません。}}",
 
   "error.board.capex": "注文の合計 {total, money} が取締役会の設備投資の上限 {limit, money} を超えています。承認済みの設備投資の申請が必要です（「取締役会」アプリ）",
@@ -89,7 +89,7 @@ export const board: { readonly [K in keyof typeof en]: string } = {
   "boardApp.col.amount": "金額",
   "boardApp.col.reason": "目的",
   "boardApp.col.state": "状態",
-  "boardApp.state": "{state, select, pending {回答待ち（{day} 日目に回答）} approved {承認{used, select, yes {、注文 {order} で使用済み} expired {、期限切れ} other {、{expires} 日目まで有効}}} other {却下}}",
+  "boardApp.state": "{state, select, pending {回答待ち（{day} 日目に回答）} approved {承認{used, select, deal {、買収で使用済み} yes {、注文 {order} で使用済み} expired {、期限切れ} other {、{expires} 日目まで有効}}} other {却下}}",
   "boardApp.record": "あなたの記録",
 
   "ending.titlebar": "NetOS",

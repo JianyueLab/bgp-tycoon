@@ -8,10 +8,11 @@ import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { addWorkingDays } from "../calendar.ts";
 import { byCast, byTeam, orgOf } from "../cast.ts";
 import { send } from "../mail.ts";
+import { LOAN_SHARE } from "../deal/loan.ts";
 import { QUARTER_DAYS } from "../okr/index.ts";
 import type { GameState } from "../state.ts";
 import { boardMarks, boardReview, boardStats, endingOf } from "./review.ts";
-import { ENDINGS, METRICS, MOODS, RATINGS, type BoardMeeting, type BoardReview, type BoardState, type CapexRequest, type Ending, type EndingStats, type Mood } from "./types.ts";
+import { CAPEX_PURPOSES, ENDINGS, METRICS, MOODS, RATINGS, type BoardMeeting, type BoardReview, type BoardState, type CapexPurpose, type CapexRequest, type Ending, type EndingStats, type Mood } from "./types.ts";
 
 export * from "./types.ts";
 export { BOARD_TARGETS, boardReview, boardStats, endingOf, uptimePct } from "./review.ts";
@@ -97,12 +98,14 @@ function hold(s: GameState, final: boolean): void {
 function answer(s: GameState, r: CapexRequest): void {
   const limit = capexLimit(s);
   const mood = s.board.meetings.at(-1)?.mood;
-  r.denied = mood === "hostile" ? "mood" : r.amount > s.cash ? "cash" : null;
+  // The acquisition may borrow up to the bank's share of its price; an equipment order is paid in cash.
+  const cashNeeded = r.purpose === "deal" ? r.amount - Math.floor(r.amount * LOAN_SHARE) : r.amount;
+  r.denied = mood === "hostile" ? "mood" : cashNeeded > s.cash ? "cash" : null;
   r.state = r.denied ? "denied" : "approved";
   if (r.state === "approved") r.expires = s.day + APPROVAL_DAYS;
   const body =
     r.denied === null
-      ? tx("mail.board.capex.approved", { id: r.id, reason: r.reason, amount: r.amount, day: r.expires! })
+      ? tx("mail.board.capex.approved", { id: r.id, purpose: r.purpose, reason: r.reason, amount: r.amount, day: r.expires! })
       : tx("mail.board.capex.denied", { id: r.id, reason: r.reason, amount: r.amount, why: r.denied, limit: limit ?? 0, cash: s.cash });
   send(s, { thread: `capex-${r.id}`, subject: tx("mail.board.capex.subject", { id: r.id, state: r.state }), ...byTeam(orgOf(s, "company"), "board", body) });
 }
@@ -136,8 +139,11 @@ export function finalBoardReview(s: GameState): number {
   return b.finalDay;
 }
 
-/** Asks the board to approve a purchase above the capex limit; it answers by mail in `REQUEST_DAYS` working days. */
-export function requestCapex(s: GameState, amount: number, reason: string): CapexRequest {
+/**
+ * Asks the board to approve a purchase above the capex limit (an equipment order, or the acquisition's price); it
+ * answers by mail in `REQUEST_DAYS` working days.
+ */
+export function requestCapex(s: GameState, amount: number, reason: string, purpose: CapexPurpose = "order"): CapexRequest {
   const b = s.board;
   const limit = capexLimit(s);
   const text = reason.trim().replace(/\s+/g, " ");
@@ -147,20 +153,21 @@ export function requestCapex(s: GameState, amount: number, reason: string): Cape
   if (text === "" || text.length > REASON_MAX) throw new TextError(tx("error.board.reason", { max: REASON_MAX }));
   const pending = b.requests.find((r) => r.state === "pending");
   if (pending) throw new TextError(tx("error.board.pending", { id: pending.id }));
-  const r: CapexRequest = { id: `BR-${b.next++}`, day: s.day, amount, reason: text, answerDay: addWorkingDays(s.day, REQUEST_DAYS), state: "pending", denied: null, expires: null, used: null };
+  const r: CapexRequest = { id: `BR-${b.next++}`, day: s.day, purpose, amount, reason: text, answerDay: addWorkingDays(s.day, REQUEST_DAYS), state: "pending", denied: null, expires: null, used: null };
   b.requests.push(r);
   return { ...r };
 }
 
 /**
- * An equipment order of `total` dollars: allowed within the capex limit; above it, it takes the smallest approved,
- * unused and unexpired request that covers it (the caller marks it used), or throws.
+ * An equipment order (or the acquisition, `purpose` `deal`) of `total` dollars: allowed within the capex limit; above
+ * it, it takes the smallest approved, unused and unexpired request for that purpose that covers it (the caller marks
+ * it used), or throws.
  */
-export function approveCapex(s: GameState, total: number): CapexRequest | null {
+export function approveCapex(s: GameState, total: number, purpose: CapexPurpose = "order"): CapexRequest | null {
   const limit = capexLimit(s);
   if (limit === null || total <= limit) return null;
-  const fit = s.board.requests.filter((r) => r.state === "approved" && r.used === null && r.expires !== null && s.day <= r.expires && r.amount >= total).sort((a, b) => a.amount - b.amount)[0];
-  if (!fit) throw new TextError(tx("error.board.capex", { total, limit }));
+  const fit = s.board.requests.filter((r) => r.purpose === purpose && r.state === "approved" && r.used === null && r.expires !== null && s.day <= r.expires && r.amount >= total).sort((a, b) => a.amount - b.amount)[0];
+  if (!fit) throw new TextError(tx(purpose === "deal" ? "error.deal.capex" : "error.board.capex", { total, limit }));
   return fit;
 }
 
@@ -230,7 +237,7 @@ function statsOk(v: unknown): boolean {
 }
 
 function requestOk(r: unknown, next: number): boolean {
-  if (!isObj(r) || typeof r.id !== "string" || !/^BR-\d+$/.test(r.id) || Number(r.id.slice(3)) >= next || typeof r.reason !== "string") return false;
+  if (!isObj(r) || typeof r.id !== "string" || !/^BR-\d+$/.test(r.id) || Number(r.id.slice(3)) >= next || typeof r.reason !== "string" || !CAPEX_PURPOSES.includes(r.purpose as CapexPurpose)) return false;
   if (![r.day, r.amount, r.answerDay].every(isInt) || !["pending", "approved", "denied"].includes(r.state as string)) return false;
   return (r.denied === null || r.denied === "mood" || r.denied === "cash") && (r.expires === null || isInt(r.expires)) && (r.used === null || typeof r.used === "string");
 }

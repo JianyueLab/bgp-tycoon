@@ -41,7 +41,7 @@ export const board: { readonly [K in keyof typeof en]: string } = {
 
 {paragraphs, lines}`,
   "mail.board.capex.subject": "資本支出申請 {id}：{state, select, approved {已核准} other {已駁回}}",
-  "mail.board.capex.approved": "董事會核准資本支出（capex）申請 {id}（{reason}）：一筆不超過 {amount, money} 的設備訂單，須在第 {day} 天前下單。",
+  "mail.board.capex.approved": "董事會核准資本支出（capex）申請 {id}（{reason}）：{purpose, select, deal {一筆價格不超過 {amount, money} 的收購，須在第 {day} 天前談定。} other {一筆不超過 {amount, money} 的設備訂單，須在第 {day} 天前下單。}}",
   "mail.board.capex.denied": "董事會駁回資本支出（capex）申請 {id}（{reason}），金額 {amount, money}。{why, select, mood {上次會議之後，董事會不核准任何超過資本支出上限 {limit, money} 的採購。} other {公司現金只有 {cash, money}，付不起這筆錢。}}",
 
   "error.board.capex": "訂單總額 {total, money} 超過董事會的資本支出上限 {limit, money}：需要一份已核准的資本支出申請（「董事會」應用程式）",
@@ -89,7 +89,7 @@ export const board: { readonly [K in keyof typeof en]: string } = {
   "boardApp.col.amount": "金額",
   "boardApp.col.reason": "用途",
   "boardApp.col.state": "狀態",
-  "boardApp.state": "{state, select, pending {等待中；第 {day} 天回覆} approved {已核准{used, select, yes {，已用於訂單 {order}} expired {，已過期} other {，第 {expires} 天前有效}}} other {已駁回}}",
+  "boardApp.state": "{state, select, pending {等待中；第 {day} 天回覆} approved {已核准{used, select, deal {，已用於收購} yes {，已用於訂單 {order}} expired {，已過期} other {，第 {expires} 天前有效}}} other {已駁回}}",
   "boardApp.record": "你的成績",
 
   "ending.titlebar": "NetOS",
