@@ -1,5 +1,6 @@
 {
   "name": "bgp-tycoon",
+  "version": "27.1.0",
   "private": true,
   "license": "MIT",
   "workspaces": ["packages/*"],

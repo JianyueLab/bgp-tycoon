@@ -1,0 +1,60 @@
+# Applied by .github/workflows/deploy.yml with __IMAGE__ replaced by ghcr.io/jianyuelab/bgp-tycoon:<tag>.
+# Static site: no volume, no runtime Secret. The v1/v2 PVC `data` is left in the namespace on purpose.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: bgp-tycoon
+  labels: { app: bgp-tycoon }
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  # Kept >= the `rollout status --timeout` in .github/workflows/deploy.yml; change the two together.
+  progressDeadlineSeconds: 300
+  selector: { matchLabels: { app: bgp-tycoon } }
+  template:
+    metadata: { labels: { app: bgp-tycoon } }
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets: [{ name: ghcr-pull }]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: __IMAGE__
+          ports: [{ containerPort: 8080 }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            # nginx pid and temp paths (deploy/nginx.conf); the root filesystem is read-only.
+            - { name: tmp, mountPath: /tmp }
+          readinessProbe: { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8080 }, initialDelaySeconds: 5, periodSeconds: 15 }
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 32Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: app, namespace: bgp-tycoon }
+spec:
+  selector: { app: bgp-tycoon }
+  ports: [{ port: 80, targetPort: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: app, namespace: bgp-tycoon }
+spec:
+  ingressClassName: cloudflare-tunnel
+  rules:
+    - host: play-bgp.jianyuelab.net
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: app, port: { number: 80 } } } }]
