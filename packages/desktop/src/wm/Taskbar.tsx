@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useT, windowTitle } from "../i18n.tsx";
 import type { View } from "../rpc.ts";
 import { Icon } from "./icons.tsx";
+import { ReminderNotice } from "./ReminderNotice.tsx";
 import { openOrder, type Win } from "./state.ts";
 
 export type MenuItem = {
@@ -148,6 +149,7 @@ export function Taskbar({
   view,
   onAlert,
   forceOpen = null,
+  onReminders,
 }: {
   windows: Win[];
   focused: number | null;
@@ -157,6 +159,8 @@ export function Taskbar({
   onAlert?: () => void;
   /** Keeps the Start menu (and a submenu) open while the desktop tour points into it. */
   forceOpen?: ForceOpen;
+  /** Opens Calendar from the tray's reminder notice. */
+  onReminders?: () => void;
 }) {
   const t = useT();
   const [picked, setPicked] = useState(false);
@@ -260,6 +264,7 @@ export function Taskbar({
               <Icon name="guided" />
             </span>
           )}
+          <ReminderNotice reminders={view.remindersDue} day={view.day} onOpen={onReminders} />
           <button
             type="button"
             className={`tray-alert ${view.alert ? "on" : "off"}`}

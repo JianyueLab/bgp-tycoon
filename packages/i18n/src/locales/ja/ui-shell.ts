@@ -32,7 +32,7 @@ export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "menu.alertOffLabel": "正常",
   "menu.endDay": "一日を終える",
   "menu.skipDays": "数日スキップ",
-  "menu.skipDaysTitle": "新着メールか重大なアラートが来るまで日を進める",
+  "menu.skipDaysTitle": "新着メール、重大なアラート、リマインダーのいずれかが来るまで日を進める",
   "start.menu": "スタートメニュー",
   "taskbar.label": "タスクバー",
   "tray.label": "タスクトレイ",

@@ -7,6 +7,7 @@ import type {
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
+  CalendarEvent, CalendarView, Reminder,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -16,6 +17,7 @@ export type {
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
+  CalendarEvent, CalendarView, Reminder,
 };
 
 export interface DeviceView {
@@ -54,6 +56,8 @@ export interface View {
   gameOver: boolean;
   /** Guided mode: story mail offers hints. */
   guided: boolean;
+  /** The player's reminders for today: shown as a tray notice. */
+  remindersDue: Reminder[];
 }
 
 export type Effect =
@@ -89,7 +93,7 @@ export interface GameApi {
   readFile(devId: string, path: string): string | null;
   writeFile(devId: string, path: string, content: string): void;
   endDay(): View;
-  /** Ends up to `max` days, stopping after a morning that brought new mail or a critical alert. */
+  /** Ends up to `max` days, stopping after a morning that brought new mail, a critical alert or a reminder. */
   skipDays(max: number): View;
   view(): View;
   /** Marks one message read. */
@@ -161,6 +165,11 @@ export interface GameApi {
   setGuided(on: boolean): void;
   /** Language of `man` and `--help` in the terminals; the desktop calls it when the locale changes. */
   setLocale(locale: Locale): void;
+  /** Calendar: billing month `month` (default today's) with derived events and the player's reminders. */
+  calendarView(month?: number): CalendarView;
+  /** Adds a reminder for `day` (today or later). Throws on a past day or an empty or too long note. */
+  addReminder(day: number, note: string): Reminder;
+  deleteReminder(id: string): void;
 }
 
 export type Method = keyof GameApi;
@@ -171,6 +180,7 @@ export const MUTATING: readonly Method[] = [
   "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet", "ixApplyPort", "ixRequestPeering",
   "quote", "acceptCounter", "sendLoa", "raiseSupplierTicket", "declineSideStory", "renew",
   "revealHint", "setGuided",
+  "addReminder", "deleteReminder",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -202,6 +212,7 @@ const METHODS: readonly Method[] = [
   "mapView",
   "revealHint", "setGuided",
   "setLocale",
+  "calendarView", "addReminder", "deleteReminder",
 ];
 
 export function createClient(port: Port): Client {

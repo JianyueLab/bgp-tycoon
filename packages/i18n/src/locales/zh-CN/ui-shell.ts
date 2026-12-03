@@ -30,7 +30,7 @@ export const uiShell = {
   "menu.alertOffLabel": "正常",
   "menu.endDay": "结束今天",
   "menu.skipDays": "跳过数天",
-  "menu.skipDaysTitle": "连续结束多天，直到有新邮件或严重告警",
+  "menu.skipDaysTitle": "连续结束多天，直到有新邮件、严重告警或提醒",
   "start.menu": "开始菜单",
   "taskbar.label": "任务栏",
   "tray.label": "系统托盘",

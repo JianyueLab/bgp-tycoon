@@ -417,6 +417,24 @@ export const ICONS = {
     "................",
     "................",
   ],
+  calendar: [
+    "...dd.....dd....",
+    "kkkddkkkkkddkkkk",
+    "krrrrrrrrrrrrrrk",
+    "krrrrrrrrrrrrrrk",
+    "kkkkkkkkkkkkkkkk",
+    "kwwwwwwwwwwwwwdk",
+    "kwkwkwkwkwkwkwdk",
+    "kwwwwwwwwwwwwwdk",
+    "kwkwkwkwkwkwkwdk",
+    "kwwwwwwwwwwwwwdk",
+    "kwkwkwkwkwrrkwdk",
+    "kwwwwwwwwwrrwwdk",
+    "kwkwkwkwkwkwkwdk",
+    "kwwwwwwwwwwwwwdk",
+    "kddddddddddddddk",
+    "kkkkkkkkkkkkkkkk",
+  ],
 } as const satisfies Record<string, readonly string[]>;
 
 export type IconName = keyof typeof ICONS;

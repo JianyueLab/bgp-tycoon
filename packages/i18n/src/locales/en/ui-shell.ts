@@ -30,7 +30,7 @@ export const uiShell = {
   "menu.alertOffLabel": "ok",
   "menu.endDay": "End day",
   "menu.skipDays": "Skip days",
-  "menu.skipDaysTitle": "End days until new mail or a critical alert",
+  "menu.skipDaysTitle": "End days until new mail, a critical alert or a reminder",
   "start.menu": "Start menu",
   "taskbar.label": "Taskbar",
   "tray.label": "System tray",

@@ -32,7 +32,7 @@ export const uiShell: Partial<Messages> = {
   "menu.alertOffLabel": "正常",
   "menu.endDay": "結束今天",
   "menu.skipDays": "跳過數天",
-  "menu.skipDaysTitle": "連續結束數天，直到有新郵件或嚴重告警",
+  "menu.skipDaysTitle": "連續結束數天，直到有新郵件、嚴重告警或提醒",
   "start.menu": "開始選單",
   "taskbar.label": "工作列",
   "tray.label": "系統匣",

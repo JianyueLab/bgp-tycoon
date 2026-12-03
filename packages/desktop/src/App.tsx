@@ -5,6 +5,7 @@ import { useCallback, useEffect, useReducer, useState, type CSSProperties } from
 import { LocaleContext, translator, useT } from "./i18n.tsx";
 import { Browser } from "./apps/Browser.tsx";
 import { Catalogue } from "./apps/Catalogue.tsx";
+import { Calendar } from "./apps/Calendar.tsx";
 import { Dcim } from "./apps/Dcim.tsx";
 import { Finance } from "./apps/Finance.tsx";
 import { GameOver } from "./apps/GameOver.tsx";
@@ -42,6 +43,7 @@ const LAUNCHER = [
   { app: "okr", title: "OKR", rect: { w: 680, h: 480 } },
   { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
+  { app: "calendar", title: "Calendar", rect: { w: 860, h: 560 } },
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
   { app: "settings", title: "Settings", rect: { w: 340, h: 260 } },
 ] as const;
@@ -65,6 +67,7 @@ export const HELP_PAGES: Record<string, string> = {
   tickets: "app-tickets",
   catalogue: "app-catalogue",
   manual: "app-manual",
+  calendar: "app-calendar",
 };
 
 /** Windows of a new game: the inbox with the welcome mail. */
@@ -246,7 +249,7 @@ export function App({
     { id: "skip-days", label: t("menu.skipDays"), icon: "skipDays", title: t("menu.skipDaysTitle"), onSelect: () => void (view && client.skipDays(SKIP_DAYS)) },
   ];
   /** Shows launcher app `app` with `props` (a fresh `nav` makes it act on them again), opening it when needed. */
-  const showApp = (app: "dcim" | "monitor", props: Record<string, string>) => {
+  const showApp = (app: "dcim" | "monitor" | "calendar", props: Record<string, string>) => {
     const l = LAUNCHER.find((x) => x.app === app)!;
     const existing = wm.windows.find((w) => w.app === app);
     const withNav = { ...props, nav: String(Date.now()) };
@@ -308,6 +311,8 @@ export function App({
         return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} />;
       case "catalogue":
         return <Catalogue client={client} view={view} />;
+      case "calendar":
+        return <Calendar client={client} view={view} nav={w.props.nav} />;
       case "map":
         return (
           <MapApp
@@ -381,6 +386,7 @@ export function App({
         menu={menu}
         view={view}
         onAlert={() => openApp("monitor")}
+        onReminders={() => showApp("calendar", {})}
         forceOpen={!booting && view && tour !== null && TOUR[tour]!.menu ? { sub: TOUR[tour]!.menu === "apps" ? "apps" : null } : null}
       />
     </div>

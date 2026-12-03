@@ -19,6 +19,7 @@ import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
 import { faultsStrike, faultSynthetic, newFaults, raiseSupplierTicket, supplierParties, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
 import { declineSideStory, newSide, sideStoriesView, type SideStory } from "./side/index.ts";
+import { addReminder, calendarView, deleteReminder, newAgenda, remindersDue, type CalendarView, type Reminder } from "./agenda/index.ts";
 import type { Quote } from "./finance/index.ts";
 import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
@@ -41,6 +42,8 @@ export interface GameView {
   gameOver: boolean;
   /** Guided mode: story mail offers hints (M4 Task 5). */
   guided: boolean;
+  /** M5 Calendar: the player's reminders for today (the tray notice). */
+  remindersDue: Reminder[];
 }
 
 export type GameEffect =
@@ -71,7 +74,7 @@ export interface GameEngine extends RegistryFinanceApi {
   /** Throws for paths the player may not write (`/run`, `/var/log`, missing directories). */
   writeFile(devId: string, path: string, content: string): void;
   endDay(): GameView;
-  /** Ends up to `max` days, stopping after a morning that brought new mail or a critical alert. */
+  /** Ends up to `max` days, stopping after a morning that brought new mail, a critical alert or a reminder. */
   skipDays(max: number): GameView;
   view(): GameView;
   readMail(id: string): void;
@@ -127,6 +130,11 @@ export interface GameEngine extends RegistryFinanceApi {
   ixRequestPeering(asn: number): IxView;
   /** Language of `man` and `--help` in every terminal; not part of the save. */
   setLocale(locale: Locale): void;
+  /** M5 Calendar: billing month `month` (default today's) with derived events and reminders. */
+  calendarView(month?: number): CalendarView;
+  /** Adds a reminder for `day` (today or later); throws on a past day or an empty or long note. */
+  addReminder(day: number, note: string): Reminder;
+  deleteReminder(id: string): void;
 }
 
 /** What the Finance app shows. */
@@ -178,6 +186,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     ix: emptyIx(),
     faults: newFaults(seed),
     side: newSide(),
+    agenda: newAgenda(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -203,6 +212,7 @@ function viewOf(s: GameState): GameView {
       const hint = s.guided.on ? hintView(s, m) : undefined;
       return hint ? { ...rest, hint } : rest;
     }),
+    remindersDue: remindersDue(s),
   };
 }
 
@@ -367,7 +377,8 @@ export function createGame(): GameEngine {
       for (let i = 0; i < max && !s.finance.gameOver; i++) {
         const before = s.mail.length;
         const critical = closeAndMonitor();
-        if (critical || s.mail.length > before) break;
+        // A morning with mail, a critical alert or a reminder for the player stops the skip.
+        if (critical || s.mail.length > before || s.agenda.reminders.some((r) => r.day === s.day)) break;
       }
       return view();
     },
@@ -441,5 +452,8 @@ export function createGame(): GameEngine {
     setLocale(l) {
       locale = l;
     },
+    calendarView: (month) => calendarView(current(), month),
+    addReminder: (day, note) => addReminder(current(), day, note),
+    deleteReminder: (id) => deleteReminder(current(), id),
   };
 }

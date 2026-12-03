@@ -476,3 +476,41 @@ svg text.small, svg .small { font-size: 10px; }
 .okr-grade.grade-A, .okr-grade.grade-B { color: var(--c-ok); }
 .okr-grade.grade-D { color: var(--c-alert); }
 .okr-results { white-space: normal !important; }
+
+/* M5 Calendar: a billing month as four Monday-first weeks, day details, and the tray's reminder notice. */
+.cal-title { margin-left: 4px; font-weight: bold; }
+.cal-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 260px; align-items: start; gap: 6px; padding: 4px 6px; overflow: auto; }
+.cal-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.cal-grid th { padding: 1px 2px; background: var(--c-face); border-bottom: 2px solid var(--c-shadow); font-weight: normal; }
+.cal-grid th.weekend { color: var(--c-shadow); }
+.cal-grid td { padding: 1px; vertical-align: top; }
+.desktop .cal-day { display: flex; flex-direction: column; align-items: stretch; gap: 1px; width: 100%; height: 76px; padding: 2px 3px; background: var(--c-light); box-shadow: var(--bevel-well); text-align: left; overflow: hidden; cursor: pointer; }
+.desktop .cal-day.weekend { background: #ececec; }
+.desktop .cal-day.past .cal-num { color: var(--c-shadow); }
+.desktop .cal-day.today { outline: 2px solid var(--c-title); outline-offset: -2px; }
+.desktop .cal-day[aria-pressed="true"] { background: #e0e0ff; box-shadow: var(--bevel-sunken); }
+.cal-num { font-weight: bold; }
+.cal-chip { display: inline-block; padding: 0 3px; border: 1px solid var(--c-dark); background: var(--c-face); font-size: 0.85em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-day .cal-chip { display: block; }
+.cal-more { font-size: 0.85em; color: var(--c-shadow); }
+.cal-kind-contractEnd.cal-chip, .cal-kind-contractEnd .cal-chip { background: #ffe0c0; }
+.cal-kind-delivery.cal-chip, .cal-kind-delivery .cal-chip { background: #d8f0d8; }
+.cal-kind-maintenance.cal-chip, .cal-kind-maintenance .cal-chip { background: #ffd6d6; }
+.cal-kind-bill.cal-chip, .cal-kind-bill .cal-chip { background: #ffffc0; }
+.cal-kind-quarterEnd.cal-chip, .cal-kind-quarterEnd .cal-chip { background: #d0d0ff; }
+.cal-kind-ticket.cal-chip, .cal-kind-ticket .cal-chip { background: #c0f0f0; }
+.cal-kind-sideStory.cal-chip, .cal-kind-sideStory .cal-chip { background: #f0d0f0; }
+.cal-kind-reminder.cal-chip, .cal-kind-reminder .cal-chip { background: var(--c-title); color: var(--c-light); }
+.cal-details h3 { margin: 2px 0 6px; }
+.cal-events { list-style: none; margin: 0 0 6px; padding: 0; }
+.cal-events li { padding: 3px 0; border-bottom: 1px dotted var(--c-shadow); }
+.desktop .cal-events button { margin-left: 4px; padding: 0 6px; min-height: 18px; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px 6px; background: var(--c-face); border-top: 2px solid var(--c-shadow); }
+.desktop .tray-reminder { display: flex; min-height: 0; padding: 0; background: none; box-shadow: none; }
+.desktop .tray-reminder:active:not(:disabled) { box-shadow: none; }
+.tray-balloon { position: fixed; right: 6px; bottom: 34px; z-index: 15000; width: 240px; padding: 4px 6px 6px; background: #ffffe0; border: 1px solid var(--c-dark); box-shadow: 2px 2px 0 var(--c-dark); white-space: normal; }
+.tray-balloon-head { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.tray-balloon-head b { flex: 1; }
+.desktop .tray-balloon-close { min-height: 0; width: 16px; height: 14px; padding: 0; line-height: 1; }
+.desktop .tray-balloon-body { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 0; background: none; box-shadow: none; text-align: left; cursor: pointer; }
+.desktop .tray-balloon-body:active:not(:disabled) { box-shadow: none; }
