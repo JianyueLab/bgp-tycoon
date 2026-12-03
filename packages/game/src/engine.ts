@@ -266,7 +266,7 @@ export function createGame(): GameEngine {
     net = null;
     checkScenario(s, network());
     businessCheck(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...customerFlows(s), ...ixFlows(s, network())] });
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: ixFlows(s, network(), customerFlows(s)) });
     financeMorning(s);
     // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
     businessCheck(s, network());
@@ -410,6 +410,7 @@ export function createGame(): GameEngine {
       const s = current();
       applyPort(s, dev, iface, speed);
       net = null;
+      businessCheck(s, network());
       return ixView(s);
     },
     ixRequestPeering(asn) {

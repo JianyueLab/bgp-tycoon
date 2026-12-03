@@ -96,6 +96,18 @@ export function byTeam(org: { name: string; domain: string }, box: Mailbox, body
   return { from: teamFrom(org, box), body: tx("mail.withSignature", { body, signature: tx("cast.signature.team", { org: org.name, team: tx(`cast.team.${box}` as MessageKey) }) }) };
 }
 
+/** The IX members' peering coordinators (M5 Task 4), by member order. Names are data. */
+const COORDINATORS: readonly string[] = ["Ingrid Halvorsen", "Mateo Silva", "Yuki Tanaka", "Grace Mwangi", "Oskar Lindqvist", "Leila Haddad", "Ravi Menon", "Chloé Martin", "Daniel Novak", "Amara Osei", "Henrik Dahl", "Sun Li"];
+
+/** Mail from the peering coordinator of IX member number `index` (its order in the world's member list). */
+export function byCoordinator(org: { name: string; domain: string }, index: number, body: Text): { from: Text; body: Text } {
+  const name = COORDINATORS[index % COORDINATORS.length]!;
+  return {
+    from: tx("sender.person", { name, org: org.name, address: `peering@${org.domain}` }),
+    body: tx("mail.withSignature", { body, signature: tx("cast.signature", { name, role: tx("cast.role.peeringCoordinator"), org: org.name }) }),
+  };
+}
+
 /** The mail domain of a company known only by name. */
 export const domainFor = (name: string): string => `${name.toLowerCase().replace(/[^a-z]+/g, "")}.net`;
 

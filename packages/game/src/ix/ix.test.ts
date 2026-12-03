@@ -23,10 +23,10 @@ const lanNetwork = (n: WorldNames) => {
   const a = lanHost(n, playerHost(n));
   return `[Match]\nName=eth4\n\n[Network]\nAddress=${a.v4}/24\nAddress=${a.v6}/64\n`;
 };
-/** BGP sessions in both families to the route servers or a member at host addresses. */
+/** BGP sessions in both families to the route servers or a member at host addresses; peering beats transit (local-pref 300 over 200). */
 const sessions = (n: WorldNames, name: string, peer: { v4: string; v6: string }, asn: number) => `
-protocol bgp ${name} { local as ${n.asn}; neighbor ${peer.v4} as ${asn}; ipv4 { import all; export filter announce; }; }
-protocol bgp ${name}_v6 { local as ${n.asn}; neighbor ${peer.v6} as ${asn}; ipv6 { import all; export filter announce; }; }
+protocol bgp ${name} { local as ${n.asn}; neighbor ${peer.v4} as ${asn}; ipv4 { import filter { bgp_local_pref = 300; accept; }; export filter announce; }; }
+protocol bgp ${name}_v6 { local as ${n.asn}; neighbor ${peer.v6} as ${asn}; ipv6 { import filter { bgp_local_pref = 300; accept; }; export filter announce; }; }
 `;
 
 /** M1 done, an LR optic and a cable delivered, the IX port applied for on the first router's eth4, patched and live. */
@@ -131,8 +131,8 @@ describe("IX portal on the real network", () => {
     // The route servers take the player's IRR-registered prefix and pass it on to the members.
     const member = n.ix.members.find((x) => x.routeServer)!;
     expect(bgpRoute(net, memberId(n, member), n.prefix4)?.bgp?.asPath).toEqual([n.asn]);
-    // Members off the route servers are not learned.
-    expect(bgpRoute(net, r1, n.ix.members[0]!.prefix4)).toBeUndefined();
+    // Members off the route servers are not learned over the IX: only through transit.
+    expect(bgpRoute(net, r1, n.ix.members[0]!.prefix4)?.bgp?.asPath).toEqual([n.upstreams[1]!.asn, n.ix.members[0]!.asn]);
     // The route-server members' traffic now comes over the IX port instead of transit.
     g.endDay();
     const sample = g.monitorView().samples.at(-1)!;

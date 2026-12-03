@@ -13,6 +13,7 @@ import { systemMail } from "./zh-CN/system-mail.ts";
 import { uiApps } from "./zh-CN/ui-apps.ts";
 import { uiShell } from "./zh-CN/ui-shell.ts";
 import { ix } from "./zh-CN/ix.ts";
+import { ch4 } from "./zh-CN/ch4.ts";
 
 const common = {
   "common.day": "第 {day} 天",
@@ -187,4 +188,5 @@ export const messages: Partial<Messages> = {
   ...senders,
   ...errors,
   ...ix,
+  ...ch4,
 };

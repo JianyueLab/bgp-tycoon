@@ -15,6 +15,18 @@ export const PLAYER_FABRIC_PORT = "port1";
 const MEMBER_PORT_MBPS = 10_000;
 const FABRIC_LATENCY_US = 50;
 
+/**
+ * The members' traffic to the player is part of the base inbound demand from the Internet (Monitor's `demand`,
+ * 300 Mbps from behind each upstream): together they send at most this much, 90% of it.
+ */
+export const MEMBER_TRAFFIC_CAP_MBPS = 540;
+
+/** What member `m` sends the player each day, Mbps: its `mbps`, scaled down when the members' sum exceeds the cap. */
+export function memberMbps(n: WorldNames, m: IxMemberName): number {
+  const sum = n.ix.members.reduce((t, x) => t + x.mbps, 0);
+  return sum > MEMBER_TRAFFIC_CAP_MBPS ? Math.round((m.mbps * MEMBER_TRAFFIC_CAP_MBPS) / sum) : m.mbps;
+}
+
 const stem = (n: WorldNames) => n.ix.short.toLowerCase();
 export const fabricId = (n: WorldNames): string => `${stem(n)}-fabric`;
 export const rsId = (n: WorldNames, k: number): string => `${stem(n)}-rs${k}`;

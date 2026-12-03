@@ -136,7 +136,7 @@ export function mapView(s: GameState, net: NetState): MapView {
   }
 
   const onMap = new Set(devices.map((d) => d.id));
-  const traffic = routeFlows(net, [...demand(s.names), ...customerFlows(s), ...ixFlows(s, net)]);
+  const traffic = routeFlows(net, [...demand(s.names), ...ixFlows(s, net, customerFlows(s))]);
   const links: MapLink[] = [];
   net.l2.topology.links.forEach((l, i) => {
     if (!onMap.has(l.a.dev) || !onMap.has(l.b.dev)) return;

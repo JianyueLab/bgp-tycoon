@@ -3,45 +3,20 @@ import { english } from "@bgp-tycoon/i18n";
 import { decodeState, encodeState } from "./codec.ts";
 import { createGame, newState, type GameEngine } from "./engine.ts";
 import { HINT_IDS, storyHint } from "./hints.ts";
-import { apply, kit, m1Done, namesOf, r2Racked, step } from "./playkit.ts";
+import { apply, kit, m1Done, namesOf, r2Racked, snippetFiles, step } from "./playkit.ts";
 import { playerAddrs } from "./world.ts";
 import { edit } from "./business/testkit.ts";
 
 const hinted = (g: GameEngine) => g.view().mail.filter((m) => m.hint).map((m) => [english(m.subject), m.hint!.id]);
 const mailWith = (g: GameEngine, id: string) => g.view().mail.findLast((m) => m.hint?.id === id)!;
 
-/**
- * A level-3 snippet's files: sections under `# <dev>: <path>` or `# <path>` headers (whole files) and
- * `# <dev>: add to <path>` (appended to the device's file). Other sections (DCIM, portal steps) are skipped.
- */
-function snippetFiles(g: GameEngine, snippet: string): Record<string, Record<string, string>> {
-  const out: Record<string, Record<string, string>> = {};
-  let target: { dev: string; path: string; add: boolean } | null = null;
-  let body: string[] = [];
-  const flush = () => {
-    if (!target) return;
-    const files = (out[target.dev] ??= {});
-    const text = `${body.join("\n").trim()}\n`;
-    files[target.path] = target.add ? `${files[target.path] ?? g.readFile(target.dev, target.path) ?? ""}\n${text}` : text;
-  };
-  for (const line of snippet.split("\n")) {
-    if (!line.startsWith("# ")) {
-      body.push(line);
-      continue;
-    }
-    flush();
-    body = [];
-    const m = /^# (?:([a-z][a-z0-9.-]*): )?(add to )?(\/[^\s,]+)(?:,.*)?$/.exec(line);
-    target = m ? { dev: m[1] ?? namesOf(g).routers[0]!, path: m[3]!, add: m[2] !== undefined } : null;
-  }
-  flush();
-  return out;
-}
-
 describe("story hints", () => {
-  test("every M1–M3 step has three levels with manual links and a reference", () => {
+  test("every M1–M3 and chapter 4 step has three levels with manual links and a reference", () => {
     const s = newState(1);
-    expect(HINT_IDS).toEqual(["upstream-a", "traceroute", "prefer-b", "r2-order", "r2-core", "move-b", "maintenance", "m3-quote", "m3-deliver", "m3-visible"]);
+    expect(HINT_IDS).toEqual([
+      ...["upstream-a", "traceroute", "prefer-b", "r2-order", "r2-core", "move-b", "maintenance", "m3-quote", "m3-deliver", "m3-visible"],
+      ...["ix-apply", "ix-patch", "ix-rs", "ix-bilateral", "ix-localpref", "ix-share"],
+    ]);
     for (const id of HINT_IDS) {
       const h = storyHint(s, id);
       expect(english(h.approach).length).toBeGreaterThan(40);

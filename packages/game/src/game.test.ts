@@ -65,8 +65,8 @@ describe("new game", () => {
       [b.id, "upstream"],
       [b.remote, "remote"],
     ]);
-    // each remote originates the aggregates plus prefixes only it announces
-    for (const id of [a.remote, b.remote]) expect(s.world.ai.find((d) => d.id === id)!.config.originate).toHaveLength(AGGREGATES.length + 2);
+    // each remote originates the aggregates, prefixes only it announces, and the IX members' prefixes (their transit)
+    for (const id of [a.remote, b.remote]) expect(s.world.ai.find((d) => d.id === id)!.config.originate).toHaveLength(AGGREGATES.length + 2 + 2 * s.names.ix.members.length);
     expect(s.scenario.step).toBe(2);
   });
 
