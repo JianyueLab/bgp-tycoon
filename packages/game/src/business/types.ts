@@ -35,6 +35,8 @@ export interface Customer {
   misannounce: string | null;
   /** Sum of the reputation changes this customer caused. */
   reputationEffect: number;
+  /** The MTU the customer's router keeps on our link once the player matched ours to it (a customer-mtu fault); absent: 1500. */
+  mtu?: number;
 }
 
 export type EnquiryState = "open" | "quoted" | "countered" | "accepted" | "declined" | "expired";

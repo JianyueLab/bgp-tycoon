@@ -17,7 +17,7 @@ import { newRegistry, regenerateFilters, registryMorning } from "./registry/inde
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
-import { faultsStrike, faultSynthetic, newFaults, raiseSupplierTicket, supplierParties, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
+import { faultsStrike, faultSynthetic, marginalPorts, newFaults, raiseSupplierTicket, supplierParties, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
 import { declineSideStory, newSide, sideStoriesView, type SideStory } from "./side/index.ts";
 import { emptyIpam, ipamImport, ipamRemove, ipamSave, ipamView, type IpamEntry, type IpamInput, type IpamView } from "./ipam/index.ts";
 import { addReminder, calendarView, deleteReminder, newAgenda, remindersDue, type CalendarView, type Reminder } from "./agenda/index.ts";
@@ -341,7 +341,7 @@ export function createGame(): GameEngine {
     shell(devId, sessionId, line) {
       const s = current();
       const device = deviceOf(devId);
-      const view = netView(network(), devId, { synthetic: faultSynthetic(s, synthetic(s.names)) });
+      const view = netView(network(), devId, { synthetic: faultSynthetic(s, synthetic(s.names)), marginal: marginalPorts(s, devId) });
       let res: ShellResult;
       let promptText: () => string;
       // The device's personality (M4 plan decision 4) decides who reads the line.

@@ -121,8 +121,14 @@ export function customerVxSnippet(c: Customer, playerAsn: number, up = true): st
   ].join("\n");
 }
 
-/** The customer router's running config: its prefixes (plus a mis-announced one), one session per family to the player. */
+/** The customer router's running config, with the MTU its router keeps on our link (`Customer.mtu`). */
 export function customerConfig(c: Customer, playerAsn: number, up = true): RunningConfig {
+  const cfg = baseConfig(c, playerAsn, up);
+  return c.mtu === undefined ? cfg : { ...cfg, interfaces: cfg.interfaces.map((i) => (i.name === customerPort(c) ? { ...i, mtu: c.mtu! } : i)) };
+}
+
+/** The customer router's config as generated: its prefixes (plus a mis-announced one), one session per family to the player. */
+function baseConfig(c: Customer, playerAsn: number, up: boolean): RunningConfig {
   if (c.kind === "enterprise-vx") {
     const res = compileSet(customerVxSnippet(c, playerAsn, up), { hostname: hostnameOf(c) });
     if (!res.ok) throw new Error(`customer ${c.id} vendor-x config: ${res.errors.join("; ")}`);

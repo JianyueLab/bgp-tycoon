@@ -22,7 +22,7 @@ import { activeFaults, customerById, halvesText, upstreamOf, worldNet } from "./
 import type { Fault, FaultKind, SupplierTicket } from "./types.ts";
 
 export * from "./types.ts";
-export { FAULT_KINDS, KINDS, circuitState, symptomPresent, type KindSpec, type Report } from "./kinds.ts";
+export { FAULT_KINDS, KINDS, circuitState, marginalPorts, symptomPresent, type KindSpec, type Report } from "./kinds.ts";
 export { faultSynthetic, worldNet } from "./overlay.ts";
 
 /** Working days after open play starts before the first fault, at least and at most. */
@@ -218,8 +218,8 @@ export function faultsMorning(s: GameState): void {
       const cable = s.dc.cables.find((c) => c.id === f.cable && c.lossDb !== undefined);
       if (cable) cable.lossDb = Math.round((cable.lossDb! + f.value!) * 10) / 10;
     }
-    // A fault about a customer that left goes with it.
-    if ([f.customer, f.victim, f.reporter].some((id) => id !== null && customerById(s, id)?.state === "churned")) end(s, f, "expired");
+    // A fault about a customer that left goes with it (the player's own faults stay until repaired).
+    if (KINDS[f.kind].owner !== "player" && [f.customer, f.victim, f.reporter].some((id) => id !== null && customerById(s, id)?.state === "churned")) end(s, f, "expired");
   }
   answers(s);
   for (const f of activeFaults(s)) {
@@ -259,7 +259,10 @@ function openFaultTicket(s: GameState, f: Fault, r: Report): void {
 export function faultsCheck(s: GameState, net: NetState): void {
   for (const f of s.faults.faults) {
     const spec = KINDS[f.kind];
-    if (f.state === "active" && spec.repaired?.(s, f)) end(s, f, "fixed");
+    if (f.state === "active" && spec.repaired?.(s, f)) {
+      spec.keep?.(s, f);
+      end(s, f, "fixed");
+    }
     // A running side story's mail already is the report: no second one as a fault ticket.
     if (f.state === "active" && f.ticket === null && !s.side.stories.some((st) => st.state === "active" && st.fault === f.id)) {
       const r = spec.report(s, net, f);

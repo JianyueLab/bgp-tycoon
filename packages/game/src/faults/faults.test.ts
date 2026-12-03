@@ -172,6 +172,9 @@ describe("physical faults: the player repairs them in DCIM", () => {
     expect(t.state).toBe("open");
     symptomOnly(t, f);
     const [dev, p] = f.port!.split(":") as [string, string];
+    // The damaged frames show as receive errors on our port.
+    const rxErrors = () => Number(sh(g, dev, `ip -s link show dev ${p}`).split("\n")[3]!.trim().split(/\s+/)[2]);
+    expect(rxErrors()).toBeGreaterThan(0);
     g.dcAct({ kind: "removeOptic", dev, port: p });
     g.dcAct({ kind: "insertOptic", dev, port: p, optic: "SFP+-10G-LR" });
     expect(ticketOf(g, f)!.state).toBe("open");
@@ -182,6 +185,19 @@ describe("physical faults: the player repairs them in DCIM", () => {
     expect(faultNow(g, f).state).toBe("fixed");
     g.endDay();
     expect(sample(g).rx[f.port!]!).toBeGreaterThan(rx[0]!);
+    expect(rxErrors()).toBe(0);
+  });
+
+  test("a player's physical fault outlives a customer who leaves; a customer's own fault goes with them", () => {
+    const g = game();
+    const physical = strike(g, "optic-degrade");
+    const own = strike(g, "customer-saturation");
+    edit(g, (s) => {
+      for (const id of [physical.customer, own.customer]) if (id) s.business.customers.find((c) => c.id === id)!.state = "churned";
+    });
+    g.endDay();
+    expect(faultNow(g, physical).state).toBe("active");
+    expect(faultNow(g, own).state).toBe("expired");
   });
 
   test("PDU trip: the feed goes dark; dual-fed routers ride it out unnoticed until a PSU goes too; resetting the feed fixes it", () => {
@@ -329,6 +345,14 @@ describe("faults in someone else's network: a supplier ticket to the right party
     sh(g, us.dev, "networkctl reload");
     expect(sh(g, us.dev, `ping -c 2 -M do -s ${f.value! - 28} ${c.peer4}`)).toContain(" 0% packet loss");
     expect(ticketOf(g, f)!.state).toBe("resolved");
+    // Matched on our side, the customer keeps the new router's MTU: no flip when they would have noticed by themselves.
+    expect(faultNow(g, f).state).toBe("fixed");
+    for (let i = 0; i < 14; i++) g.endDay();
+    expect(state(g).business.customers.find((x) => x.id === c.id)!.mtu).toBe(f.value!);
+    // Both ends agree: a big echo is fragmented and its reply fits back (with the customer back on 1500 it would not).
+    expect(sh(g, us.dev, `ping -c 2 -s 1472 ${c.peer4}`)).toContain(" 0% packet loss");
+    expect(sh(g, us.dev, `ping -c 2 -M do -s ${f.value! - 28} ${c.peer4}`)).toContain(" 0% packet loss");
+    expect(g.ticketsView().filter((x) => x.customer === c.id && x.type === "fault" && x.state !== "resolved")).toEqual([]);
   });
 
   test("customer saturation: Monitor shows their port full until they act on a ticket", () => {

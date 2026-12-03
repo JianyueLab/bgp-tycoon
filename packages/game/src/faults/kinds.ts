@@ -6,7 +6,7 @@
 import { tx, type Text } from "@bgp-tycoon/i18n";
 import { formatIp, forward, parseIp, routeFlows, type IpAddr, type NetState } from "@bgp-tycoon/net";
 import { customerFlows } from "../business/flows.ts";
-import { firstHost, xcIdOf } from "../business/customers.ts";
+import { customerPort, firstHost, refreshCustomer, xcIdOf } from "../business/customers.ts";
 import type { Customer, Priority } from "../business/types.ts";
 import { feedKey, FEEDS, OPTICS, portLinkState, resolvePath, settlePower, type Cable, type DcState, type Feed } from "../dc/index.ts";
 import { demand } from "../monitor/monitor.ts";
@@ -38,8 +38,10 @@ export interface KindSpec {
   inject(s: GameState, f: Fault, rand: () => number, net: () => NetState): boolean;
   /** The symptom a customer would report now; null while nobody notices. */
   report(s: GameState, net: NetState, f: Fault): Report | null;
-  /** Player-owned faults: the cause is repaired. */
+  /** The cause is repaired (player-owned faults), or worked around for good on the player's side. */
   repaired?(s: GameState, f: Fault): boolean;
+  /** Runs as a `repaired` fault ends: what the responsible party keeps once the player worked around it. */
+  keep?(s: GameState, f: Fault): void;
 }
 
 // --- Helpers ---------------------------------------------------------------------------------------------------
@@ -83,14 +85,30 @@ function circuitPorts(dc: DcState, to: string): (PortEnd & { cable: Cable; far: 
   );
 }
 
+/** Received light within 2 dB of the optic's sensitivity: the link is up, but frames arrive damaged. */
+const MARGIN_DB = 2;
+
 /** A circuit as the optics see it: up on some port, and its received power against the optic's sensitivity. */
 export function circuitState(s: GameState, to: string, on = powered(s)): { up: boolean; rx: number | null; low: boolean } {
   for (const e of circuitPorts(s.dc, to)) {
     const st = portLinkState(s.dc, e.dev, e.port, { powered: on });
     const optic = s.dc.devices.find((d) => d.id === e.dev)?.ports.find((p) => p.name === e.port)?.optic;
-    if (st.up) return { up: true, rx: st.rxDbm, low: optic ? st.rxDbm < OPTICS[optic].minRxDbm + 2 : false };
+    if (st.up) return { up: true, rx: st.rxDbm, low: optic ? st.rxDbm < OPTICS[optic].minRxDbm + MARGIN_DB : false };
   }
   return { up: false, rx: null, low: true };
+}
+
+/** A device's ports that are up on marginal light (what `ip -s link` counts as receive errors). */
+export function marginalPorts(s: GameState, dev: string): Set<string> {
+  const on = powered(s);
+  const ports = s.dc.devices.find((d) => d.id === dev)?.ports ?? [];
+  return new Set(
+    ports.flatMap((p) => {
+      if (!p.optic) return [];
+      const st = portLinkState(s.dc, dev, p.name, { powered: on });
+      return st.up && st.rxDbm < OPTICS[p.optic].minRxDbm + MARGIN_DB ? [p.name] : [];
+    }),
+  );
 }
 
 const circuitOf = (c: Customer) => `customer:${c.id}`;
@@ -357,19 +375,38 @@ const customerExtraPrefix = customerKind("customer-extra-prefix", 2, "high", 6, 
 /** MTUs a customer's new router might come with (tunnel and PPPoE defaults): below ours, so our big frames vanish at their port. */
 const WRONG_MTUS = [1400, 1450, 1476, 1492] as const;
 
-const customerMtu = customerKind("customer-mtu", 2, "normal", 10, {
-  inject(s, f, rand) {
-    const taken = busy(s);
-    const c = pickOf(liveCustomers(s).filter((x) => !taken.has(x.id)), rand);
-    if (!c) return false;
-    Object.assign(f, { customer: c.id, value: pickOf(WRONG_MTUS, rand)! });
-    return true;
+/** The MTU of the player's end of a customer's link, from the applied config; null when there is no such end. */
+function ourMtu(s: GameState, c: Customer): number | null {
+  const l = s.world.topology.links.find((x) => x.b.dev === c.device && x.b.iface === customerPort(c));
+  const d = l && s.world.devices.find((x) => x.id === l.a.dev);
+  return d?.applied?.interfaces.find((i) => i.name === l!.a.iface)?.mtu ?? null;
+}
+
+const customerMtu: KindSpec = {
+  ...customerKind("customer-mtu", 2, "normal", 10, {
+    inject(s, f, rand) {
+      const taken = busy(s);
+      const c = pickOf(liveCustomers(s).filter((x) => !taken.has(x.id)), rand);
+      if (!c) return false;
+      Object.assign(f, { customer: c.id, value: pickOf(WRONG_MTUS, rand)! });
+      return true;
+    },
+    report(s, net, f) {
+      const c = customerById(s, f.customer)!;
+      return symptomPresent(s, net, f, { customer: c, symptom: "stall", upstream: null }) ? { customer: c, symptom: "stall", upstream: null } : null;
+    },
+  }),
+  // Our port matched to theirs: the customer keeps the new router's MTU, so it must outlive the fault.
+  repaired(s, f) {
+    const c = customerById(s, f.customer);
+    return c !== undefined && ourMtu(s, c) === f.value;
   },
-  report(s, net, f) {
+  keep(s, f) {
     const c = customerById(s, f.customer)!;
-    return symptomPresent(s, net, f, { customer: c, symptom: "stall", upstream: null }) ? { customer: c, symptom: "stall", upstream: null } : null;
+    c.mtu = f.value!;
+    refreshCustomer(s, c);
   },
-});
+};
 
 const customerSaturation = customerKind("customer-saturation", 1, "normal", 8, {
   inject(s, f, rand) {
