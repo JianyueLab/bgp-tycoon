@@ -11,6 +11,8 @@ function match(m: Match): string {
       return `${m.negate ? "!" : ""}bgp_path ~ [= ${m.pattern.map((t) => (t.kind === "asn" ? t.asn : t.kind === "any" ? "*" : "?")).join(" ")} =]`;
     case "community":
       return `${m.negate ? "!" : ""}bgp_community ~ [${m.values.map(([a, b]) => `(${a},${b})`).join(", ")}]`;
+    case "largeCommunity":
+      return `${m.negate ? "!" : ""}bgp_large_community ~ [${m.values.map((v) => `(${v.map((n) => n ?? "*").join(",")})`).join(", ")}]`;
     case "source":
       return `source = ${m.source}`;
   }
@@ -28,6 +30,10 @@ function action(a: Action): string {
       return `community add (${a.value[0]},${a.value[1]})`;
     case "communityDelete":
       return `community delete (${a.value[0]},${a.value[1]})`;
+    case "largeCommunityAdd":
+      return `large community add (${a.value.join(",")})`;
+    case "largeCommunityDelete":
+      return `large community delete (${a.value.join(",")})`;
   }
 }
 

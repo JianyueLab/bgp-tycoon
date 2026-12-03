@@ -119,6 +119,7 @@ export function stubNet(overrides: Partial<NetView> = {}): NetView {
           localPref: 100,
           med: null,
           communities: [[64600, 1]],
+          largeCommunities: [],
           nextHop: ip("198.51.100.0"),
           originatorId: null,
           clusterList: [],

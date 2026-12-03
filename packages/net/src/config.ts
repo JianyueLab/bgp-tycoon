@@ -82,6 +82,8 @@ export type Match =
   | { kind: "asPath"; pattern: AsPathPattern; negate: boolean }
   /** True when the route carries any of `values`. */
   | { kind: "community"; values: [number, number][]; negate: boolean }
+  /** True when the route carries a large community (RFC 8092) matching any of `values`; `null` matches any number. */
+  | { kind: "largeCommunity"; values: LargeCommunityPattern[]; negate: boolean }
   | { kind: "source"; source: "bgp" | "static" | "direct" | "ospf" };
 
 export type Action =
@@ -89,7 +91,13 @@ export type Action =
   | { kind: "med"; value: number }
   | { kind: "prepend"; asn: number; count: number }
   | { kind: "communityAdd"; value: [number, number] }
-  | { kind: "communityDelete"; value: [number, number] };
+  | { kind: "communityDelete"; value: [number, number] }
+  | { kind: "largeCommunityAdd"; value: LargeCommunity }
+  | { kind: "largeCommunityDelete"; value: LargeCommunity };
+
+/** RFC 8092 large community: global administrator (an AS number), local data 1, local data 2. */
+export type LargeCommunity = [number, number, number];
+export type LargeCommunityPattern = [number | null, number | null, number | null];
 
 /**
  * Whole-path pattern, BIRD `[= … =]`: `asn` matches that AS, `one` (`?`) any single AS,

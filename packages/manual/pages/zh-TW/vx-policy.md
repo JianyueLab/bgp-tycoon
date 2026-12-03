@@ -11,15 +11,15 @@ topics: policy-statement, prefix-list, route-filter, vx-policy
 ```vendorx
 set policy-options prefix-list ours 185.232.112.0/24
 set policy-options prefix-list ours 2a0e:b7c0:100::/48
-set policy-options community from-customers members 65000:100
-set policy-options community no-export-a members [ 65000:666 25834:0 ]
+set policy-options community from-customers members large:207257:0:100
+set policy-options community no-export-a members [ large:207257:0:666 25834:0 ]
 set policy-options as-path via-a "25834 .*"
 ```
 
 |陳述式|意義|
 |---|---|
 |`prefix-list NAME PREFIX`|每個 `set` 新增一個前綴|
-|`community NAME members C`|一個 `ASN:value` 格式的 community（路由標記）；有多個成員時，路由必須帶有**全部**成員|
+|`community NAME members C`|一個 `ASN:value` 格式的 community（路由標記），或 `large:ASN:data1:data2` 格式的 large community（RFC 8092，用於 32 位元 ASN；`*` 符合任意數字，僅限 `from`）；有多個成員時，路由必須帶有**全部**成員|
 |`as-path NAME "REGEX"`|比對整條路徑的 AS path 樣式：AS 號碼、`.` 代表任意一個 AS、`.*` 代表任意連續多個 AS（可為零個）。`"25834 .*"` 表示「從 AS25834 學到」|
 
 ## 政策陳述式 {#policy-statements}

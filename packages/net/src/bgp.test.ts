@@ -165,11 +165,12 @@ describe("policies", () => {
     const { lab, r1Side } = upstream();
     lab.iface("r1:lo", "10.255.0.1/32");
     lab.originate("r1", "10.255.0.1/32");
-    setExport(r1Side, rules({ match: [{ kind: "source", source: "static" }], actions: [{ kind: "communityAdd", value: [64512, 100] }] }));
+    setExport(r1Side, rules({ match: [{ kind: "source", source: "static" }], actions: [{ kind: "communityAdd", value: [64512, 100] }, { kind: "largeCommunityAdd", value: [207257, 1, 2] }] }));
     const n = net(lab);
     const got = (n.rib.get("a") ?? []).filter((r) => r.source === "bgp");
     expect(got.map((r) => formatPrefix(r.prefix))).toEqual(["203.0.113.0/24"]);
     expect(got[0]!.bgp!.communities).toEqual([[64512, 100]]);
+    expect(got[0]!.bgp!.largeCommunities).toEqual([[207257, 1, 2]]);
   });
 
   test("originate needs a matching non-BGP route", () => {
@@ -225,7 +226,7 @@ describe("best path", () => {
 
   test("lowest origin wins (bestPath)", () => {
     const cand = (origin: Origin, peerRouterId: number): PathCandidate => ({
-      attrs: { asPath: [64600], origin, localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] },
+      attrs: { asPath: [64600], origin, localPref: 100, med: null, communities: [], largeCommunities: [], nextHop: null, originatorId: null, clusterList: [] },
       ebgp: true,
       igpMetric: 0,
       peerRouterId,

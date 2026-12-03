@@ -1,0 +1,1 @@
+[edit policy-options policy-statement out then] Policy error: community any has a wildcard; it can only be matched in from

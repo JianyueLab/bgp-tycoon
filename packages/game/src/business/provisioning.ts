@@ -76,7 +76,7 @@ export function unfilteredFamilies(s: GameState, c: Customer): Af[] {
     const route: PolicyRoute = {
       prefix: parsePrefix(foreign(s.names)[f.af])!,
       source: "bgp",
-      attrs: { asPath: [c.asn], origin: "igp", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] },
+      attrs: { asPath: [c.asn], origin: "igp", localPref: 100, med: null, communities: [], largeCommunities: [], nextHop: null, originatorId: null, clusterList: [] },
     };
     return runPolicy(f.import, route);
   });

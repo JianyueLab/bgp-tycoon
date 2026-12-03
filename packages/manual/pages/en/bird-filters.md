@@ -26,7 +26,7 @@ import where CONDITION;         # accept the routes that match
 filter from_customer {
   if net ~ [ 31.172.1.0/24{24,24} ] then {
     bgp_local_pref = 150;
-    bgp_community.add((65000, 100));
+    bgp_large_community.add((207257, 0, 100));
     accept;
   }
   reject;
@@ -44,6 +44,7 @@ filter from_customer {
 |`bgp_community.add((A, B));`|Add a community; also a list in `[ … ]` or a constant|
 |`bgp_community.delete((A, B));`|Remove a community|
 |`bgp_community = add(bgp_community, (A, B));`|The same as `.add`; `delete(…)` likewise|
+|`bgp_large_community.add((A, B, C));`|Add a large community (RFC 8092); `.delete`, `= add(…)` and `= delete(…)` work as for `bgp_community`|
 |`NAME();`|Run a function|
 |`print …;`|Accepted and ignored|
 
@@ -60,6 +61,7 @@ A route that reaches the end of a filter without `accept` or `reject` is rejecte
 |`bgp_path ~ [= 25834 * =]`|the AS path matches the pattern|
 |`bgp_community ~ (A, B)`|the route has the community; also `[ (A,B), … ]`|
 |`(A, B) ~ bgp_community`|the same|
+|`bgp_large_community ~ (A, B, C)`|the route has the large community; also `[ (A,B,C), … ]`, where `*` matches any number, as in `(207257, 666, *)`|
 |`source = RTS_STATIC`|the route came from that kind of protocol|
 |`source ~ [ RTS_STATIC, RTS_DEVICE ]`|the route came from any of them|
 |`proto = "name"`|the route came from the named static, direct or OSPF protocol|
@@ -102,20 +104,20 @@ A prefix with host bits set, such as `10.0.0.1/8`, is an error.
 ```bird
 define MY_AS = 207257;
 define BOGONS = [ 0.0.0.0/8+, 10.0.0.0/8+, 127.0.0.0/8+, 169.254.0.0/16+, 172.16.0.0/12+, 192.168.0.0/16+, 224.0.0.0/3+ ];
-define NO_EXPORT_UP = (65000, 666);
+define NO_EXPORT_UP = (207257, 0, 666);
 define UPSTREAM_PATH = [= 25834 * =];
 
 filter from_upstream {
   if net ~ BOGONS then reject;
   if bgp_path ~ UPSTREAM_PATH then bgp_local_pref = 120;
-  if bgp_community ~ NO_EXPORT_UP then reject;
+  if bgp_large_community ~ NO_EXPORT_UP then reject;
   accept;
 }
 ```
 
 A constant is a number, an IP address, a prefix, a prefix set, a community or a list of communities, or an AS path pattern. Constant expressions such as `207257 + 1` and string constants are not supported.
 
-A standard community holds two 16-bit numbers, so a 32-bit AS number such as 207257 does not fit in one. Networks with a 32-bit AS tag their own routes with a private AS such as 65000 instead, as the examples on this page do.
+32-bit ASNs use large communities (RFC 8092). A standard community holds two 16-bit numbers, so a 32-bit AS number such as 207257 does not fit in one; a large community holds three 32-bit numbers, `(ASN, data1, data2)`, and the examples on this page tag routes with them.
 
 ## Functions
 
@@ -141,7 +143,7 @@ A function without a returned value runs statements, such as setting attributes:
 
 ```bird
 function tag_customer() {
-  bgp_community.add((65000, 100));
+  bgp_large_community.add((207257, 0, 100));
   bgp_local_pref = 150;
 }
 

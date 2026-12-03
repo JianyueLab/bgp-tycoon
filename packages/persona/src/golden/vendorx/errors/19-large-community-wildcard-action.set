@@ -1,0 +1,7 @@
+set routing-options autonomous-system 207257
+set policy-options community any members large:207257:*:0
+set policy-options policy-statement out then community add any
+set protocols bgp group upstream type external
+set protocols bgp group upstream peer-as 25834
+set protocols bgp group upstream export out
+set protocols bgp group upstream neighbor 198.51.100.0

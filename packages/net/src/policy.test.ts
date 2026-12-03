@@ -8,7 +8,7 @@ function route(prefix: string, attrs: Partial<BgpAttrs> = {}, source: PolicyRout
   return {
     prefix: pfx(prefix),
     source,
-    attrs: { asPath: [], origin: "igp", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [], ...attrs },
+    attrs: { asPath: [], origin: "igp", localPref: 100, med: null, communities: [], largeCommunities: [], nextHop: null, originatorId: null, clusterList: [], ...attrs },
   };
 }
 
@@ -78,6 +78,27 @@ describe("runPolicy", () => {
     expect(other.attrs.localPref).toBe(50);
 
     expect(runPolicy(policy, route("192.0.2.0/24", { communities: [[64512, 666]] }))).toBe(false);
+  });
+
+  test("large communities: wildcard match, add once, delete, negate", () => {
+    const policy: Policy = {
+      kind: "rules",
+      rules: [
+        { match: [{ kind: "largeCommunity", values: [[207257, 666, null]], negate: false }], actions: [], terminal: "reject" },
+        { match: [{ kind: "largeCommunity", values: [[null, 1, 1]], negate: true }], actions: [{ kind: "largeCommunityAdd", value: [207257, 100, 0] }, { kind: "largeCommunityAdd", value: [207257, 100, 0] }], terminal: null },
+        { match: [], actions: [{ kind: "largeCommunityDelete", value: [25834, 9, 9] }], terminal: "accept" },
+      ],
+      default: "reject",
+    };
+    expect(runPolicy(policy, route("192.0.2.0/24", { largeCommunities: [[207257, 666, 25834]] }))).toBe(false);
+    const r = route("192.0.2.0/24", { largeCommunities: [[25834, 9, 9], [25834, 9, 10]] });
+    expect(runPolicy(policy, r)).toBe(true);
+    expect(r.attrs.largeCommunities).toEqual([[25834, 9, 10], [207257, 100, 0]]);
+    const tagged = route("192.0.2.0/24", { largeCommunities: [[44527, 1, 1]] });
+    expect(runPolicy(policy, tagged)).toBe(true);
+    expect(tagged.attrs.largeCommunities).toEqual([[44527, 1, 1]]);
+    // Standard and large communities are separate attributes.
+    expect(runPolicy(policy, route("192.0.2.0/24", { communities: [[207257 & 0xffff, 666]] }))).toBe(true);
   });
 
   test("negation and source", () => {

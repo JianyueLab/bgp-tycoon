@@ -1,0 +1,1 @@
+4:27 [semantic] Wildcard '*' is only allowed when matching

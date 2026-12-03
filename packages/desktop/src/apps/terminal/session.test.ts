@@ -40,13 +40,13 @@ test("man opens the pager on the alternate screen; space, b, / and n move; q ret
   expect((await screen(term))[23]).toBe("/community");
   await s.input("\r");
   lines = await screen(term);
-  expect(lines[0]).toContain("bgp_community");
+  expect(lines[0]).toMatch(/bgp_(large_)?community/);
   const range = (status: string) => / lines (\d+-\d+)\//.exec(status)?.[1];
   const found = range(lines[23]!);
   expect(found).not.toBe("1-23");
   await s.input("n");
   lines = await screen(term);
-  expect(lines[0]).toContain("bgp_community");
+  expect(lines[0]).toMatch(/bgp_(large_)?community/);
   const next = range(lines[23]!);
   expect(next).not.toBe(found);
   await s.input("/no such words here\r");

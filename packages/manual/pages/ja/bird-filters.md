@@ -26,7 +26,7 @@ import where CONDITION;         # accept the routes that match
 filter from_customer {
   if net ~ [ 31.172.1.0/24{24,24} ] then {
     bgp_local_pref = 150;
-    bgp_community.add((65000, 100));
+    bgp_large_community.add((207257, 0, 100));
     accept;
   }
   reject;
@@ -44,6 +44,7 @@ filter from_customer {
 |`bgp_community.add((A, B));`|community を追加。`[ … ]` のリストや定数も可|
 |`bgp_community.delete((A, B));`|community を削除|
 |`bgp_community = add(bgp_community, (A, B));`|`.add` と同じ。`delete(…)` も同様|
+|`bgp_large_community.add((A, B, C));`|large community（RFC 8092）を追加。`.delete`、`= add(…)`、`= delete(…)` は `bgp_community` と同じように使えます|
 |`NAME();`|関数を実行|
 |`print …;`|受け付けるが無視|
 
@@ -60,6 +61,7 @@ filter from_customer {
 |`bgp_path ~ [= 25834 * =]`|AS path がパターンに一致する|
 |`bgp_community ~ (A, B)`|経路がその community を持つ。`[ (A,B), … ]` も可|
 |`(A, B) ~ bgp_community`|同上|
+|`bgp_large_community ~ (A, B, C)`|経路がその large community を持つ。`[ (A,B,C), … ]` も可。`*` は任意の数値に一致します（例: `(207257, 666, *)`）|
 |`source = RTS_STATIC`|経路がその種類のプロトコルから来た|
 |`source ~ [ RTS_STATIC, RTS_DEVICE ]`|経路がそのいずれかから来た|
 |`proto = "name"`|経路が指定した名前の static、direct、OSPF プロトコルから来た|
@@ -102,18 +104,20 @@ filter from_customer {
 ```bird
 define MY_AS = 207257;
 define BOGONS = [ 0.0.0.0/8+, 10.0.0.0/8+, 127.0.0.0/8+, 169.254.0.0/16+, 172.16.0.0/12+, 192.168.0.0/16+, 224.0.0.0/3+ ];
-define NO_EXPORT_UP = (65000, 666);
+define NO_EXPORT_UP = (207257, 0, 666);
 define UPSTREAM_PATH = [= 25834 * =];
 
 filter from_upstream {
   if net ~ BOGONS then reject;
   if bgp_path ~ UPSTREAM_PATH then bgp_local_pref = 120;
-  if bgp_community ~ NO_EXPORT_UP then reject;
+  if bgp_large_community ~ NO_EXPORT_UP then reject;
   accept;
 }
 ```
 
 定数は、数値、IP アドレス、プレフィックス、プレフィックスセット、community または community のリスト、AS path パターンのいずれかです。`207257 + 1` のような定数式や文字列定数はサポートされていません。
+
+32 ビット ASN では large community（RFC 8092）を使います。標準の community は 16 ビットの数値 2 つなので、207257 のような 32 ビットの AS 番号は入りません。large community は 32 ビットの数値 3 つ `(ASN, data1, data2)` で、このページの例はこれで経路にタグを付けています。
 
 ## 関数 {#functions}
 
@@ -139,7 +143,7 @@ filter in4 {
 
 ```bird
 function tag_customer() {
-  bgp_community.add((65000, 100));
+  bgp_large_community.add((207257, 0, 100));
   bgp_local_pref = 150;
 }
 

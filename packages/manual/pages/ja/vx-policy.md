@@ -11,15 +11,15 @@ topics: policy-statement, prefix-list, route-filter, vx-policy
 ```vendorx
 set policy-options prefix-list ours 185.232.112.0/24
 set policy-options prefix-list ours 2a0e:b7c0:100::/48
-set policy-options community from-customers members 65000:100
-set policy-options community no-export-a members [ 65000:666 25834:0 ]
+set policy-options community from-customers members large:207257:0:100
+set policy-options community no-export-a members [ large:207257:0:666 25834:0 ]
 set policy-options as-path via-a "25834 .*"
 ```
 
 |ステートメント|意味|
 |---|---|
 |`prefix-list NAME PREFIX`|`set` のたびにプレフィックスを 1 つ追加|
-|`community NAME members C`|community `ASN:value`。メンバーが複数あると、経路はその **すべて** を持つ必要があります|
+|`community NAME members C`|community `ASN:value`、または large community `large:ASN:data1:data2`（RFC 8092、32 ビット ASN 用。`*` は任意の数値に一致し、`from` でのみ使えます）。メンバーが複数あると、経路はその **すべて** を持つ必要があります|
 |`as-path NAME "REGEX"`|パス全体に対する AS path パターン。AS 番号、任意の 1 AS を表す `.`、任意個（0 個も可）の AS を表す `.*`。`"25834 .*"` は「AS25834 から学習した」を意味します|
 
 ## ポリシーステートメント {#policy-statements}

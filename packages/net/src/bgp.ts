@@ -228,7 +228,7 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
     const cfg = cfgOf(dev);
     const offer = (prefix: Prefix, src: RouteSource): void => {
       // BIRD marks routes from non-BGP protocols ORIGIN incomplete.
-      const attrs: BgpAttrs = { asPath: [], origin: "incomplete", localPref: 100, med: null, communities: [], nextHop: null, originatorId: null, clusterList: [] };
+      const attrs: BgpAttrs = { asPath: [], origin: "incomplete", localPref: 100, med: null, communities: [], largeCommunities: [], nextHop: null, originatorId: null, clusterList: [] };
       list.push({ prefix, key: prefixKey(prefix), attrs, ebgp: false, peerRouterId: cfg!.routerId, peerAddr: 0, local: src, pair: null, igpMetric: 0, nexthop: { kind: "unreachable" } });
     };
     for (const p of cfg?.originate ?? []) {
@@ -278,7 +278,7 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
       if (c.pair && c.pair.s === p.s) continue;
       const learnedIbgp = c.pair !== null && !c.pair.ebgp;
       if (learnedIbgp && !p.ebgp && !c.pair!.s.rrClient && !p.s.rrClient) continue;
-      const attrs: BgpAttrs = { ...c.attrs, asPath: [...c.attrs.asPath], communities: c.attrs.communities.map(([a, b]) => [a, b]), clusterList: [...c.attrs.clusterList] };
+      const attrs: BgpAttrs = { ...c.attrs, asPath: [...c.attrs.asPath], communities: c.attrs.communities.map(([a, b]) => [a, b]), largeCommunities: c.attrs.largeCommunities.map(([a, b, d]) => [a, b, d]), clusterList: [...c.attrs.clusterList] };
       if (p.ebgp && c.pair) attrs.med = null;
       if (!runPolicy(policy, { prefix: c.prefix, source: c.local ?? "bgp", attrs })) continue;
       if (p.ebgp) {
@@ -341,7 +341,7 @@ export function computeBgp(l2: L2, igpFibs: ReadonlyMap<string, Fib>, igpRoutes:
   };
 
   const signature = (c: Cand): string =>
-    [c.pair!.s.name, c.attrs.asPath.join(" "), c.attrs.localPref, c.attrs.med, c.attrs.origin, c.attrs.communities.join(" "), c.attrs.nextHop === null ? "-" : formatIp(c.attrs.nextHop), c.igpMetric, c.attrs.originatorId, c.attrs.clusterList.join(" ")].join("|");
+    [c.pair!.s.name, c.attrs.asPath.join(" "), c.attrs.localPref, c.attrs.med, c.attrs.origin, c.attrs.communities.join(" "), c.attrs.largeCommunities.join(" "), c.attrs.nextHop === null ? "-" : formatIp(c.attrs.nextHop), c.igpMetric, c.attrs.originatorId, c.attrs.clusterList.join(" ")].join("|");
 
   // Gauss-Seidel rounds. A device's Adj-RIB-In from a peer only changes when that peer's best paths
   // change, so received routes are cached against the peer's version.

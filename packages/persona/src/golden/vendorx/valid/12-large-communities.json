@@ -1,0 +1,61 @@
+{
+  "hostname": "r3.city1",
+  "routerId": "198.51.100.1",
+  "interfaces": [
+    "xe-0/0/0 up mtu 1500 198.51.100.1/31"
+  ],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 207257,
+    "sessions": [
+      {
+        "name": "upstream-1",
+        "peer": "198.51.100.0 AS25834",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [
+                    "bgp_large_community ~ [(207257,666,*)]"
+                  ],
+                  "actions": [],
+                  "terminal": "reject"
+                },
+                {
+                  "match": [
+                    "bgp_community ~ [(25834,100)]",
+                    "bgp_large_community ~ [(207257,2,1)]"
+                  ],
+                  "actions": [
+                    "bgp_local_pref = 50",
+                    "community delete (25834,100)",
+                    "large community delete (207257,2,1)"
+                  ],
+                  "terminal": null
+                },
+                {
+                  "match": [],
+                  "actions": [
+                    "large community add (207257,1,0)"
+                  ],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "accept"
+            },
+            "export": "none"
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "198.51.100.0/31"
+  ],
+  "originateOspf": false
+}

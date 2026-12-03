@@ -95,6 +95,7 @@ function routeLines(r: Route, proto: string, first: boolean, all: boolean): stri
       if (r.bgp.med !== null) out.push(`\tBGP.med: ${r.bgp.med}`);
       out.push(`\tBGP.local_pref: ${r.bgp.localPref}`);
       if (r.bgp.communities.length > 0) out.push(`\tBGP.community: ${r.bgp.communities.map(([a, b]) => `(${a},${b})`).join(" ")}`);
+      if (r.bgp.largeCommunities.length > 0) out.push(`\tBGP.large_community: ${r.bgp.largeCommunities.map(([a, b, c]) => `(${a}, ${b}, ${c})`).join(" ")}`);
     }
   }
   return out;

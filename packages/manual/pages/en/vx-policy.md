@@ -11,15 +11,15 @@ Routing policy decides which routes a BGP session takes in (`import`) and sends 
 ```vendorx
 set policy-options prefix-list ours 185.232.112.0/24
 set policy-options prefix-list ours 2a0e:b7c0:100::/48
-set policy-options community from-customers members 65000:100
-set policy-options community no-export-a members [ 65000:666 25834:0 ]
+set policy-options community from-customers members large:207257:0:100
+set policy-options community no-export-a members [ large:207257:0:666 25834:0 ]
 set policy-options as-path via-a "25834 .*"
 ```
 
 |Statement|Meaning|
 |---|---|
 |`prefix-list NAME PREFIX`|Each `set` adds one prefix|
-|`community NAME members C`|A community `ASN:value`; with several members a route must carry **all** of them|
+|`community NAME members C`|A community `ASN:value`, or a large community `large:ASN:data1:data2` (RFC 8092, for 32-bit ASNs; `*` matches any number, in `from` only); with several members a route must carry **all** of them|
 |`as-path NAME "REGEX"`|An AS path pattern over the whole path: AS numbers, `.` for any one AS, `.*` for any run of them (possibly none). `"25834 .*"` means "learned from AS25834"|
 
 ## Policy statements

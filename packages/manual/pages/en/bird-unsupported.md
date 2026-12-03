@@ -24,8 +24,8 @@ For the options each supported protocol refuses, see [protocols](bird-protocols.
 
 ## Filters
 
-- Attributes: `bgp_large_community`, `bgp_ext_community`, `bgp_next_hop`, `bgp_origin`, `bgp_atomic_aggr`, `bgp_aggregator`, `bgp_originator_id`, `bgp_cluster_list`, `bgp_otc`, `preference`, `gw`, `dest`, `ifname`, `ifindex`, `from`, `scope`, `weight`, `igp_metric`, `ospf_metric1`, `ospf_metric2`, `ospf_tag`, `ospf_router_id`, `krt_prefsrc`, `krt_metric`, `krt_realm`, `mpls_label`.
-- Operations: `roa_check`, `aspa_check`, `defined`, `unset`, `net.len` and other `net.` accessors, `bgp_path.len` and other path methods except `prepend`, `-empty-`, community wildcards and ranges, large communities, AS path sets and ranges, BIRD 1 path masks (`/ … /`).
+- Attributes: `bgp_ext_community`, `bgp_next_hop`, `bgp_origin`, `bgp_atomic_aggr`, `bgp_aggregator`, `bgp_originator_id`, `bgp_cluster_list`, `bgp_otc`, `preference`, `gw`, `dest`, `ifname`, `ifindex`, `from`, `scope`, `weight`, `igp_metric`, `ospf_metric1`, `ospf_metric2`, `ospf_tag`, `ospf_router_id`, `krt_prefsrc`, `krt_metric`, `krt_realm`, `mpls_label`.
+- Operations: `roa_check`, `aspa_check`, `defined`, `unset`, `net.len` and other `net.` accessors, `bgp_path.len` and other path methods except `prepend`, `-empty-`, wildcards in standard communities, community ranges, AS path sets and ranges, BIRD 1 path masks (`/ … /`).
 - Language: local variables, function arguments, `case`, `for`, recursion, constant expressions and string constants.
 
 ## RPKI
