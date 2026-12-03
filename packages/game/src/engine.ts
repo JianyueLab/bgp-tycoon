@@ -18,6 +18,7 @@ import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-fina
 import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
 import { faultsStrike, faultSynthetic, newFaults, raiseSupplierTicket, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
+import { declineSideStory, newSide, sideStoriesView, type SideStory } from "./side/index.ts";
 import type { Quote } from "./finance/index.ts";
 import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
@@ -102,6 +103,10 @@ export interface GameEngine extends RegistryFinanceApi {
    * for service ticket `ticket`; they answer by mail. Throws for an unknown party or one with a ticket still open.
    */
   raiseSupplierTicket(party: string, ticket: string | null, note: string): SupplierTicketView;
+  /** M5 Task 5: side stories started so far, with how they ended. */
+  sideStories(): SideStory[];
+  /** M5 Task 5 (mail action): declines a running side story. */
+  declineSideStory(id: string): void;
   /** Mail action: renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
   /** M4 Task 1: this quarter's objectives with live progress, and graded quarters. */
@@ -170,6 +175,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     guided: newGuided(),
     ix: emptyIx(),
     faults: newFaults(seed),
+    side: newSide(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -404,6 +410,12 @@ export function createGame(): GameEngine {
     ticketsView: () => ticketsView(current()),
     supplierTickets: () => supplierTicketsView(current()),
     raiseSupplierTicket: (party, ticket, note) => raiseSupplierTicket(current(), party, ticket, note),
+    sideStories: () => sideStoriesView(current()),
+    declineSideStory(id) {
+      declineSideStory(current(), id);
+      // Declining may roll a change back (the intern's): recompute the network.
+      net = null;
+    },
     renew: (contractId) => structuredClone(renew(current(), contractId)),
     okrView: () => okrView(current(), network()),
     mapView: () => mapView(current(), network()),

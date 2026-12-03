@@ -1,6 +1,7 @@
 /** The business layer: customers, sales, provisioning, tickets, the generator and the M3 story (spec §8). */
 import type { NetState } from "@bgp-tycoon/net";
 import { faultsCheck, faultsMorning } from "../faults/index.ts";
+import { sideCheck, sideMorning } from "../side/index.ts";
 import type { GameState } from "../state.ts";
 import { generatorMorning } from "./generator.ts";
 import { leaksCheck, leaksMorning } from "./leaks.ts";
@@ -39,6 +40,7 @@ export function businessMorning(s: GameState): void {
   provisioningMorning(s);
   leaksMorning(s);
   faultsMorning(s);
+  sideMorning(s);
   ticketsMorning(s);
   generatorMorning(s);
 }
@@ -48,6 +50,7 @@ export function businessCheck(s: GameState, net: NetState): void {
   provisionCheck(s, net);
   leaksCheck(s, net);
   faultsCheck(s, net);
+  sideCheck(s, net);
   storyCheck(s, net);
 }
 

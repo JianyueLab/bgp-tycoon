@@ -11,6 +11,7 @@ import type { GuidedState } from "./hints.ts";
 import type { WorldNames } from "./world/names.ts";
 import type { IxState } from "./ix/types.ts";
 import type { FaultsState } from "./faults/types.ts";
+import type { SideState } from "./side/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -69,7 +70,9 @@ export type MailAction =
   | { kind: "ticket"; ticket: string }
   | { kind: "renew"; contract: string }
   /** M5 Task 2: raise a ticket with an upstream or customer (`raiseSupplierTicket`); the form is the desktop's. */
-  | { kind: "supplierTicket"; party: string };
+  | { kind: "supplierTicket"; party: string }
+  /** M5 Task 5: decline a running side story (`declineSideStory`). */
+  | { kind: "sideStory"; story: string };
 
 /** One cash movement; costs are negative. */
 export interface LedgerEntry {
@@ -134,6 +137,8 @@ export interface GameState {
   ix: IxState;
   /** M5 Task 2 (faults): real faults in the network, their schedule, and tickets raised with suppliers and customers. */
   faults: FaultsState;
+  /** M5 Task 5 (side stories): stories started so far and how they ended. */
+  side: SideState;
 }
 
 export interface OrderLine {

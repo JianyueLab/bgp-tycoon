@@ -34,6 +34,17 @@ export const faults: { readonly [K in keyof typeof enFaults]: string } = {
   "fault.cause.remote-hijack": "{actor}（AS{actorAsn}）が自社のものではない {halves} を広報し、当社がそれを受け入れていました。現在はフィルターしています。",
   "fault.cause.route-leak": "{actor}（AS{actorAsn}）が {halves} を当社にリークし、当社がそれを伝搬していました。現在はリークをフィルターしています。",
   "fault.cause.ddos": "御社のアドレスへの大量トラフィックを確認し、御社のポートに届く前に当社のエッジでフィルターしています。",
+
+  "error.side.none": "サイドストーリー {story} は存在しません",
+  "error.side.closed": "サイドストーリー {story} は終了しています",
+  "side.slow-internet.offer.subject": "加入者からインターネットが遅いと言われています",
+  "side.slow-internet.offer.body": "先週新しい機器を導入して以来、加入者から Web ページは表示されるのに大きなダウンロードやビデオ通話が止まるという苦情が来ています。{addr} の当社サーバーは正常に見えます。御社側をご確認いただけますか。{day} 日目までに解決したいと考えています。",
+  "side.slow-internet.done.subject": "ダウンロードが速くなりました",
+  "side.slow-internet.done.body": "加入者の不満が解消しました。大きなダウンロードもビデオ通話も問題ありません。詳しく調べていただきありがとうございました。",
+  "side.slow-internet.failed.subject": "まだ遅いままです。残念です",
+  "side.slow-internet.failed.body": "{day} 日目を過ぎても加入者からの苦情が続いています。加入者にはプロバイダー側の問題だと説明せざるを得ません。",
+  "side.slow-internet.declined.subject": "承知しました。当社で調べます",
+  "side.slow-internet.declined.body": "承知しました。代わりに機器ベンダーに問い合わせます。",
 };
 
 export const tickets: { readonly [K in keyof typeof enTickets]: string } = {

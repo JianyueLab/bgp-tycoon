@@ -32,6 +32,17 @@ export const faults = {
   "fault.cause.remote-hijack": "{actor}（AS{actorAsn}）宣告了不属于它的 {halves}，而我们从它那里接受了这些路由。现在我们已将其过滤。",
   "fault.cause.route-leak": "{actor}（AS{actorAsn}）把 {halves} 泄露给了我们，我们又把它传了出去。现在我们已过滤这次泄露。",
   "fault.cause.ddos": "我们看到了发往你们地址的洪泛流量，现在已在我们的边缘把它过滤掉，不会再到达你们的端口。",
+
+  "error.side.none": "没有支线故事 {story}",
+  "error.side.closed": "支线故事 {story} 已结束",
+  "side.slow-internet.offer.subject": "我们的用户说网速很慢",
+  "side.slow-internet.offer.body": "自从上周我们装了新设备，用户就抱怨网页能打开，但大文件下载和视频通话会卡住。我们在 {addr} 的服务器看起来一切正常。能请你们检查一下你们那边吗？我们希望在第 {day} 天前解决。",
+  "side.slow-internet.done.subject": "下载又快了",
+  "side.slow-internet.done.body": "我们的用户又满意了：大文件下载和视频通话都正常。感谢你们仔细排查。",
+  "side.slow-internet.failed.subject": "还是很慢，我们很失望",
+  "side.slow-internet.failed.body": "已经过了第 {day} 天，用户仍在抱怨。我们只能告诉他们是供应商的问题。",
+  "side.slow-internet.declined.subject": "明白，我们自己查",
+  "side.slow-internet.declined.body": "明白。我们改去问设备厂商。",
 } as const;
 
 export const tickets = {

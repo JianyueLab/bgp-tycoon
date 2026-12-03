@@ -81,6 +81,17 @@ export function injectFault(s: GameState, kind: FaultKind, rand: () => number = 
   return f;
 }
 
+/**
+ * Adds an overlay fault with targets chosen by the caller (side stories: this customer's MTU). Only for kinds whose
+ * whole effect is the overlay; physical kinds change the DC state and go through `injectFault`.
+ */
+export function addFault(s: GameState, kind: FaultKind, fields: Partial<Pick<Fault, "upstream" | "customer" | "victim" | "value" | "actor">>): Fault {
+  if (KINDS[kind].owner === "player") throw new Error(`${kind} changes the DC state: use injectFault`);
+  const f = Object.assign(blank(s, kind), fields);
+  s.faults.faults.push(f);
+  return f;
+}
+
 /** Fisher–Yates with a seeded source. */
 function shuffled<T>(items: readonly T[], rand: () => number): T[] {
   const out = [...items];

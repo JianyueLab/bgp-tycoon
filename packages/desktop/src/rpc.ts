@@ -3,7 +3,7 @@ import { TextError, type Locale, type Text } from "@bgp-tycoon/i18n";
 import type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
   IxMember, IxPortView, IxRequestView, IxSpeed, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
-  SupplierTicketView,
+  SupplierTicketView, SideStory,
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
@@ -12,7 +12,7 @@ import type {
 export type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
   IxMember, IxPortView, IxRequestView, IxSpeed, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
-  SupplierTicketView,
+  SupplierTicketView, SideStory,
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
@@ -143,6 +143,10 @@ export interface GameApi {
   supplierTickets(): SupplierTicketView[];
   /** Raises a ticket with upstream or customer `party` (its id), optionally for a service ticket; they answer by mail. Throws when not allowed. */
   raiseSupplierTicket(party: string, ticket: string | null, note: string): SupplierTicketView;
+  /** Side stories started so far, with how they ended. */
+  sideStories(): SideStory[];
+  /** Declines a running side story (its offer mail's button). Throws when it has ended. */
+  declineSideStory(id: string): void;
   /** Renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
   /** OKR app: this quarter's objectives with live progress, and graded quarters. */
@@ -163,7 +167,7 @@ export type Method = keyof GameApi;
 export const MUTATING: readonly Method[] = [
   "newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert",
   "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet", "ixApplyPort", "ixRequestPeering",
-  "quote", "acceptCounter", "sendLoa", "raiseSupplierTicket", "renew",
+  "quote", "acceptCounter", "sendLoa", "raiseSupplierTicket", "declineSideStory", "renew",
   "revealHint", "setGuided",
 ];
 
@@ -191,7 +195,7 @@ export interface Port {
 const METHODS: readonly Method[] = [
   "newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
   "financeView", "suppliersView", "ixView", "ixApplyPort", "ixRequestPeering", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
-  "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "supplierTickets", "raiseSupplierTicket", "renew",
+  "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "supplierTickets", "raiseSupplierTicket", "sideStories", "declineSideStory", "renew",
   "okrView",
   "mapView",
   "revealHint", "setGuided",

@@ -36,7 +36,7 @@ export function decodeState(data: string): GameState {
     throw new TextError(tx("error.save.incomplete"));
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new TextError(tx("error.save.incomplete"));
-  if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults)) throw new TextError(tx("error.save.incomplete"));
+  if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
   const problem =
     namesProblem(s.names) ??
     worldProblem(s.world) ??
@@ -55,7 +55,8 @@ export function decodeState(data: string): GameState {
     okrProblem(s.okr) ??
     guidedProblem(s.guided) ??
     ixProblem(s.ix) ??
-    faultsProblem(s.faults, s.business);
+    faultsProblem(s.faults, s.business) ??
+    sideProblem(s.side);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
@@ -110,7 +111,7 @@ function ixProblem(ix: unknown): string | null {
 }
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
-const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract", supplierTicket: "party" };
+const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract", supplierTicket: "party", sideStory: "story" };
 
 function isMail(m: unknown): boolean {
   if (!isObject(m) || !["id", "thread", "to"].every((k) => typeof m[k] === "string") || !isText(m.from) || !isText(m.subject) || !isText(m.body) || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
@@ -383,4 +384,21 @@ function faultsProblem(f: Record<string, unknown>, b: Record<string, unknown>): 
   const ids = new Set(faults.map((x) => x.id));
   if ((f.supplierTickets as { ticket: string | null; fault: string | null }[]).some((t) => (t.ticket !== null && !tickets.has(t.ticket)) || (t.fault !== null && !ids.has(t.fault)))) return "a supplier ticket's reference is missing";
   return null;
+}
+
+const SIDE_IDS = ["slow-internet", "intern-change", "fibre-degrading"];
+
+/** M5 Task 5: side stories, each at most once. */
+function sideProblem(side: Record<string, unknown>): string | null {
+  const ok = (st: unknown) =>
+    isObject(st) &&
+    oneOf(st.id, SIDE_IDS) &&
+    oneOf(st.state, ["active", "declined", "done", "failed"]) &&
+    [st.day, st.deadline, st.step].every(isNum) &&
+    orNull(st.endDay, isNum) &&
+    (st.state === "active") === (st.endDay === null) &&
+    [st.customer, st.fault, st.device, st.prefix].every((v) => orNull(v, isStr));
+  if (!listOf(side.stories, ok)) return "a side story is malformed";
+  const ids = (side.stories as { id: string }[]).map((x) => x.id);
+  return new Set(ids).size === ids.length ? null : "a side story repeats";
 }

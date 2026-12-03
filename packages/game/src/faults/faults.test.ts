@@ -434,7 +434,9 @@ describe("schedule and supplier tickets", () => {
       const r = Math.min(1, (day - start) / RAMP_DAYS);
       return r < 1 / 3 ? 1 : r < 2 / 3 ? 2 : 3;
     };
-    const faults = s.faults.faults;
+    // Faults the schedule drew; side stories bring their own (the slow-internet customer's MTU).
+    const storied = new Set(s.side.stories.map((x) => x.fault));
+    const faults = s.faults.faults.filter((f) => !storied.has(f.id));
     expect(faults.every((f) => KINDS[f.kind].tier <= tierAt(f.day))).toBe(true);
     expect(faults.filter((f) => f.day - start < RAMP_DAYS / 3).every((f) => KINDS[f.kind].tier === 1)).toBe(true);
     expect(faults.some((f) => KINDS[f.kind].tier === 3)).toBe(true);

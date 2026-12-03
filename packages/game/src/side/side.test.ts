@@ -1,0 +1,107 @@
+/** Side stories (M5 Task 5): triggered by conditions, played out on the real network, declined or failed. */
+import { describe, expect, test } from "bun:test";
+import { english } from "@bgp-tycoon/i18n";
+import { ARCHETYPES, Player } from "../balance/player.ts";
+import { edit } from "../business/testkit.ts";
+import { decodeState } from "../codec.ts";
+import { createGame, type GameEngine } from "../engine.ts";
+import { m2Done } from "../playkit.ts";
+import type { GameState } from "../state.ts";
+import { startSideStory, type SideStory, type SideStoryId } from "./index.ts";
+
+/** Open play with two live customers, run by the cautious player; neither scheduled faults nor stories start by themselves. */
+const FIXTURE = (() => {
+  const g = m2Done(5);
+  edit(g, (s) => {
+    // Open play "starts" in the far future: no scheduled fault and no story begins by itself.
+    s.faults.start = Number.MAX_SAFE_INTEGER;
+    s.faults.nextDay = Number.MAX_SAFE_INTEGER;
+  });
+  const p = new Player(g, ARCHETYPES.cautious);
+  for (let i = 0; i < 200 && g.businessView().customers.filter((c) => c.state === "live").length < 2; i++) p.day();
+  return g.save();
+})();
+
+function game(): GameEngine {
+  const g = createGame();
+  g.load(FIXTURE);
+  return g;
+}
+
+const state = (g: GameEngine): GameState => decodeState(g.save());
+const begin = (g: GameEngine, id: SideStoryId): SideStory => {
+  const st = edit(g, (s) => startSideStory(s, id));
+  if (!st) throw new Error(`${id} did not start`);
+  return st;
+};
+const story = (g: GameEngine, id: SideStoryId) => g.sideStories().find((x) => x.id === id)!;
+const sh = (g: GameEngine, dev: string, line: string): string => {
+  g.shell(dev, "t", "");
+  return g.shell(dev, "t", line).output;
+};
+const lastSubject = (g: GameEngine) => english(g.view().mail.at(-1)!.subject);
+
+describe("framework", () => {
+  test("stories start by themselves once open play has run long enough, one at a time, each once", () => {
+    const g = game();
+    edit(g, (s) => {
+      s.faults.start = s.day - 30;
+    });
+    g.endDay();
+    if (g.view().day % 7 === 6 || g.view().day % 7 === 0) g.endDay();
+    for (let i = 0; i < 3 && g.sideStories().length === 0; i++) g.endDay();
+    expect(g.sideStories().map((x) => [x.id, x.state])).toEqual([["slow-internet", "active"]]);
+    const s = state(g);
+    expect(startSideStory(s, "slow-internet")).toBeNull();
+  });
+
+  test("declining ends a story; a second decline is refused; the save keeps it", () => {
+    const g = game();
+    begin(g, "slow-internet");
+    expect(g.view().mail.at(-1)!.action).toEqual({ kind: "sideStory", story: "slow-internet" });
+    g.declineSideStory("slow-internet");
+    expect(story(g, "slow-internet").state).toBe("declined");
+    expect(lastSubject(g)).toBe("Understood, we will look ourselves");
+    expect(() => g.declineSideStory("slow-internet")).toThrow("side story slow-internet has ended");
+    expect(() => g.declineSideStory("nope")).toThrow("no side story nope");
+    const again = createGame();
+    again.load(g.save());
+    expect(again.sideStories()).toEqual(g.sideStories());
+  });
+});
+
+describe("1. slow internet: the customer's own MTU", () => {
+  test("large pings to the customer vanish; matching the MTU on our side finishes the story", () => {
+    const g = game();
+    const st = begin(g, "slow-internet");
+    expect(lastSubject(g)).toBe("Our subscribers say the Internet is slow");
+    const s = state(g);
+    const c = s.business.customers.find((x) => x.id === st.customer)!;
+    const link = s.world.topology.links.find((l) => l.b.dev === c.device)!;
+    expect(sh(g, link.a.dev, `ping -c 2 -M do -s 1472 ${c.peer4}`)).toContain("100% packet loss");
+    expect(sh(g, link.a.dev, `ping -c 2 -M do -s 1372 ${c.peer4}`)).toContain(" 0% packet loss");
+    g.endDay();
+    expect(story(g, "slow-internet").state).toBe("active");
+    const file = `/etc/systemd/network/40-${link.a.iface}.network`;
+    g.writeFile(link.a.dev, file, `${g.readFile(link.a.dev, file)}\n[Link]\nMTUBytes=1400\n`);
+    sh(g, link.a.dev, "networkctl reload");
+    expect(story(g, "slow-internet").state).toBe("done");
+    expect(g.view().mail.some((m) => english(m.subject) === "Downloads are fast again")).toBe(true);
+  });
+
+  test("telling the customer (a supplier ticket) also finishes it; doing nothing fails it at the deadline", () => {
+    const g = game();
+    const st = begin(g, "slow-internet");
+    g.raiseSupplierTicket(st.customer!, null, "Your new router's MTU looks like 1400; ours is 1500.");
+    for (let i = 0; i < 4 && story(g, "slow-internet").state === "active"; i++) g.endDay();
+    expect(story(g, "slow-internet").state).toBe("done");
+
+    const idle = game();
+    begin(idle, "slow-internet");
+    const rep = idle.businessView().reputation;
+    for (let i = 0; i < 14 && story(idle, "slow-internet").state === "active"; i++) idle.endDay();
+    expect(story(idle, "slow-internet").state).toBe("failed");
+    expect(idle.view().mail.some((m) => english(m.subject) === "Still slow: we are disappointed")).toBe(true);
+    expect(idle.businessView().reputation).toBeLessThan(rep);
+  });
+});

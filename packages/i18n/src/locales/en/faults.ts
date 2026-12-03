@@ -35,6 +35,18 @@ export const faults = {
   "fault.cause.remote-hijack": "{actor} (AS{actorAsn}) announced {halves}, which is not theirs, and we accepted it from them. We filter it now.",
   "fault.cause.route-leak": "{actor} (AS{actorAsn}) leaked {halves} to us and we passed it on. We filter the leak now.",
   "fault.cause.ddos": "We see the flood towards your address and now filter it at our edge, before it reaches your port.",
+
+  // Side stories (game `side/`): offer, done, failed and declined mail per story.
+  "error.side.none": "no side story {story}",
+  "error.side.closed": "side story {story} has ended",
+  "side.slow-internet.offer.subject": "Our subscribers say the Internet is slow",
+  "side.slow-internet.offer.body": "Since we installed new equipment last week, our subscribers complain that big downloads and video calls hang, while web pages load fine. Our servers at {addr} look healthy. Could you check your side? We would like this sorted by day {day}.",
+  "side.slow-internet.done.subject": "Downloads are fast again",
+  "side.slow-internet.done.body": "Our subscribers are happy again: large downloads and video calls work. Thank you for digging into it.",
+  "side.slow-internet.failed.subject": "Still slow: we are disappointed",
+  "side.slow-internet.failed.body": "Day {day} has passed and our subscribers still complain. We will have to tell them it is our provider's fault.",
+  "side.slow-internet.declined.subject": "Understood, we will look ourselves",
+  "side.slow-internet.declined.body": "Understood. We will ask our equipment vendor instead.",
 } as const;
 
 /** Service tickets, their log, fault mail and supplier tickets (game `business/tickets.ts`, `faults/`, `provisioning.ts`, `leaks.ts`). */

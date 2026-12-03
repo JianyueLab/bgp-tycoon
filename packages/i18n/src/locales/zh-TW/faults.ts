@@ -34,6 +34,17 @@ export const faults: Partial<Messages> = {
   "fault.cause.remote-hijack": "{actor}（AS{actorAsn}）宣告了不屬於它的 {halves}，而我們從它那裡接受了這些路由。現在我們已將其過濾。",
   "fault.cause.route-leak": "{actor}（AS{actorAsn}）把 {halves} 外洩給了我們，我們又把它傳了出去。現在我們已過濾這次外洩。",
   "fault.cause.ddos": "我們看到了發往你們位址的洪泛流量，現在已在我們的邊緣將它過濾，不會再到達你們的埠。",
+
+  "error.side.none": "沒有支線故事 {story}",
+  "error.side.closed": "支線故事 {story} 已結束",
+  "side.slow-internet.offer.subject": "我們的用戶說網路很慢",
+  "side.slow-internet.offer.body": "自從上週我們裝了新設備，用戶就抱怨網頁打得開，但大檔案下載和視訊通話會卡住。我們在 {addr} 的伺服器看起來一切正常。能請你們檢查一下你們那邊嗎？我們希望在第 {day} 天前解決。",
+  "side.slow-internet.done.subject": "下載又快了",
+  "side.slow-internet.done.body": "我們的用戶又滿意了：大檔案下載和視訊通話都正常。感謝你們仔細排查。",
+  "side.slow-internet.failed.subject": "還是很慢，我們很失望",
+  "side.slow-internet.failed.body": "已經過了第 {day} 天，用戶仍在抱怨。我們只能告訴他們是供應商的問題。",
+  "side.slow-internet.declined.subject": "明白，我們自己查",
+  "side.slow-internet.declined.body": "明白。我們改去問設備廠商。",
 };
 
 export const tickets: Partial<Messages> = {
