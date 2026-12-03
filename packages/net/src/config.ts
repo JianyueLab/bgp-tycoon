@@ -24,6 +24,44 @@ export interface RunningConfig {
    * each session's export policy still applies, and a prefix with a better static or direct route is not offered.
    */
   originateOspf: boolean;
+  /** M6: ROA tables (BIRD `roa4 table r4;`); RPKI caches fill them and `roa` matches read them. */
+  roaTables?: RoaTable[];
+  /** M6: RPKI-to-router sessions (RFC 8210) to validator caches, each filling ROA tables of this device. */
+  rpki?: RpkiCache[];
+  /** M6: this device is an RPKI validator: it serves `roas` over RPKI-to-router on `port` at each of its addresses. */
+  rtrServer?: RtrServer;
+}
+
+/** Route origin authorisation as a validator hands it to routers: `prefix` up to `maxLen` may be originated by `asn`. */
+export interface Roa {
+  prefix: Prefix;
+  maxLen: number;
+  asn: number;
+}
+
+/** RFC 6811 origin validation state. */
+export type RoaState = "valid" | "invalid" | "unknown";
+
+export interface RoaTable {
+  name: string;
+  af: 4 | 6;
+}
+
+export interface RpkiCache {
+  /** Unique per device (the BIRD protocol name, the vendor-x session address). */
+  name: string;
+  remote: IpAddr;
+  port: number;
+  /** ROA tables this cache fills, at most one per family. */
+  tables: { af: 4 | 6; table: string }[];
+}
+
+export interface RtrServer {
+  port: number;
+  /** RTR session id and serial number (RFC 8210): the serial goes up with each published change. */
+  sessionId: number;
+  serial: number;
+  roas: Roa[];
 }
 
 export interface Interface {
@@ -86,7 +124,14 @@ export type Match =
   | { kind: "community"; values: [number, number][]; negate: boolean }
   /** True when the route carries a large community (RFC 8092) matching any of `values`; `null` matches any number. */
   | { kind: "largeCommunity"; values: LargeCommunityPattern[]; negate: boolean }
-  | { kind: "source"; source: "bgp" | "static" | "direct" | "ospf" };
+  | { kind: "source"; source: "bgp" | "static" | "direct" | "ospf" }
+  /**
+   * M6: the route's RFC 6811 state is one of `states`, checked against the device's ROA tables in `tables` of the
+   * route's family (none of that family: unknown). `origin` is the origin AS, `null` for the last AS of the path (0 when
+   * empty). `needsPath`: as BIRD's `roa_check(table)`, a route without an AS path (not from BGP) is a filter error and
+   * the policy rejects it.
+   */
+  | { kind: "roa"; tables: string[]; origin: number | null; states: RoaState[]; negate: boolean; needsPath?: true };
 
 export type Action =
   | { kind: "localPref"; value: number }

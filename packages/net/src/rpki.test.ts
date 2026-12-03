@@ -1,0 +1,119 @@
+import { describe, expect, test } from "bun:test";
+import { computeNet } from "./compute.ts";
+import type { Policy, Roa } from "./config.ts";
+import { formatPrefix } from "./ip.ts";
+import { roaCheck, roaState } from "./rpki.ts";
+import { ip, Lab, pfx } from "./scenarios/lab.ts";
+
+const roa = (prefix: string, maxLen: number, asn: number): Roa => ({ prefix: pfx(prefix), maxLen, asn });
+
+describe("roaCheck (RFC 6811)", () => {
+  const roas = [roa("10.0.0.0/16", 24, 64500), roa("10.0.0.0/16", 16, 64501), roa("2001:db8::/32", 48, 64500)];
+  test("a covering ROA of the origin within its max length is valid", () => {
+    expect(roaCheck(roas, pfx("10.0.1.0/24"), 64500)).toBe("valid");
+    expect(roaCheck(roas, pfx("10.0.0.0/16"), 64501)).toBe("valid");
+    expect(roaCheck(roas, pfx("2001:db8:1::/48"), 64500)).toBe("valid");
+  });
+  test("covered but by another AS, or longer than max length, is invalid", () => {
+    expect(roaCheck(roas, pfx("10.0.1.0/24"), 64666)).toBe("invalid");
+    expect(roaCheck(roas, pfx("10.0.1.0/24"), 64501)).toBe("invalid");
+    expect(roaCheck(roas, pfx("10.0.1.0/25"), 64500)).toBe("invalid");
+  });
+  test("uncovered is unknown, families are kept apart, AS 0 never validates", () => {
+    expect(roaCheck(roas, pfx("10.1.0.0/24"), 64500)).toBe("unknown");
+    expect(roaCheck(roas, pfx("10.0.0.0/8"), 64500)).toBe("unknown");
+    expect(roaCheck(roas, pfx("2001:db9::/32"), 64500)).toBe("unknown");
+    expect(roaCheck([roa("10.0.0.0/16", 24, 0)], pfx("10.0.1.0/24"), 0)).toBe("invalid");
+  });
+  test("roaState reads only tables of the prefix's family", () => {
+    const db = new Map([
+      ["r4", { af: 4 as const, roas: roas.slice(0, 2) }],
+      ["r6", { af: 6 as const, roas: roas.slice(2) }],
+    ]);
+    expect(roaState(db, ["r6"], pfx("10.0.1.0/24"), 64666)).toBe("unknown");
+    expect(roaState(db, ["r4", "r6"], pfx("10.0.1.0/24"), 64666)).toBe("invalid");
+    expect(roaState(db, ["r4", "r6"], pfx("2001:db8::/48"), 64500)).toBe("valid");
+    expect(roaState(undefined, ["r4"], pfx("10.0.1.0/24"), 64500)).toBe("unknown");
+  });
+});
+
+const dropInvalid: Policy = { kind: "rules", rules: [{ match: [{ kind: "roa", tables: ["r4"], origin: null, states: ["invalid"], negate: false }], actions: [], terminal: "reject" }], default: "accept" };
+
+/**
+ * r1 (AS64512) buys transit from up (AS64600). up is also an RPKI validator on its loopback 192.0.2.10, which r1 reaches
+ * only over the BGP route to 192.0.2.0/24. up passes on 10.2.0.0/24 as if from AS64666, against a ROA for AS64700.
+ */
+function world(port = 3323) {
+  const lab = new Lab();
+  lab.device("r1", 64512, "203.0.113.1");
+  lab.device("up", 64600, "192.0.2.10");
+  const [toUp, toR1] = lab.peer("r1:eth1", "up:eth1", "198.51.100.0/31");
+  toUp.families[0]!.import = dropInvalid;
+  toR1.families[0]!.export = {
+    kind: "rules",
+    rules: [{ match: [{ kind: "prefix", set: [{ prefix: pfx("10.2.0.0/24"), ge: 24, le: 24 }], negate: false }], actions: [{ kind: "prepend", asn: 64666, count: 1 }], terminal: "accept" }],
+    default: "accept",
+  };
+  lab.iface("up:lo", "192.0.2.10/32");
+  lab.announce("up", "192.0.2.0/24", "10.1.0.0/16", "10.2.0.0/24");
+  lab.cfg("up").rtrServer = { port: 3323, sessionId: 4711, serial: 3, roas: [roa("10.1.0.0/16", 24, 64600), roa("10.2.0.0/16", 16, 64700), roa("2001:db8::/32", 32, 64600)] };
+  const r1 = lab.cfg("r1");
+  r1.roaTables = [{ name: "r4", af: 4 }];
+  r1.rpki = [{ name: "rpki1", remote: ip("192.0.2.10"), port, tables: [{ af: 4, table: "r4" }] }];
+  return lab;
+}
+
+const prefixes = (routes: { prefix: { addr: number | bigint; len: number } }[] | undefined) => (routes ?? []).map((r) => formatPrefix(r.prefix));
+
+describe("RPKI in the network", () => {
+  test("a cache reached over BGP fills the ROA table and the import filter drops the invalid route", () => {
+    const net = computeNet(world().topology, world().configs);
+    expect(net.rpki).toEqual([{ dev: "r1", name: "rpki1", remote: ip("192.0.2.10"), port: 3323, info: "established", server: "up", sessionId: 4711, serial: 3, records: { 4: 2, 6: 1 } }]);
+    expect(prefixes(net.roa.get("r1")?.get("r4")?.roas.map((r) => ({ prefix: r.prefix })))).toEqual(["10.1.0.0/16", "10.2.0.0/16"]);
+    expect(prefixes(net.rib.get("r1")!.filter((r) => r.source === "bgp"))).toEqual(["10.1.0.0/16", "192.0.2.0/24"]);
+    expect(prefixes(net.filtered.get("r1"))).toEqual(["10.2.0.0/24"]);
+    expect(net.filtered.get("r1")![0]!.bgp!.asPath).toEqual([64600, 64666]);
+    expect(net.sessions.find((s) => s.dev === "r1")!.families[0]).toMatchObject({ imported: 2, filtered: 1 });
+  });
+
+  test("a wrong port is refused: empty tables, so every route is unknown and accepted", () => {
+    const lab = world(323);
+    const net = computeNet(lab.topology, lab.configs);
+    expect(net.rpki[0]).toMatchObject({ info: "refused", server: null, records: { 4: 0, 6: 0 } });
+    expect(net.roa.get("r1")?.get("r4")?.roas).toEqual([]);
+    expect(prefixes(net.rib.get("r1")!.filter((r) => r.source === "bgp"))).toContain("10.2.0.0/24");
+    expect(net.filtered.get("r1")).toBeUndefined();
+  });
+
+  test("no route to the cache, and a cache that does not answer", () => {
+    const lab = world();
+    lab.cfg("r1").rpki![0]!.remote = ip("198.18.0.1");
+    expect(computeNet(lab.topology, lab.configs).rpki[0]!.info).toBe("noRoute");
+    // Through mid, whose link net up does not know: the reply never comes back.
+    const chain = new Lab();
+    chain.device("r1", 64512, "203.0.113.1");
+    chain.device("mid", 64512, "203.0.113.2");
+    chain.device("up", 64600, "192.0.2.10");
+    chain.p2p("r1:eth1", "mid:eth1", "10.9.0.0/31");
+    chain.p2p("mid:eth2", "up:eth1", "198.51.100.0/31");
+    chain.iface("up:lo", "192.0.2.10/32");
+    chain.static("r1", "192.0.2.10/32", "10.9.0.1");
+    chain.static("mid", "192.0.2.10/32", "198.51.100.1");
+    chain.cfg("up").rtrServer = { port: 3323, sessionId: 1, serial: 1, roas: [] };
+    chain.cfg("r1").rpki = [{ name: "rpki1", remote: ip("192.0.2.10"), port: 3323, tables: [] }];
+    expect(computeNet(chain.topology, chain.configs).rpki[0]!.info).toBe("timeout");
+    chain.static("up", "10.9.0.0/31", "198.51.100.0");
+    expect(computeNet(chain.topology, chain.configs).rpki[0]).toMatchObject({ info: "established", server: "up", records: { 4: 0, 6: 0 } });
+  });
+
+  test("roa_check(table) on a route without an AS path rejects it (BIRD filter runtime error)", () => {
+    const lab = world();
+    lab.static("r1", "203.0.113.0/24", null, true);
+    lab.originate("r1", "203.0.113.0/24");
+    const exp: Policy = { kind: "rules", rules: [{ match: [{ kind: "roa", tables: ["r4"], origin: null, states: ["invalid"], negate: false, needsPath: true }], actions: [], terminal: "reject" }], default: "accept" };
+    lab.cfg("r1").bgp!.sessions[0]!.families[0]!.export = exp;
+    expect(computeNet(lab.topology, lab.configs).sessions.find((s) => s.dev === "r1")!.families[0]!.exported).toEqual([]);
+    exp.rules[0]!.match[0] = { kind: "roa", tables: ["r4"], origin: null, states: ["invalid"], negate: false };
+    expect(prefixes(computeNet(lab.topology, lab.configs).sessions.find((s) => s.dev === "r1")!.families[0]!.exported.map((prefix) => ({ prefix })))).toEqual(["203.0.113.0/24"]);
+  });
+});

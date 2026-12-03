@@ -15,6 +15,10 @@ function match(m: Match): string {
       return `${m.negate ? "!" : ""}bgp_large_community ~ [${m.values.map((v) => `(${v.map((n) => n ?? "*").join(",")})`).join(", ")}]`;
     case "source":
       return `source = ${m.source}`;
+    case "roa": {
+      const origin = m.origin === null ? (m.needsPath ? "" : ", net, bgp_path.last") : `, net, ${m.origin}`;
+      return `roa_check(${m.tables.join("|")}${origin}) ${m.negate ? "!~" : "~"} [${m.states.map((s) => `ROA_${s.toUpperCase()}`).join(", ")}]`;
+    }
   }
 }
 
@@ -79,5 +83,7 @@ function describeRouting(c: Omit<RunningConfig, "hostname" | "interfaces" | "rou
     },
     originate: c.originate.map(formatPrefix),
     originateOspf: c.originateOspf,
+    ...(c.roaTables?.length ? { roaTables: c.roaTables.map((t) => `roa${t.af} table ${t.name}`) } : {}),
+    ...(c.rpki?.length ? { rpki: c.rpki.map((r) => `${r.name} ${formatIp(r.remote)} port ${r.port}${r.tables.map((t) => ` roa${t.af}=${t.table}`).join("")}`) } : {}),
   };
 }
