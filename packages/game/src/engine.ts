@@ -19,6 +19,7 @@ import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
 import { faultsStrike, faultSynthetic, newFaults, raiseSupplierTicket, supplierParties, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
 import { declineSideStory, newSide, sideStoriesView, type SideStory } from "./side/index.ts";
+import { emptyIpam, ipamImport, ipamRemove, ipamSave, ipamView, type IpamEntry, type IpamInput, type IpamView } from "./ipam/index.ts";
 import type { Quote } from "./finance/index.ts";
 import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
@@ -129,6 +130,13 @@ export interface GameEngine extends RegistryFinanceApi {
   ixApplyPort(dev: string, iface: string, speed: IxSpeed): IxView;
   /** Sends a member a bilateral peering request (needs a live port); it answers by mail in two working days. */
   ixRequestPeering(asn: number): IxView;
+  /** IPAM app: the player's address records and the consistency check against the network. */
+  ipamView(): IpamView;
+  /** Adds an IPAM entry, or edits the one with `id`; throws on a malformed prefix or an unknown id. */
+  ipamSave(entry: IpamInput): IpamEntry;
+  ipamRemove(id: string): void;
+  /** Records what the network uses (interfaces, BGP neighbours, customer assignments, RIR allocations) that no entry has yet; returns how many were added. */
+  ipamImport(): number;
   /** Language of `man` and `--help` in every terminal; not part of the save. */
   setLocale(locale: Locale): void;
   /** M5 Notes app: every page, in creation order. */
@@ -200,6 +208,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     side: newSide(),
     notes: newNotes(),
     todos: emptyTodos(),
+    ipam: emptyIpam(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -465,6 +474,10 @@ export function createGame(): GameEngine {
     noteCreate: (title) => createNote(current(), title),
     noteUpdate: (id, title, body) => updateNote(current(), id, title, body),
     noteDelete: (id) => deleteNote(current(), id),
+    ipamView: () => ipamView(current(), network()),
+    ipamSave: (entry) => ipamSave(current(), entry),
+    ipamRemove: (id) => ipamRemove(current(), id),
+    ipamImport: () => ipamImport(current(), network()),
     setLocale(l) {
       locale = l;
     },

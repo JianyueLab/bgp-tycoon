@@ -18,6 +18,7 @@ import { uiShell } from "./en/ui-shell.ts";
 import { ix } from "./en/ix.ts";
 import { ch4 } from "./en/ch4.ts";
 import { todo } from "./en/todo.ts";
+import { ipam } from "./en/ipam.ts";
 
 const common = {
   "common.day": "Day {day}",
@@ -177,7 +178,7 @@ const cast = {
   "cast.team.board": "Board of Directors",
 } as const;
 
-export const en = { ...common, ...settings, ...manual, ...storyMail, ...cast, ...businessMail, ...m3Mail, ...openPlayMail, ...systemMail, ...faults, ...tickets, ...ledger, ...okr, ...monitor, ...hints, ...uiShell, ...uiApps, ...senders, ...errors, ...ix, ...ch4, ...todo } as const;
+export const en = { ...common, ...settings, ...manual, ...storyMail, ...cast, ...businessMail, ...m3Mail, ...openPlayMail, ...systemMail, ...faults, ...tickets, ...ledger, ...okr, ...monitor, ...hints, ...uiShell, ...uiApps, ...senders, ...errors, ...ix, ...ch4, ...todo, ...ipam } as const;
 
 export type MessageKey = keyof typeof en;
 export type Messages = { readonly [K in MessageKey]: string };

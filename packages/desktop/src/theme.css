@@ -521,3 +521,15 @@ svg text.small, svg .small { font-size: 10px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .grid tr.alert.selected td { outline: 1px dotted var(--c-ink); outline-offset: -1px; }
 .mail-todo { margin: 4px 0; }
+
+/* IPAM. */
+.ipam .mono { font-family: var(--font-pixel); }
+.ipam-form fieldset { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; }
+.ipam-form label { display: flex; flex-direction: column; gap: 2px; }
+.ipam-form .actions { display: flex; gap: 4px; }
+.ipam-assigned { white-space: normal !important; }
+.ipam-actions button + button { margin-left: 4px; }
+.grid tr.ipam-problem td { background: #fff4c0; }
+.ipam-count.bad { color: var(--c-alert); font-weight: bold; }
+.ipam-issues h4 { margin: 6px 0 2px; }
+.ipam-issues ul { margin: 0; padding-left: 18px; }

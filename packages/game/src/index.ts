@@ -23,3 +23,5 @@ export { GRADE_EFFECTS, QUARTER_DAYS } from "./okr/index.ts";
 export type { Grade, GradedQuarter, OkrResult, OkrView } from "./okr/index.ts";
 export type { MapAs, MapDevice, MapDeviceRole, MapLink, MapRelation, MapSession, MapSite, MapSiteKind, MapView } from "./api-map.ts";
 export type { SystemTodo, SystemTodoKind, Todo, TodoLink, TodoView } from "./todo/index.ts";
+export { IPAM_PURPOSES, IPAM_STATUSES } from "./ipam/index.ts";
+export type { IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView } from "./ipam/index.ts";

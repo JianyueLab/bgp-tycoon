@@ -52,7 +52,7 @@ test("the Start button, the Apps submenu and the Mail icon show the unread count
   expect([...start.querySelectorAll("[role^='menuitem']")].map((m) => m.textContent)).toEqual(["Apps2", "New game", "Saves", "Settings", "Help", "End day", "Skip days"]);
   await act(async () => fireEvent.click(entry(start, "Apps")));
   const menu = ui().getByRole("menu", { name: "Apps" });
-  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Todo", "Catalogue", "Notes", "Manual", "Settings"]);
+  expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Terminal", "Mail2", "Browser", "DCIM", "Monitor", "Map", "Finance", "OKR", "Tickets", "Todo", "IPAM", "Catalogue", "Notes", "Manual", "Settings"]);
   await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /^Mail/ })));
   expect(ui().queryByRole("menu")).toBeNull();
   const win = ui().getByRole("dialog", { name: "Mail" });

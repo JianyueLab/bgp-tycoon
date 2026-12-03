@@ -1,0 +1,40 @@
+import type { ipam as en } from "../en/ipam.ts";
+
+/** IPAM アプリ：アドレス台帳、インポート、整合性チェック、エラー。 */
+export const ipam: { readonly [K in keyof typeof en]: string } = {
+  "app.ipam": "IPAM",
+
+  "ipam.import": "ネットワークからインポート",
+  "ipam.importTitle": "インターフェース、BGP セッション、顧客への割り当て、RIR の割り当てが実際に使っているアドレスを記録します。自分で作った項目はそのまま残ります",
+  "ipam.imported": "{n, plural, =0 {新しいものはありません。ネットワークが使うプレフィックスはすべて記録済みです。} other {# 件のプレフィックスをインポートしました。}}",
+  "ipam.add": "追加",
+  "ipam.edit": "編集",
+  "ipam.delete": "削除",
+  "ipam.save": "保存",
+  "ipam.cancel": "キャンセル",
+  "ipam.table": "プレフィックス",
+  "ipam.prefix": "プレフィックス",
+  "ipam.purpose": "用途",
+  "ipam.assignedTo": "割り当て先",
+  "ipam.status": "状態",
+  "ipam.actions": "操作",
+  "ipam.problems": "問題",
+  "ipam.formAdd": "新しい項目",
+  "ipam.formEdit": "{prefix} を編集",
+  "ipam.empty": "まだプレフィックスが記録されていません。追加するか、ネットワークが使っているものをインポートしてください。",
+  "ipam.purposeValue": "{purpose, select, allocation {RIR の割り当て} loopback {Loopback} link {リンク} customer {顧客} ix {IX LAN} other {その他}}",
+  "ipam.statusValue": "{status, select, allocated {割り当て済み} assigned {使用中} reserved {予約} other {空き}}",
+  "ipam.check": "整合性チェック",
+  "ipam.issueCount": "{n, plural, =0 {問題なし} other {問題 # 件}}",
+  "ipam.noIssues": "台帳はネットワークと一致しています。",
+  "ipam.issue.sameAddress": "{prefix} が 2 か所に設定されています：{where, list}。",
+  "ipam.issue.recordedTwice": "{prefix} が二重に記録されています。",
+  "ipam.issue.overlap": "{prefix} が {where, list} と重なっています。",
+  "ipam.issue.unused": "{prefix} は{n, plural, =0 {使用中として記録} other { {where, list} に割り当て}}されていますが、ネットワークのどこでも使われていません。",
+  "ipam.issue.unrecorded": "{prefix} は {where, list} が使っていますが、記録されていません。",
+  "ipam.issue.outside": "{prefix} は RIR の割り当ての外にあります。",
+
+  "error.ipam.prefix": "{prefix} はネットワークプレフィックスではありません（例：45.140.0.0/24。ホスト部は 0 にしてください）",
+  "error.ipam.field": "不明な用途または状態です",
+  "error.ipam.noEntry": "IPAM の項目 {id} はありません",
+};

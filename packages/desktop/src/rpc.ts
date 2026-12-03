@@ -9,6 +9,7 @@ import type {
   HintLevel, HintView,
   Note,
   SystemTodo, Todo, TodoLink, TodoView,
+  IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -20,6 +21,7 @@ export type {
   HintLevel, HintView,
   Note,
   SystemTodo, Todo, TodoLink, TodoView,
+  IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
 };
 
 export interface DeviceView {
@@ -122,6 +124,13 @@ export interface GameApi {
   ixApplyPort(dev: string, iface: string, speed: IxSpeed): IxView;
   /** Sends an IX member a bilateral peering request (needs a live port); it answers by mail in two working days. */
   ixRequestPeering(asn: number): IxView;
+  /** IPAM app: the player's address records and the consistency check against the network. */
+  ipamView(): IpamView;
+  /** Adds an entry, or edits the one with `id`. Throws on a malformed prefix. */
+  ipamSave(entry: IpamInput): IpamEntry;
+  ipamRemove(id: string): void;
+  /** Records what the network uses and no entry has yet; returns how many were added. */
+  ipamImport(): number;
   /** RIR portal: allocations, applications, ROAs, IRR route objects (with RPKI state) and the as-set. */
   registryView(): RegistryView;
   /** Applies for a prefix (family, length, justification); the RIR answers by mail in 3–5 working days. Throws when refused. */
@@ -195,6 +204,7 @@ export const MUTATING: readonly Method[] = [
   "revealHint", "setGuided",
   "noteCreate", "noteUpdate", "noteDelete",
   "todoAdd", "todoSet", "todoMove", "todoRemove",
+  "ipamSave", "ipamRemove", "ipamImport",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -225,6 +235,7 @@ const METHODS: readonly Method[] = [
   "okrView",
   "mapView",
   "revealHint", "setGuided",
+  "ipamView", "ipamSave", "ipamRemove", "ipamImport",
   "setLocale",
   "notesView", "noteCreate", "noteUpdate", "noteDelete",
   "todoView", "todoAdd", "todoSet", "todoMove", "todoRemove",

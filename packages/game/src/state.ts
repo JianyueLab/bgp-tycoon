@@ -14,6 +14,7 @@ import type { FaultsState } from "./faults/types.ts";
 import type { SideState } from "./side/types.ts";
 import type { NotesState } from "./notes/index.ts";
 import type { TodoState } from "./todo/index.ts";
+import type { IpamState } from "./ipam/index.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -147,6 +148,8 @@ export interface GameState {
   notes: NotesState;
   /** The player's own todos, in their order (the Todo app); system todos are derived, not saved. */
   todos: TodoState;
+  /** M5 IPAM app: the player's address records (prefix, purpose, assigned to, status). */
+  ipam: IpamState;
 }
 
 export interface OrderLine {

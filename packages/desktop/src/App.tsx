@@ -20,6 +20,7 @@ import { Notes } from "./apps/Notes.tsx";
 import { Tickets } from "./apps/Tickets.tsx";
 import { Todo } from "./apps/Todo.tsx";
 import type { Client, MailView, TodoLink, View } from "./rpc.ts";
+import { Ipam } from "./apps/Ipam.tsx";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
 import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S } from "./settings.ts";
 import { Boot } from "./wm/Boot.tsx";
@@ -48,6 +49,7 @@ const LAUNCHER = [
   { app: "okr", title: "OKR", rect: { w: 680, h: 480 } },
   { app: "tickets", title: "Tickets", rect: { w: 820, h: 560 } },
   { app: "todo", title: "Todo", rect: { w: 600, h: 460 } },
+  { app: "ipam", title: "IPAM", rect: { w: 820, h: 540 } },
   { app: "catalogue", title: "Catalogue", rect: { w: 600, h: 500 } },
   { app: "notes", title: "Notes", rect: { w: 640, h: 460 } },
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
@@ -75,6 +77,7 @@ export const HELP_PAGES: Record<string, string> = {
   catalogue: "app-catalogue",
   notes: "app-notes",
   manual: "app-manual",
+  ipam: "app-ipam",
 };
 
 /** Windows of a new game: the inbox with the welcome mail. */
@@ -349,6 +352,8 @@ export function App({
         return <Finance client={client} view={view} />;
       case "tickets":
         return <Tickets client={client} view={view} ticket={w.props.ticket} nav={w.props.nav} onAddTodo={addTodo} />;
+      case "ipam":
+        return <Ipam client={client} view={view} />;
       case "catalogue":
         return <Catalogue client={client} view={view} />;
       case "notes":
