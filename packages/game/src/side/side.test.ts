@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { english } from "@bgp-tycoon/i18n";
 import { ARCHETYPES, Player } from "../balance/player.ts";
 import { edit } from "../business/testkit.ts";
-import { decodeState } from "../codec.ts";
+import { decodeState, encodeState } from "../codec.ts";
 import { createGame, type GameEngine } from "../engine.ts";
 import { m2Done } from "../playkit.ts";
 import type { GameState } from "../state.ts";
@@ -105,6 +105,18 @@ describe("1. slow internet: the customer's own MTU", () => {
     expect(idle.businessView().reputation).toBeLessThan(rep);
   });
 
+  test("a customer who leaves ends it quietly: no success, no mail, no reputation change", () => {
+    const g = game();
+    const st = begin(g, "slow-internet");
+    const mails = g.view().mail.length;
+    edit(g, (s) => void (s.business.customers.find((c) => c.id === st.customer)!.state = "churned"));
+    const rep = g.businessView().reputation;
+    g.endDay();
+    expect(story(g, "slow-internet").state).toBe("failed");
+    expect(g.view().mail.slice(mails).some((m) => m.thread === `side-${st.id}`)).toBe(false);
+    expect(g.businessView().reputation).toBe(rep);
+  });
+
   test("the offer is the only report while the story runs; declining takes the cause away with it", () => {
     const g = game();
     const st = begin(g, "slow-internet");
@@ -148,6 +160,8 @@ describe("2. the intern's change: find it in the history and roll it back", () =
     for (let i = 0; i < 8 && story(late, "intern-change").state === "active"; i++) late.endDay();
     expect(story(late, "intern-change").state).toBe("failed");
     expect(late.view().mail.some((m) => english(m.subject) === `I rolled back ${st.device} myself`)).toBe(true);
+    // The network the game shows that day already has the rollback.
+    expect(sh(late, st.device!, `birdc show route for ${state(late).names.upstreams[1]!.target4}`)).not.toContain("blackhole");
   });
 });
 
@@ -217,5 +231,38 @@ describe("3. fibre slowly degrading: replace the patch before LOS", () => {
     g.endDay();
     expect(state(g).faults.faults.find((f) => f.id === st.fault)!.state).toBe("fixed");
     expect(rxOf(g, st.device!)).toBeGreaterThan(before);
+  });
+
+  test("moving the circuit onto a clean port and binning the dirty patch also finishes it", () => {
+    const g = game();
+    edit(g, STOCK);
+    const st = begin(g, "fibre-degrading");
+    const [dev, p] = st.device!.split(":") as [string, string];
+    const free = g.dcView().dc.devices.find((d) => d.id === dev)!.ports.find((x) => x.name !== p && !x.optic && !g.dcView().dc.cables.some((c) => [c.a, c.b].some((e) => e.kind === "port" && e.dev === dev && e.port === x.name)))!;
+    const cableId = state(g).faults.faults.find((f) => f.id === st.fault)!.cable!;
+    const old = g.dcView().dc.cables.find((c) => c.id === cableId)!;
+    const far = old.a.kind === "port" && old.a.dev === dev ? old.b : old.a;
+    g.dcAct({ kind: "uncable", cable: old.id });
+    g.dcAct({ kind: "insertOptic", dev, port: free.name, optic: "SFP+-10G-LR" });
+    g.dcAct({ kind: "cable", id: "c-moved", a: { kind: "port", dev, port: free.name }, b: far, fibre: old.fibre, lengthM: old.lengthM });
+    expect(story(g, "fibre-degrading").state).toBe("done");
+  });
+});
+
+describe("saves", () => {
+  test("a running story whose fault, customer or router is gone is refused on load", () => {
+    const g = game();
+    begin(g, "slow-internet");
+    const s = state(g);
+    s.faults.faults = [];
+    expect(() => decodeState(encodeState(s))).toThrow("a side story's reference is missing");
+    const t = state(g);
+    t.side.stories[0]!.customer = null;
+    expect(() => decodeState(encodeState(t))).toThrow("a side story's reference is missing");
+    const h = game();
+    const st = begin(h, "intern-change");
+    const u = state(h);
+    u.side.stories.find((x) => x.id === "intern-change")!.device = `${st.device}-gone`;
+    expect(() => decodeState(encodeState(u))).toThrow("a side story's reference is missing");
   });
 });

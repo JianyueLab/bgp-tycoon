@@ -35,8 +35,13 @@ export function startSideStory(s: GameState, id: SideStoryId): SideStory | null 
   return st;
 }
 
-/** Morning: once open play has run long enough, the first story whose conditions hold starts (one at a time). */
+/**
+ * Morning, before the network is recomputed: stories past their deadline fail (their rollbacks change routers, so
+ * this must not happen inside a check over an already computed network); then, once open play has run long enough,
+ * the first story whose conditions hold starts (one at a time).
+ */
 export function sideMorning(s: GameState): void {
+  for (const st of s.side.stories) if (st.state === "active" && s.day > st.deadline) end(s, st, "failed");
   const start = s.faults.start;
   if (!generatorOn(s) || start === null || !isWorkingDay(s.day)) return;
   for (const def of STORIES) if (s.day - start >= def.after && startSideStory(s, def.id)) return;
@@ -49,7 +54,7 @@ export function sideCheck(s: GameState, net: NetState): void {
     const def = defOf(st.id);
     while (st.step < def.steps.length && def.steps[st.step]!(s, net, st)) st.step++;
     if (st.step === def.steps.length) end(s, st, "done");
-    else if (s.day > st.deadline || def.fail(s, net, st)) end(s, st, "failed");
+    else if (def.fail(s, net, st)) end(s, st, "failed");
   }
 }
 

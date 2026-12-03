@@ -42,7 +42,7 @@ describe("month view", () => {
       s.business.supplierMaintenance.push({ upstream: s.names.upstreams[0]!.id, day: 10 });
       s.orders.push({ id: "ORD-1", dc: s.dc.datacenters[0]!.id, lines: [], total: 0, dueDay: 4, delivered: false }, { id: "ORD-2", dc: s.dc.datacenters[0]!.id, lines: [], total: 0, dueDay: 5, delivered: true });
       s.tickets.push({ id: "RH-1", action: { kind: "unrack", dev: "x" } as never, dueDay: 3, done: false, wrong: null });
-      s.side.stories.push({ id: "slow-internet", state: "active", day: 1, deadline: 12, endDay: null, step: 0, customer: null, fault: null, device: null, prefix: null });
+      s.side.stories.push({ id: "intern-change", state: "active", day: 1, deadline: 12, endDay: null, step: 0, customer: null, fault: null, device: s.world.devices[0]!.id, prefix: null });
       return { up: s.names.upstreams[0]!.name, rack: s.dc.racks[0]!.name, contract: c };
     });
     expect(lines(g)).toEqual([
@@ -50,7 +50,7 @@ describe("month view", () => {
       expect.stringMatching(/^4 delivery Order ORD-1 arrives at /),
       `9 maintenance PDU feed A maintenance in rack ${rack}`,
       `10 maintenance ${up} maintenance: their port is down`,
-      "12 sideStory Side story deadline: slow downloads",
+      "12 sideStory Side story deadline: the intern's change",
       `20 contractEnd Contract ${contract.id} with ${contract.counterparty} ends`,
     ]);
     edit(g, (s) => {

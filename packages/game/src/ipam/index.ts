@@ -249,5 +249,9 @@ export function ipamProblem(v: unknown): string | null {
     const x = e as Record<string, unknown>;
     return typeof x.id === "string" && typeof x.prefix === "string" && parsePrefix(x.prefix) !== null && IPAM_PURPOSES.includes(x.purpose as IpamPurpose) && IPAM_STATUSES.includes(x.status as IpamStatus) && typeof x.assignedTo === "string";
   };
-  return ipam.entries.every(ok) ? null : "an IPAM entry is malformed";
+  if (!ipam.entries.every(ok)) return "an IPAM entry is malformed";
+  const ids = (ipam.entries as { id: string }[]).map((e) => e.id);
+  if (new Set(ids).size !== ids.length) return "an IPAM entry repeats";
+  // New entries are numbered from `nextId`: an id at or past it would be handed out again.
+  return ids.every((id) => /^P-\d+$/.test(id) && Number(id.slice(2)) < (ipam.nextId as number)) ? null : "an IPAM id is out of sequence";
 }

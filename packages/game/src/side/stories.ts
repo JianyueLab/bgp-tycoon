@@ -10,7 +10,7 @@ import type { Customer } from "../business/types.ts";
 import { tx } from "@bgp-tycoon/i18n";
 import { feedKey, portLinkState, settlePower } from "../dc/index.ts";
 import { addFault, injectFault } from "../faults/index.ts";
-import { liveCustomers, symptomPresent } from "../faults/kinds.ts";
+import { circuitState, liveCustomers, symptomPresent } from "../faults/kinds.ts";
 import { activeFaults, customerById } from "../faults/overlay.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
@@ -25,6 +25,8 @@ function slowTarget(s: GameState): Customer | undefined {
   const free = liveCustomers(s).filter((c) => !taken.has(c.id));
   return free.find((c) => c.name === s.names.recurring.eyeball) ?? free[0];
 }
+
+const churned = (s: GameState, st: SideStory) => customerById(s, st.customer)?.state === "churned";
 
 /** 1. "Slow internet": the customer's new equipment has a smaller MTU; diagnosed with large pings, fixed on either end. */
 const slowInternet: SideStoryDef = {
@@ -42,9 +44,11 @@ const slowInternet: SideStoryDef = {
     return true;
   },
   // Done once large frames cross the customer's link again: their MTU fixed, or ours matched to it.
-  steps: [(s, net, st) => !symptomPresent(s, net, s.faults.faults.find((f) => f.id === st.fault)!, { customer: customerById(s, st.customer)!, symptom: "stall", upstream: null })],
-  fail: () => false,
+  // A customer who left ends it quietly: their fault went with them, which is no fix.
+  steps: [(s, net, st) => !churned(s, st) && !symptomPresent(s, net, s.faults.faults.find((f) => f.id === st.fault)!, { customer: customerById(s, st.customer)!, symptom: "stall", upstream: null })],
+  fail: (s, _net, st) => churned(s, st),
   end(s, st, how) {
+    if (churned(s, st)) return;
     const c = customerById(s, st.customer)!;
     adjustReputation(s, c, how === "done" ? 0.02 : how === "failed" ? -0.03 : -0.01);
     const f = s.faults.faults.find((x) => x.id === st.fault && x.state === "active");
@@ -156,8 +160,8 @@ const fibreDegrading: SideStoryDef = {
     send(s, { thread: thread(st), subject: tx("side.fibre-degrading.offer.subject", params), ...byCast(s, "dcDuty", tx("side.fibre-degrading.offer.body", params)), action: action(st) });
     return true;
   },
-  // The dirty patch gone and the link back up on a clean one.
-  steps: [(s, _net, st) => fibreFault(s, st).state === "fixed" && fibrePort(s, st).up],
+  // The dirty patch gone and the circuit back up on a clean one (on its old port or another).
+  steps: [(s, _net, st) => fibreFault(s, st).state === "fixed" && circuitState(s, fibreFault(s, st).circuit!).up],
   // LOS from the dirt itself: taking the patch or optic out to replace it is not a failure.
   fail: (s, _net, st) => fibreFault(s, st).state === "active" && fibrePort(s, st).reason === "low light",
   end(s, st, how) {

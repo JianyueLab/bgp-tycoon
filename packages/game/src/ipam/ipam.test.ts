@@ -163,5 +163,9 @@ describe("IPAM", () => {
     const s = newState(1);
     s.ipam.entries.push({ id: "P-1", prefix: "10.0.0.0/8", purpose: "link", assignedTo: "", status: "wrong" as "free" });
     expect(() => decodeState(encodeState(s))).toThrow("an IPAM entry is malformed");
+    const entry = { id: "P-1", prefix: "10.0.0.0/8", purpose: "link" as const, assignedTo: "", status: "free" as const };
+    expect(ipamProblem({ entries: [entry, { ...entry, prefix: "10.1.0.0/16" }], nextId: 3 })).toBe("an IPAM entry repeats");
+    expect(ipamProblem({ entries: [entry], nextId: 1 })).toBe("an IPAM id is out of sequence");
+    expect(ipamProblem({ entries: [entry], nextId: 2 })).toBeNull();
   });
 });

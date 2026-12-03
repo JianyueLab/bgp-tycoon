@@ -63,6 +63,10 @@ describe("my todos", () => {
     const t = decodeState(g.save());
     t.todos.items.push({ ...t.todos.items[0]! });
     expect(() => decodeState(encodeState(t))).toThrow("a todo repeats");
+    // An id the next new todo would get again.
+    const u = decodeState(g.save());
+    u.todos.next = 1;
+    expect(() => decodeState(encodeState(u))).toThrow("a todo id is out of sequence");
   });
 });
 

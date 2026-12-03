@@ -162,5 +162,7 @@ export function todosProblem(v: unknown): string | null {
     (t.link === null || (isObj(t.link) && ["mail", "ticket", "alert"].includes(t.link.kind as string) && typeof t.link.id === "string"));
   if (!isObj(v) || typeof v.next !== "number" || !Array.isArray(v.items) || !v.items.every(ok)) return "a todo is malformed";
   const ids = (v.items as Todo[]).map((t) => t.id);
-  return new Set(ids).size === ids.length ? null : "a todo repeats";
+  if (new Set(ids).size !== ids.length) return "a todo repeats";
+  // New todos are numbered from `next`: an id at or past it would be handed out again.
+  return ids.every((id) => /^TD-\d+$/.test(id) && Number(id.slice(3)) < (v.next as number)) ? null : "a todo id is out of sequence";
 }

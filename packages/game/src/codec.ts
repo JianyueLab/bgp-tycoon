@@ -72,7 +72,7 @@ export function decodeState(data: string): GameState {
     guidedProblem(s.guided) ??
     ixProblem(s.ix) ??
     faultsProblem(s.faults, s.business) ??
-    sideProblem(s.side) ??
+    sideProblem(s.side, s) ??
     notesProblem(s.notes) ??
     todosProblem(s.todos) ??
     ipamProblem(s.ipam) ??
@@ -287,7 +287,8 @@ const isCustomer = (c: unknown): boolean =>
   (c.stage === null || c.contract !== null) &&
   orNull(c.filtered, (v) => typeof v === "boolean") &&
   orNull(c.misannounce, isPrefix) &&
-  isNum(c.reputationEffect);
+  isNum(c.reputationEffect) &&
+  (c.mtu === undefined || isNum(c.mtu));
 
 const isEnquiry = (e: unknown): boolean =>
   isObject(e) &&
@@ -411,8 +412,11 @@ function faultsProblem(f: Record<string, unknown>, b: Record<string, unknown>): 
 
 const SIDE_IDS = ["slow-internet", "intern-change", "fibre-degrading"];
 
-/** M5 Task 5: side stories, each at most once. */
-function sideProblem(side: Record<string, unknown>): string | null {
+/** References each running story dereferences: slow-internet its customer and fault, intern-change its router, fibre-degrading its fault (with its circuit) and port. */
+const SIDE_NEEDS: Record<string, readonly ("customer" | "fault" | "device")[]> = { "slow-internet": ["customer", "fault"], "intern-change": ["device"], "fibre-degrading": ["fault", "device"] };
+
+/** M5 Task 5: side stories, each at most once, their references present. */
+function sideProblem(side: Record<string, unknown>, s: Partial<GameState>): string | null {
   const ok = (st: unknown) =>
     isObject(st) &&
     oneOf(st.id, SIDE_IDS) &&
@@ -422,6 +426,18 @@ function sideProblem(side: Record<string, unknown>): string | null {
     (st.state === "active") === (st.endDay === null) &&
     [st.customer, st.fault, st.device, st.prefix].every((v) => orNull(v, isStr));
   if (!listOf(side.stories, ok)) return "a side story is malformed";
-  const ids = (side.stories as { id: string }[]).map((x) => x.id);
-  return new Set(ids).size === ids.length ? null : "a side story repeats";
+  const stories = side.stories as { id: string; state: string; customer: string | null; fault: string | null; device: string | null }[];
+  const ids = stories.map((x) => x.id);
+  if (new Set(ids).size !== ids.length) return "a side story repeats";
+  const customers = new Set(s.business!.customers.map((c) => c.id));
+  const faults = new Map(s.faults!.faults.map((f) => [f.id, f]));
+  const devices = new Set(s.world!.devices.map((d) => d.id));
+  for (const st of stories) {
+    if ((st.customer !== null && !customers.has(st.customer)) || (st.fault !== null && !faults.has(st.fault))) return "a side story's reference is missing";
+    if (st.state !== "active") continue;
+    if (SIDE_NEEDS[st.id]!.some((k) => st[k] === null)) return "a side story's reference is missing";
+    if (st.id === "intern-change" && !devices.has(st.device!)) return "a side story's reference is missing";
+    if (st.id === "fibre-degrading" && faults.get(st.fault!)!.circuit === null) return "a side story's reference is missing";
+  }
+  return null;
 }
