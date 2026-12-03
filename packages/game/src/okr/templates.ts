@@ -156,7 +156,8 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   {
     id: "ix-peering",
     title: () => tx("okr.ix-peering.title"),
-    applies: (s) => routeServers(s).size > 0,
+    // Only once the player has an IX port (M5 Task 3: the route servers exist in every world).
+    applies: (s) => s.ix.port !== null,
     target: () => ({ n: 1 }),
     progress: ({ s, net }, _snap, p) => {
       const player = new Set(s.world.devices.map((d) => d.id));

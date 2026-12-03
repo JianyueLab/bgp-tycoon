@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { RIR_POOLS } from "../registry/registry.ts";
 import { isExcludedAsn } from "./exclusions.ts";
-import { CUSTOMER_BLOCKS, DEFAULT_COMPANY, domainOf, isExcludedPrefix, newNames, PLAYER_V4, PLAYER_V6, PROBES, UPSTREAM_BLOCKS, type WorldNames } from "./names.ts";
+import { CUSTOMER_BLOCKS, DEFAULT_COMPANY, domainOf, isExcludedPrefix, IX_MEMBER_BLOCKS, newNames, PLAYER_V4, PLAYER_V6, PROBES, UPSTREAM_BLOCKS, type WorldNames } from "./names.ts";
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i);
 
-/** Every ASN a world uses. */
-const asnsOf = (n: WorldNames): number[] => [n.asn, n.ix.rsAsn, ...n.upstreams.map((u) => u.asn), ...n.ix.members.map((m) => m.asn), ...n.ix.joiners.map((j) => j.asn), ...n.customers.map((c) => c.asn)];
+/** Every ASN a world uses (joiners are open members). */
+const asnsOf = (n: WorldNames): number[] => [n.asn, n.ix.rsAsn, ...n.upstreams.map((u) => u.asn), ...n.ix.members.map((m) => m.asn), ...n.customers.map((c) => c.asn)];
 
 /** Every prefix and address a world uses. */
 const addressesOf = (n: WorldNames): string[] => [
@@ -17,6 +17,7 @@ const addressesOf = (n: WorldNames): string[] => [
   n.probe4,
   ...n.upstreams.flatMap((u) => [u.link4, u.link6, u.core4, u.core6, u.target4, u.target6, u.specific4, u.specific6, ...u.synthetic.flat()]),
   ...n.customers.flatMap((c) => [c.prefix4, c.prefix6]),
+  ...n.ix.members.flatMap((m) => [m.prefix4, m.prefix6]),
 ];
 
 describe("the exclusion list", () => {
@@ -31,7 +32,7 @@ describe("the exclusion list", () => {
 describe("pools", () => {
   test("no pool entry overlaps the exclusion list", () => {
     for (const p of [...PLAYER_V4, ...PLAYER_V6, ...PROBES, RIR_POOLS[4], RIR_POOLS[6]]) expect([p, isExcludedPrefix(p)]).toEqual([p, false]);
-    for (const [v4, v6] of [...UPSTREAM_BLOCKS, ...CUSTOMER_BLOCKS]) {
+    for (const [v4, v6] of [...UPSTREAM_BLOCKS, ...CUSTOMER_BLOCKS, ...IX_MEMBER_BLOCKS]) {
       expect([v4, isExcludedPrefix(`${v4}.0.0/16`)]).toEqual([v4, false]);
       expect([v6, isExcludedPrefix(`${v6}::/32`)]).toEqual([v6, false]);
     }

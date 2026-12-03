@@ -148,13 +148,14 @@ describe("templates", () => {
     expect(english(tpl("dual-fed").title(r.params))).toBe("Add a dual-fed device");
   });
 
-  test("ix-peering applies with a route server and needs an established session to it", () => {
+  test("ix-peering applies with an IX port and needs an established session to a route server", () => {
     const s = newState(1);
     expect(tpl("ix-peering").applies(s)).toBe(false);
-    s.world.ai.push({ id: "rs1", role: "routeserver", config: s.world.ai[0]!.config });
+    s.ix.port = { speed: "10G", dev: R1, iface: "eth4", host: 40, xc: "XC", contract: "C-2", applied: 1, live: null };
     expect(tpl("ix-peering").applies(s)).toBe(true);
-    const up = { sessions: [{ dev: R1, state: "Established", peerDev: "rs1" }] } as unknown as NetState;
-    const down = { sessions: [{ dev: R1, state: "Active", peerDev: "rs1" }] } as unknown as NetState;
+    const rs = s.world.ai.find((d) => d.role === "routeserver")!.id;
+    const up = { sessions: [{ dev: R1, state: "Established", peerDev: rs }] } as unknown as NetState;
+    const down = { sessions: [{ dev: R1, state: "Active", peerDev: rs }] } as unknown as NetState;
     const p = tpl("ix-peering").target(s);
     expect(tpl("ix-peering").progress({ s, net: down }, snapshot(s), p, Q).done).toBe(false);
     expect(tpl("ix-peering").progress({ s, net: up }, snapshot(s), p, Q)).toEqual({ value: 1, goal: 1, done: true });

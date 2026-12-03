@@ -11,7 +11,7 @@ type Mode = (typeof VIEWS)[number];
 /** Logical view drawing size, px. */
 const LOGICAL = { w: 768, h: 480 };
 
-const ROLE_TEXT: Record<MapDevice["role"], MessageKey> = { player: "mapApp.role.player", upstream: "mapApp.role.upstream", customer: "mapApp.role.customer", routeserver: "mapApp.role.routeserver" };
+const ROLE_TEXT: Record<MapDevice["role"], MessageKey> = { player: "mapApp.role.player", upstream: "mapApp.role.upstream", customer: "mapApp.role.customer", routeserver: "mapApp.role.routeserver", member: "mapApp.role.member" };
 
 interface Props {
   client: Pick<Client, "mapView">;

@@ -9,6 +9,7 @@ import type { BusinessState } from "./business/types.ts";
 import type { OkrState } from "./okr/types.ts";
 import type { GuidedState } from "./hints.ts";
 import type { WorldNames } from "./world/names.ts";
+import type { IxState } from "./ix/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -28,10 +29,10 @@ export interface PlayerDevice {
   vx?: VxState;
 }
 
-/** A device the game configures and the player never sees: an upstream, its remote Internet, or an IX route server. */
+/** A device the game configures and the player never sees: an upstream, its remote Internet, an IX route server, member or fabric. */
 export interface AiDevice {
   id: string;
-  role: "upstream" | "remote" | "routeserver" | "customer";
+  role: "upstream" | "remote" | "routeserver" | "customer" | "member" | "fabric";
   config: RunningConfig;
 }
 
@@ -126,6 +127,8 @@ export interface GameState {
   okr: OkrState;
   /** M4 Task 5: guided mode and the hint levels revealed. */
   guided: GuidedState;
+  /** M5 Task 3 (IX): the player's port and peering requests. */
+  ix: IxState;
 }
 
 export interface OrderLine {

@@ -1,6 +1,7 @@
 /** The engine method behind the Map app (M4 Task 4): sites, devices, links with load, BGP sessions and AS relations. */
 import { formatIp, routeFlows, type LinkEnd, type NetState, type RunningConfig, type SessionInfo, type SessionStateName } from "@bgp-tycoon/net";
 import { customerFlows } from "./business/index.ts";
+import { ixFlows } from "./ix/index.ts";
 import { demand } from "./monitor/monitor.ts";
 import type { GameState } from "./state.ts";
 
@@ -17,7 +18,7 @@ export interface MapSite {
   connected: boolean;
 }
 
-export type MapDeviceRole = "player" | "upstream" | "customer" | "routeserver";
+export type MapDeviceRole = "player" | "upstream" | "customer" | "routeserver" | "member";
 
 export interface MapDevice {
   id: string;
@@ -128,14 +129,14 @@ export function mapView(s: GameState, net: NetState): MapView {
     let site: string | null = null;
     if (d.role === "upstream") site = `upstream:${d.id}`;
     else if (d.role === "customer") site = customerSite.get(d.id) ?? null;
-    else if (d.role === "routeserver") site = "ix";
+    else if (d.role === "routeserver" || d.role === "member") site = "ix";
     if (site === null) continue;
     devices.push({ id: d.id, label: d.config.hostname, site, role: d.role as MapDeviceRole, asn, model: null });
     configs.set(d.id, d.config);
   }
 
   const onMap = new Set(devices.map((d) => d.id));
-  const traffic = routeFlows(net, [...demand(s.names), ...customerFlows(s)]);
+  const traffic = routeFlows(net, [...demand(s.names), ...customerFlows(s), ...ixFlows(s, net)]);
   const links: MapLink[] = [];
   net.l2.topology.links.forEach((l, i) => {
     if (!onMap.has(l.a.dev) || !onMap.has(l.b.dev)) return;
@@ -171,6 +172,7 @@ export function mapView(s: GameState, net: NetState): MapView {
   for (const u of s.names.upstreams) addAs(u.asn, u.name, "upstream");
   for (const c of customers) addAs(c.asn, c.name, "customer");
   for (const asn of new Set(devices.filter((d) => d.role === "routeserver").map((d) => d.asn))) addAs(asn, `${s.names.ix.short} route servers`, "peer");
+  for (const m of s.names.ix.members) addAs(m.asn, m.name, "peer");
 
   return { day: s.day, asn: s.registry.asn, size: { ...CITY }, sites, devices, links, sessions, ases };
 }
