@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useT, windowTitle } from "../i18n.tsx";
 import type { View } from "../rpc.ts";
 import { Icon } from "./icons.tsx";
 import { ReminderNotice } from "./ReminderNotice.tsx";
 import { openOrder, type Win } from "./state.ts";
+import { placeSubmenu, type SubPlacement } from "./submenu.ts";
 
 export type MenuItem = {
   /** Stable id: which submenu is open, and the desktop tour's `menu`. */
@@ -47,6 +48,49 @@ function walk(e: KeyboardEvent<HTMLElement>) {
   if (to === undefined) return false;
   list[(to + list.length) % list.length]?.focus();
   return true;
+}
+
+/** A Start submenu, kept inside the screen above the taskbar (see `placeSubmenu`); re-placed on resize. */
+function Submenu({ label, count, children }: { label: string; count: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<SubPlacement | null>(null);
+  // Measure in one natural column, then place; a resize starts over.
+  useLayoutEffect(() => {
+    if (place) return;
+    const el = ref.current;
+    const wrap = el?.parentElement;
+    if (!el || !wrap) return;
+    const a = wrap.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    const item = Math.max(1, ...[...el.children].map((c) => c.getBoundingClientRect().height));
+    const bar = el.closest(".taskbar")?.getBoundingClientRect().top ?? window.innerHeight;
+    setPlace(placeSubmenu({ top: a.top, left: a.left, right: a.right }, { width: r.width, height: r.height, pad, item, count }, { right: document.documentElement.clientWidth, bottom: bar }));
+  }, [place, count]);
+  useEffect(() => {
+    const reset = () => setPlace(null);
+    window.addEventListener("resize", reset);
+    // The UI scale and font size change the layout without resizing the window.
+    const obs = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reset);
+    const desk = ref.current?.closest(".desktop");
+    if (obs && desk) obs.observe(desk);
+    const mo = desk ? new MutationObserver(reset) : null;
+    if (mo && desk) mo.observe(desk, { attributes: true, attributeFilter: ["style"] });
+    return () => {
+      window.removeEventListener("resize", reset);
+      obs?.disconnect();
+      mo?.disconnect();
+    };
+  }, []);
+  const style: CSSProperties | undefined = place
+    ? { top: place.top, left: place.left, ...(place.columns > 1 ? { display: "grid", gridAutoFlow: "column", gridTemplateRows: `repeat(${place.rows}, auto)` } : {}) }
+    : { visibility: "hidden" };
+  return (
+    <div ref={ref} className="start-sub bevel" role="menu" aria-label={label} style={style}>
+      {children}
+    </div>
+  );
 }
 
 function StartMenu({
@@ -102,9 +146,9 @@ function StartMenu({
         {it.items && <span className="start-arrow" aria-hidden />}
       </button>
       {it.items && sub === it.id && (
-        <div className="start-sub bevel" role="menu" aria-label={it.label}>
+        <Submenu label={it.label} count={it.items.length}>
           {it.items.map((s) => entry(s, true))}
-        </div>
+        </Submenu>
       )}
     </div>
   );
