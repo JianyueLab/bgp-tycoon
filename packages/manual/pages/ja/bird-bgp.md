@@ -79,8 +79,8 @@ protocol bgp bit {
 |---|---|
 |`warn`|何も変わりません。BIRD はログに記録するだけです。|
 |`block`|N を超えた経路は捨てられます。`import limit` ではフィルターで拒否された経路として数えられ、`receive limit` では忘れられ、`export limit` では送信されません。|
-|`restart`|セッションを閉じ、しばらくして再開します。状況が変わらなければ、また制限に達します。|
-|`disable`|既定値です。セッションを閉じ、閉じたままにします。|
+|`restart`|セッションを閉じ、BIRD のエラー待ち時間のあとで再開します。状況が変わらなければ、また制限に達します。セッションはフラップを繰り返します。|
+|`disable`|既定値です。セッションを閉じ、`birdc enable NAME` を実行するか、変更したファイルで `birdc configure` を実行するまで閉じたままにします。|
 
 BIRD は制限に達するたびに `/var/log/bird.log` に記録します。例：`Protocol bit hits route import limit (1000), action: block`。receive または import の制限で閉じたセッションでは、さらに `bit: Route limit exceeded, shutting down` が記録されます。`birdc show protocols` では、そのセッションは `down`（disable）または `start` と `Idle`（restart）になり、`Automatic shutdown: Route limit exceeded` が表示されます。ネイバー側には `Received: Maximum number of prefixes reached` と表示されます。`birdc show protocols all bit` はチャネルの下に制限を一覧し、達したものには `[HIT]` が付きます。
 
@@ -88,6 +88,8 @@ BIRD は制限に達するたびに `/var/log/bird.log` に記録します。例
     Import limit:   1000 [HIT]
       Action:       block
 ```
+
+再開するセッションはまず 60 秒待ち、失敗が続くと 120、240、300 秒と待ちます。前回のエラーから 300 秒たってエラーになると、また 60 秒に戻ります。`show protocols all` は待ち時間を `Error wait:       30.000/60` のように表示します。ゲーム内では 1 日のうちは時間が止まっています。そのようなセッションはその日の残りは `Idle` のままで、翌朝までに一晩じゅうフラップしており、そのたびにログに 2 行が残ります。ネイバーが送る経路が減るまで続きます。
 
 ## テンプレート {#templates}
 

@@ -116,12 +116,15 @@ export type LimitDir = "receive" | "import" | "export";
 export interface RouteLimit {
   max: number;
   action: LimitAction;
+  /** `restart`: seconds the session stays down before it reconnects (vendor-x `teardown idle-timeout`); none: BIRD's error wait. */
+  idle?: number;
 }
 /**
  * Per-family route limits, as in BIRD: `receive` counts the routes received and kept (with `keepFiltered`, the
  * rejected ones too), `import` the routes the import policy accepted, `export` the routes sent. Going over `max`:
- * `warn` changes nothing, `block` drops the excess routes (import: as if rejected), `restart` and `disable` take the
- * session down (a vendor-x `teardown` is `restart`).
+ * `warn` changes nothing, `block` drops the excess routes (import: as if rejected), `restart` takes the session down
+ * until it reconnects, `disable` until the protocol is enabled again (see `BgpLimitMemory`). A vendor-x `teardown` is
+ * `disable`, or `restart` with an `idle-timeout`.
  */
 export interface RouteLimits {
   receive?: RouteLimit;

@@ -117,7 +117,9 @@ set protocols bgp group core neighbor 185.232.112.2
 |`multihop`|The eBGP neighbor is not directly connected|
 |`cluster A.B.C.D`|Internal group only: this router reflects routes to the group's neighbors (route reflector)|
 |`family inet unicast`, `family inet6 unicast`|Limit the group to these families|
-|`family inet unicast prefix-limit maximum N`|Count the prefixes each neighbor sends in that family, hidden ones included. Going over N changes nothing on its own; with `prefix-limit teardown` too, the router closes the session (`Idle` in `show bgp summary`) for as long as the neighbor sends too many|
+|`family inet unicast prefix-limit maximum N`|Count the prefixes each neighbor sends in that family, hidden ones included. Going over N changes nothing on its own|
+|`family inet unicast prefix-limit teardown`|Going over N closes the session: `Idle` in `show bgp summary`, which counts a flap. It stays down until a commit changes the session's configuration|
+|`family inet unicast prefix-limit teardown idle-timeout M`|The same, but after M minutes (1–2400; `forever` is the default) the session comes back, and goes down again with another flap if the neighbor still sends too many. A game day counts as 1440 minutes|
 |`description TEXT`|A note|
 
 `set … import P` adds P to the end of the chain; it does not replace what is there. Use `delete … import OLD` to remove a policy from the chain, and check with `show`.

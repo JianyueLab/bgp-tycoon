@@ -83,8 +83,8 @@ describe("BIRD RPKI transcripts", () => {
   });
 });
 
-/** Runs the `$ ` lines of a transcript golden on the lab with `conf` as bird.conf. */
-function transcript(name: string, conf: string, memory?: NetMemory): void {
+/** Runs the `$ ` lines of a transcript golden on the lab with `conf` as bird.conf; `birdc enable` releases a held session, as the game does. */
+function transcript(name: string, conf: string, memory: NetMemory = {}): void {
   const path = join(DIR, name);
   const commands = readText(path)
     .split("\n")
@@ -93,12 +93,16 @@ function transcript(name: string, conf: string, memory?: NetMemory): void {
   const world = labNetwork();
   world.host.fs["/etc/bird/bird.conf"] = conf;
   const session = newSession();
-  let net = world.view(memory);
+  let mem = memory;
+  let net = world.view(mem);
   const out: string[] = [];
   for (const c of commands) {
     const res = runShell(world.host, session, c, net);
     out.push(`$ ${c}`, ...(res.output === "" ? [] : [res.output]));
-    if (res.effects.some((e) => e.kind === "applied")) net = world.view(memory);
+    for (const e of res.effects) {
+      if (e.kind === "enable" && mem.bgpLimits) mem = { ...mem, bgpLimits: mem.bgpLimits.map((m) => (m.name === e.proto ? { ...m, down: null, hold: false } : m)) };
+    }
+    if (res.effects.some((e) => e.kind === "applied" || e.kind === "enable")) net = world.view(mem);
   }
   const actual = `${out.join("\n")}\n`;
   expect(actual).toBe(golden(path, actual));
@@ -152,12 +156,34 @@ describe("BIRD route limits", () => {
     const world = labNetwork();
     world.host.fs["/etc/bird/bird.conf"] = LIMITS_BIRD_CONF;
     runShell(world.host, newSession(), "birdc configure", world.view());
-    expect(birdEvents(world.host.applied, world.view())).toEqual([
-      "<WARN> Protocol upstream_a hits route import limit (3), action: block",
-      "<ERR> filters, line 17: Table type must be either ROA4 or ROA6",
-      "<WARN> Protocol upstream_a6 hits route import limit (1), action: disable",
-      "<WARN> upstream_a6: Route limit exceeded, shutting down",
-    ]);
+    expect(birdEvents(world.host.applied, world.view())).toEqual({
+      state: ["<WARN> Protocol upstream_a hits route import limit (3), action: block", "<ERR> filters, line 17: Table type must be either ROA4 or ROA6"],
+      events: ["<WARN> Protocol upstream_a6 hits route import limit (1), action: disable", "<WARN> upstream_a6: Route limit exceeded, shutting down"],
+    });
+  });
+
+  test("a session held down from before logs nothing new; one tripped again after a night logs each trip", () => {
+    const world = labNetwork();
+    world.host.fs["/etc/bird/bird.conf"] = LIMITS_BIRD_CONF;
+    runShell(world.host, newSession(), "birdc configure", world.view());
+    const held = { dev: "r1", name: "upstream_a6", flaps: 1, down: { dir: "import" as const, action: "disable" as const, trips: 1 }, hold: true };
+    expect(birdEvents(world.host.applied, world.view({ bgpLimits: [held] })).events).toEqual([]);
+    world.host.fs["/etc/bird/bird.conf"] = LIMITS_BIRD_CONF.replace("import limit 1;", "import limit 1 action restart;");
+    runShell(world.host, newSession(), "birdc configure", world.view());
+    const night = { ...held, down: { ...held.down, action: "restart" as const }, hold: false, cycles: 3 };
+    expect(birdEvents(world.host.applied, world.view({ bgpLimits: [night] })).events).toEqual(
+      Array.from({ length: 3 }, () => ["<WARN> Protocol upstream_a6 hits route import limit (1), action: restart", "<WARN> upstream_a6: Route limit exceeded, shutting down"]).flat(),
+    );
+  });
+
+  test("held.txt: a disabled protocol stays down until birdc enable", () => {
+    const held = { dev: "r1", name: "upstream_a6", flaps: 1, down: { dir: "import" as const, action: "disable" as const, trips: 1 }, hold: true };
+    transcript("held.txt", LIMITS_BIRD_CONF.replace("import limit 1;", "import limit 5;"), { bgpLimits: [held] });
+  });
+
+  test("restart.txt: a restart limit waits its error wait, longer after each trip in a row", () => {
+    const conf = LIMITS_BIRD_CONF.replace("import limit 1;", "import limit 1 action restart;");
+    transcript("restart.txt", conf, { bgpLimits: [{ dev: "r1", name: "upstream_a6", flaps: 3, down: { dir: "import", action: "restart", trips: 3 }, hold: true }] });
   });
 });
 

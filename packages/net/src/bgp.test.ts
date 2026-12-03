@@ -536,7 +536,25 @@ describe("route limits", () => {
     delete r1Side.families[0]!.limits;
     aSide.families[0]!.limits = { export: { max: 2, action: "restart" } };
     n = net(lab);
-    expect(sess(n, "a", "r1").info).toEqual({ code: "limit", side: "local", dir: "export", action: "restart" });
-    expect(sess(n, "r1", "a").info).toEqual({ code: "limit", side: "remote", dir: "export", action: "restart" });
+    expect(sess(n, "a", "r1").info).toEqual({ code: "limit", side: "local", dir: "export", action: "restart", trips: 1, fresh: 1 });
+    expect(sess(n, "r1", "a").info).toEqual({ code: "limit", side: "remote", dir: "export", action: "restart", trips: 1, fresh: 1 });
+    expect(sess(n, "a", "r1").flaps).toBe(1);
+  });
+
+  test("a held session stays down with no route over the limit; released, it reconnects or trips again", () => {
+    const { lab, r1Side } = three();
+    r1Side.families[0]!.limits = { import: { max: 5, action: "disable" } };
+    const held = { dev: "r1", name: "a", flaps: 1, down: { dir: "import" as const, action: "disable" as const, trips: 1 }, hold: true };
+    let n = computeNet(lab.topology, lab.configs, { bgpLimits: [held] });
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Idle", info: { code: "limit", side: "local", dir: "import", action: "disable", trips: 1, fresh: 0 }, flaps: 1 });
+    expect(sess(n, "a", "r1")).toMatchObject({ state: "Active", info: { code: "limit", side: "remote" } });
+    expect(prefixesOf(n, "r1")).toEqual([]);
+    // Enabled again: under the limit it comes up, keeping its flap count.
+    n = computeNet(lab.topology, lab.configs, { bgpLimits: [{ ...held, down: null, hold: false }] });
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Established", flaps: 1 });
+    // A restart limit retried after a night of cycles counts each of them.
+    r1Side.families[0]!.limits = { import: { max: 2, action: "restart" } };
+    n = computeNet(lab.topology, lab.configs, { bgpLimits: [{ dev: "r1", name: "a", flaps: 3, down: { dir: "import", action: "restart", trips: 3 }, hold: false, cycles: 480 }] });
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Idle", info: { action: "restart", trips: 483, fresh: 480 }, flaps: 483 });
   });
 });

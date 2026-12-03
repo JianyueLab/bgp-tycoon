@@ -126,6 +126,33 @@ describe("vendor-x in the game", () => {
     expect(g.shell(r3, "t", "show bgp summary").output).toContain("Down peers: 0");
   });
 
+  test("prefix-limit teardown: Idle with a flap, back after the idle-timeout or not at all, back on a changed configuration", () => {
+    const g = r3Racked();
+    const n = namesOf(g);
+    const k = kit(g);
+    const [r1, r2, r3] = n.routers as [string, string, string];
+    const lo1 = loopback(n, 1).v4;
+    cli(g, r3, r3Config(n));
+    const eth4 = "[Match]\nName=eth4\n\n[Network]\nAddress=10.0.13.0/31\n";
+    apply(g, r1, { "/etc/systemd/network/40-eth4.network": eth4, "/etc/bird/bird.conf": k.birdA() + core(n, 1).replace('interface "eth3";', 'interface "eth3"; interface "eth4";') + ibgp3(n, 1) });
+    apply(g, r2, { "/etc/bird/bird.conf": r2Bird(n) + ibgp3(n, 2) });
+    const peer = () => cli(g, r3, ["show bgp summary"])[0]!.split("\n").find((l) => l.startsWith(`${lo1} `))!;
+    expect(peer()).toMatch(/\s0\s+0:00 Establ$/);
+    // Forever (the default): the session stays Idle, a night included.
+    cli(g, r3, ["configure", "set protocols bgp group core family inet unicast prefix-limit maximum 1", "set protocols bgp group core family inet unicast prefix-limit teardown", "commit and-quit"]);
+    expect(peer()).toMatch(/\s1\s+0:00 Idle$/);
+    g.endDay();
+    expect(peer()).toMatch(/\s1\s+0:00 Idle$/);
+    // An idle-timeout of 600 minutes: the changed session comes back at once, trips again, then twice overnight.
+    cli(g, r3, ["configure", "set protocols bgp group core family inet unicast prefix-limit teardown idle-timeout 600", "commit and-quit"]);
+    expect(peer()).toMatch(/\s2\s+0:00 Idle$/);
+    g.endDay();
+    expect(peer()).toMatch(/\s4\s+0:00 Idle$/);
+    // A higher maximum: Established, the flaps counted.
+    cli(g, r3, ["configure", "set protocols bgp group core family inet unicast prefix-limit maximum 100000", "commit and-quit"]);
+    expect(peer()).toMatch(/\s4\s+0:00 Establ$/);
+  });
+
   test("an unconfirmed commit confirmed is rolled back the next morning after its last day, with a mail", () => {
     const g = r3Racked();
     const n = namesOf(g);

@@ -1,4 +1,4 @@
-import { computeBgp, type BgpResult, type SessionState } from "./bgp.ts";
+import { computeBgp, type BgpLimitMemory, type BgpResult, type SessionState } from "./bgp.ts";
 import { buildFib, selectRoutes, type Fib } from "./fib.ts";
 import { computeL2, connectedRoutes, staticRoutes, type Configs, type IfaceState, type L2 } from "./l2.ts";
 import { computeOspf, type OspfNeighbor } from "./ospf.ts";
@@ -30,6 +30,8 @@ export interface NetState {
 export interface NetMemory {
   /** ROAs routers still hold from caches they synchronised with before. */
   rpkiCarry?: readonly RpkiCarry[];
+  /** What route limits did to BGP sessions before: which stay down, and their flap counts. */
+  bgpLimits?: readonly BgpLimitMemory[];
 }
 
 /**
@@ -60,13 +62,13 @@ export function computeNet(topology: Topology, configs: Configs, memory: NetMemo
     return { rib, fib };
   };
   const carried = memory.rpkiCarry?.length ? computeRpki(l2, new Map(), memory.rpkiCarry).dbs : undefined;
-  let bgp = computeBgp(l2, igpFibs, igpRoutes, carried);
+  let bgp = computeBgp(l2, igpFibs, igpRoutes, carried, memory.bgpLimits);
   let { rib, fib } = tables(bgp);
   let rpki = computeRpki(l2, fib, memory.rpkiCarry);
   if (carried || [...rpki.dbs.values()].some((db) => [...db.values()].some((t) => t.roas.length > 0))) {
     // Each pass that connects another cache brings its ROAs; there are only so many caches, so this ends.
     for (;;) {
-      bgp = computeBgp(l2, igpFibs, igpRoutes, rpki.dbs);
+      bgp = computeBgp(l2, igpFibs, igpRoutes, rpki.dbs, memory.bgpLimits);
       ({ rib, fib } = tables(bgp));
       const up = new Map(rpki.sessions.filter((s) => s.server !== null).map((s) => [`${s.dev}\0${s.name}`, s.server!]));
       const next = computeRpki(l2, fib, memory.rpkiCarry, up);

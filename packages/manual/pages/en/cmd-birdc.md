@@ -15,6 +15,7 @@ Usage: birdc COMMAND
   show ospf neighbors [NAME]         OSPF neighbours
   show status                        version and router id
   configure [check]                  apply /etc/bird/bird.conf (check: only test it)
+  enable NAME|all                    start again a protocol a route limit disabled
   help                               this summary
 Words can be shortened while they stay unambiguous: birdc s p, birdc sh ro all.
 ```
@@ -57,3 +58,7 @@ root@br1:~# birdc configure check
 root@br1:~# birdc show route for 212.103.174.1 all
 root@br1:~# birdc show protocols all bit
 ```
+
+## enable
+
+`birdc enable NAME` starts again a BGP protocol that a route limit with action `disable` shut down, and prints `NAME: enabled`; BIRD logs `Enabling protocol NAME`. If the neighbour still sends too many routes, the limit shuts it down again. Any other protocol answers `NAME: already enabled`. `enable all` does it for every protocol. `disable` and `restart` are not supported.

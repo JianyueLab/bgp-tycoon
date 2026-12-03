@@ -79,8 +79,8 @@ protocol bgp bit {
 |---|---|
 |`warn`|什么都不变，BIRD 只记一条日志。|
 |`block`|超出 N 的路由被丢弃：`import limit` 把它们算作已过滤，`receive limit` 直接忘掉它们，`export limit` 不发送它们。|
-|`restart`|会话被关闭，过一段时间后重启；如果情况没有变化，它会再次触发限制。|
-|`disable`|默认值。会话被关闭并保持关闭。|
+|`restart`|会话被关闭，等待 BIRD 的错误等待时间后重新启动；如果情况没有变化，它会再次触发限制：会话反复振荡。|
+|`disable`|默认值。会话被关闭并保持关闭，直到执行 `birdc enable NAME`，或用改动过的文件执行 `birdc configure`。|
 
 BIRD 会把每次触发写入 `/var/log/bird.log`，例如 `Protocol bit hits route import limit (1000), action: block`；被 receive 或 import 限制关闭的会话还会多一条 `bit: Route limit exceeded, shutting down`。`birdc show protocols` 把这样的会话显示为 `down`（disable）或 `start` 加 `Idle`（restart），并附上 `Automatic shutdown: Route limit exceeded`；邻居一侧看到的是 `Received: Maximum number of prefixes reached`。`birdc show protocols all bit` 在 channel 下列出各项限制，触发后标记为 `[HIT]`：
 
@@ -88,6 +88,8 @@ BIRD 会把每次触发写入 `/var/log/bird.log`，例如 `Protocol bit hits ro
     Import limit:   1000 [HIT]
       Action:       block
 ```
+
+重启的会话先等 60 秒；持续失败时依次等 120、240、300 秒；距上次错误 300 秒后再出错，又从 60 秒开始。`show protocols all` 把等待时间显示为 `Error wait:       30.000/60`。游戏中一天之内时间是静止的：这样的会话当天剩下的时间都是 `Idle`，到第二天早上它已经振荡了一整夜，每次在日志中留下两行，直到邻居发来的路由变少。
 
 ## 模板 {#templates}
 

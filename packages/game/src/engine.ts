@@ -15,6 +15,7 @@ import { newWorld, synthetic } from "./world.ts";
 import { DEFAULT_COMPANY, newNames } from "./world/names.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
 import { publishRpki, syncRpkiCarry } from "./rpki/index.ts";
+import { enableProtocol, syncBgpLimits } from "./limits.ts";
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
@@ -220,6 +221,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     ipam: emptyIpam(),
     agenda: newAgenda(),
     rpkiCarry: [],
+    bgpLimits: [],
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -286,22 +288,38 @@ export function createGame(): GameEngine {
     if (!s) vxSessions.set(key, (s = newVxSession()));
     return s;
   };
-  /** Per BIRD device, the log lines the last computed network implied; only new ones are written to its log. */
+  /**
+   * Per BIRD device, the state log lines the last computed network implied; only new ones are written to its log.
+   * Event lines (a limit taking a session down) are written each time they happen.
+   */
   let logged = new Map<string, Set<string>>();
-  const birdLines = (s: GameState, n: NetState): Map<string, Set<string>> =>
-    new Map(s.world.devices.filter((d) => d.persona === "linux-bird").map((d) => [d.id, new Set(birdEvents(d.applied, netView(n, d.id)))]));
-  /** The computed network; recomputed after configs or cabling change. Routers remember their RPKI caches' ROAs and log what BIRD would. */
+  const birdLines = (s: GameState, n: NetState): Map<string, { state: Set<string>; events: string[] }> =>
+    new Map(
+      s.world.devices
+        .filter((d) => d.persona === "linux-bird")
+        .map((d) => {
+          const { state, events } = birdEvents(d.applied, netView(n, d.id));
+          return [d.id, { state: new Set(state), events }];
+        }),
+    );
+  /**
+   * The computed network; recomputed after configs or cabling change. Routers remember their RPKI caches' ROAs and
+   * what route limits did to their sessions, and log what BIRD would.
+   */
   const network = (): NetState => {
     if (net) return net;
     const s = current();
     const n = worldNet(s);
     syncRpkiCarry(s, n);
+    syncBgpLimits(s, n);
     const lines = birdLines(s, n);
     for (const d of s.world.devices) {
-      const fresh = [...(lines.get(d.id) ?? [])].filter((l) => !logged.get(d.id)?.has(l));
+      const got = lines.get(d.id);
+      if (!got) continue;
+      const fresh = [...got.events, ...[...got.state].filter((l) => !logged.get(d.id)?.has(l))];
       if (fresh.length > 0) appendLog(d.fs, BIRD_LOG, fresh);
     }
-    logged = lines;
+    logged = new Map([...lines].map(([id, l]) => [id, l.state]));
     return (net = n);
   };
   /** Switches to `s` only once its view and network have been built, so a bad save leaves the current game intact. */
@@ -309,9 +327,10 @@ export function createGame(): GameEngine {
     const v = viewOf(s);
     const n = worldNet(s);
     syncRpkiCarry(s, n);
+    syncBgpLimits(s, n);
     state = s;
     net = n;
-    logged = birdLines(s, n);
+    logged = new Map([...birdLines(s, n)].map(([id, l]) => [id, l.state]));
     sessions = new Map();
     vxSessions = new Map();
     return v;
@@ -388,6 +407,10 @@ export function createGame(): GameEngine {
         else if (e.kind === "clear" || e.kind === "exit") effects.push({ kind: e.kind });
         else if (e.kind === "pager") effects.push({ kind: "pager", title: e.title, text: e.text });
         else if (e.kind === "applied") {
+          net = null;
+          check = true;
+        } else if (e.kind === "enable") {
+          enableProtocol(s, devId, e.proto);
           net = null;
           check = true;
         } else if (e.kind === "trace") onTrace(s, devId, e.dst, e.reached);

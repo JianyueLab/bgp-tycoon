@@ -59,7 +59,7 @@ export function bgpSummary(net: NetView, applied: RunningConfig | null): string[
     const recv = v?.routes.reduce((n, r) => n + r.imported + r.filtered, 0) ?? 0;
     const sent = v?.routes.reduce((n, r) => n + r.exported.length, 0) ?? 0;
     const peer = formatIp(s.peer);
-    const head = `${peer.padEnd(peer.length > 20 ? peer.length + 1 : 21)}${String(s.peerAs).padStart(6)}${String(est ? 3 + recv : 0).padStart(11)}${String(est ? 3 + sent : 0).padStart(11)}${"0".padStart(8)}${"0".padStart(8)}${"0:00".padStart(12)} ${est ? "Establ" : STATE[v?.state ?? "Idle"]}`;
+    const head = `${peer.padEnd(peer.length > 20 ? peer.length + 1 : 21)}${String(s.peerAs).padStart(6)}${String(est ? 3 + recv : 0).padStart(11)}${String(est ? 3 + sent : 0).padStart(11)}${"0".padStart(8)}${String(v?.flaps ?? 0).padStart(8)}${"0:00".padStart(12)} ${est ? "Establ" : STATE[v?.state ?? "Idle"]}`;
     out.push(head);
     if (est) for (const r of v!.routes) out.push(`  ${table(r.af)}: ${r.preferred}/${r.imported + r.filtered}/${r.imported}/0`);
   }

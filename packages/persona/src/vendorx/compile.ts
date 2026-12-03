@@ -13,6 +13,7 @@ import {
   type Action,
   type AsPathPattern,
   type BgpSession,
+  type RouteLimit,
   type RouteLimits,
   type Interface,
   type IpAddr,
@@ -355,14 +356,21 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
     const internal = type === "internal";
     if (!internal && kid(g, "cluster")) errors.push({ path: gpath, message: "'cluster' is only valid in an internal group" });
     const families = namedKids(g, "family").map((f) => (f.value === "inet" ? 4 : 6));
-    // Junos prefix-limit counts every prefix received, hidden ones included; teardown closes the session.
+    // Junos prefix-limit counts every prefix received, hidden ones included. teardown closes the session: for good
+    // (until its configuration changes), or for idle-timeout minutes before it reconnects.
     const limits = new Map<4 | 6, RouteLimits>();
     for (const f of namedKids(g, "family")) {
       const pl = kid(kid(f, "unicast"), "prefix-limit");
       if (!pl) continue;
       const max = leafOf(pl, "maximum");
-      if (max === null) errors.push({ path: [...gpath, `family ${f.value}`, "unicast", "prefix-limit"], message: "'maximum' is required" });
-      else limits.set(f.value === "inet" ? 4 : 6, { receive: { max: Number(max), action: flagOf(pl, "teardown") ? "restart" : "warn" } });
+      if (max === null) {
+        errors.push({ path: [...gpath, `family ${f.value}`, "unicast", "prefix-limit"], message: "'maximum' is required" });
+        continue;
+      }
+      const teardown = kid(pl, "teardown");
+      const idle = leafOf(teardown, "idle-timeout");
+      const limit: RouteLimit = !teardown ? { max: Number(max), action: "warn" } : idle === null || idle === "forever" ? { max: Number(max), action: "disable" } : { max: Number(max), action: "restart", idle: Number(idle) * 60 };
+      limits.set(f.value === "inet" ? 4 : 6, { receive: limit });
     }
     neighbors.forEach((n, i) => {
       const peer = parseIp(n.value)!;

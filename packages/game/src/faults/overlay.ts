@@ -8,6 +8,7 @@ import { computeNet, formatPrefix, parsePrefix, prefixOf, type Flow, type IpAddr
 import type { SyntheticHop } from "@bgp-tycoon/persona";
 import { customerPort, firstHost } from "../business/customers.ts";
 import type { Customer } from "../business/types.ts";
+import { bgpLimitMemory } from "../limits.ts";
 import { rpkiMemory } from "../rpki/index.ts";
 import type { GameState } from "../state.ts";
 import { isCabled } from "../world.ts";
@@ -113,7 +114,8 @@ export function worldNet(s: GameState): NetState {
   }
   const congested = active.filter((f) => f.kind === "upstream-congestion");
   const topo = s.world.topology;
-  if (congested.length === 0) return computeNet(topo, configs, rpkiMemory(s));
+  const memory = { ...rpkiMemory(s), bgpLimits: bgpLimitMemory(s) };
+  if (congested.length === 0) return computeNet(topo, configs, memory);
   return computeNet(
     {
       devices: topo.devices,
@@ -126,7 +128,7 @@ export function worldNet(s: GameState): NetState {
       }),
     },
     configs,
-    rpkiMemory(s),
+    memory,
   );
 }
 

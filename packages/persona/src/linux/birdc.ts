@@ -2,6 +2,7 @@ import { shortHelp } from "@bgp-tycoon/manual";
 import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, prefixCovers, prefixEq, prefixOf, prefixKey, runPolicy, type BgpAttrs, type Policy, type Prefix, type Roa, type Route, type RpkiSessionState } from "@bgp-tycoon/net";
 import { appliedBird, appliedBirdWhere, BIRD_READY as READY, BIRD_VERSION, birdConfigure } from "./apply.ts";
 import type { BirdConfig, ProtocolInfo } from "./bird/compile.ts";
+import { appendLog, BIRD_LOG } from "./fs.ts";
 import { fail, hostnameOf, ok, type CommandCtx, type CommandOut } from "./host.ts";
 
 const SINCE = "00:00:00";
@@ -65,6 +66,12 @@ function showProtocols(ctx: CommandCtx, all: boolean, name: string | undefined):
 
 const filterName = (p: Policy): string => (p.kind === "all" ? "ACCEPT" : p.kind === "none" ? "REJECT" : "(unnamed)");
 
+/**
+ * BGP startup delay after the n-th limit restart in a row (proto/bgp/bgp.c `bgp_update_startup_delay`, error wait
+ * time 60–300 s): it doubles from 60 up to 300; an error 300 s after the previous one is forgotten, so back to 60.
+ */
+export const BIRD_ERROR_WAIT = [60, 120, 240, 300] as const;
+
 /** `show protocols all` block of a BGP protocol: neighbour, then one block per channel. */
 function bgpDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
   const bgp = bird.bgp;
@@ -72,9 +79,15 @@ function bgpDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
   if (!bgp || !s) return [];
   const keep = bird.protocols.find((p) => p.name === name)?.keepFiltered ?? [];
   const v = ctx.net.sessions().find((x) => x.name === name) ?? { state: "Idle", info: "", neighborId: null, routes: [] };
-  const disabled = "limit" in v && v.limit?.action === "disable";
+  const limit = "limit" in v ? v.limit : undefined;
+  const disabled = limit?.action === "disable";
   const out = [`  BGP state:          ${disabled ? "Down" : v.state}`, `    Neighbor address: ${formatIp(s.peer)}`, `    Neighbor AS:      ${s.peerAs}`, `    Local AS:         ${bgp.localAs}`];
   if (v.neighborId !== null) out.push(`    Neighbor ID:      ${formatIp(v.neighborId)}`);
+  // Restarted by its limit: Idle until the startup delay runs out (shown half gone).
+  if (limit?.action === "restart") {
+    const wait = BIRD_ERROR_WAIT[(limit.trips - 1) % BIRD_ERROR_WAIT.length]!;
+    out.push(`    Error wait:       ${(wait / 2).toFixed(3)}/${wait}`);
+  }
   if (v.info !== "") out.push(`    Last error:       ${v.info}`);
   for (const f of s.families) {
     const r = v.routes.find((x) => x.af === f.af);
@@ -298,10 +311,38 @@ function showOspfNeighbors(ctx: CommandCtx, name: string | undefined): CommandOu
   return ok(out);
 }
 
+/**
+ * `enable NAME|all` (nest/proto.c `proto_cmd_enable`): a protocol a route limit disabled runs again. Any other is
+ * already enabled: the game has no `disable`.
+ */
+function enable(ctx: CommandCtx, target: string | undefined): CommandOut {
+  if (target === undefined) return syntaxError(undefined);
+  const bird = appliedBird(ctx.host);
+  const protos = bird?.protocols ?? [];
+  const all = target === "all";
+  const chosen = protos.filter((p) => all || p.name === target);
+  if (chosen.length === 0 && !all) {
+    if (target === "master4" || target === "master6" || bird?.roaTables.some((t) => t.name === target)) return replyError([READY, `${target} is not a protocol`]);
+    return replyError([READY, "syntax error, unexpected CF_SYM_UNDEFINED, expecting CF_SYM_KNOWN or TEXT or ALL"]);
+  }
+  const sessions = new Map(ctx.net.sessions().map((s) => [s.name, s]));
+  const out = [READY];
+  for (const p of chosen) {
+    if (sessions.get(p.name)?.limit?.action !== "disable") {
+      out.push(`${p.name}: already enabled`);
+      continue;
+    }
+    appendLog(ctx.host.fs, BIRD_LOG, [`<INFO> Enabling protocol ${p.name}`]);
+    ctx.effects.push({ kind: "enable", proto: p.name });
+    out.push(`${p.name}: enabled`);
+  }
+  return ok(out);
+}
+
 /** `birdc <command>`: BIRD control, non-interactive. Commands and keywords accept unambiguous prefixes. */
 export function birdc(args: string[], ctx: CommandCtx): CommandOut {
   if (args.length === 0) return fail(["birdc: interactive mode is not supported by the game; run birdc <command>, e.g. birdc show protocols"]);
-  const top = keyword(args[0], ["show", "configure", "help"]);
+  const top = keyword(args[0], ["show", "configure", "enable", "help"]);
   if (top === "help") return ok([READY, ...(shortHelp("birdc", ctx.session.locale) ?? "").split("\n")]);
   if (top === "configure") {
     const opt = args[1] === undefined ? null : keyword(args[1], ["check", "soft"]);
@@ -311,6 +352,7 @@ export function birdc(args: string[], ctx: CommandCtx): CommandOut {
     const res = birdConfigure(ctx.host, ctx.effects, opt === "check");
     return { out: res.out, err: [], code: res.ok ? 0 : 1 };
   }
+  if (top === "enable") return enable(ctx, args[1]);
   if (top !== "show") return syntaxError(args[0]);
   const what = keyword(args[1], ["protocols", "route", "ospf", "status"]);
   if (what === "status") {

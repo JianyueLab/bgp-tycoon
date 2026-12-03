@@ -46,8 +46,13 @@ export interface SessionView {
   neighborId: number | null;
   /** Route counts per negotiated family, and the prefixes exported to the neighbour; empty unless Established. */
   routes: { af: 4 | 6; imported: number; filtered: number; exported: Prefix[]; preferred: number; limitHit?: LimitDir[] }[];
-  /** Our own route limit took the session down (`disable`: the protocol is down until reconfigured). */
-  limit?: { dir: LimitDir; action: "restart" | "disable" };
+  /**
+   * Our own route limit took the session down (`disable`: the protocol is down until enabled or reconfigured).
+   * `trips`: times in a row; `fresh`: how many of them happened since the network was last computed.
+   */
+  limit?: { dir: LimitDir; action: "restart" | "disable"; trips: number; fresh: number };
+  /** Times route limits took the session down (vendor-x `Flaps`); absent when none. */
+  flaps?: number;
 }
 
 export interface OspfNeighborView {

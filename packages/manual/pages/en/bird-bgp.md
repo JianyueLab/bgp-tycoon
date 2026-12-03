@@ -80,8 +80,8 @@ protocol bgp bit {
 |---|---|
 |`warn`|Nothing changes; BIRD only logs it.|
 |`block`|Routes beyond N are dropped: an `import limit` counts them as filtered, a `receive limit` forgets them, an `export limit` does not send them.|
-|`restart`|The session is shut down and restarts after a delay, only to hit the limit again unless something changed.|
-|`disable`|The default. The session is shut down and stays down.|
+|`restart`|The session is shut down and starts again after BIRD's error wait, only to hit the limit again unless something changed: it flaps.|
+|`disable`|The default. The session is shut down and stays down until `birdc enable NAME`, or a `birdc configure` with a changed file.|
 
 BIRD writes each hit to `/var/log/bird.log`, e.g. `Protocol bit hits route import limit (1000), action: block`; a session a receive or import limit shuts down adds `bit: Route limit exceeded, shutting down`. `birdc show protocols` shows such a session as `down` (disable) or `start` and `Idle` (restart), with `Automatic shutdown: Route limit exceeded`; the neighbour sees `Received: Maximum number of prefixes reached`. `birdc show protocols all bit` lists the limits under the channel, marked `[HIT]` once reached:
 
@@ -89,6 +89,8 @@ BIRD writes each hit to `/var/log/bird.log`, e.g. `Protocol bit hits route impor
     Import limit:   1000 [HIT]
       Action:       block
 ```
+
+A restarting session waits 60 s, then 120, 240 and 300 s while it keeps failing, and 60 s again once an error comes 300 s after the last one. `show protocols all` shows the wait as `Error wait:       30.000/60`. In the game the time of day stands still: such a session stays `Idle` for the rest of the day, and by the next morning it has flapped all night, two log lines each time, until the neighbour sends fewer routes.
 
 ## Templates
 

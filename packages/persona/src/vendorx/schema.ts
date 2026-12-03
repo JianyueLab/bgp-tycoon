@@ -271,13 +271,16 @@ const BGP_COMMON: Kid[] = [
   ...unsupported("authentication-key bfd-liveness-detection hold-time local-as remove-private as-override multipath damping advertise-inactive passive allow local-preference metric-out out-delay keep log-updown"),
 ];
 
-/** `family inet unicast prefix-limit { maximum N; teardown; }`: count the prefixes each neighbor sends. */
+/** `teardown idle-timeout`: minutes the session stays down, or `forever`. */
+const IDLE_TIMEOUT: Val = one("<idle-timeout>", (w) => (w === "forever" ? w : /^\d+$/.test(w) && Number(w) >= 1 && Number(w) <= 2400 ? String(Number(w)) : null));
+
+/** `family inet unicast prefix-limit { maximum N; teardown { idle-timeout M; } }`: count the prefixes each neighbor sends. */
 const UNICAST = box([
   kid(
     "prefix-limit",
     box([
       kid("maximum", leaf(uint("<maximum>", 1, 4294967295)), "Maximum number of prefixes accepted from a peer"),
-      kid("teardown", FLAG, "Clear peer connection on reaching limit"),
+      kid("teardown", box([kid("idle-timeout", leaf(IDLE_TIMEOUT), "Timeout before attempting to restart peer (minutes, or forever)")]), "Clear peer connection on reaching limit"),
       ...unsupported("drop-excess hide-excess"),
     ]),
     "Limit maximum number of prefixes from a peer",

@@ -119,4 +119,50 @@ describe("RPKI cache loss and route limits in the game", () => {
     g.endDay();
     expect(log().filter((l) => l === line)).toHaveLength(1);
   });
+
+  test("a disable limit keeps the protocol down until birdc enable or a changed configuration", () => {
+    const g = m1Done(3);
+    const k = kit(g);
+    const up = namesOf(g).upstreams[0]!.id;
+    const conf = k.birdA().replace("ipv4 { import all;", "ipv4 { import all; import limit 1;");
+    apply(g, k.r1, { "/etc/bird/bird.conf": conf });
+    const row = () => run(g, k.r1, `birdc show protocols ${up}`);
+    const shutdowns = () => g.readFile(k.r1, "/var/log/bird.log")!.split("\n").filter((l) => l === `<WARN> ${up}: Route limit exceeded, shutting down`).length;
+    expect(row()).toMatch(/down +00:00:00 +Automatic shutdown: Route limit exceeded/);
+    expect(shutdowns()).toBe(1);
+    // The same file again changes nothing, nor does a night.
+    expect(run(g, k.r1, "birdc configure")).toContain("Reconfigured");
+    g.endDay();
+    expect(row()).toContain("down");
+    expect(shutdowns()).toBe(1);
+    // Enabled, it comes up, still gets too many routes and goes down again.
+    expect(run(g, k.r1, `birdc enable ${up}`)).toContain(`${up}: enabled`);
+    expect(row()).toContain("down");
+    expect(shutdowns()).toBe(2);
+    expect(g.readFile(k.r1, "/var/log/bird.log")).toContain(`<INFO> Enabling protocol ${up}`);
+    // A changed configuration brings it back.
+    apply(g, k.r1, { "/etc/bird/bird.conf": conf.replace("import limit 1;", "import limit 1000;") });
+    expect(row()).toMatch(/up +00:00:00 +Established/);
+    expect(run(g, k.r1, `birdc enable ${up}`)).toContain(`${up}: already enabled`);
+  });
+
+  test("a restart limit flaps: down for the day, cycling all night, back once under the limit", () => {
+    const g = m1Done(3);
+    const k = kit(g);
+    const up = namesOf(g).upstreams[0]!.id;
+    const conf = k.birdA().replace("ipv4 { import all;", "ipv4 { import all; import limit 1 action restart;");
+    apply(g, k.r1, { "/etc/bird/bird.conf": conf });
+    const hits = () => g.readFile(k.r1, "/var/log/bird.log")!.split("\n").filter((l) => l === `<WARN> Protocol ${up} hits route import limit (1), action: restart`).length;
+    expect(run(g, k.r1, `birdc show protocols ${up}`)).toMatch(/start +00:00:00 +Idle +Automatic shutdown: Route limit exceeded/);
+    expect(run(g, k.r1, `birdc show protocols all ${up}`)).toContain("Error wait:       30.000/60");
+    expect(hits()).toBe(1);
+    g.endDay();
+    // A night of 60, 120, 240 and 300 s waits: 480 more trips; the log keeps its last 200 lines.
+    expect(hits()).toBe(100);
+    expect(run(g, k.r1, `birdc show protocols all ${up}`)).toContain("Error wait:       30.000/60");
+    expect(decodeState(g.save()).bgpLimits).toEqual([{ dev: k.r1, name: up, flaps: 481, down: expect.objectContaining({ action: "restart", trips: 481 }) }]);
+    apply(g, k.r1, { "/etc/bird/bird.conf": conf.replace("import limit 1 ", "import limit 1000 ") });
+    expect(run(g, k.r1, `birdc show protocols ${up}`)).toContain("Established");
+    expect(decodeState(g.save()).bgpLimits).toEqual([{ dev: k.r1, name: up, flaps: 481, down: null }]);
+  });
 });

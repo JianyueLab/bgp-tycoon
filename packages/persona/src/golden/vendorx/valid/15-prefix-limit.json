@@ -21,7 +21,7 @@
             "export": "none",
             "keepFiltered": true,
             "limits": [
-              "receive limit 1000 action restart"
+              "receive limit 1000 action disable"
             ]
           }
         ]

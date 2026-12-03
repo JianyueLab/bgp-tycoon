@@ -27,9 +27,27 @@ export type SessionInfo =
   | { code: "badPeerAs"; side: "local" | "remote"; as: number }
   /**
    * A route limit with action `restart` or `disable` took the session down. `local`: our limit in direction `dir`;
-   * `remote`: the neighbour's (it sent a Cease NOTIFICATION).
+   * `remote`: the neighbour's (it sent a Cease NOTIFICATION). `trips`: times in a row the limit took it down;
+   * `fresh`: how many of those happened in this computation (0 while it stays down from before).
    */
-  | { code: "limit"; side: "local" | "remote"; dir: LimitDir; action: "restart" | "disable" };
+  | { code: "limit"; side: "local" | "remote"; dir: LimitDir; action: "restart" | "disable"; trips: number; fresh: number };
+
+/**
+ * What a device remembers of a BGP session's route limits between computations. The caller keeps it: the network
+ * has no clock.
+ */
+export interface BgpLimitMemory {
+  dev: string;
+  name: string;
+  /** Times a route limit took the session down so far (vendor-x `Flaps`). */
+  flaps: number;
+  /** The limit that took the session down last and `trips` (times in a row); null once it came back. */
+  down: { dir: LimitDir; action: "restart" | "disable"; trips: number } | null;
+  /** It stays down: the protocol is disabled, or its restart delay is not over. Otherwise it reconnects and is checked again. */
+  hold: boolean;
+  /** On reconnecting and going over the limit again: how many trips that counts for (those since the last one). Default 1. */
+  cycles?: number;
+}
 
 export interface SessionFamily {
   af: Af;
@@ -59,6 +77,8 @@ export interface SessionState {
   peerRouterId: number | null;
   /** Negotiated families; empty unless Established. */
   families: SessionFamily[];
+  /** Times route limits took this session down, kept across computations by `BgpLimitMemory`. */
+  flaps: number;
 }
 
 export interface BgpResult {
@@ -156,16 +176,23 @@ interface AdjIn {
 /**
  * BGP: session states from reachability over the IGP FIBs, then path-vector propagation to a fixed point
  * (devices updated in topology order each round) with RFC 4271 best path selection. `roaDbs`: each device's ROA
- * tables for `roa` policy matches (none: every route is unknown).
+ * tables for `roa` policy matches (none: every route is unknown). `memory`: what route limits did before; a held
+ * session stays down, its neighbour seeing the Cease it got.
  */
 export function computeBgp(
   l2: L2,
   igpFibs: ReadonlyMap<string, Fib>,
   igpRoutes: ReadonlyMap<string, Route[]>,
   roaDbs?: ReadonlyMap<string, RoaDb>,
+  memory: readonly BgpLimitMemory[] = [],
   /** Sessions route limits took down, by `dev\0name`: computed by rerunning until no new limit trips. */
   tripped: ReadonlyMap<string, SessionInfo & { code: "limit" }> = new Map(),
 ): BgpResult {
+  const mem = new Map(memory.map((m) => [`${m.dev}\0${m.name}`, m]));
+  const down = new Map(tripped);
+  for (const [key, m] of mem) {
+    if (m.hold && m.down && !down.has(key)) down.set(key, { code: "limit", side: "local", dir: m.down.dir, action: m.down.action, trips: m.down.trips, fresh: 0 });
+  }
   const devs = [...l2.ifaces.keys()];
   const cfgOf = (dev: string): RunningConfig | null => l2.configs[dev] ?? null;
   const owns = (dev: string, addr: IpAddr): boolean => l2.ifaces.get(dev)?.some((i) => i.admin && i.addrs.some((a) => a.addr === addr)) ?? false;
@@ -222,7 +249,7 @@ export function computeBgp(
       if (c.ok) incoming.set(sk(c.peerDev, c.t.name), { from: dev, s, egress: c.egress });
     }
   }
-  const pairs = new Map<string, Pair>();
+  const all = new Map<string, Pair>();
   for (const dev of devs) {
     const bgp = cfgOf(dev)?.bgp;
     for (const s of bgp?.sessions ?? []) {
@@ -239,10 +266,18 @@ export function computeBgp(
       }
       if (pair) {
         const theirs = new Set(pair.t.families.map((f) => f.af));
-        if (!tripped.has(sk(dev, s.name))) pairs.set(sk(dev, s.name), { ...pair, afs: s.families.map((f) => f.af).filter((af) => theirs.has(af)) });
+        all.set(sk(dev, s.name), { ...pair, afs: s.families.map((f) => f.af).filter((af) => theirs.has(af)) });
       }
     }
   }
+  // A session a limit took down is closed on both sides: the neighbour got its Cease.
+  for (const [key, info] of [...down]) {
+    const p = all.get(key);
+    if (info.side !== "local" || !p) continue;
+    const peerKey = sk(p.peerDev, p.t.name);
+    if (!down.has(peerKey)) down.set(peerKey, { ...info, side: "remote" });
+  }
+  const pairs = new Map([...all].filter(([key]) => !down.has(key)));
 
   // Non-BGP routes per device: a BGP route for such a prefix is not exported; originate needs one.
   const igpKeys = new Map<string, Map<string, RouteSource>>();
@@ -460,11 +495,11 @@ export function computeBgp(
       })
       .at(0);
     if (!trip) continue;
-    trips.set(key, { code: "limit", side: "local", ...trip });
-    const peerKey = sk(p.peerDev, p.t.name);
-    if (trips.get(peerKey)?.side !== "local") trips.set(peerKey, { code: "limit", side: "remote", ...trip });
+    const m = mem.get(key);
+    const cycles = m?.cycles ?? 1;
+    trips.set(key, { code: "limit", side: "local", ...trip, trips: (m?.down?.trips ?? 0) + cycles, fresh: cycles });
   }
-  if (trips.size > 0) return computeBgp(l2, igpFibs, igpRoutes, roaDbs, new Map([...tripped, ...trips]));
+  if (trips.size > 0) return computeBgp(l2, igpFibs, igpRoutes, roaDbs, memory, new Map([...down, ...trips]));
 
   // Outputs.
   const routes = new Map<string, Route[]>();
@@ -481,13 +516,15 @@ export function computeBgp(
       const p = pairs.get(sk(dev, s.name));
       const c = conns.get(sk(dev, s.name))!;
       const ebgp = s.peerAs !== bgp!.localAs;
+      const flaps = mem.get(sk(dev, s.name))?.flaps ?? 0;
       if (!p) {
-        const down = tripped.get(sk(dev, s.name));
-        if (down) {
-          sessions.push({ dev, name: s.name, state: down.side === "local" ? "Idle" : "Active", info: down, ebgp, peer: s.peer, peerAs: s.peerAs, localAddr: c.local, peerDev: null, peerRouterId: null, families: [] });
+        const lim = down.get(sk(dev, s.name));
+        if (lim) {
+          const local = lim.side === "local";
+          sessions.push({ dev, name: s.name, state: local ? "Idle" : "Active", info: lim, ebgp, peer: s.peer, peerAs: s.peerAs, localAddr: c.local, peerDev: null, peerRouterId: null, families: [], flaps: flaps + (local ? lim.fresh : 0) });
           continue;
         }
-        sessions.push({ dev, name: s.name, state: STATE_OF[c.ok ? "established" : c.info.code], info: c.ok ? { code: "established" } : c.info, ebgp, peer: s.peer, peerAs: s.peerAs, localAddr: c.local, peerDev: null, peerRouterId: null, families: [] });
+        sessions.push({ dev, name: s.name, state: STATE_OF[c.ok ? "established" : c.info.code], info: c.ok ? { code: "established" } : c.info, ebgp, peer: s.peer, peerAs: s.peerAs, localAddr: c.local, peerDev: null, peerRouterId: null, families: [], flaps });
         continue;
       }
       const got = adjIn.get(sk(dev, s.name)) ?? { cands: [], filtered: p.afs.map(() => 0), dropped: [], hits: p.afs.map(() => []) };
@@ -503,7 +540,7 @@ export function computeBgp(
           limitHit: [...(got.hits[i] ?? []), ...(exportHit(p, af) ? (["export"] as const) : [])],
         };
       });
-      sessions.push({ dev, name: s.name, state: "Established", info: { code: "established" }, ebgp, peer: s.peer, peerAs: s.peerAs, localAddr: p.local, peerDev: p.peerDev, peerRouterId: routerId(p.peerDev), families });
+      sessions.push({ dev, name: s.name, state: "Established", info: { code: "established" }, ebgp, peer: s.peer, peerAs: s.peerAs, localAddr: p.local, peerDev: p.peerDev, peerRouterId: routerId(p.peerDev), families, flaps });
       const route = (x: Cand): Route => ({
         prefix: x.prefix,
         source: "bgp",
