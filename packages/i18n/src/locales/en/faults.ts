@@ -47,6 +47,14 @@ export const faults = {
   "side.slow-internet.failed.body": "Day {day} has passed and our subscribers still complain. We will have to tell them it is our provider's fault.",
   "side.slow-internet.declined.subject": "Understood, we will look ourselves",
   "side.slow-internet.declined.body": "Understood. We will ask our equipment vendor instead.",
+  "side.intern-change.offer.subject": "Something changed on {router} yesterday",
+  "side.intern-change.offer.body": "{customer} cannot reach {target} since yesterday afternoon. Jun was logged in on {router} yesterday and may have tried something. His shell history and any backup he made are still on the box. Find what changed and roll it back by day {day}, please. If you would rather not, decline and I'll have Jun undo it.",
+  "side.intern-change.done.subject": "Sorry about {router}",
+  "side.intern-change.done.body": "I'm so sorry: I was testing a blackhole route for a ticket and forgot to remove it. Thank you for cleaning up after me. I will ask before I touch a production router again.",
+  "side.intern-change.failed.subject": "I rolled back {router} myself",
+  "side.intern-change.failed.body": "Day {day} came and {target} was still unreachable, so I restored Jun's backup myself. Let's not leave customers waiting like that again.",
+  "side.intern-change.declined.subject": "OK, Jun will undo it",
+  "side.intern-change.declined.body": "No problem: Jun has restored his backup on {router}.",
 } as const;
 
 /** Service tickets, their log, fault mail and supplier tickets (game `business/tickets.ts`, `faults/`, `provisioning.ts`, `leaks.ts`). */

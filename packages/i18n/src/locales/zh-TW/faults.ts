@@ -45,6 +45,14 @@ export const faults: Partial<Messages> = {
   "side.slow-internet.failed.body": "已經過了第 {day} 天，用戶仍在抱怨。我們只能告訴他們是供應商的問題。",
   "side.slow-internet.declined.subject": "明白，我們自己查",
   "side.slow-internet.declined.body": "明白。我們改去問設備廠商。",
+  "side.intern-change.offer.subject": "{router} 昨天被改了點東西",
+  "side.intern-change.offer.body": "從昨天下午起，{customer} 就連不到 {target} 了。Jun 昨天登入過 {router}，可能試了些什麼。他的 shell 歷史和他可能做的備份都還在機器上。請找出改了什麼，並在第 {day} 天前回復。如果你不想處理，可以拒絕，我會讓 Jun 自己撤銷。",
+  "side.intern-change.done.subject": "{router} 的事很抱歉",
+  "side.intern-change.done.body": "真的很抱歉：我為了一張工單在測試黑洞路由，結果忘了刪掉。謝謝你幫我收拾殘局。以後動正式環境的路由器之前我一定先問。",
+  "side.intern-change.failed.subject": "我自己回復了 {router}",
+  "side.intern-change.failed.body": "到了第 {day} 天 {target} 還是連不到，所以我自己還原了 Jun 的備份。以後別再讓客戶等這麼久了。",
+  "side.intern-change.declined.subject": "好的，讓 Jun 撤銷",
+  "side.intern-change.declined.body": "沒問題：Jun 已經在 {router} 上還原了他的備份。",
 };
 
 export const tickets: Partial<Messages> = {

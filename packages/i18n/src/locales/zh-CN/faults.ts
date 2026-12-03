@@ -43,6 +43,14 @@ export const faults = {
   "side.slow-internet.failed.body": "已经过了第 {day} 天，用户仍在抱怨。我们只能告诉他们是供应商的问题。",
   "side.slow-internet.declined.subject": "明白，我们自己查",
   "side.slow-internet.declined.body": "明白。我们改去问设备厂商。",
+  "side.intern-change.offer.subject": "{router} 昨天被改了点东西",
+  "side.intern-change.offer.body": "从昨天下午起，{customer} 就访问不到 {target} 了。Jun 昨天登录过 {router}，可能试了些什么。他的 shell 历史和他可能做的备份都还在机器上。请找出改了什么，并在第 {day} 天前回滚。如果你不想处理，可以拒绝，我会让 Jun 自己撤销。",
+  "side.intern-change.done.subject": "{router} 的事很抱歉",
+  "side.intern-change.done.body": "真的很抱歉：我为了一个工单在测试黑洞路由，结果忘了删掉。谢谢你帮我收拾残局。以后动生产路由器之前我一定先问。",
+  "side.intern-change.failed.subject": "我自己回滚了 {router}",
+  "side.intern-change.failed.body": "到了第 {day} 天 {target} 还是访问不到，所以我自己恢复了 Jun 的备份。以后别再让客户等这么久了。",
+  "side.intern-change.declined.subject": "好的，让 Jun 撤销",
+  "side.intern-change.declined.body": "没问题：Jun 已经在 {router} 上恢复了他的备份。",
 } as const;
 
 export const tickets = {

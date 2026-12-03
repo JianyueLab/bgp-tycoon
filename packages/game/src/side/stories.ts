@@ -1,5 +1,8 @@
 /** The side stories of spec §11, in the order they may trigger. */
-import { formatIp } from "@bgp-tycoon/net";
+import { formatIp, forward, type NetState } from "@bgp-tycoon/net";
+import { birdConfigure } from "@bgp-tycoon/persona";
+import { byCast } from "../cast.ts";
+import type { PlayerDevice } from "../state.ts";
 import { firstHost } from "../business/customers.ts";
 import { customerFrom } from "../business/mails.ts";
 import { adjustReputation } from "../business/tickets.ts";
@@ -48,4 +51,73 @@ const slowInternet: SideStoryDef = {
   },
 };
 
-export const STORIES: readonly SideStoryDef[] = [slowInternet];
+const BIRD = "/etc/bird/bird.conf";
+const BACKUP = "/etc/bird/bird.conf.bak";
+const HISTORY = "/root/.bash_history";
+
+/** The intern's router: the first linux-bird router running a BIRD configuration. */
+const internRouter = (s: GameState): PlayerDevice | undefined => s.world.devices.find((d) => d.persona === "linux-bird" && d.applied !== null && d.fs[BIRD]?.includes("protocol bgp"));
+/** The remote network the intern blackholed: the second upstream's. */
+const internTarget = (s: GameState) => s.names.upstreams[1]!;
+
+/** Applies the router's bird.conf as `birdc configure` would; false when it does not compile. */
+function configure(s: GameState, d: PlayerDevice): boolean {
+  const host = { ifaces: s.world.topology.devices.find((x) => x.id === d.id)?.ifaces ?? [], fs: d.fs, applied: d.applied };
+  const ok = birdConfigure(host, [], false).ok;
+  d.applied = host.applied;
+  return ok;
+}
+
+const reachesTarget = (s: GameState, net: NetState, dev: string) => forward(net, dev, firstHost(internTarget(s).specific4)).outcome === "delivered";
+
+/** Puts the intern's backup back (Dana does it when the player declines or runs out of time). */
+function restore(s: GameState, st: SideStory): void {
+  const d = s.world.devices.find((x) => x.id === st.device);
+  if (!d?.fs[BACKUP]) return;
+  d.fs[BIRD] = d.fs[BACKUP];
+  configure(s, d);
+}
+
+/**
+ * 2. The intern's change: yesterday Jun tested a blackhole route on a router and left it there. His shell history and
+ * backup are on the box; the story is done once the router reaches the blackholed network again.
+ */
+const internChange: SideStoryDef = {
+  id: "intern-change",
+  after: 40,
+  days: 3,
+  trigger(s, net) {
+    const d = internRouter(s);
+    return d !== undefined && liveCustomers(s).length > 0 && reachesTarget(s, net(), d.id);
+  },
+  start(s, st) {
+    const d = internRouter(s)!;
+    const u = internTarget(s);
+    const before = d.fs[BIRD]!;
+    d.fs[BACKUP] = before;
+    d.fs[BIRD] = `${before}\n# jun: testing a blackhole for a ticket\nprotocol static intern_test {\n  ipv4;\n  route ${u.specific4} blackhole;\n}\n`;
+    if (!configure(s, d)) {
+      d.fs[BIRD] = before;
+      delete d.fs[BACKUP];
+      configure(s, d);
+      return false;
+    }
+    d.fs[HISTORY] = `${d.fs[HISTORY] ?? ""}cd /etc/bird\ncp bird.conf bird.conf.bak\nvi bird.conf\nbirdc configure\nbirdc show route for ${u.target4}\nexit\n`;
+    st.device = d.id;
+    st.prefix = u.specific4;
+    const c = liveCustomers(s)[0]!;
+    send(s, { thread: thread(st), subject: tx("side.intern-change.offer.subject", { router: d.id }), ...byCast(s, "cto", tx("side.intern-change.offer.body", { router: d.id, customer: c.name, target: u.target4, day: st.deadline })), action: action(st) });
+    return true;
+  },
+  steps: [(s, net, st) => reachesTarget(s, net, st.device!)],
+  fail: () => false,
+  end(s, st, how) {
+    const params = { router: st.device!, target: internTarget(s).target4, day: st.deadline };
+    if (how !== "done") restore(s, st);
+    if (how === "failed") adjustReputation(s, null, -0.02);
+    const who = how === "done" ? "intern" : "cto";
+    send(s, { thread: thread(st), subject: tx(`side.intern-change.${how}.subject`, params), ...byCast(s, who, tx(`side.intern-change.${how}.body`, params)) });
+  },
+};
+
+export const STORIES: readonly SideStoryDef[] = [slowInternet, internChange];

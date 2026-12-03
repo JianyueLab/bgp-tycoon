@@ -45,6 +45,14 @@ export const faults: { readonly [K in keyof typeof enFaults]: string } = {
   "side.slow-internet.failed.body": "{day} 日目を過ぎても加入者からの苦情が続いています。加入者にはプロバイダー側の問題だと説明せざるを得ません。",
   "side.slow-internet.declined.subject": "承知しました。当社で調べます",
   "side.slow-internet.declined.body": "承知しました。代わりに機器ベンダーに問い合わせます。",
+  "side.intern-change.offer.subject": "昨日 {router} で何か変更されました",
+  "side.intern-change.offer.body": "昨日の午後から {customer} が {target} に到達できません。昨日 Jun が {router} にログインしていて、何か試したのかもしれません。彼のシェル履歴と、取っていればバックアップがまだ残っています。何が変わったのかを見つけて、{day} 日目までに元に戻してください。やめておく場合は辞退してもらえれば、Jun に戻させます。",
+  "side.intern-change.done.subject": "{router} の件、すみませんでした",
+  "side.intern-change.done.body": "本当にすみません。チケットのためにブラックホールルートを試していて、消し忘れていました。後始末をしていただきありがとうございます。今後は本番のルーターに触る前に必ず相談します。",
+  "side.intern-change.failed.subject": "{router} は私が元に戻しました",
+  "side.intern-change.failed.body": "{day} 日目になっても {target} に到達できなかったので、私が Jun のバックアップを戻しました。顧客をあんなに待たせるのはこれきりにしましょう。",
+  "side.intern-change.declined.subject": "了解、Jun に戻させます",
+  "side.intern-change.declined.body": "問題ありません。Jun が {router} のバックアップを戻しました。",
 };
 
 export const tickets: { readonly [K in keyof typeof enTickets]: string } = {

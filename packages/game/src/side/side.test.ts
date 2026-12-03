@@ -105,3 +105,37 @@ describe("1. slow internet: the customer's own MTU", () => {
     expect(idle.businessView().reputation).toBeLessThan(rep);
   });
 });
+
+describe("2. the intern's change: find it in the history and roll it back", () => {
+  test("the shell history and backup show the change; restoring the backup finishes the story", () => {
+    const g = game();
+    const st = begin(g, "intern-change");
+    const s = state(g);
+    const target = s.names.upstreams[1]!.target4;
+    expect(lastSubject(g)).toBe(`Something changed on ${st.device} yesterday`);
+    expect(sh(g, st.device!, "cat /root/.bash_history")).toContain("cp bird.conf bird.conf.bak");
+    expect(sh(g, st.device!, `birdc show route for ${target}`)).toContain("blackhole");
+    expect(g.readFile(st.device!, "/etc/bird/bird.conf")).toContain("protocol static intern_test");
+    // Looking is not fixing.
+    g.endDay();
+    expect(story(g, "intern-change").state).toBe("active");
+    sh(g, st.device!, "cp /etc/bird/bird.conf.bak /etc/bird/bird.conf");
+    sh(g, st.device!, "birdc configure");
+    expect(story(g, "intern-change").state).toBe("done");
+    expect(lastSubject(g)).toBe(`Sorry about ${st.device}`);
+    expect(sh(g, st.device!, `birdc show route for ${target}`)).not.toContain("blackhole");
+  });
+
+  test("declining or running out of time: Dana restores the backup", () => {
+    const g = game();
+    const st = begin(g, "intern-change");
+    g.declineSideStory("intern-change");
+    expect(lastSubject(g)).toBe("OK, Jun will undo it");
+    expect(g.readFile(st.device!, "/etc/bird/bird.conf")).not.toContain("intern_test");
+    const late = game();
+    begin(late, "intern-change");
+    for (let i = 0; i < 8 && story(late, "intern-change").state === "active"; i++) late.endDay();
+    expect(story(late, "intern-change").state).toBe("failed");
+    expect(late.view().mail.some((m) => english(m.subject) === `I rolled back ${st.device} myself`)).toBe(true);
+  });
+});
