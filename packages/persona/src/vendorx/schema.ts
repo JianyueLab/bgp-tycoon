@@ -16,8 +16,11 @@ export interface Val {
 }
 
 export type SNode =
-  /** A keyword container; `any` takes a bare value as a child (interface names, prefix-list entries). */
-  | { k: "box"; kids: readonly Kid[]; any?: { v: Val; body: SNode; help: string } }
+  /**
+   * A keyword container; `any` takes a bare value as a child (interface names, prefix-list entries). `pos`: a
+   * leaf written without its keyword (`teardown 80`); `flat`: printed on one line with its leaves (`teardown 80 idle-timeout 5;`).
+   */
+  | { k: "box"; kids: readonly Kid[]; any?: { v: Val; body: SNode; help: string }; pos?: { key: string; v: Val; help: string }; flat?: boolean }
   /** `keyword value { … }`; the body may depend on the value (`family inet` vs `family inet6`). */
   | { k: "named"; v: Val; body: SNode | ((value: string) => SNode); inline?: boolean }
   /** `keyword value;` with one value; setting it again replaces it. */
@@ -274,13 +277,21 @@ const BGP_COMMON: Kid[] = [
 /** `teardown idle-timeout`: minutes the session stays down, or `forever`. */
 const IDLE_TIMEOUT: Val = one("<idle-timeout>", (w) => (w === "forever" ? w : /^\d+$/.test(w) && Number(w) >= 1 && Number(w) <= 2400 ? String(Number(w)) : null));
 
-/** `family inet unicast prefix-limit { maximum N; teardown { idle-timeout M; } }`: count the prefixes each neighbor sends. */
+/** `teardown [<limit-threshold>] [idle-timeout M]`, one line as Junos prints it. */
+const TEARDOWN: SNode = {
+  k: "box",
+  kids: [kid("idle-timeout", leaf(IDLE_TIMEOUT), "Timeout before attempting to restart peer (minutes, or forever)")],
+  pos: { key: "limit-threshold", v: uint("<limit-threshold>", 1, 100), help: "Percentage of prefix-limit to start warnings" },
+  flat: true,
+};
+
+/** `family inet unicast prefix-limit { maximum N; teardown [P] [idle-timeout M]; }`: count the prefixes each neighbor sends. */
 const UNICAST = box([
   kid(
     "prefix-limit",
     box([
       kid("maximum", leaf(uint("<maximum>", 1, 4294967295)), "Maximum number of prefixes accepted from a peer"),
-      kid("teardown", box([kid("idle-timeout", leaf(IDLE_TIMEOUT), "Timeout before attempting to restart peer (minutes, or forever)")]), "Clear peer connection on reaching limit"),
+      kid("teardown", TEARDOWN, "Clear peer connection on reaching limit"),
       ...unsupported("drop-excess hide-excess"),
     ]),
     "Limit maximum number of prefixes from a peer",

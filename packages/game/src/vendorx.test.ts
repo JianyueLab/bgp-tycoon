@@ -126,7 +126,7 @@ describe("vendor-x in the game", () => {
     expect(g.shell(r3, "t", "show bgp summary").output).toContain("Down peers: 0");
   });
 
-  test("prefix-limit teardown: Idle with a flap, back after the idle-timeout or not at all, back on a changed configuration", () => {
+  test("prefix-limit teardown: back the next morning, after the idle-timeout, or with idle-timeout forever only on clear bgp neighbor", () => {
     const g = r3Racked();
     const n = namesOf(g);
     const k = kit(g);
@@ -138,19 +138,27 @@ describe("vendor-x in the game", () => {
     apply(g, r2, { "/etc/bird/bird.conf": r2Bird(n) + ibgp3(n, 2) });
     const peer = () => cli(g, r3, ["show bgp summary"])[0]!.split("\n").find((l) => l.startsWith(`${lo1} `))!;
     expect(peer()).toMatch(/\s0\s+0:00 Establ$/);
-    // Forever (the default): the session stays Idle, a night included.
+    // A bare teardown: Idle for the rest of the day, re-established in the morning, where it trips again.
     cli(g, r3, ["configure", "set protocols bgp group core family inet unicast prefix-limit maximum 1", "set protocols bgp group core family inet unicast prefix-limit teardown", "commit and-quit"]);
     expect(peer()).toMatch(/\s1\s+0:00 Idle$/);
     g.endDay();
-    expect(peer()).toMatch(/\s1\s+0:00 Idle$/);
+    expect(peer()).toMatch(/\s2\s+0:00 Idle$/);
     // An idle-timeout of 600 minutes: the changed session comes back at once, trips again, then twice overnight.
     cli(g, r3, ["configure", "set protocols bgp group core family inet unicast prefix-limit teardown idle-timeout 600", "commit and-quit"]);
-    expect(peer()).toMatch(/\s2\s+0:00 Idle$/);
+    expect(peer()).toMatch(/\s3\s+0:00 Idle$/);
     g.endDay();
-    expect(peer()).toMatch(/\s4\s+0:00 Idle$/);
-    // A higher maximum: Established, the flaps counted.
+    expect(peer()).toMatch(/\s5\s+0:00 Idle$/);
+    // Forever, with a warning threshold: one line in the configuration; down through a night and a higher maximum.
+    cli(g, r3, ["configure", "set protocols bgp group core family inet unicast prefix-limit teardown 80 idle-timeout forever", "commit and-quit"]);
+    expect(cli(g, r3, ["show configuration protocols bgp group core family inet unicast prefix-limit"])[0]).toBe("maximum 1;\nteardown 80 idle-timeout forever;");
+    expect(peer()).toMatch(/\s6\s+0:00 Idle$/);
+    g.endDay();
+    expect(peer()).toMatch(/\s6\s+0:00 Idle$/);
     cli(g, r3, ["configure", "set protocols bgp group core family inet unicast prefix-limit maximum 100000", "commit and-quit"]);
-    expect(peer()).toMatch(/\s4\s+0:00 Establ$/);
+    expect(peer()).toMatch(/\s6\s+0:00 Idle$/);
+    // clear bgp neighbor: silent, as on Junos, and the session is back.
+    expect(cli(g, r3, [`clear bgp neighbor ${lo1}`])[0]).toBe("");
+    expect(peer()).toMatch(/\s6\s+0:00 Establ$/);
   });
 
   test("an unconfirmed commit confirmed is rolled back the next morning after its last day, with a mail", () => {

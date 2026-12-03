@@ -116,9 +116,7 @@ $ show protocols bgp group upstream-a family inet
 unicast {
     prefix-limit {
         maximum 3;
-        teardown {
-            idle-timeout 30;
-        }
+        teardown idle-timeout 30;
     }
 }
 

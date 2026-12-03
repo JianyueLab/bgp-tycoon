@@ -2,10 +2,15 @@
  * M6: route limits that take BGP sessions down (BIRD `action restart|disable`, vendor-x `prefix-limit teardown`)
  * remember it across network computations, which have no clock of their own. Time inside a day stands still; each
  * morning a whole day has passed.
- * - BIRD `disable` and vendor-x `teardown` without `idle-timeout`: down until `birdc enable` or a configuration change.
+ * - BIRD `disable`: down until `birdc enable` or any successful `birdc configure` (BIRD 2.15 restarts a down protocol
+ *   on every reconfiguration, changed or not).
+ * - vendor-x `teardown idle-timeout forever`: down until `clear bgp neighbor`, whatever is committed.
  * - BIRD `restart`: down for its error wait (60–300 s), then it reconnects and trips again while the neighbour still
  *   sends too many. Inside a day it stays down; each morning it has cycled all night.
+ * - vendor-x bare `teardown`: re-established a short time later, which the game counts as the next morning, once.
  * - vendor-x `teardown idle-timeout N`: down for N minutes, then the same.
+ * A changed configuration (BIRD: any `birdc configure` with a changed file; vendor-x: the session's own) brings a
+ * `restart` session back at once; `clear bgp neighbor` brings back any vendor-x session.
  */
 import type { BgpLimitMemory, NetState } from "@bgp-tycoon/net";
 import { BIRD_ERROR_WAIT } from "@bgp-tycoon/persona";
@@ -21,8 +26,8 @@ function hash(text: string): string {
 }
 
 /**
- * What brings a session down for its limit back when it changes: for BIRD the whole running configuration (any
- * `birdc configure` with a changed file), for vendor-x the session's own configuration.
+ * What brings a `restart` session back when it changes: for BIRD the whole running configuration (any `birdc
+ * configure` with a changed file), for vendor-x the session's own configuration.
  */
 function fingerprint(s: GameState, dev: string, name: string): string {
   const d = s.world.devices.find((x) => x.id === dev);
@@ -53,10 +58,12 @@ function birdCycles(trips: number, seconds: number): number {
 export function bgpLimitMemory(s: GameState): BgpLimitMemory[] {
   return s.bgpLimits.map((h): BgpLimitMemory => {
     const d = h.down;
-    if (!d || d.conf !== fingerprint(s, h.dev, h.name)) return { dev: h.dev, name: h.name, flaps: h.flaps, down: null, hold: false };
+    if (!d || (d.action === "restart" && d.conf !== fingerprint(s, h.dev, h.name))) return { dev: h.dev, name: h.name, flaps: h.flaps, down: null, hold: false };
     const elapsed = (s.day - d.day) * DAY_SECONDS;
     const hold = d.action === "disable" || (d.idle === null ? elapsed === 0 : elapsed < d.idle);
-    const cycles = hold ? 1 : d.idle === null ? birdCycles(d.trips, elapsed) : Math.max(1, Math.floor(elapsed / d.idle));
+    // A bare vendor-x teardown has no modelled retry period: it comes back once a morning.
+    const vx = s.world.devices.find((x) => x.id === h.dev)?.persona === "vendor-x";
+    const cycles = hold ? 1 : d.idle === null ? (vx ? 1 : birdCycles(d.trips, elapsed)) : Math.max(1, Math.floor(elapsed / d.idle));
     return { dev: h.dev, name: h.name, flaps: h.flaps, down: { dir: d.dir, action: d.action, trips: d.trips }, hold, cycles };
   });
 }
@@ -86,4 +93,10 @@ export function syncBgpLimits(s: GameState, net: NetState): void {
 export function enableProtocol(s: GameState, dev: string, name: string): void {
   const h = s.bgpLimits.find((x) => x.dev === dev && x.name === name);
   if (h?.down?.action === "disable") h.down = null;
+}
+
+/** vendor-x `clear bgp neighbor`: a session its limit took down reconnects at once. */
+export function clearSession(s: GameState, dev: string, name: string): void {
+  const h = s.bgpLimits.find((x) => x.dev === dev && x.name === name);
+  if (h) h.down = null;
 }

@@ -61,4 +61,4 @@ root@br1:~# birdc show protocols all bit
 
 ## enable {#enable}
 
-`birdc enable NAME` は、action が `disable` の経路数制限で閉じた BGP プロトコルを再開し、`NAME: enabled` と表示します。BIRD は `Enabling protocol NAME` を記録します。ネイバーがまだ多すぎる経路を送ってくれば、制限がまた閉じます。それ以外のプロトコルには `NAME: already enabled` と答えます。`enable all` はすべてのプロトコルに対して行います。`disable` と `restart` はサポートされていません。
+`birdc enable NAME` は、action が `disable` の経路数制限で閉じた BGP プロトコルを再開し、`NAME: enabled` と表示します。BIRD は `Enabling protocol NAME` を記録します。ネイバーがまだ多すぎる経路を送ってくれば、制限がまた閉じます。それ以外のプロトコルには `NAME: already enabled` と答えます。`enable all` はすべてのプロトコルに対して行います。`disable` と `restart` はサポートされていません。`birdc configure`（または `systemctl reload bird`）が成功したときも、ファイルが変わったかどうかに関係なく、そのようなプロトコルをすべて再開し、`Reconfiguring` と `Reconfigured` の間に `Enabling protocol NAME` を記録します。

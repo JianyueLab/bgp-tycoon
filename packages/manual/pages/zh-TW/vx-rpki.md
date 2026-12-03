@@ -35,7 +35,7 @@ set protocols bgp group bit neighbor 212.103.28.48
 
 設定 `routing-options validation` 之後，透過 BGP 收到的每條路由在匯入時都會被驗證：`valid`、`invalid` 或 `unknown`（沒有 ROA 涵蓋它）。匯入政策中一個 `from validation-state invalid` 加 `then reject` 的 term 會丟棄無效路由；請把它放在鏈的最前面，在接受一切的政策之前。`valid` 和 `unknown` 用法相同，例如用來降低 unknown 路由的 local-pref。
 
-`from validation-state` 只比對 BGP 路由。沒有 `routing-options validation` 時，每條路由都是 `unverified`，`from validation-state` 什麼也比對不到。
+`from validation-state` 只比對 BGP 路由。沒有 `routing-options validation` 時，每條路由都是 `unverified`，`from validation-state` 什麼也比對不到。AS path 為空的路由（透過 iBGP 學到的自己的路由）依 RFC 6811，以自己的 AS 作為起源 AS 來驗證。
 
 ## show 指令 {#show-commands}
 
@@ -45,7 +45,7 @@ Session                                  State   Flaps     Uptime #IPv4/IPv6 rec
 212.103.174.10                           Up          0   00:00:00 24/18
 ```
 
-`Up` 表示資料庫由這台快取伺服器填充；`Connect` 表示它沒有回應、拒絕連線或無法到達，路由器會繼續嘗試。`show validation database` 列出記錄：前綴和最大長度、起源 AS，以及記錄來自哪個會話。
+`Up` 表示資料庫由這台快取伺服器填充；`Connect` 表示它沒有回應、拒絕連線或無法到達，路由器會繼續嘗試。記錄數也包括斷開的會話在 `record-lifetime` 內保留的記錄。`show validation database` 列出記錄：前綴和最大長度、起源 AS，以及記錄來自哪個會話；每個提供該記錄的會話各佔一行，斷開會話保留的記錄也會列出。
 
 `show route` 在每條 BGP 路由的 AS path 行末寫出它的狀態，並把匯入政策拒絕的路由算作 hidden（隱藏）；`show route hidden` 列出它們：
 

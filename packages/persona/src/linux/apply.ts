@@ -4,6 +4,7 @@ import type { Diagnostic, IncludeSource } from "./bird/lexer.ts";
 import { appendLog, BIRD_CONF, BIRD_LOG, filesIn, NETWORKD_DIR, RUN_BIRD_CONF, RUN_BIRD_INCLUDE_DIR, RUN_NETWORKD_DIR, type Files } from "./fs.ts";
 import { hostnameOf, type Effect, type LinuxHost } from "./host.ts";
 import { compileNetworkd, formatNetworkdDiag } from "./networkd.ts";
+import type { NetView } from "./netview.ts";
 
 export const BIRD_VERSION = "2.15";
 export const BIRD_READY = `BIRD ${BIRD_VERSION} ready.`;
@@ -98,8 +99,15 @@ export function networkdReload(host: LinuxHost, effects: Effect[]): ApplyResult 
   return { ok: true, out: [] };
 }
 
-/** `birdc configure [check]`: compile `/etc/bird/bird.conf`; on success snapshot and apply, otherwise keep the old one. */
-export function birdConfigure(host: LinuxHost, effects: Effect[], check: boolean): ApplyResult {
+/** Protocols a route limit disabled, which the next successful `birdc configure` enables. */
+export const limitDisabled = (net: NetView): string[] => net.sessions().flatMap((s) => (s.limit?.action === "disable" ? [s.name] : []));
+
+/**
+ * `birdc configure [check]`: compile `/etc/bird/bird.conf`; on success snapshot and apply, otherwise keep the old one.
+ * `disabled`: protocols a route limit disabled. Like BIRD 2.15 (nest/proto.c `proto_reconfigure` returns 0 for a down
+ * protocol, `protos_commit` restarts it), any successful configure, changed or not, enables those still configured.
+ */
+export function birdConfigure(host: LinuxHost, effects: Effect[], check: boolean, disabled: readonly string[] = []): ApplyResult {
   const out = [BIRD_READY, `Reading configuration from ${BIRD_CONF}`];
   const text = host.fs[BIRD_CONF];
   if (text === undefined) {
@@ -121,7 +129,9 @@ export function birdConfigure(host: LinuxHost, effects: Effect[], check: boolean
   for (const [k, t] of included) host.fs[k] = t;
   // The interfaces stay as networkd last applied them; a host set up without a networkd snapshot keeps its own.
   host.applied = assemble(host, host.applied?.interfaces ?? []);
-  appendLog(host.fs, BIRD_LOG, ["<INFO> Reconfiguring", "<INFO> Reconfigured"]);
+  const enabled = disabled.filter((name) => res.config.protocols.some((p) => p.name === name));
+  appendLog(host.fs, BIRD_LOG, ["<INFO> Reconfiguring", ...enabled.map((name) => `<INFO> Enabling protocol ${name}`), "<INFO> Reconfigured"]);
   effects.push({ kind: "applied", what: "bird" });
+  for (const proto of enabled) effects.push({ kind: "enable", proto });
   return { ok: true, out: [...out, "Reconfigured"] };
 }

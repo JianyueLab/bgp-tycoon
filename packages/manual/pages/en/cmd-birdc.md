@@ -61,4 +61,4 @@ root@br1:~# birdc show protocols all bit
 
 ## enable
 
-`birdc enable NAME` starts again a BGP protocol that a route limit with action `disable` shut down, and prints `NAME: enabled`; BIRD logs `Enabling protocol NAME`. If the neighbour still sends too many routes, the limit shuts it down again. Any other protocol answers `NAME: already enabled`. `enable all` does it for every protocol. `disable` and `restart` are not supported.
+`birdc enable NAME` starts again a BGP protocol that a route limit with action `disable` shut down, and prints `NAME: enabled`; BIRD logs `Enabling protocol NAME`. If the neighbour still sends too many routes, the limit shuts it down again. Any other protocol answers `NAME: already enabled`. `enable all` does it for every protocol. `disable` and `restart` are not supported. A successful `birdc configure` (or `systemctl reload bird`) also starts every such protocol again, changed file or not, and logs `Enabling protocol NAME` between `Reconfiguring` and `Reconfigured`.

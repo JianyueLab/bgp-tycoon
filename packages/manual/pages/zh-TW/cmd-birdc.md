@@ -61,4 +61,4 @@ root@br1:~# birdc show protocols all bit
 
 ## enable {#enable}
 
-`birdc enable NAME` 會重新啟動被 action 為 `disable` 的路由數量上限關閉的 BGP protocol，並印出 `NAME: enabled`；BIRD 會記下 `Enabling protocol NAME`。如果鄰居送來的路由仍然太多，上限會再次把它關閉。其他 protocol 回答 `NAME: already enabled`。`enable all` 會對所有 protocol 執行。不支援 `disable` 和 `restart`。
+`birdc enable NAME` 會重新啟動被 action 為 `disable` 的路由數量上限關閉的 BGP protocol，並印出 `NAME: enabled`；BIRD 會記下 `Enabling protocol NAME`。如果鄰居送來的路由仍然太多，上限會再次把它關閉。其他 protocol 回答 `NAME: already enabled`。`enable all` 會對所有 protocol 執行。不支援 `disable` 和 `restart`。成功執行 `birdc configure`（或 `systemctl reload bird`）時，不論檔案是否改過，也會重新啟動所有這樣的 protocol，並在 `Reconfiguring` 與 `Reconfigured` 之間記下 `Enabling protocol NAME`。

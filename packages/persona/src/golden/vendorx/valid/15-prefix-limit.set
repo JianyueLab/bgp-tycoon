@@ -11,3 +11,5 @@ set protocols bgp group customers type external
 set protocols bgp group customers peer-as 65001
 set protocols bgp group customers family inet unicast prefix-limit maximum 10
 set protocols bgp group customers neighbor 198.51.100.4
+set protocols bgp group customers family inet unicast prefix-limit teardown 80
+set protocols bgp group customers family inet unicast prefix-limit teardown idle-timeout forever

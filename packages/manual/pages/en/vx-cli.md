@@ -39,6 +39,7 @@ noc@cr1#
 |`show version`|Host name, model and software|
 |`ping ADDRESS [count N] [source ADDRESS]`|Five pings unless `count` says otherwise|
 |`traceroute ADDRESS [source ADDRESS]`|The path to an address|
+|`clear bgp neighbor [ADDRESS]`|Resets the BGP session with that neighbor, or every session; prints nothing. A session a `prefix-limit teardown` keeps `Idle` reconnects|
 |`file list`, `file show FILE`|Files in `/var/tmp`|
 |`file edit FILE`|Open a file in `/var/tmp` in the editor, inside the Terminal tab (a new file when it does not exist)|
 |`help`|A short list of commands|

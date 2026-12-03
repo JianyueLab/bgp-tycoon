@@ -16,6 +16,7 @@ import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import type { SideStory, SideStoryDef } from "./types.ts";
 import { M6_STORIES } from "./m6.ts";
+import { enableProtocol } from "../limits.ts";
 
 const thread = (st: SideStory) => `side-${st.id}`;
 const action = (st: SideStory) => ({ kind: "sideStory" as const, story: st.id });
@@ -69,11 +70,13 @@ const internRouter = (s: GameState): PlayerDevice | undefined => s.world.devices
 /** The remote network the intern blackholed: the second upstream's. */
 const internTarget = (s: GameState) => s.names.upstreams[1]!;
 
-/** Applies the router's bird.conf as `birdc configure` would; false when it does not compile. */
+/** Applies the router's bird.conf as `birdc configure` would, which also enables protocols their limits disabled; false when it does not compile. */
 function configure(s: GameState, d: PlayerDevice): boolean {
   const host = { ifaces: s.world.topology.devices.find((x) => x.id === d.id)?.ifaces ?? [], fs: d.fs, applied: d.applied };
-  const ok = birdConfigure(host, [], false).ok;
+  const disabled = s.bgpLimits.flatMap((h) => (h.dev === d.id && h.down?.action === "disable" ? [h.name] : []));
+  const ok = birdConfigure(host, [], false, disabled).ok;
   d.applied = host.applied;
+  if (ok) for (const name of disabled) enableProtocol(s, d.id, name);
   return ok;
 }
 

@@ -120,18 +120,18 @@ describe("RPKI cache loss and route limits in the game", () => {
     expect(log().filter((l) => l === line)).toHaveLength(1);
   });
 
-  test("a disable limit keeps the protocol down until birdc enable or a changed configuration", () => {
+  test("a disable limit keeps the protocol down through a night until birdc enable or any birdc configure", () => {
     const g = m1Done(3);
     const k = kit(g);
     const up = namesOf(g).upstreams[0]!.id;
     const conf = k.birdA().replace("ipv4 { import all;", "ipv4 { import all; import limit 1;");
     apply(g, k.r1, { "/etc/bird/bird.conf": conf });
     const row = () => run(g, k.r1, `birdc show protocols ${up}`);
-    const shutdowns = () => g.readFile(k.r1, "/var/log/bird.log")!.split("\n").filter((l) => l === `<WARN> ${up}: Route limit exceeded, shutting down`).length;
+    const log = () => g.readFile(k.r1, "/var/log/bird.log")!.split("\n");
+    const shutdowns = () => log().filter((l) => l === `<WARN> ${up}: Route limit exceeded, shutting down`).length;
     expect(row()).toMatch(/down +00:00:00 +Automatic shutdown: Route limit exceeded/);
     expect(shutdowns()).toBe(1);
-    // The same file again changes nothing, nor does a night.
-    expect(run(g, k.r1, "birdc configure")).toContain("Reconfigured");
+    // A night changes nothing.
     g.endDay();
     expect(row()).toContain("down");
     expect(shutdowns()).toBe(1);
@@ -139,8 +139,13 @@ describe("RPKI cache loss and route limits in the game", () => {
     expect(run(g, k.r1, `birdc enable ${up}`)).toContain(`${up}: enabled`);
     expect(row()).toContain("down");
     expect(shutdowns()).toBe(2);
-    expect(g.readFile(k.r1, "/var/log/bird.log")).toContain(`<INFO> Enabling protocol ${up}`);
-    // A changed configuration brings it back.
+    expect(log()).toContain(`<INFO> Enabling protocol ${up}`);
+    // The same file again: BIRD 2.15 restarts a down protocol on every configure, so it trips once more.
+    expect(run(g, k.r1, "birdc configure")).toContain("Reconfigured");
+    const at = log().lastIndexOf("<INFO> Reconfiguring");
+    expect(log().slice(at, at + 3)).toEqual(["<INFO> Reconfiguring", `<INFO> Enabling protocol ${up}`, "<INFO> Reconfigured"]);
+    expect(shutdowns()).toBe(3);
+    // A higher limit brings it back for good.
     apply(g, k.r1, { "/etc/bird/bird.conf": conf.replace("import limit 1;", "import limit 1000;") });
     expect(row()).toMatch(/up +00:00:00 +Established/);
     expect(run(g, k.r1, `birdc enable ${up}`)).toContain(`${up}: already enabled`);

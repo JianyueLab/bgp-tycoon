@@ -81,7 +81,7 @@ protocol bgp bit {
 |`warn`|Nothing changes; BIRD only logs it.|
 |`block`|Routes beyond N are dropped: an `import limit` counts them as filtered, a `receive limit` forgets them, an `export limit` does not send them.|
 |`restart`|The session is shut down and starts again after BIRD's error wait, only to hit the limit again unless something changed: it flaps.|
-|`disable`|The default. The session is shut down and stays down until `birdc enable NAME`, or a `birdc configure` with a changed file.|
+|`disable`|The default. The session is shut down and stays down until `birdc enable NAME` or the next successful `birdc configure`: as in BIRD, a configure starts such a protocol again even when the file has not changed, and logs `Enabling protocol NAME`.|
 
 BIRD writes each hit to `/var/log/bird.log`, e.g. `Protocol bit hits route import limit (1000), action: block`; a session a receive or import limit shuts down adds `bit: Route limit exceeded, shutting down`. `birdc show protocols` shows such a session as `down` (disable) or `start` and `Idle` (restart), with `Automatic shutdown: Route limit exceeded`; the neighbour sees `Received: Maximum number of prefixes reached`. `birdc show protocols all bit` lists the limits under the channel, marked `[HIT]` once reached:
 

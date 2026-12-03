@@ -1,5 +1,5 @@
 import { afOf, formatIp } from "@bgp-tycoon/net";
-import { appliedNetworkFiles, birdConfigure, networkdReload } from "./apply.ts";
+import { appliedNetworkFiles, birdConfigure, limitDisabled, networkdReload } from "./apply.ts";
 import { BIRD_LOG, type Files } from "./fs.ts";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import { linkLocal, type IfaceView } from "./netview.ts";
@@ -115,7 +115,7 @@ export function systemctl(args: string[], ctx: CommandCtx): CommandOut {
       const res = networkdReload(ctx.host, ctx.effects);
       return res.ok ? ok(res.out) : fail(res.out);
     }
-    const res = birdConfigure(ctx.host, ctx.effects, false);
+    const res = birdConfigure(ctx.host, ctx.effects, false, limitDisabled(ctx.net));
     if (res.ok) return ok();
     return fail([
       `Job for bird.service failed because the control process exited with error code.`,

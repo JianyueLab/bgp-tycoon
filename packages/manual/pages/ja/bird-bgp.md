@@ -80,7 +80,7 @@ protocol bgp bit {
 |`warn`|何も変わりません。BIRD はログに記録するだけです。|
 |`block`|N を超えた経路は捨てられます。`import limit` ではフィルターで拒否された経路として数えられ、`receive limit` では忘れられ、`export limit` では送信されません。|
 |`restart`|セッションを閉じ、BIRD のエラー待ち時間のあとで再開します。状況が変わらなければ、また制限に達します。セッションはフラップを繰り返します。|
-|`disable`|既定値です。セッションを閉じ、`birdc enable NAME` を実行するか、変更したファイルで `birdc configure` を実行するまで閉じたままにします。|
+|`disable`|既定値です。セッションを閉じ、`birdc enable NAME` を実行するか、次に `birdc configure` が成功するまで閉じたままにします。BIRD と同じく、ファイルが変わっていなくても configure はそのプロトコルを再開し、`Enabling protocol NAME` を記録します。|
 
 BIRD は制限に達するたびに `/var/log/bird.log` に記録します。例：`Protocol bit hits route import limit (1000), action: block`。receive または import の制限で閉じたセッションでは、さらに `bit: Route limit exceeded, shutting down` が記録されます。`birdc show protocols` では、そのセッションは `down`（disable）または `start` と `Idle`（restart）になり、`Automatic shutdown: Route limit exceeded` が表示されます。ネイバー側には `Received: Maximum number of prefixes reached` と表示されます。`birdc show protocols all bit` はチャネルの下に制限を一覧し、達したものには `[HIT]` が付きます。
 

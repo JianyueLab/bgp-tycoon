@@ -5,6 +5,7 @@ import { ip } from "@bgp-tycoon/net/lab";
 import { golden, readText } from "../testing/golden.ts";
 import { labNetwork, NET_FILES, VALIDATOR_ROAS } from "../testing/network.ts";
 import { birdEvents } from "./birdlog.ts";
+import { birdConfigure } from "./apply.ts";
 import { newSession } from "./host.ts";
 import { runShell } from "./shell.ts";
 
@@ -83,8 +84,11 @@ describe("BIRD RPKI transcripts", () => {
   });
 });
 
-/** Runs the `$ ` lines of a transcript golden on the lab with `conf` as bird.conf; `birdc enable` releases a held session, as the game does. */
-function transcript(name: string, conf: string, memory: NetMemory = {}): void {
+/**
+ * Runs the `$ ` lines of a transcript golden on the lab with `conf` as bird.conf; `birdc enable` releases a held
+ * session, as the game does. `applied`: `conf` already runs before the first line.
+ */
+function transcript(name: string, conf: string, memory: NetMemory = {}, applied = false): void {
   const path = join(DIR, name);
   const commands = readText(path)
     .split("\n")
@@ -92,6 +96,7 @@ function transcript(name: string, conf: string, memory: NetMemory = {}): void {
     .map((l) => l.slice(2));
   const world = labNetwork();
   world.host.fs["/etc/bird/bird.conf"] = conf;
+  if (applied) birdConfigure(world.host, [], false);
   const session = newSession();
   let mem = memory;
   let net = world.view(mem);
@@ -178,7 +183,12 @@ describe("BIRD route limits", () => {
 
   test("held.txt: a disabled protocol stays down until birdc enable", () => {
     const held = { dev: "r1", name: "upstream_a6", flaps: 1, down: { dir: "import" as const, action: "disable" as const, trips: 1 }, hold: true };
-    transcript("held.txt", LIMITS_BIRD_CONF.replace("import limit 1;", "import limit 5;"), { bgpLimits: [held] });
+    transcript("held.txt", LIMITS_BIRD_CONF.replace("import limit 1;", "import limit 5;"), { bgpLimits: [held] }, true);
+  });
+
+  test("configure.txt: any birdc configure, the file unchanged, enables a protocol its limit disabled (BIRD 2.15 protos_commit)", () => {
+    const held = { dev: "r1", name: "upstream_a6", flaps: 1, down: { dir: "import" as const, action: "disable" as const, trips: 1 }, hold: true };
+    transcript("configure.txt", LIMITS_BIRD_CONF.replace("import limit 1;", "import limit 5;"), { bgpLimits: [held] }, true);
   });
 
   test("restart.txt: a restart limit waits its error wait, longer after each trip in a row", () => {

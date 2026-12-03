@@ -1,7 +1,3 @@
-$ birdc configure
-BIRD 2.15 ready.
-Reading configuration from /etc/bird/bird.conf
-Reconfigured
 $ birdc show protocols upstream_a6
 BIRD 2.15 ready.
 Name        Proto      Table      State  Since         Info

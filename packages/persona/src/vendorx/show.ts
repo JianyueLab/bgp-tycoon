@@ -129,7 +129,8 @@ export function showRoute(net: NetView, q: RouteQuery, applied: RunningConfig | 
   const hidden = select(net.filtered?.() ?? []);
   const validating = (applied?.roaTables?.length ?? 0) > 0;
   const db = net.roaTables?.();
-  const validationState = (r: Route): string => (validating ? roaState(db, [VX_ROA_TABLES[4], VX_ROA_TABLES[6]], r.prefix, r.bgp!.asPath.at(-1) ?? 0) : "unverified");
+  // RFC 6811: a route with an empty AS path (our own, over iBGP) originates in our AS.
+  const validationState = (r: Route): string => (validating ? roaState(db, [VX_ROA_TABLES[4], VX_ROA_TABLES[6]], r.prefix, r.bgp!.asPath.at(-1) ?? applied?.bgp?.localAs ?? 0) : "unverified");
   const out: string[] = [];
   for (const af of [4, 6] as const) {
     const vis = visible.filter((r) => afOf(r.prefix.addr) === af);
@@ -176,31 +177,36 @@ export function ospfNeighbors(net: NetView, version: 2 | 3): string[] {
   return out;
 }
 
-/** `show validation session`: one line per RPKI cache session; a session not up keeps retrying (`Connect`). */
+/**
+ * `show validation session`: one line per RPKI cache session; a session not up keeps retrying (`Connect`). Records
+ * count what it supplied: a lost session's last records while within `record-lifetime`.
+ */
 export function validationSession(net: NetView, applied: RunningConfig | null): string[] {
   const states = new Map((net.rpki?.() ?? []).map((s) => [s.name, s]));
   const out = ["Session                                  State   Flaps     Uptime #IPv4/IPv6 records"];
   for (const c of applied?.rpki ?? []) {
     const s = states.get(c.name);
     const up = s?.info === "established";
-    const records = up ? `${s.records[4]}/${s.records[6]}` : "0/0";
+    const records = s ? `${s.records[4]}/${s.records[6]}` : "0/0";
     out.push(`${c.name.padEnd(41)}${(up ? "Up" : "Connect").padEnd(8)}${"0".padStart(5)}${SINCE.padStart(11)} ${records}`);
   }
   return out;
 }
 
-/** `show validation database`: the route validation records, each under the first session that is up. */
-export function validationDatabase(net: NetView, applied: RunningConfig | null): string[] {
-  const up = new Set((net.rpki?.() ?? []).filter((s) => s.info === "established").map((s) => s.name));
-  const session = (applied?.rpki ?? []).find((c) => up.has(c.name))?.name;
+/**
+ * `show validation database`: the route validation records, one line under each session that supplied it, kept
+ * records of a lost session included while within `record-lifetime`.
+ */
+export function validationDatabase(net: NetView): string[] {
   const db = net.roaTables?.();
   const out = ["RV database for instance master", "", "Prefix                 Origin-AS Session                                 State   Mismatch"];
   const count = { 4: 0, 6: 0 };
   for (const af of [4, 6] as const) {
-    if (session === undefined) break;
     for (const r of db?.get(VX_ROA_TABLES[af])?.roas ?? []) {
-      out.push(`${`${formatPrefix(r.prefix)}-${r.maxLen}`.padEnd(22)}${String(r.asn).padStart(10)} ${session.padEnd(40)}valid`);
-      count[af]++;
+      for (const session of r.caches) {
+        out.push(`${`${formatPrefix(r.prefix)}-${r.maxLen}`.padEnd(22)}${String(r.asn).padStart(10)} ${session.padEnd(40)}valid`);
+        count[af]++;
+      }
     }
   }
   out.push("", `  IPv4 records: ${count[4]}`, `  IPv6 records: ${count[6]}`);

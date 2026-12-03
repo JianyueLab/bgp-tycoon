@@ -38,7 +38,7 @@ function matches(m: Match, r: PolicyRoute, roa: RoaDb | undefined): boolean {
     case "source":
       return r.source === m.source;
     case "roa":
-      return m.states.includes(roaState(roa, m.tables, r.prefix, m.origin ?? r.attrs.asPath.at(-1) ?? 0)) !== m.negate;
+      return m.states.includes(roaState(roa, m.tables, r.prefix, m.origin ?? r.attrs.asPath.at(-1) ?? m.emptyOrigin ?? 0)) !== m.negate;
   }
 }
 
