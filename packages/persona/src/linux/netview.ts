@@ -1,4 +1,4 @@
-import type { IpAddr, Prefix, Route } from "@bgp-tycoon/net";
+import type { IpAddr, Prefix, RoaDb, Route, RpkiSessionState } from "@bgp-tycoon/net";
 
 /**
  * What the network-dependent commands (`ip`, `ping`, `traceroute`, `mtr`, `networkctl`, `birdc show`)
@@ -15,6 +15,12 @@ export interface NetView {
   ospfNeighbors(): OspfNeighborView[];
   /** Forwarding path from this device towards `dst`; replies go to `src` (default: the egress interface's address). */
   trace(dst: IpAddr, src?: IpAddr): TraceView;
+  /** M6: this device's RPKI cache sessions (absent on stub views: none). */
+  rpki?(): RpkiSessionState[];
+  /** M6: this device's ROA tables by name. */
+  roaTables?(): RoaDb;
+  /** M6: BGP routes this device's import policies rejected, in session order. */
+  filtered?(): Route[];
 }
 
 export interface IfaceView {

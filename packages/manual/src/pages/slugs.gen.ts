@@ -24,6 +24,7 @@ export const SLUGS: readonly string[] = [
   "bird-filters",
   "bird-overview",
   "bird-protocols",
+  "bird-rpki",
   "bird-unsupported",
   "cmd-birdc",
   "cmd-files",
@@ -67,5 +68,6 @@ export const SLUGS: readonly string[] = [
   "vx-differences",
   "vx-hierarchy",
   "vx-policy",
+  "vx-rpki",
   "vx-show",
 ];

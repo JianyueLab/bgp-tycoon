@@ -1,6 +1,6 @@
-import type { RunningConfig } from "@bgp-tycoon/net";
-import { compileBird, type BirdConfig } from "./bird/compile.ts";
-import type { IncludeSource } from "./bird/lexer.ts";
+import type { Policy, RunningConfig } from "@bgp-tycoon/net";
+import { compileBird, compileBirdWhere, type BirdConfig } from "./bird/compile.ts";
+import type { Diagnostic, IncludeSource } from "./bird/lexer.ts";
 import { appendLog, BIRD_CONF, BIRD_LOG, filesIn, NETWORKD_DIR, RUN_BIRD_CONF, RUN_BIRD_INCLUDE_DIR, RUN_NETWORKD_DIR, type Files } from "./fs.ts";
 import { hostnameOf, type Effect, type LinuxHost } from "./host.ts";
 import { compileNetworkd, formatNetworkdDiag } from "./networkd.ts";
@@ -41,6 +41,13 @@ export function appliedBird(host: LinuxHost): BirdConfig | null {
   return res.ok ? res.config : null;
 }
 
+/** `birdc show route where COND` against the running configuration; null when BIRD runs no configuration. */
+export function appliedBirdWhere(host: LinuxHost, cond: string): { ok: true; policy: Policy } | { ok: false; error: Diagnostic } | null {
+  const text = host.fs[RUN_BIRD_CONF];
+  if (text === undefined) return null;
+  return compileBirdWhere(text, { ifaces: host.ifaces, interfaces: host.applied?.interfaces ?? [], runningRouterId: host.applied?.routerId }, appliedBirdSource(host.fs), cond);
+}
+
 /**
  * Running config for `interfaces` plus the BIRD snapshot under `/run`. The BIRD half is recompiled against the
  * interfaces (router id default, `protocol direct` prefixes); if that fails the previous BIRD half is kept, as BIRD
@@ -55,13 +62,15 @@ function assemble(host: LinuxHost, interfaces: RunningConfig["interfaces"]): Run
     bgp: prev?.bgp ?? null,
     originate: prev?.originate ?? [],
     originateOspf: prev?.originateOspf ?? false,
+    ...(prev?.roaTables && { roaTables: prev.roaTables }),
+    ...(prev?.rpki && { rpki: prev.rpki }),
   };
   const text = host.fs[RUN_BIRD_CONF];
   if (text !== undefined) {
     const res = compileBird(text, { ifaces: host.ifaces, interfaces, runningRouterId: prev?.routerId }, appliedBirdSource(host.fs));
     if (res.ok) {
-      const { routerId, statics, ospf, bgp, originate, originateOspf } = res.config;
-      bird = { routerId, statics, ospf, bgp, originate, originateOspf };
+      const { routerId, statics, ospf, bgp, originate, originateOspf, roaTables, rpki } = res.config;
+      bird = { routerId, statics, ospf, bgp, originate, originateOspf, ...(roaTables.length > 0 && { roaTables }), ...(rpki.length > 0 && { rpki }) };
     }
   } else {
     const v4 = interfaces.flatMap((i) => i.addrs.map((a) => a.addr)).filter((a): a is number => typeof a === "number");

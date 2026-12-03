@@ -1,7 +1,7 @@
 import { shortHelp } from "@bgp-tycoon/manual";
-import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, prefixCovers, prefixEq, prefixOf, prefixKey, type Policy, type Prefix, type Route } from "@bgp-tycoon/net";
-import { appliedBird, BIRD_READY as READY, BIRD_VERSION, birdConfigure } from "./apply.ts";
-import type { ProtocolInfo } from "./bird/compile.ts";
+import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, prefixCovers, prefixEq, prefixOf, prefixKey, runPolicy, type BgpAttrs, type Policy, type Prefix, type Roa, type Route, type RpkiSessionState } from "@bgp-tycoon/net";
+import { appliedBird, appliedBirdWhere, BIRD_READY as READY, BIRD_VERSION, birdConfigure } from "./apply.ts";
+import type { BirdConfig, ProtocolInfo } from "./bird/compile.ts";
 import { fail, hostnameOf, ok, type CommandCtx, type CommandOut } from "./host.ts";
 
 const SINCE = "00:00:00";
@@ -28,10 +28,18 @@ interface ProtoRow {
   info: string;
 }
 
-/** Protocols of the applied configuration; BGP state comes from the network. */
-function protocolRows(ctx: CommandCtx): ProtoRow[] {
+/** BIRD's RPKI cache state names (proto/rpki/rpki.c): a refused or unroutable connection waits out the retry timer. */
+const rpkiStatus = (s: RpkiSessionState | undefined): string => (s?.info === "established" ? "Established" : s?.info === "timeout" || s === undefined ? "Connecting" : "Transport-Error");
+
+/** Protocols of the applied configuration; BGP and RPKI state comes from the network. */
+function protocolRows(ctx: CommandCtx, bird: BirdConfig | null): ProtoRow[] {
   const sessions = new Map(ctx.net.sessions().map((s) => [s.name, s]));
-  return (appliedBird(ctx.host)?.protocols ?? []).map((p) => {
+  const caches = new Map((ctx.net.rpki?.() ?? []).map((s) => [s.name, s]));
+  return (bird?.protocols ?? []).map((p) => {
+    if (p.proto === "RPKI") {
+      const c = caches.get(p.name);
+      return { name: p.name, proto: p.proto, state: c?.info === "established" ? "up" : "start", info: rpkiStatus(c) };
+    }
     if (p.proto !== "BGP") return { name: p.name, proto: p.proto, state: "up", info: p.proto === "OSPF" ? "Running" : "" };
     const s = sessions.get(p.name) ?? { state: "Idle", info: "" };
     return { name: p.name, proto: p.proto, state: s.state === "Established" ? "up" : "start", info: s.info === "" ? s.state : `${s.state.padEnd(14)}${s.info}` };
@@ -39,14 +47,16 @@ function protocolRows(ctx: CommandCtx): ProtoRow[] {
 }
 
 function showProtocols(ctx: CommandCtx, all: boolean, name: string | undefined): CommandOut {
-  const rows = protocolRows(ctx).filter((r) => name === undefined || r.name === name);
+  const bird = appliedBird(ctx.host);
+  const rows = protocolRows(ctx, bird).filter((r) => name === undefined || r.name === name);
   // The name column widens to the longest name, as in BIRD 2.
   const w = Math.max(10, ...rows.map((r) => r.name.length));
   const line = (r: ProtoRow): string => `${r.name.padEnd(w)} ${r.proto.padEnd(10)} ${"---".padEnd(10)} ${r.state.padEnd(6)} ${SINCE.padEnd(12)}  ${r.info}`.trimEnd();
   const out = [READY, `${"Name".padEnd(w)} Proto      Table      State  Since         Info`];
   for (const r of rows) {
     out.push(line(r));
-    if (all && r.proto === "BGP") out.push(...bgpDetails(ctx, r.name));
+    if (all && r.proto === "BGP") out.push(...bgpDetails(ctx, bird!, r.name));
+    if (all && r.proto === "RPKI") out.push(...rpkiDetails(ctx, bird!, r.name));
   }
   return ok(out);
 }
@@ -54,10 +64,11 @@ function showProtocols(ctx: CommandCtx, all: boolean, name: string | undefined):
 const filterName = (p: Policy): string => (p.kind === "all" ? "ACCEPT" : p.kind === "none" ? "REJECT" : "(unnamed)");
 
 /** `show protocols all` block of a BGP protocol: neighbour, then one block per channel. */
-function bgpDetails(ctx: CommandCtx, name: string): string[] {
-  const bgp = appliedBird(ctx.host)?.bgp;
+function bgpDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
+  const bgp = bird.bgp;
   const s = bgp?.sessions.find((x) => x.name === name);
   if (!bgp || !s) return [];
+  const keep = bird.protocols.find((p) => p.name === name)?.keepFiltered ?? [];
   const v = ctx.net.sessions().find((x) => x.name === name) ?? { state: "Idle", info: "", neighborId: null, routes: [] };
   const out = [`  BGP state:          ${v.state}`, `    Neighbor address: ${formatIp(s.peer)}`, `    Neighbor AS:      ${s.peerAs}`, `    Local AS:         ${bgp.localAs}`];
   if (v.neighborId !== null) out.push(`    Neighbor ID:      ${formatIp(v.neighborId)}`);
@@ -72,7 +83,53 @@ function bgpDetails(ctx: CommandCtx, name: string): string[] {
       `    Input filter:   ${filterName(f.import)}`,
       `    Output filter:  ${filterName(f.export)}`,
     );
-    if (r) out.push(`    Routes:         ${r.imported} imported, ${r.exported.length} exported, ${r.preferred} preferred`);
+    if (r) out.push(`    Routes:         ${r.imported} imported, ${keep.includes(f.af) ? `${r.filtered} filtered, ` : ""}${r.exported.length} exported, ${r.preferred} preferred`);
+  }
+  out.push("");
+  return out;
+}
+
+/** Seconds since the last cache update; the timers count down from there. */
+const RPKI_ELAPSED = 60;
+
+/** `show protocols all` block of an RPKI protocol (BIRD 2.15 rpki_show_proto_info). */
+function rpkiDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
+  const p = bird.protocols.find((x) => x.name === name)?.rpki;
+  if (!p) return [];
+  const c = ctx.net.rpki?.().find((x) => x.name === name);
+  const up = c?.info === "established";
+  // Seconds since the last update (established) or the last failed attempt; active timers count down from there.
+  const since = Math.min(RPKI_ELAPSED, Math.floor((up ? p.refresh : p.retry) / 2));
+  const timer = (label: string, interval: number, active: boolean): string => `  ${label.padEnd(16)}: ${active ? `${(interval - since).toFixed(3)}/${interval}` : "---"}`;
+  const out = [`  Cache server:     ${formatIp(p.remote)}`];
+  if (p.port !== 323) out.push(`  Cache port:       ${p.port}`);
+  out.push(
+    `  Status:           ${rpkiStatus(c)}`,
+    "  Transport:        Unprotected over TCP",
+    "  Protocol version: 1",
+    `  Session ID:       ${up ? c.sessionId : "---"}`,
+    `  Serial number:    ${up ? c.serial : "---"}`,
+    `  Last update:      ${up ? `before ${since.toFixed(3)} s` : "---"}`,
+    timer("Refresh timer", p.refresh, up),
+    timer("Retry timer", p.retry, !up),
+    timer("Expire timer", p.expire, up),
+  );
+  for (const af of [4, 6] as const) {
+    const t = p.tables.find((x) => x.af === af);
+    if (!t) {
+      out.push(`  No roa${af} channel`);
+      continue;
+    }
+    const n = up ? c.records[af] : 0;
+    out.push(
+      `  Channel roa${af}`,
+      `    State:          ${up ? "UP" : "START"}`,
+      `    Table:          ${t.table}`,
+      "    Preference:     100",
+      "    Input filter:   ACCEPT",
+      "    Output filter:  REJECT",
+      `    Routes:         ${n} imported, 0 exported, ${n} preferred`,
+    );
   }
   out.push("");
   return out;
@@ -101,14 +158,27 @@ function routeLines(r: Route, proto: string, first: boolean, all: boolean): stri
   return out;
 }
 
+/** BGP attributes of a route without them, as `bgp_path` and friends read in a filter: empty. */
+const NO_ATTRS: BgpAttrs = { asPath: [], origin: "incomplete", localPref: 100, med: null, communities: [], largeCommunities: [], nextHop: null, originatorId: null, clusterList: [] };
+
+/** A ROA table entry: `45.140.0.0/22-24 AS64512  [rpki1 00:00:00] * (100)` (no destination, so two spaces). */
+function roaLines(roa: Roa, proto: string, primary: boolean, all: boolean): string[] {
+  const head = `${`${formatPrefix(roa.prefix)}-${roa.maxLen} AS${roa.asn}`.padEnd(20)}  [${proto} ${SINCE}]${primary ? " *" : ""} (100)`;
+  return all ? [head, "\tType: RPKI univ"] : [head];
+}
+
 function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
   let all = false;
   let forWhat: Prefix | null = null;
   let proto: string | null = null;
   let exportTo: string | null = null;
-  for (let i = 0; i < words.length; i++) {
-    const k = keyword(words[i], ["all", "for", "protocol", "export"]);
+  let table: string | null = null;
+  let filtered = false;
+  let where: string | null = null;
+  for (let i = 0; i < words.length && where === null; i++) {
+    const k = keyword(words[i], ["all", "for", "protocol", "export", "table", "filtered", "where"]);
     if (k === "all") all = true;
+    else if (k === "filtered") filtered = true;
     else if (k === "for") {
       const arg = words[++i];
       const a = arg === undefined ? null : parseIp(arg);
@@ -116,16 +186,29 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
       if (a !== null) forWhat = prefixOf(a, afOf(a) === 4 ? 32 : 128);
       else if (p !== null) forWhat = p;
       else return syntaxError(arg);
-    } else if (k === "protocol") {
-      proto = words[++i] ?? null;
-      if (proto === null) return syntaxError(undefined);
-    } else if (k === "export") {
-      exportTo = words[++i] ?? null;
-      if (exportTo === null) return syntaxError(undefined);
+    } else if (k === "protocol" || k === "export" || k === "table") {
+      const arg = words[++i] ?? null;
+      if (arg === null) return syntaxError(undefined);
+      if (k === "protocol") proto = arg;
+      else if (k === "export") exportTo = arg;
+      else table = arg;
+    } else if (k === "where") {
+      where = words.slice(i + 1).join(" ");
+      if (where === "") return syntaxError(undefined);
     } else return syntaxError(words[i]);
   }
+  const bird = appliedBird(ctx.host);
   // BIRD's table holds only routes of configured protocols, named after them.
-  const protos: ProtocolInfo[] = appliedBird(ctx.host)?.protocols ?? [];
+  const protos: ProtocolInfo[] = bird?.protocols ?? [];
+  const roaTables = bird?.roaTables ?? [];
+  if (table !== null && table !== "master4" && table !== "master6" && !roaTables.some((t) => t.name === table)) return syntaxError(table);
+  let policy: Policy | null = null;
+  if (where !== null) {
+    const w = appliedBirdWhere(ctx.host, where);
+    if (w && !w.ok) return replyError([READY, w.error.message]);
+    policy = w?.policy ?? null;
+  }
+  const rpkiProto = protos.find((p) => p.name === proto)?.rpki ?? null;
   const nameOf = (r: Route): string | null => {
     if (r.source === "bgp") return r.proto;
     const want = r.source === "direct" ? "Direct" : r.source === "static" ? "Static" : "OSPF";
@@ -133,13 +216,21 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
     // A static route belongs to the protocol that declares it.
     return (candidates.find((p) => p.nets?.some((n) => prefixEq(n, r.prefix))) ?? candidates[0])?.name ?? null;
   };
+  // `filtered`: routes import filters rejected, kept only by channels with `import keep filtered`.
+  const keeps = (r: Route): boolean => protos.find((p) => p.name === r.proto)?.keepFiltered?.includes(afOf(r.prefix.addr)) ?? false;
+  const source = filtered ? (ctx.net.filtered?.() ?? []).filter(keeps) : ctx.net.routes();
   // `export P`: the best routes that P's export filter sends to the neighbour.
   const exported = exportTo === null ? null : new Set((ctx.net.sessions().find((s) => s.name === exportTo)?.routes ?? []).flatMap((f) => f.exported.map(prefixKey)));
-  let routes = ctx.net.routes().flatMap((r) => {
-    const name = nameOf(r);
-    if (exported && !(r.best && exported.has(prefixKey(r.prefix)))) return [];
-    return name !== null && (proto === null || name === proto) ? [{ r, name }] : [];
-  });
+  const roaDb = ctx.net.roaTables?.();
+  let routes = rpkiProto
+    ? []
+    : source.flatMap((r) => {
+        const name = nameOf(r);
+        if (exported && !(r.best && exported.has(prefixKey(r.prefix)))) return [];
+        if (table !== null && table !== `master${afOf(r.prefix.addr)}`) return [];
+        if (policy && !runPolicy(policy, { prefix: r.prefix, source: r.source, attrs: { ...(r.bgp ?? NO_ATTRS) } }, roaDb)) return [];
+        return name !== null && (proto === null || name === proto) ? [{ r, name }] : [];
+      });
   if (forWhat !== null) {
     const q = forWhat;
     // Longest route prefix covering the queried address or prefix.
@@ -158,6 +249,21 @@ function showRoute(ctx: CommandCtx, words: string[]): CommandOut {
       prev = key;
     }
     out.push("");
+  }
+  // ROA tables: the first of each type unless a table or an RPKI protocol is named; never for IP queries or filters.
+  if (forWhat === null && exportTo === null && !filtered && policy === null && (proto === null || rpkiProto)) {
+    const shown = roaTables.filter((t) => (table !== null ? t.name === table : rpkiProto ? rpkiProto.tables.some((x) => x.table === t.name) : roaTables.find((x) => x.af === t.af) === t));
+    const up = new Set((ctx.net.rpki?.() ?? []).filter((s) => s.info === "established").map((s) => s.name));
+    for (const t of shown.sort((a, b) => a.af - b.af)) {
+      // Every ROA is credited to the first established cache filling the table; with `protocol P`, to P.
+      const fillers = protos.filter((p) => p.rpki?.tables.some((x) => x.table === t.name) && up.has(p.name)).map((p) => p.name);
+      const by = proto ?? fillers[0];
+      const roas = by !== undefined && fillers.includes(by) ? (roaDb?.get(t.name)?.roas ?? []) : [];
+      if (roas.length === 0) continue;
+      out.push(`Table ${t.name}:`);
+      for (const roa of roas) out.push(...roaLines(roa, by!, by === fillers[0], all));
+      out.push("");
+    }
   }
   if (out[out.length - 1] === "") out.pop();
   if (forWhat !== null && out.length === 1) out.push("Network not found");

@@ -197,11 +197,41 @@ const staticBody = (af: 4 | 6): SNode =>
     ...unsupported("defaults"),
   ]);
 
+/** `routing-options validation`: RPKI cache sessions; their records validate every BGP route on import. */
+const VALIDATION = box([
+  kid(
+    "group",
+    named(
+      NAME("<group-name>"),
+      box([
+        kid(
+          "session",
+          named(
+            IP,
+            box([
+              kid("port", leaf(uint("<port-number>", 1, 65535)), "TCP port of the cache server (default 2222)"),
+              kid("refresh-time", leaf(uint("<seconds>", 1, 1800)), "Interval between serial queries (default 300)"),
+              kid("hold-time", leaf(uint("<seconds>", 10, 3600)), "Time the session stays up without data (default 600)"),
+              kid("record-lifetime", leaf(uint("<seconds>", 60, 604800)), "Time records stay valid after the session goes down (default 3600)"),
+              ...unsupported("local-address preference database authentication-key-chain"),
+            ]),
+          ),
+          "RPKI cache server",
+        ),
+        ...unsupported("max-sessions"),
+      ]),
+    ),
+    "Group of RPKI cache servers",
+  ),
+  ...unsupported("static notification-rib traceoptions database"),
+]);
+
 const ROUTING_OPTIONS = box([
   kid("router-id", leaf(IPV4), "Router identifier"),
   kid("autonomous-system", leaf(ASN), "Autonomous system number"),
   kid("static", staticBody(4), "Static IPv4 routes"),
   kid("rib", named(enumOf("<rib-name>", ["inet6.0"]), box([kid("static", staticBody(6), "Static IPv6 routes")])), "Routing table options"),
+  kid("validation", VALIDATION, "Route origin validation (RPKI)"),
   ...unsupported("aggregate generate forwarding-table graceful-restart multipath interface-routes martians"),
 ]);
 
@@ -274,7 +304,8 @@ const FROM = box([
   { name: "route-filter", node: { k: "namedLeaf", v: one("<prefix>", prefixOf(null)), val: RF_MOD }, help: "Prefix with a match type" },
   kid("community", list(NAME("<community-name>")), "BGP community"),
   kid("as-path", list(NAME("<as-path-name>")), "AS path regular expression"),
-  ...unsupported("neighbor family interface next-hop area tag color rib instance policy route-type local-preference metric route-filter-list as-path-group"),
+  kid("validation-state", leaf(enumOf("<state>", ["valid", "invalid", "unknown"])), "Route origin validation state (BGP routes)"),
+  ...unsupported("neighbor family interface next-hop area tag color rib instance policy route-type local-preference metric route-filter-list as-path-group validation-database"),
 ]);
 
 const THEN = box([
@@ -286,7 +317,7 @@ const THEN = box([
   kid("community", named(COMMUNITY_OP, EMPTY), "Add or delete communities"),
   kid("as-path-prepend", leaf(PREPEND), "Prepend AS numbers to the AS path"),
   kid("next-hop", leaf(enumOf("<self>", ["self"], ["discard", "reject", "peer-address"])), "Set the next hop"),
-  ...unsupported("origin tag color preference load-balance external install-nexthop forwarding-class trace default-action"),
+  ...unsupported("origin tag color preference load-balance external install-nexthop forwarding-class trace default-action validation-state"),
 ]);
 
 const POLICY = box([kid("term", named(NAME("<term-name>"), box([kid("from", FROM, "Conditions"), kid("then", THEN, "Actions")])), "Policy term"), kid("from", FROM, "Conditions"), kid("then", THEN, "Actions")]);

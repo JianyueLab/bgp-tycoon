@@ -8,9 +8,10 @@ topics: birdc
 
 ```help birdc
 Usage: birdc COMMAND
-  show protocols [all] [NAME]        protocol states; all adds BGP details
-  show route [all] [for ADDRESS|PREFIX] [protocol NAME] [export NAME]
-                                     routes in BIRD's table; all adds attributes
+  show protocols [all] [NAME]        protocol states; all adds BGP and RPKI details
+  show route [all] [for ADDRESS|PREFIX] [table NAME] [protocol NAME] [export NAME]
+             [filtered] [where CONDITION]
+                                     routes in BIRD's tables; all adds attributes
   show ospf neighbors [NAME]         OSPF neighbours
   show status                        version and router id
   configure [check]                  apply /etc/bird/bird.conf (check: only test it)
@@ -29,15 +30,18 @@ static1    Static     ---        up     00:00:00
 bit BGP        ---        up     00:00:00      Established
 ```
 
-BGP の場合、Info 列にはセッションの状態と、アップしていないときはその理由が表示されます。[BGP](bgp.md#session-states) を参照してください。`show protocols all NAME` では、ネイバーのアドレスと AS、ネイバーのルーター ID、最後のエラー、チャネルごとのフィルターと経路数が加わります。
+BGP の場合、Info 列にはセッションの状態と、アップしていないときはその理由が表示されます。[BGP](bgp.md#session-states) を参照してください。`show protocols all NAME` では、ネイバーのアドレスと AS、ネイバーのルーター ID、最後のエラー、チャネルごとのフィルターと経路数が加わります。RPKI キャッシュの場合はキャッシュの状態を表示します。[BIRD の RPKI](bird-rpki.md#seeing-invalid-routes) を参照してください。
 
 ## show route {#show-route}
 
-BIRD の経路をテーブル（`master4`、`master6`）ごとに一覧表示します。プレフィックスの最適経路には `*` が付きます。括弧内はプロトコル、preference、BGP の場合は発信元 AS と origin コード（`i` IGP、`e` EGP、`?` incomplete）です。
+BIRD の経路をテーブル（`master4`、`master6`、続いて種類ごとの最初の ROA テーブル）ごとに一覧表示します。プレフィックスの最適経路には `*` が付きます。括弧内はプロトコル、preference、BGP の場合は発信元 AS と origin コード（`i` IGP、`e` EGP、`?` incomplete）です。
 
 - `for ADDRESS` は、そのアドレスを含む最長のプレフィックス、つまりルーターが実際に使う経路を表示します。
 - `protocol NAME` は一覧を 1 つのプロトコルに絞ります。
 - `export NAME` は、BIRD が BGP ネイバー NAME にエクスポートフィルターを通して送る経路を一覧します。そのネイバーがあなたから受け取るものです。
+- `table NAME` は 1 つのテーブルだけを一覧します。たとえば ROA テーブル: `show route table r4`。
+- `filtered` は、インポートフィルターが拒否した経路を一覧します。`import keep filtered` を設定したチャネルが対象です。
+- `where CONDITION` は、フィルター条件が成り立つ経路を一覧します。例: `where roa_check(r4, net, bgp_path.last) = ROA_INVALID`。行の最後に書きます。
 - `all` は属性を加えます: `BGP.as_path`、`BGP.next_hop`、`BGP.local_pref`、`BGP.med`、`BGP.community`、OSPF のメトリック。
 
 ## show ospf neighbors {#show-ospf-neighbors}

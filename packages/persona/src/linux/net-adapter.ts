@@ -116,5 +116,8 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
           return { version: n.version, routerId: n.routerId, iface: n.iface, addr: addr ?? 0, state: n.state };
         }),
     trace,
+    rpki: () => net.rpki.filter((s) => s.dev === dev),
+    roaTables: () => net.roa.get(dev) ?? new Map(),
+    filtered: () => net.filtered.get(dev) ?? [],
   };
 }

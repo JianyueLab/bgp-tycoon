@@ -1,0 +1,4 @@
+line 1:
+[edit policy-options policy-statement rov term x from]
+  'unverified'
+    syntax error, expecting <state>

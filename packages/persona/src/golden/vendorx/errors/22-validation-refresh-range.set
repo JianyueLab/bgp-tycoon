@@ -1,0 +1,1 @@
+set routing-options validation group rpki session 192.0.2.10 refresh-time 3600

@@ -23,4 +23,6 @@ RPKI（资源公钥基础设施）让地址块的持有者发布经过签名的�
 
 ## 在游戏中 {#in-the-game}
 
-ROA 在[浏览器](app-browser.md)里的 RIR 门户中创建。你的上游和 IX route server 会把你发送的路由与 ROA 比对并丢弃无效路由，因此错误的 ROA 会让你的前缀立刻从互联网上消失。游戏中的 `linux-bird` 路由器自己不验证路由：不支持 `protocol rpki`、ROA 表和 `roa_check`。参见[不支持的 BIRD 功能](bird-unsupported.md#rpki)和 [RIR 与 IRR](registry.md)。
+ROA 在[浏览器](app-browser.md)里的 RIR 门户中创建。你的上游和 IX route server 会把你发送的路由与 ROA 比对并丢弃无效路由，因此错误的 ROA 会让你的前缀立刻从互联网上消失。
+
+你自己的路由器也可以验证收到的路由。每个上游都运行一台公共 RPKI 缓存服务器，每天早上发布一次 ROA，所以今天创建的 ROA 明天才会到达做验证的路由器。`linux-bird` 路由器参见 [BIRD 中的 RPKI](bird-rpki.md)，`vendor-x` 路由器参见 [vendor-x 路由验证](vx-rpki.md)，另见 [RIR 与 IRR](registry.md)。

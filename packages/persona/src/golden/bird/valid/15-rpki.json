@@ -1,0 +1,112 @@
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "device1 Device",
+    "static_bgp Static",
+    "rpki1 RPKI",
+    "rpki2 RPKI",
+    "upstream_a BGP",
+    "upstream_a6 BGP"
+  ],
+  "statics": [
+    "203.0.113.0/24 blackhole"
+  ],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": {
+              "rules": [
+                {
+                  "match": [
+                    "roa_check(r4, net, bgp_path.last) ~ [ROA_INVALID]"
+                  ],
+                  "actions": [],
+                  "terminal": "reject"
+                },
+                {
+                  "match": [
+                    "roa_check(r4) ~ [ROA_VALID]"
+                  ],
+                  "actions": [
+                    "bgp_local_pref = 110"
+                  ],
+                  "terminal": null
+                },
+                {
+                  "match": [],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": {
+              "rules": [
+                {
+                  "match": [
+                    "roa_check(r4, net, 64512) ~ [ROA_INVALID]"
+                  ],
+                  "actions": [],
+                  "terminal": "reject"
+                },
+                {
+                  "match": [
+                    "source = static"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            }
+          }
+        ]
+      },
+      {
+        "name": "upstream_a6",
+        "peer": "2001:db8:ffff:: AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 6,
+            "import": {
+              "rules": [
+                {
+                  "match": [
+                    "roa_check(r6, net, bgp_path.last) !~ [ROA_INVALID]"
+                  ],
+                  "actions": [],
+                  "terminal": "accept"
+                }
+              ],
+              "default": "reject"
+            },
+            "export": "none"
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "203.0.113.0/24"
+  ],
+  "originateOspf": false,
+  "roaTables": [
+    "roa4 table r4",
+    "roa6 table r6"
+  ],
+  "rpki": [
+    "rpki1 192.0.2.10 port 3323 roa4=r4 roa6=r6",
+    "rpki2 2001:db8:aaaa::10 port 323 roa4=r4"
+  ]
+}

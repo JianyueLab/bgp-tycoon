@@ -1,0 +1,4 @@
+line 1:
+[edit routing-options validation group rpki]
+  'max-sessions'
+    not supported by the game

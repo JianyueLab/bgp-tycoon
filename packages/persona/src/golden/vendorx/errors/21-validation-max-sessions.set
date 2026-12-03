@@ -1,0 +1,1 @@
+set routing-options validation group rpki max-sessions 2

@@ -14,6 +14,7 @@ import { STATE_VERSION, type OrderLine, type Order, type GameState, type LedgerE
 import { newWorld, synthetic } from "./world.ts";
 import { DEFAULT_COMPANY, newNames } from "./world/names.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
+import { publishRpki } from "./rpki/index.ts";
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
@@ -221,6 +222,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
+  publishRpki(state);
   settlePhysical(state);
   send(state, welcome(state));
   send(state, provisioning(state, names.upstreams[0]!));
@@ -309,6 +311,8 @@ export function createGame(): GameEngine {
     morning(s);
     vendorxMorning(s);
     registryMorning(s);
+    // M6: yesterday's ROAs reach the RPKI caches.
+    publishRpki(s);
     businessMorning(s);
     const power = settlePhysical(s);
     onPower(s, power);

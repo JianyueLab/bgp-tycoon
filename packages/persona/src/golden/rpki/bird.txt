@@ -1,0 +1,235 @@
+$ birdc show route
+BIRD 2.15 ready.
+Table master4:
+0.0.0.0/2            unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+10.0.0.0/31          unicast [direct1 00:00:00] * (240)
+	dev eth2
+10.255.0.2/32        unicast [core 00:00:00] * (150/10)
+	via 10.0.0.1 on eth2
+64.0.0.0/2           unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+192.0.2.0/24         unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+198.51.100.0/31      unicast [direct1 00:00:00] * (240)
+	dev eth1
+                     unicast [upstream_a 00:00:00] (100) [AS64600?]
+	via 198.51.100.0 on eth1
+198.51.100.2/31      unicast [direct1 00:00:00] * (240)
+	dev eth3
+203.0.113.0/24       blackhole [static1 00:00:00] * (200)
+203.0.113.1/32       unicast [direct1 00:00:00] * (240)
+	dev lo
+
+Table master6:
+2000::/4             unicast [upstream_a6 00:00:00] * (100) [AS64600?]
+	via 2001:db8:ffff:: on eth1
+2001:db8:100::/48    blackhole [static6 00:00:00] * (200)
+2001:db8:100::1/128  unicast [direct1 00:00:00] * (240)
+	dev lo
+2001:db8:aaaa::/48   unicast [upstream_a6 00:00:00] * (100) [AS64600?]
+	via 2001:db8:ffff:: on eth1
+2001:db8:ffff::/127  unicast [direct1 00:00:00] * (240)
+	dev eth1
+                     unicast [upstream_a6 00:00:00] (100) [AS64600?]
+	via 2001:db8:ffff:: on eth1
+fd00::/127           unicast [direct1 00:00:00] * (240)
+	dev eth2
+$ birdc configure
+BIRD 2.15 ready.
+Reading configuration from /etc/bird/bird.conf
+Reconfigured
+$ birdc show protocols
+BIRD 2.15 ready.
+Name        Proto      Table      State  Since         Info
+device1     Device     ---        up     00:00:00
+direct1     Direct     ---        up     00:00:00
+static1     Static     ---        up     00:00:00
+static6     Static     ---        up     00:00:00
+core        OSPF       ---        up     00:00:00      Running
+core6       OSPF       ---        up     00:00:00      Running
+rpki1       RPKI       ---        up     00:00:00      Established
+rpki2       RPKI       ---        start  00:00:00      Transport-Error
+upstream_a  BGP        ---        up     00:00:00      Established
+upstream_a6 BGP        ---        up     00:00:00      Established
+upstream_b  BGP        ---        start  00:00:00      Active        Received: Bad peer AS
+$ birdc show protocols all rpki1
+BIRD 2.15 ready.
+Name       Proto      Table      State  Since         Info
+rpki1      RPKI       ---        up     00:00:00      Established
+  Cache server:     192.0.2.1
+  Cache port:       3323
+  Status:           Established
+  Transport:        Unprotected over TCP
+  Protocol version: 1
+  Session ID:       27341
+  Serial number:    12
+  Last update:      before 60.000 s
+  Refresh timer   : 840.000/900
+  Retry timer     : ---
+  Expire timer    : 7140.000/7200
+  Channel roa4
+    State:          UP
+    Table:          r4
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  REJECT
+    Routes:         3 imported, 0 exported, 3 preferred
+  Channel roa6
+    State:          UP
+    Table:          r6
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  REJECT
+    Routes:         3 imported, 0 exported, 3 preferred
+
+$ birdc show protocols all rpki2
+BIRD 2.15 ready.
+Name       Proto      Table      State  Since         Info
+rpki2      RPKI       ---        start  00:00:00      Transport-Error
+  Cache server:     192.0.2.1
+  Status:           Transport-Error
+  Transport:        Unprotected over TCP
+  Protocol version: 1
+  Session ID:       ---
+  Serial number:    ---
+  Last update:      ---
+  Refresh timer   : ---
+  Retry timer     : 540.000/600
+  Expire timer    : ---
+  Channel roa4
+    State:          START
+    Table:          r4
+    Preference:     100
+    Input filter:   ACCEPT
+    Output filter:  REJECT
+    Routes:         0 imported, 0 exported, 0 preferred
+  No roa6 channel
+
+$ birdc show protocols all upstream_a
+BIRD 2.15 ready.
+Name       Proto      Table      State  Since         Info
+upstream_a BGP        ---        up     00:00:00      Established
+  BGP state:          Established
+    Neighbor address: 198.51.100.0
+    Neighbor AS:      64600
+    Local AS:         64512
+    Neighbor ID:      198.51.100.64
+  Channel ipv4
+    State:          UP
+    Table:          master4
+    Preference:     100
+    Input filter:   (unnamed)
+    Output filter:  (unnamed)
+    Routes:         3 imported, 1 filtered, 1 exported, 3 preferred
+
+$ birdc show route
+BIRD 2.15 ready.
+Table master4:
+0.0.0.0/2            unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+10.0.0.0/31          unicast [direct1 00:00:00] * (240)
+	dev eth2
+10.255.0.2/32        unicast [core 00:00:00] * (150/10)
+	via 10.0.0.1 on eth2
+192.0.2.0/24         unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+198.51.100.0/31      unicast [direct1 00:00:00] * (240)
+	dev eth1
+                     unicast [upstream_a 00:00:00] (100) [AS64600?]
+	via 198.51.100.0 on eth1
+198.51.100.2/31      unicast [direct1 00:00:00] * (240)
+	dev eth3
+203.0.113.0/24       blackhole [static1 00:00:00] * (200)
+203.0.113.1/32       unicast [direct1 00:00:00] * (240)
+	dev lo
+
+Table master6:
+2001:db8:100::/48    blackhole [static6 00:00:00] * (200)
+2001:db8:100::1/128  unicast [direct1 00:00:00] * (240)
+	dev lo
+2001:db8:aaaa::/48   unicast [upstream_a6 00:00:00] * (100) [AS64600?]
+	via 2001:db8:ffff:: on eth1
+2001:db8:ffff::/127  unicast [direct1 00:00:00] * (240)
+	dev eth1
+                     unicast [upstream_a6 00:00:00] (100) [AS64600?]
+	via 2001:db8:ffff:: on eth1
+fd00::/127           unicast [direct1 00:00:00] * (240)
+	dev eth2
+
+Table r4:
+64.0.0.0/2-8 AS64999  [rpki1 00:00:00] * (100)
+192.0.2.0/24-24 AS64600  [rpki1 00:00:00] * (100)
+203.0.113.0/24-24 AS64512  [rpki1 00:00:00] * (100)
+
+Table r6:
+2000::/4-4 AS65000    [rpki1 00:00:00] * (100)
+2001:db8:aaaa::/48-48 AS64600  [rpki1 00:00:00] * (100)
+2001:db8:ffff::/48-127 AS64600  [rpki1 00:00:00] * (100)
+$ birdc show route filtered
+BIRD 2.15 ready.
+Table master4:
+64.0.0.0/2           unicast [upstream_a 00:00:00] (100) [AS64600?]
+	via 198.51.100.0 on eth1
+$ birdc show route filtered all
+BIRD 2.15 ready.
+Table master4:
+64.0.0.0/2           unicast [upstream_a 00:00:00] (100) [AS64600?]
+	via 198.51.100.0 on eth1
+	Type: BGP univ
+	BGP.origin: Incomplete
+	BGP.as_path: 64600
+	BGP.next_hop: 198.51.100.0
+	BGP.local_pref: 100
+$ birdc show route table r6
+BIRD 2.15 ready.
+Table r6:
+2000::/4-4 AS65000    [rpki1 00:00:00] * (100)
+2001:db8:aaaa::/48-48 AS64600  [rpki1 00:00:00] * (100)
+2001:db8:ffff::/48-127 AS64600  [rpki1 00:00:00] * (100)
+$ birdc show route protocol rpki1 all
+BIRD 2.15 ready.
+Table r4:
+64.0.0.0/2-8 AS64999  [rpki1 00:00:00] * (100)
+	Type: RPKI univ
+192.0.2.0/24-24 AS64600  [rpki1 00:00:00] * (100)
+	Type: RPKI univ
+203.0.113.0/24-24 AS64512  [rpki1 00:00:00] * (100)
+	Type: RPKI univ
+
+Table r6:
+2000::/4-4 AS65000    [rpki1 00:00:00] * (100)
+	Type: RPKI univ
+2001:db8:aaaa::/48-48 AS64600  [rpki1 00:00:00] * (100)
+	Type: RPKI univ
+2001:db8:ffff::/48-127 AS64600  [rpki1 00:00:00] * (100)
+	Type: RPKI univ
+$ birdc show route where roa_check(r4, net, bgp_path.last) = ROA_VALID
+BIRD 2.15 ready.
+Table master4:
+192.0.2.0/24         unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+$ birdc show route where roa_check(r6) ~ [ROA_UNKNOWN, ROA_VALID]
+BIRD 2.15 ready.
+Table master4:
+0.0.0.0/2            unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+192.0.2.0/24         unicast [upstream_a 00:00:00] * (100) [AS64600?]
+	via 198.51.100.0 on eth1
+198.51.100.0/31      unicast [upstream_a 00:00:00] (100) [AS64600?]
+	via 198.51.100.0 on eth1
+
+Table master6:
+2001:db8:aaaa::/48   unicast [upstream_a6 00:00:00] * (100) [AS64600?]
+	via 2001:db8:ffff:: on eth1
+2001:db8:ffff::/127  unicast [upstream_a6 00:00:00] (100) [AS64600?]
+	via 2001:db8:ffff:: on eth1
+$ birdc show route where roa_check(r9, net, bgp_path.last) = ROA_INVALID
+BIRD 2.15 ready.
+Undefined symbol 'r9'
+$ birdc show route table r9
+BIRD 2.15 ready.
+syntax error, unexpected 'r9'
+$ birdc show route for 64.1.2.3
+BIRD 2.15 ready.
+Network not found

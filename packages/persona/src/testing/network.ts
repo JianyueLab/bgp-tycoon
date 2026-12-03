@@ -1,4 +1,4 @@
-import { computeNet, type Policy } from "@bgp-tycoon/net";
+import { computeNet, type Policy, type Roa } from "@bgp-tycoon/net";
 import { ip, Lab, pfx } from "@bgp-tycoon/net/lab";
 import { birdConfigure, networkdReload } from "../linux/apply.ts";
 import type { LinuxHost } from "../linux/host.ts";
@@ -30,6 +30,20 @@ protocol bgp upstream_a6 { local as 64512; neighbor 2001:db8:ffff:: as 64600; ip
 protocol bgp upstream_b { local as 64512; neighbor 198.51.100.2 as 64700; ipv4 { import all; export none; }; }
 `,
 };
+
+/**
+ * ROAs rema serves as an RPKI validator (RTR on 192.0.2.1 port 3323): 192.0.2.0/24, 2001:db8:aaaa::/48 and the IPv6
+ * link net are valid from AS64600; 64.0.0.0/2 and 2000::/4 belong to other ASes, so rema's announcements of them are
+ * invalid; 0.0.0.0/2 has no ROA.
+ */
+export const VALIDATOR_ROAS: Roa[] = [
+  { prefix: pfx("64.0.0.0/2"), maxLen: 8, asn: 64999 },
+  { prefix: pfx("192.0.2.0/24"), maxLen: 24, asn: 64600 },
+  { prefix: pfx("203.0.113.0/24"), maxLen: 24, asn: 64512 },
+  { prefix: pfx("2000::/4"), maxLen: 4, asn: 65000 },
+  { prefix: pfx("2001:db8:aaaa::/48"), maxLen: 48, asn: 64600 },
+  { prefix: pfx("2001:db8:ffff::/48"), maxLen: 127, asn: 64600 },
+];
 
 /** Routers between upstream a and its remote Internet device. */
 export const SYNTHETIC: Record<string, SyntheticHop[]> = {
@@ -70,6 +84,7 @@ function labAround(ifs: readonly [string, string, string]): Lab {
   lab.topology.links.at(-1)!.latencyUs = 1000;
   lab.iface("rema:lo", "192.0.2.1/32", "2001:db8:aaaa::1/128");
   lab.announce("rema", "192.0.2.0/24", "2001:db8:aaaa::/48", "0.0.0.0/2", "64.0.0.0/2", "2000::/4");
+  lab.cfg("rema").rtrServer = { port: 3323, sessionId: 27341, serial: 12, roas: VALIDATOR_ROAS };
 
   lab.iface("r2:eth1", "10.0.0.1/31", "fd00::1/127");
   lab.iface("r2:lo", "10.255.0.2/32");

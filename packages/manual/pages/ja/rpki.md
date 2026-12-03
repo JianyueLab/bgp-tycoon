@@ -23,4 +23,6 @@ RPKI（Resource Public Key Infrastructure）により、アドレスブロック
 
 ## ゲーム内では {#in-the-game}
 
-ROA は [ブラウザ](app-browser.md) の RIR ポータルで作成します。上流と IX の route server は、送られてきたものを ROA と照合し、invalid な経路を捨てます。そのため、誤った ROA はすぐにプレフィックスをインターネットから消してしまいます。ゲームの `linux-bird` ルーター自体は経路を検証しません。`protocol rpki`、ROA テーブル、`roa_check` はサポートされていません。[サポートされていない BIRD の機能](bird-unsupported.md#rpki) と [RIR と IRR](registry.md) を参照してください。
+ROA は [ブラウザ](app-browser.md) の RIR ポータルで作成します。上流と IX の route server は、送られてきたものを ROA と照合し、invalid な経路を捨てます。そのため、誤った ROA はすぐにプレフィックスをインターネットから消してしまいます。
+
+自分のルーターでも、受け取った経路を検証できます。各上流は公開の RPKI キャッシュを運用しており、毎朝 ROA を公開します。そのため、今日作成した ROA が検証するルーターに届くのは明日です。`linux-bird` ルーターは [BIRD の RPKI](bird-rpki.md)、`vendor-x` ルーターは [vendor-x の経路検証](vx-rpki.md)、あわせて [RIR と IRR](registry.md) を参照してください。

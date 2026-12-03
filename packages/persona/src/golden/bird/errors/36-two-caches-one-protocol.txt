@@ -1,0 +1,1 @@
+6:3 [semantic] Only one cache server per protocol allowed

@@ -42,7 +42,12 @@ export type Cond =
   | { k: "comm"; pos: Pos; large: boolean; set: PairSet; negate: boolean }
   | { k: "source"; pos: Pos; sources: { name: string; pos: Pos }[]; negate: boolean }
   | { k: "proto"; pos: Pos; name: string; negate: boolean }
-  | { k: "call"; pos: Pos; name: string };
+  | { k: "call"; pos: Pos; name: string }
+  /**
+   * `roa_check(table)` (`origin` null) or `roa_check(table, net, ORIGIN)` (`"last"`: `bgp_path.last`) compared with
+   * ROA_* constants: `= ROA_X`, `!= ROA_X`, `~ [ROA_X, …]`, `!~ […]`.
+   */
+  | { k: "roa"; pos: Pos; table: { name: string; pos: Pos }; origin: NumExpr | "last" | null; states: { name: string; pos: Pos }[]; negate: boolean };
 
 export type FStmt =
   | { k: "if"; pos: Pos; cond: Cond; then: FStmt[]; else: FStmt[] | null }
@@ -59,7 +64,7 @@ export type PolicyExpr =
   | { k: "inline"; body: FStmt[]; pos: Pos }
   | { k: "where"; cond: Cond; pos: Pos };
 
-export type ChannelOpt = { k: "import" | "export"; policy: PolicyExpr; pos: Pos } | { k: "nextHopSelf"; pos: Pos };
+export type ChannelOpt = { k: "import" | "export"; policy: PolicyExpr; pos: Pos } | { k: "nextHopSelf"; pos: Pos } | { k: "keepFiltered"; on: boolean; pos: Pos };
 
 export interface OspfIfaceAst {
   pos: Pos;
@@ -78,9 +83,14 @@ export type ProtoItem =
   | { k: "source"; pos: Pos; addr: IpExpr }
   | { k: "multihop"; pos: Pos; on: boolean }
   | { k: "rrClient"; pos: Pos; on: boolean }
-  | { k: "rsClient"; pos: Pos; on: boolean };
+  | { k: "rsClient"; pos: Pos; on: boolean }
+  /** RPKI: `roa4 [{ table T; }]`; `table: null` uses the first table of that type. */
+  | { k: "roaChannel"; af: 4 | 6; pos: Pos; table: { name: string; pos: Pos } | null }
+  | { k: "remote"; pos: Pos; addr: IpExpr; port: number | null }
+  | { k: "port"; pos: Pos; port: number }
+  | { k: "timer"; pos: Pos; which: "retry" | "refresh" | "expire"; keep: boolean; value: number };
 
-export type ProtoType = "device" | "direct" | "kernel" | "static" | "ospf" | "bgp";
+export type ProtoType = "device" | "direct" | "kernel" | "static" | "ospf" | "bgp" | "rpki";
 
 export type Stmt =
   | { k: "routerId"; pos: Pos; value: IpExpr }
@@ -97,7 +107,9 @@ export type Stmt =
       items: ProtoItem[];
     }
   | { k: "filter"; pos: Pos; name: string; body: FStmt[] }
-  | { k: "function"; pos: Pos; name: string; body: FStmt[] };
+  | { k: "function"; pos: Pos; name: string; body: FStmt[] }
+  /** `roa4 table NAME;` / `roa6 table NAME;` */
+  | { k: "table"; pos: Pos; af: 4 | 6; name: string };
 
 // ---------------------------------------------------------------- vocabulary
 
@@ -106,8 +118,6 @@ export const lookup = <V>(table: Readonly<Record<string, V>>, key: string): V | 
 
 /** Real BIRD constructs the game does not model; reported as `unsupported`, never as syntax errors. */
 const UNSUPPORTED_TOP: Record<string, string> = {
-  roa4: "ROA tables",
-  roa6: "ROA tables",
   ipv4: "custom routing tables",
   ipv6: "custom routing tables",
   attribute: "custom attributes",
@@ -123,8 +133,10 @@ const UNSUPPORTED_TOP: Record<string, string> = {
   flow4: "flowspec",
   flow6: "flowspec",
 };
-const UNSUPPORTED_PROTOCOLS = new Set(["rpki", "rip", "babel", "bfd", "pipe", "radv", "mrt", "perf", "aggregator", "l3vpn", "bmp"]);
-const PROTO_TYPES = new Set<string>(["device", "direct", "kernel", "static", "ospf", "bgp"]);
+const UNSUPPORTED_PROTOCOLS = new Set(["rip", "babel", "bfd", "pipe", "radv", "mrt", "perf", "aggregator", "l3vpn", "bmp"]);
+const PROTO_TYPES = new Set<string>(["device", "direct", "kernel", "static", "ospf", "bgp", "rpki"]);
+/** BIRD's `ROA_*` enum constants. */
+export const ROA_STATES: Record<string, "valid" | "invalid" | "unknown"> = { ROA_VALID: "valid", ROA_INVALID: "invalid", ROA_UNKNOWN: "unknown" };
 /** Route attributes and accessors that exist in BIRD but are outside the policy model. */
 const UNSUPPORTED_ATTRS = new Set([
   "bgp_ext_community",
@@ -152,7 +164,6 @@ const UNSUPPORTED_ATTRS = new Set([
   "krt_metric",
   "krt_realm",
   "defined",
-  "roa_check",
   "aspa_check",
   "unset",
   "mpls_label",
@@ -367,6 +378,15 @@ class Parser {
         if (LOCAL_TYPES.has(this.peek().text)) this.unsupported(this.peek(), "local variables");
         return { k: "function", pos: name, name: name.v, body: this.block() };
       }
+      case "roa4":
+      case "roa6": {
+        this.next();
+        this.word("table");
+        const name = this.sym();
+        this.optW("sorted");
+        if (this.isP("{")) this.skipOption();
+        return { k: "table", pos: name, af: t.v === "roa4" ? 4 : 6, name: name.v };
+      }
       case "log":
       case "debug":
       case "timeformat":
@@ -446,8 +466,13 @@ class Parser {
       this.skipOption();
       return null;
     }
+    if (t.v === "roa4" || t.v === "roa6") {
+      if (proto !== "rpki") fail(t, "Unsupported channel type");
+      return this.roaChannel();
+    }
     if (t.v === "ipv4" || t.v === "ipv6") {
       if (proto === "device") this.unexpected(t);
+      if (proto === "rpki") fail(t, "Unsupported channel type");
       return this.channel(proto);
     }
     if (["vpn4", "vpn6", "flow4", "flow6", "mpls"].includes(t.v) || t.v.startsWith("ipv4_") || t.v.startsWith("ipv6_")) {
@@ -496,7 +521,98 @@ class Parser {
         return this.unexpected(t);
       case "bgp":
         return this.bgpItem();
+      case "rpki":
+        return this.rpkiItem();
     }
+  }
+
+  u16(): number {
+    const t = this.peek();
+    const v = this.rawNum();
+    if (v > 0xffff) fail(t, `Value ${v} out of range (0-65535)`);
+    return v;
+  }
+
+  /** `protocol rpki` options (BIRD 2.15 proto/rpki/config.Y). */
+  rpkiItem(): ProtoItem | null {
+    const t = this.peek();
+    switch (t.text) {
+      case "remote": {
+        this.next();
+        if (this.peek().t === "str") this.unsupported(this.peek(), "RPKI cache host names");
+        const addr = this.ip();
+        const port = this.optW("port") ? this.u16() : null;
+        this.punct(";");
+        return { k: "remote", pos: t, addr, port };
+      }
+      case "port": {
+        this.next();
+        const port = this.u16();
+        this.punct(";");
+        return { k: "port", pos: t, port };
+      }
+      case "retry":
+      case "refresh":
+      case "expire": {
+        this.next();
+        const keep = this.optW("keep");
+        const vt = this.peek();
+        const value = this.rawNum();
+        const [min, max, unit] = t.text === "retry" ? [1, 7200, "second"] : t.text === "refresh" ? [1, 86400, "second"] : [600, 172800, "seconds"];
+        if (value < min) fail(vt, `Minimum allowed ${t.text} interval is ${min} ${unit}`);
+        if (value > max) fail(vt, `Maximum allowed ${t.text} interval is ${max} seconds`);
+        this.punct(";");
+        return { k: "timer", pos: t, which: t.text as "retry" | "refresh" | "expire", keep, value };
+      }
+      case "transport": {
+        this.next();
+        if (this.isW("ssh")) this.unsupported(this.peek(), "RPKI over SSH");
+        this.word("tcp");
+        if (this.optP("{")) {
+          if (!this.isP("}")) this.unsupported(this.peek(), "TCP-MD5 authentication of RPKI sessions");
+          this.next();
+        }
+        this.punct(";");
+        return null;
+      }
+      case "local":
+      case "min":
+      case "max":
+        this.skipOption();
+        return null;
+      case "ignore":
+        return this.unsupported(t, "ignore max length");
+    }
+    return this.unexpected(t);
+  }
+
+  /** `roa4 [{ table T; … }]` in a protocol rpki. */
+  roaChannel(): ProtoItem {
+    const t = this.next();
+    const af = t.text === "roa4" ? 4 : 6;
+    let table: { name: string; pos: Pos } | null = null;
+    if (this.optP(";")) return { k: "roaChannel", af, pos: t, table };
+    this.punct("{");
+    while (!this.isP("}")) {
+      const o = this.peek();
+      if (o.t !== "sym") this.unexpected(o);
+      if (o.text === "table") {
+        this.next();
+        const n = this.sym();
+        table = { name: n.v, pos: n };
+        this.punct(";");
+      } else if ((o.text === "import" || o.text === "export") && !this.isW("keep", 1) && !this.isW("limit", 1)) {
+        this.next();
+        const pt = this.peek();
+        const p = this.policy();
+        if (p.k !== "all" && !(o.text === "export" && p.k === "none")) this.unsupported(pt, "filters on ROA channels");
+        this.punct(";");
+      } else if (o.text === "debug") this.skipOption();
+      else this.unexpected(o);
+    }
+    this.punct("}");
+    this.optP(";");
+    return { k: "roaChannel", af, pos: t, table };
   }
 
   patterns(): { v: string; pos: Pos }[] {
@@ -543,7 +659,14 @@ class Parser {
         this.skipOption();
       } else if (["preference", "add", "igp", "next"].includes(o.text)) {
         this.unsupported(o, o.text === "add" ? "add paths" : o.text === "igp" ? "igp table" : o.text === "preference" ? "channel preference" : `next ${this.peek(1).text}`);
-      } else if (CHANNEL_IGNORED.has(o.text) || (o.text === "import" && this.isW("keep", 1))) {
+      } else if (o.text === "import" && this.isW("keep", 1)) {
+        this.next();
+        this.next();
+        this.word("filtered");
+        const on = this.yesNo();
+        this.punct(";");
+        opts.push({ k: "keepFiltered", on, pos: o });
+      } else if (CHANNEL_IGNORED.has(o.text)) {
         this.skipOption();
       } else this.unexpected(o);
     }
@@ -942,6 +1065,39 @@ class Parser {
         const s = this.str();
         return { k: "proto", pos: t, name: s.v, negate: op.negate };
       }
+      case "roa_check": {
+        this.next();
+        this.punct("(");
+        const tt = this.sym();
+        let origin: NumExpr | "last" | null = null;
+        if (this.optP(",")) {
+          if (!this.isW("net")) this.unsupported(this.peek(), "roa_check with a prefix other than net");
+          this.next();
+          this.punct(",");
+          if (this.isW("bgp_path")) {
+            this.next();
+            this.punct(".");
+            const m = this.sym();
+            if (m.v !== "last" && m.v !== "last_nonaggregated") this.unsupported(m, `bgp_path.${m.v}`);
+            origin = "last";
+          } else origin = this.num();
+        }
+        this.punct(")");
+        const op = this.matchOp(true);
+        const states: { name: string; pos: Pos }[] = [];
+        if (op.eq) {
+          const s = this.sym();
+          states.push({ name: s.v, pos: s });
+        } else {
+          this.punct("[");
+          do {
+            const s = this.sym();
+            states.push({ name: s.v, pos: s });
+          } while (this.optP(","));
+          this.punct("]");
+        }
+        return { k: "roa", pos: t, table: { name: tt.v, pos: tt }, origin, states, negate: op.negate };
+      }
       case "bgp_local_pref":
       case "bgp_med":
         return this.unsupported(t, `conditions on ${t.v}`);
@@ -1043,4 +1199,12 @@ class Parser {
 export function parseBird(src: string, source?: IncludeSource): { stmts: Stmt[]; included: string[] } {
   const { tokens, included } = lex(src, source);
   return { stmts: new Parser(tokens).config(), included };
+}
+
+/** Parses a filter condition on its own, as `birdc show route where …` does; throws `BirdError`. */
+export function parseBirdCond(src: string): Cond {
+  const p = new Parser(lex(src).tokens);
+  const c = p.cond();
+  if (p.peek().t !== "eof") p.unexpected();
+  return c;
 }

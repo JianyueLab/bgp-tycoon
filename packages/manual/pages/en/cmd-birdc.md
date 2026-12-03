@@ -8,9 +8,10 @@ topics: birdc
 
 ```help birdc
 Usage: birdc COMMAND
-  show protocols [all] [NAME]        protocol states; all adds BGP details
-  show route [all] [for ADDRESS|PREFIX] [protocol NAME] [export NAME]
-                                     routes in BIRD's table; all adds attributes
+  show protocols [all] [NAME]        protocol states; all adds BGP and RPKI details
+  show route [all] [for ADDRESS|PREFIX] [table NAME] [protocol NAME] [export NAME]
+             [filtered] [where CONDITION]
+                                     routes in BIRD's tables; all adds attributes
   show ospf neighbors [NAME]         OSPF neighbours
   show status                        version and router id
   configure [check]                  apply /etc/bird/bird.conf (check: only test it)
@@ -29,15 +30,18 @@ static1    Static     ---        up     00:00:00
 bit BGP        ---        up     00:00:00      Established
 ```
 
-For BGP the Info column shows the session state, and the reason when it is not up. See [BGP](bgp.md#session-states). `show protocols all NAME` adds the neighbour address and AS, the neighbour's router id, the last error, and per channel the filters and route counts.
+For BGP the Info column shows the session state, and the reason when it is not up. See [BGP](bgp.md#session-states). `show protocols all NAME` adds the neighbour address and AS, the neighbour's router id, the last error, and per channel the filters and route counts. For an RPKI cache it shows the cache state; see [RPKI in BIRD](bird-rpki.md#seeing-invalid-routes).
 
 ## show route
 
-Lists BIRD's routes per table (`master4`, `master6`). The best route for a prefix is marked `*`. In brackets are the protocol, the preference, and for BGP the origin AS and origin code (`i` IGP, `e` EGP, `?` incomplete).
+Lists BIRD's routes per table (`master4`, `master6`, then the first ROA table of each type). The best route for a prefix is marked `*`. In brackets are the protocol, the preference, and for BGP the origin AS and origin code (`i` IGP, `e` EGP, `?` incomplete).
 
 - `for ADDRESS` shows the longest prefix that covers the address: the route the router uses.
 - `protocol NAME` limits the list to one protocol.
 - `export NAME` lists the routes BIRD sends to BGP neighbour NAME, after its export filter: what that neighbour receives from you.
+- `table NAME` lists one table, for example a ROA table: `show route table r4`.
+- `filtered` lists the routes import filters rejected, for channels with `import keep filtered`.
+- `where CONDITION` lists the routes for which a filter condition holds, e.g. `where roa_check(r4, net, bgp_path.last) = ROA_INVALID`. It comes last on the line.
 - `all` adds attributes: `BGP.as_path`, `BGP.next_hop`, `BGP.local_pref`, `BGP.med`, `BGP.community` and the OSPF metric.
 
 ## show ospf neighbors

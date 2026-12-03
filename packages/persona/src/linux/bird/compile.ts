@@ -18,11 +18,13 @@ import {
   type Policy,
   type Prefix,
   type PrefixRange,
+  type RoaTable,
+  type RpkiCache,
   type Rule,
   type StaticRoute,
 } from "@bgp-tycoon/net";
 import { BirdError, fail, type Diagnostic, type IncludeSource, type Pos } from "./lexer.ts";
-import { lookup, parseBird, type ChannelOpt, type Cond, type FStmt, type IpExpr, type NumExpr, type PairSet, type PathTok, type PolicyExpr, type PrefixItem, type ProtoItem, type ProtoType, type Stmt, type Value } from "./parser.ts";
+import { lookup, parseBird, parseBirdCond, ROA_STATES, type ChannelOpt, type Cond, type FStmt, type IpExpr, type NumExpr, type PairSet, type PathTok, type PolicyExpr, type PrefixItem, type ProtoItem, type ProtoType, type Stmt, type Value } from "./parser.ts";
 
 export interface BirdContext {
   /** Physical interface names of the device. */
@@ -38,11 +40,15 @@ export interface BirdContext {
 
 export interface ProtocolInfo {
   name: string;
-  proto: "Device" | "Direct" | "Kernel" | "Static" | "OSPF" | "BGP";
+  proto: "Device" | "Direct" | "Kernel" | "Static" | "OSPF" | "BGP" | "RPKI";
   /** OSPF version; `null` for other protocols. */
   version: 2 | 3 | null;
   /** Static protocols: the routes they installed, so `birdc show route` names the right protocol. */
   nets?: Prefix[];
+  /** BGP protocols: channels with `import keep filtered`. */
+  keepFiltered?: (4 | 6)[];
+  /** RPKI protocols: the cache and timers, for `birdc show protocols all`. */
+  rpki?: { remote: IpAddr; port: number; retry: number; refresh: number; expire: number; tables: RpkiCache["tables"] };
 }
 
 /** The routing half of a `RunningConfig`, plus the protocol list for `birdc show protocols`. */
@@ -53,6 +59,9 @@ export interface BirdConfig {
   bgp: { localAs: number; sessions: BgpSession[] } | null;
   originate: Prefix[];
   originateOspf: boolean;
+  /** ROA tables in declaration order, and the RPKI caches filling them. */
+  roaTables: RoaTable[];
+  rpki: RpkiCache[];
   protocols: ProtocolInfo[];
 }
 
@@ -82,7 +91,7 @@ const RTS: Record<string, Source> = {
   RTS_OSPF_EXT2: "ospf",
 };
 const MAX_CLAUSES = 64;
-const LABEL: Record<ProtoType, ProtocolInfo["proto"]> = { device: "Device", direct: "Direct", kernel: "Kernel", static: "Static", ospf: "OSPF", bgp: "BGP" };
+const LABEL: Record<ProtoType, ProtocolInfo["proto"]> = { device: "Device", direct: "Direct", kernel: "Kernel", static: "Static", ospf: "OSPF", bgp: "BGP", rpki: "RPKI" };
 
 type ProtoStmt = Stmt & { k: "protocol" };
 
@@ -97,6 +106,7 @@ interface ChannelSettings {
   import: PolicyExpr | null;
   export: PolicyExpr | null;
   nextHopSelf: boolean;
+  keepFiltered: boolean;
 }
 
 const unsupported = (pos: Pos, what: string, hint?: string): never =>
@@ -166,6 +176,8 @@ class Compiler {
   readonly autoNames = new Map<ProtoStmt, string>();
   /** Routes of each static/direct protocol, so `proto = "name"` can tell protocols of one type apart. */
   readonly protoPrefixes = new Map<string, PrefixRange[]>();
+  /** ROA tables declared so far, in order. */
+  readonly roaTables = new Map<string, RoaTable>();
 
   constructor(
     readonly stmts: Stmt[],
@@ -371,7 +383,22 @@ class Compiler {
         if (!fn.pred) return fail(c.pos, `Function ${c.name}() does not return a value`);
         return this.dnf(fn.pred, neg, [...stack, c.name], pos);
       }
+      case "roa": {
+        const table = this.roaTable(c.table).name;
+        const states = c.states.map((s) => lookup(ROA_STATES, s.name) ?? fail(s.pos, `Undefined symbol '${s.name}'`));
+        const origin = c.origin === null || c.origin === "last" ? null : this.num(c.origin);
+        return [[{ kind: "roa", tables: [table], origin, states, negate: c.negate !== neg, ...(c.origin === null && { needsPath: true as const }) }]];
+      }
     }
+  }
+
+  /** A ROA table named in a filter or a channel. */
+  roaTable(ref: { name: string; pos: Pos }): RoaTable {
+    const t = this.roaTables.get(ref.name);
+    if (t) return t;
+    if (ref.name === "master4" || ref.name === "master6") return fail(ref.pos, "Table type must be either ROA4 or ROA6");
+    const kind = this.symbols.get(ref.name);
+    return fail(ref.pos, kind ? `'${ref.name}' is a ${kind}, not a table` : `Undefined symbol '${ref.name}'`);
   }
 
   callee(name: string, pos: Pos, stack: string[]): FunctionDef {
@@ -533,9 +560,10 @@ class Compiler {
     const out = new Map<4 | 6, ChannelSettings>();
     for (const it of items) {
       if (it.k !== "channel") continue;
-      const ch = out.get(it.af) ?? { pos: it.pos, import: null, export: null, nextHopSelf: false };
+      const ch = out.get(it.af) ?? { pos: it.pos, import: null, export: null, nextHopSelf: false, keepFiltered: false };
       for (const o of it.opts as ChannelOpt[]) {
         if (o.k === "nextHopSelf") ch.nextHopSelf = true;
+        else if (o.k === "keepFiltered") ch.keepFiltered = o.on;
         else ch[o.k] = o.policy;
       }
       out.set(it.af, ch);
@@ -559,14 +587,28 @@ class Compiler {
 export function compileBird(src: string, ctx: BirdContext, source?: IncludeSource): BirdResult {
   try {
     const { stmts, included } = parseBird(src, source);
-    return { ok: true, config: compile(stmts, ctx), included };
+    return { ok: true, config: compile(stmts, ctx).config, included };
   } catch (e) {
     if (e instanceof BirdError) return { ok: false, error: e.diag };
     throw e;
   }
 }
 
-function compile(stmts: Stmt[], ctx: BirdContext): BirdConfig {
+/**
+ * `birdc show route where COND`: the condition compiled against the configuration (its constants, functions and
+ * tables) to a policy accepting the matching routes. Positions in errors refer to `cond`.
+ */
+export function compileBirdWhere(src: string, ctx: BirdContext, source: IncludeSource, cond: string): { ok: true; policy: Policy } | { ok: false; error: Diagnostic } {
+  try {
+    const { compiler } = compile(parseBird(src, source).stmts, ctx);
+    return { ok: true, policy: compiler.policy({ k: "where", cond: parseBirdCond(cond), pos: { line: 1, col: 1 } }) };
+  } catch (e) {
+    if (e instanceof BirdError) return { ok: false, error: e.diag };
+    throw e;
+  }
+}
+
+function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compiler: Compiler } {
   const c = new Compiler(stmts, ctx);
   let routerId: number | null = null;
   const statics: StaticRoute[] = [];
@@ -575,6 +617,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): BirdConfig {
   let localAs: { as: number; pos: Pos } | null = null;
   const originate = new Map<string, Prefix>();
   const protocols: ProtocolInfo[] = [];
+  const rpki: RpkiCache[] = [];
   const addOrigin = (p: Prefix): void => {
     originate.set(prefixKey(p), p);
   };
@@ -590,6 +633,10 @@ function compile(stmts: Stmt[], ctx: BirdContext): BirdConfig {
       case "define":
         c.declare(s.name, "constant", s.pos);
         c.defines.set(s.name, s.value);
+        break;
+      case "table":
+        c.declare(s.name, "table", s.pos);
+        c.roaTables.set(s.name, { name: s.name, af: s.af });
         break;
       case "filter":
         c.declare(s.name, "filter", s.pos);
@@ -697,6 +744,14 @@ function compile(stmts: Stmt[], ctx: BirdContext): BirdConfig {
             if (localAs && localAs.as !== session.localAs) unsupported(s.namePos, `local AS ${session.localAs} differing from AS ${localAs.as} set earlier`);
             localAs ??= { as: session.localAs, pos: s.namePos };
             sessions.push(session.session);
+            const keep = [...channels].filter(([, ch]) => ch.keepFiltered).map(([af]) => af);
+            if (keep.length > 0) protocols.at(-1)!.keepFiltered = keep;
+            break;
+          }
+          case "rpki": {
+            const cache = rpkiCache(c, s, name, items);
+            rpki.push(cache.cache);
+            protocols.at(-1)!.rpki = cache.info;
             break;
           }
         }
@@ -712,15 +767,50 @@ function compile(stmts: Stmt[], ctx: BirdContext): BirdConfig {
     else routerId = fail({ line: 1, col: 1 }, "Cannot determine router ID, please configure it manually");
   }
   return {
-    routerId,
-    statics,
-    ospf,
-    bgp: localAs ? { localAs: localAs.as, sessions } : null,
-    originate: [...originate.values()].sort(comparePrefix),
-    // OSPF routes are in BIRD's table, so BGP export filters see them.
-    originateOspf: ospf.length > 0,
-    protocols,
+    config: {
+      routerId,
+      statics,
+      ospf,
+      bgp: localAs ? { localAs: localAs.as, sessions } : null,
+      originate: [...originate.values()].sort(comparePrefix),
+      // OSPF routes are in BIRD's table, so BGP export filters see them.
+      originateOspf: ospf.length > 0,
+      roaTables: [...c.roaTables.values()],
+      rpki,
+      protocols,
+    },
+    compiler: c,
   };
+}
+
+/** `protocol rpki`: one cache, its timers and the ROA tables of its channels (defaults: port 323, BIRD's timers). */
+function rpkiCache(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[]): { cache: RpkiCache; info: NonNullable<ProtocolInfo["rpki"]> } {
+  let remote: IpAddr | null = null;
+  let port = 323;
+  const timers = { retry: 600, refresh: 3600, expire: 7200 };
+  const tables = new Map<4 | 6, string>();
+  for (const it of items) {
+    if (it.k === "remote") {
+      if (remote !== null) fail(it.pos, "Only one cache server per protocol allowed");
+      remote = c.ip(it.addr);
+      if (it.port !== null) port = it.port;
+    } else if (it.k === "port") port = it.port;
+    else if (it.k === "timer") timers[it.which] = it.value;
+    else if (it.k === "roaChannel") {
+      let t: RoaTable | undefined;
+      if (it.table) {
+        if (it.table.name === "master4" || it.table.name === "master6") fail(it.table.pos, "Incompatible table type");
+        t = c.roaTable(it.table);
+        if (t.af !== it.af) fail(it.table.pos, "Incompatible table type");
+      } else t = [...c.roaTables.values()].find((x) => x.af === it.af);
+      if (!t) fail(it.pos, "Routing table not specified");
+      tables.set(it.af, t!.name);
+    }
+  }
+  if (remote === null) return fail(s.namePos, "IP address or hostname of cache server must be set");
+  if (tables.size === 0) return fail(s.namePos, "Channel not specified");
+  const list = [...tables].sort((a, b) => a[0] - b[0]).map(([af, table]) => ({ af, table }));
+  return { cache: { name, remote, port, tables: list }, info: { remote, port, ...timers, tables: list } };
 }
 
 function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[], channels: Map<4 | 6, ChannelSettings>): { localAs: number; session: BgpSession } {
