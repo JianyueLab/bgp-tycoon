@@ -19,6 +19,7 @@ import type { AgendaState } from "./agenda/index.ts";
 import type { Ch6State, CityState } from "./city/types.ts";
 import type { DdosState } from "./ddos/types.ts";
 import type { Ch5State } from "./ch5/types.ts";
+import type { BoardState } from "./board/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -174,6 +175,8 @@ export interface GameState {
   rpkiCarry: RpkiHeld[];
   /** M6: what route limits did to the player's BGP sessions: flap counts, and the sessions they keep down. */
   bgpLimits: BgpLimitHeld[];
+  /** M7 Task 4: board meetings, capex requests, the final review and the ending. */
+  board: BoardState;
 }
 
 export interface BgpLimitHeld {

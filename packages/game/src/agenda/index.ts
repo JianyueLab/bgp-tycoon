@@ -7,6 +7,7 @@ import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { isWorkingDay, MONTH_DAYS, monthEnd, monthOf, monthStart } from "../calendar.ts";
 import { partyName } from "../faults/index.ts";
 import { QUARTER_DAYS } from "../okr/index.ts";
+import { BOARD_YEAR_DAYS, nextMeetingDay } from "../board/index.ts";
 import type { GameState } from "../state.ts";
 
 export interface Reminder {
@@ -27,7 +28,7 @@ export const newAgenda = (): AgendaState => ({ reminders: [], next: 1 });
 /** The longest reminder note, in characters. */
 export const NOTE_MAX = 120;
 
-export type CalendarEventKind = "contractEnd" | "delivery" | "maintenance" | "bill" | "quarterEnd" | "ticket" | "sideStory";
+export type CalendarEventKind = "contractEnd" | "delivery" | "maintenance" | "bill" | "quarterEnd" | "ticket" | "sideStory" | "board";
 
 export interface CalendarEvent {
   day: number;
@@ -91,6 +92,12 @@ export function calendarEvents(s: GameState, from: number, to: number): Calendar
     add(t.answerDay, "ticket", tx("calendar.event.supplierAnswer", { ticket: t.id, name: partyName(s, t.party) }));
   }
   for (const st of s.side.stories) if (st.state === "active") add(st.deadline, "sideStory", tx("calendar.event.sideStory", { story: st.id }));
+  // M7 Task 4: meetings held, the ones to come (until the final review or an ending), and capex answers.
+  const b = s.board;
+  for (const m of b.meetings) add(m.day, "board", tx("calendar.event.board", { final: m.final ? "yes" : "no" }));
+  if (!b.ending && b.finalDay !== null) add(b.finalDay, "board", tx("calendar.event.board", { final: "yes" }));
+  if (!b.ending && b.finalDay === null) for (let d = nextMeetingDay(Math.max(s.day, from)); d <= to; d += BOARD_YEAR_DAYS) if (!b.meetings.some((m) => m.day === d)) add(d, "board", tx("calendar.event.board", { final: "no" }));
+  for (const r of b.requests) if (r.state === "pending") add(r.answerDay, "board", tx("calendar.event.capex", { id: r.id }));
   return out.sort((a, b) => a.day - b.day);
 }
 

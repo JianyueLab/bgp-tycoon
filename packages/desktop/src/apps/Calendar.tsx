@@ -7,7 +7,7 @@ import { useT } from "../i18n.tsx";
 const WEEKDAYS = ["calendarApp.mon", "calendarApp.tue", "calendarApp.wed", "calendarApp.thu", "calendarApp.fri", "calendarApp.sat", "calendarApp.sun"] as const satisfies readonly MessageKey[];
 
 type Kind = CalendarEvent["kind"] | "reminder";
-const KINDS: readonly Kind[] = ["contractEnd", "delivery", "maintenance", "bill", "quarterEnd", "ticket", "sideStory", "reminder"];
+const KINDS: readonly Kind[] = ["contractEnd", "delivery", "maintenance", "bill", "quarterEnd", "ticket", "sideStory", "board", "reminder"];
 
 /** Markers a day cell shows before "+n more". */
 const CELL_MARKERS = 2;

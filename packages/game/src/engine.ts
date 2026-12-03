@@ -32,6 +32,7 @@ import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } fr
 import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitSpeed } from "./city/index.ts";
 import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
 import { ch5Morning, ch5Trace, emptyCh5, reviewView, submitReview, type ReviewInput, type ReviewResult, type ReviewView } from "./ch5/index.ts";
+import { boardHalted, boardMorning, boardView, continueFreePlay, emptyBoard, pendingEnding, requestCapex, type BoardView, type CapexRequest, type Ending } from "./board/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -54,6 +55,8 @@ export interface GameView {
   openTodos: number;
   /** M5 Calendar: the player's reminders for today (the tray notice). */
   remindersDue: Reminder[];
+  /** M7 Task 4: the ending screen while it is up (until the player continues in free play); null otherwise. */
+  ending: Ending | null;
 }
 
 export type GameEffect =
@@ -182,6 +185,12 @@ export interface GameEngine extends RegistryFinanceApi {
   reviewView(): ReviewView;
   /** Sends the post-incident review: graded at once, with the CTO's and the finance lead's answers by mail. */
   submitReview(input: ReviewInput): ReviewResult;
+  /** M7 Task 4: the board's mood, capex limit, meetings, capex requests, the ending and the player's record. */
+  boardView(): BoardView;
+  /** Asks the board to approve a purchase above the capex limit; it answers by mail. Throws when not needed or not allowed. */
+  requestCapex(amount: number, reason: string): CapexRequest;
+  /** Closes the ending screen and goes on in free play; throws before an ending. */
+  continueFreePlay(): GameView;
 }
 
 /** What the Finance app shows. */
@@ -243,6 +252,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     rpkiCarry: [],
     bgpLimits: [],
     ch5: emptyCh5(),
+    board: emptyBoard(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -271,6 +281,7 @@ function viewOf(s: GameState): GameView {
       return hint ? { ...rest, hint } : rest;
     }),
     remindersDue: remindersDue(s),
+    ending: pendingEnding(s),
   };
 }
 
@@ -364,7 +375,7 @@ export function createGame(): GameEngine {
   /** Ends the day; returns whether a critical alert fired the next morning. Does nothing once the game is over. */
   function closeAndMonitor(): boolean {
     const s = current();
-    if (s.finance.gameOver) return false;
+    if (s.finance.gameOver || boardHalted(s)) return false;
     closeDay(s);
     morningPhysical(s);
     morning(s);
@@ -395,6 +406,8 @@ export function createGame(): GameEngine {
     // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
     businessCheck(s, network());
     okrMorning(s, network());
+    // M7 Task 4: after the quarter's grade, the board pack, the meeting, capex answers.
+    boardMorning(s);
     return fired.some((a) => a.severity === "critical");
   }
 
@@ -483,7 +496,7 @@ export function createGame(): GameEngine {
     endDay,
     skipDays(max) {
       const s = current();
-      for (let i = 0; i < max && !s.finance.gameOver; i++) {
+      for (let i = 0; i < max && !s.finance.gameOver && !boardHalted(s); i++) {
         const before = s.mail.length;
         const critical = closeAndMonitor();
         // A morning with mail, a critical alert or a reminder for the player stops the skip.
@@ -605,5 +618,11 @@ export function createGame(): GameEngine {
     },
     reviewView: () => reviewView(current()),
     submitReview: (input) => submitReview(current(), input),
+    boardView: () => boardView(current()),
+    requestCapex: (amount, reason) => requestCapex(current(), amount, reason),
+    continueFreePlay() {
+      continueFreePlay(current());
+      return view();
+    },
   };
 }

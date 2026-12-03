@@ -27,6 +27,7 @@ export const SLUGS: readonly string[] = [
   "bird-rpki",
   "bird-unsupported",
   "blackholing",
+  "board",
   "carrier-portal",
   "cmd-birdc",
   "cmd-files",
