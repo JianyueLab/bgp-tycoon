@@ -18,6 +18,7 @@ export { MARKET } from "./business/sales.ts";
 export type { BusinessView, Customer, CustomerKind, CustomerState, Enquiry, EnquiryState, Priority, ServiceTicket, Stage, TicketState, TicketType } from "./business/index.ts";
 export type { SupplierTicketState, SupplierTicketView } from "./faults/index.ts";
 export type { SideStory, SideStoryId, SideStoryState } from "./side/index.ts";
+export type { Note } from "./notes/index.ts";
 export { GRADE_EFFECTS, QUARTER_DAYS } from "./okr/index.ts";
 export type { Grade, GradedQuarter, OkrResult, OkrView } from "./okr/index.ts";
 export type { MapAs, MapDevice, MapDeviceRole, MapLink, MapRelation, MapSession, MapSite, MapSiteKind, MapView } from "./api-map.ts";

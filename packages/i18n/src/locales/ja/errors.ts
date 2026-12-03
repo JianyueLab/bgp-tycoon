@@ -76,4 +76,9 @@ export const errors: { readonly [K in keyof typeof en]: string } = {
   "error.save.version": "セーブのバージョン {version} には対応していません（想定：{expected}）",
   "error.save.incomplete": "セーブが不完全です",
   "error.save.damaged": "セーブが破損しています：{problem}",
+
+  "error.notes.titleLong": "タイトルが {max} 文字を超えています",
+  "error.notes.bodyLong": "本文が {max} 文字を超えています",
+  "error.notes.full": "メモ帳がいっぱいです（{max} ページ）",
+  "error.notes.noPage": "ページ {id} はありません",
 };
