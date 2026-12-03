@@ -265,15 +265,14 @@ function floodMbps(s: GameState, st: SideStory): number {
   return Math.round(1.4 * Math.max(port, up));
 }
 
-/** Offered load over capacity on the link between device `dev` and a player router, busier direction. */
-function fill(s: GameState, net: NetState, dev: string): number {
-  const i = linkTo(s, net.l2.topology.links, dev);
-  if (i < 0) return 0;
-  const t = routeFlows(net, [...demand(s.names), ...customerFlows(s)]).links[i]!;
-  return Math.max(t.offeredAToB, t.offeredBToA) / t.capacity;
+/** Neither the upstream's port nor the customer's link is offered more than 90% of its capacity, busier direction. */
+function mitigated(s: GameState, net: NetState, st: SideStory): boolean {
+  const links = routeFlows(net, [...demand(s.names), ...customerFlows(s)]).links;
+  return [st.device!, victimOf(s, st).device!].every((dev) => {
+    const t = links[linkTo(s, net.l2.topology.links, dev)];
+    return !t || Math.max(t.offeredAToB, t.offeredBToA) / t.capacity <= 0.9;
+  });
 }
-
-const mitigated = (s: GameState, net: NetState, st: SideStory) => fill(s, net, st.device!) <= 0.9 && fill(s, net, victimOf(s, st).device!) <= 0.9;
 
 /**
  * 6. An extortion mail threatens a customer; days later the attack comes through one upstream and fills both the
