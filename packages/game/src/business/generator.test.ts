@@ -7,6 +7,8 @@ import { signContract, startBilling, type Quote } from "../finance/contracts.ts"
 import type { GameState } from "../state.ts";
 import { deviceIdOf, firstHost, generateCustomerDevice, newCustomer } from "./customers.ts";
 import { RENEWAL_NOTICE, renew, YEAR_DAYS } from "./generator.ts";
+import { dcView } from "../physical.ts";
+import { LOS_DBM } from "../dc/catalogue.ts";
 import { businessMorning, customerFlows } from "./index.ts";
 import { openTicket, resolveTicket, slaDue } from "./tickets.ts";
 import type { Customer, Priority } from "./types.ts";
@@ -89,6 +91,21 @@ describe("business generator", () => {
     morning(s);
     expect(port()).toBe(true);
     expect(s.business.supplierMaintenance).toEqual([]);
+  });
+
+  test("during supplier maintenance DCIM reads loss of light on that upstream's cross-connect, as the router sees no carrier", () => {
+    const { s } = live();
+    const u = s.names.upstreams[0]!;
+    const day = addWorkingDays(s.day, 2);
+    s.business.supplierMaintenance.push({ upstream: u.id, day });
+    const link = () => dcView(s).links.find((l) => l.key.endsWith("|upstream:A"));
+    while (s.day < day - 1) morning(s);
+    expect(link()).toMatchObject({ up: true, reason: null });
+    expect(link()!.rxDbm).toBeGreaterThan(LOS_DBM);
+    morning(s);
+    expect(link()).toEqual({ key: link()!.key, up: false, reason: "low light", rxDbm: LOS_DBM });
+    morning(s);
+    expect(link()).toMatchObject({ up: true, reason: null });
   });
 
   test("renewal mail 30 days before the end; renew extends the term; no renewal means churn", () => {

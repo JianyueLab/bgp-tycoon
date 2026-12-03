@@ -115,6 +115,13 @@ function netEnd(s: GameState, part: string): ProviderPort | { end: LinkEnd; mbps
 /** Feeds under planned maintenance today. */
 const downToday = (s: GameState) => new Set(s.maintenance.filter((m) => m.day === s.day).map((m) => feedKey(m.rack, m.feed)));
 
+/** Whether the provider port behind cross-connect `to` is up: shut for an upstream's maintenance, it sends no light. */
+const providerLit = (s: GameState) => (to: string): boolean => {
+  const p = providerPort(s, to);
+  const iface = p && s.world.ai.find((d) => d.id === p.end.dev)?.config.interfaces.find((i) => i.name === p.end.iface);
+  return iface ? iface.up : true;
+};
+
 /**
  * Settles power (persisting trips) and rebuilds the player-side topology from DC link states:
  * a link exists while its cable path is complete and is up while it is physically lit.
@@ -310,7 +317,8 @@ export interface DcView {
 
 export function dcView(s: GameState): DcView {
   const { report } = settlePower(s.dc, downToday(s));
-  const links = [...linkStates(s.dc, { powered: report.powered })].map(([key, st]) => ({ key, ...st }));
+  // The optical level the router itself reads: loss of light while the far end is down.
+  const links = [...linkStates(s.dc, { powered: report.powered, farLit: providerLit(s) })].map(([key, st]) => ({ key, ...st }));
   return {
     dc: structuredClone(s.dc),
     links,
