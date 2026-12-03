@@ -8,7 +8,7 @@ topics: tutorial-ix, route-servers
 
 ## 1. 申請埠 {#1-apply-for-a-port}
 
-在 [瀏覽器](app-browser.md) 開啟會員入口網站（`my.amix.net`），進入 **Ports**。選擇路由器、一個沒插光模組也沒接線的空埠，以及速率：10G 埠使用 SFP+ LR 光模組（optic）。安裝費當場支付，月費從埠開通當天起算。
+在 [瀏覽器](app-browser.md) 開啟會員入口網站（`my.amix.net`），進入 **埠**。選擇路由器、一個沒插光模組也沒接線的空埠，以及速率：10G 埠使用 SFP+ LR 光模組（optic）。安裝費當場支付，月費從埠開通當天起算。
 
 交換中心會寄來你在 peering LAN 上的位址、route server 的位址，以及為你的資料中心訂購的 cross-connect（交叉連接）。
 
@@ -80,7 +80,7 @@ protocol bgp amix_rs2_v6 {
 
 ## 4. 雙邊 peering {#4-bilateral-peering}
 
-有些會員不用 route server，也有會員偏好直接建會話。在入口網站的 **Members** 頁面，點選會員旁的 **申請 peering**。會員會在兩個工作日內由其 peering 協調人寄信回覆：
+有些會員不用 route server，也有會員偏好直接建會話。在入口網站的 **會員** 頁面，點選會員旁的 **申請 peering**。會員會在兩個工作日內由其 peering 協調人寄信回覆：
 
 - **開放型** 會員接受；
 - **選擇型** 會員接受流量超過門檻的網路，婉拒較小的網路並在回信中寫明門檻；規模變大後再申請；

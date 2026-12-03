@@ -257,7 +257,7 @@ export const uiApps: { readonly [K in keyof typeof en]: string } = {
   "ix.noRequests": "Peering 申し込みはありません。",
   "ix.requestsNote": "メンバーと peering するには、エクスチェンジのポートが必要です。それまで申し込みは保留のままです。",
   "ix.peering": "Peering",
-  "ix.request": "Peering を申し込む",
+  "ix.request": "申し込む",
   "ix.requestAgain": "もう一度申し込む",
   "ix.requestFrom": "{name} に peering を申し込む",
   "ix.requested": "{name} に peering を申し込みました。2 営業日以内にメールで返事が届きます。",
