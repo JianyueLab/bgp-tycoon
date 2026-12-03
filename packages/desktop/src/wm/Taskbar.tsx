@@ -147,6 +147,7 @@ export function Taskbar({
   menu,
   view,
   onAlert,
+  onTodo,
   forceOpen = null,
 }: {
   windows: Win[];
@@ -155,6 +156,8 @@ export function Taskbar({
   menu: MenuItem[];
   view: View | null;
   onAlert?: () => void;
+  /** Opens the Todo app (the tray's todo count). */
+  onTodo?: () => void;
   /** Keeps the Start menu (and a submenu) open while the desktop tour points into it. */
   forceOpen?: ForceOpen;
 }) {
@@ -260,6 +263,10 @@ export function Taskbar({
               <Icon name="guided" />
             </span>
           )}
+          <button type="button" className="tray-todo" title={t("tray.todo", { n: view.openTodos })} aria-label={t("tray.todo", { n: view.openTodos })} onClick={onTodo}>
+            <Icon name="todo" />
+            <span>{view.openTodos}</span>
+          </button>
           <button
             type="button"
             className={`tray-alert ${view.alert ? "on" : "off"}`}

@@ -1,6 +1,7 @@
 import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useEffect, useState } from "react";
-import type { BusinessView, Client, Customer, ServiceTicket } from "../rpc.ts";
+import type { BusinessView, Client, Customer, ServiceTicket, TodoLink } from "../rpc.ts";
+import { AddTodoButton } from "./Todo.tsx";
 import { useLoad } from "./useLoad.ts";
 import { SupplierTicketForm, SupplierTicketList } from "./SupplierTickets.tsx";
 import { useT, type Translator } from "../i18n.tsx";
@@ -70,11 +71,14 @@ export function Tickets({
   view,
   ticket = "",
   nav = "",
+  onAddTodo,
 }: {
   client: Pick<Client, "ticketsView" | "businessView" | "supplierTickets" | "supplierParties" | "raiseSupplierTicket">;
   view: { day: number } | null;
   ticket?: string | undefined;
   nav?: string | undefined;
+  /** Adds a todo linking back to a ticket (its "Add to todo" button). */
+  onAddTodo?: (text: string, link: TodoLink) => Promise<unknown>;
 }) {
   const tr = useT();
   const tickets = useLoad(() => client.ticketsView(), view);
@@ -176,6 +180,7 @@ export function Tickets({
         {t ? (
           <article className="ticket-detail" aria-label={tr("tickets.ticketLabel", { id: t.id })}>
             <h3>{tr("tickets.heading", { id: t.id, subject: t.subject })}</h3>
+            {onAddTodo && <AddTodoButton key={t.id} onAdd={() => onAddTodo(tr("tickets.heading", { id: t.id, subject: t.subject }), { kind: "ticket", id: t.id })} />}
             <p className="muted">
               {tr("tickets.meta", {
                 type: tr("tickets.type", { type: t.type }),

@@ -62,6 +62,7 @@ word in brackets on its first use in each manual page or mail, e.g. zh-CN `光�
 | Settings | 设置 | 設定 | 設定 |
 | guided mode | 引导模式 | 引導模式 | ガイドモード |
 | hint | 提示 | 提示 | ヒント |
+| todo (Todo app) | 待办 | 待辦 | ToDo |
 | save (noun) | 存档 | 存檔 | セーブ |
 | new game | 新游戏 | 新遊戲 | ニューゲーム |
 | Start menu / Start button | 开始菜单 / 开始按钮 | 開始選單 / 開始按鈕 | スタートメニュー / スタートボタン |

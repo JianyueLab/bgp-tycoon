@@ -476,3 +476,25 @@ svg text.small, svg .small { font-size: 10px; }
 .okr-grade.grade-A, .okr-grade.grade-B { color: var(--c-ok); }
 .okr-grade.grade-D { color: var(--c-alert); }
 .okr-results { white-space: normal !important; }
+
+/* Todo app. */
+.todo h3 { margin: 6px 0 4px; }
+.todo .todo-new { flex: 1; min-width: 0; }
+.todo-list { list-style: none; margin: 4px 0; padding: 0; }
+.todo-item { display: flex; align-items: center; gap: 6px; padding: 2px 2px; border-bottom: 1px dotted var(--c-shadow); }
+.todo-item:focus-visible { outline: 1px dotted var(--c-ink); outline-offset: -1px; }
+.todo-item.drop { border-top: 2px solid var(--c-title); }
+.todo-item.done .todo-text { color: var(--c-shadow); text-decoration: line-through; }
+.todo-item.system.alert .todo-text { color: var(--c-alert); }
+.todo-grip { flex: none; width: 1em; text-align: center; color: var(--c-shadow); cursor: grab; }
+.todo-item.system .todo-grip { cursor: default; }
+.todo-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.todo-edit { flex: 1; display: flex; gap: 4px; }
+.todo-edit input { flex: 1; min-width: 0; }
+.todo-day { flex: none; white-space: nowrap; }
+.desktop .todo-item button:not(.link) { background: var(--c-face); padding: 0 8px; cursor: pointer; }
+.desktop .tray-todo { display: flex; align-items: center; gap: 2px; min-height: 0; padding: 0; background: none; box-shadow: none; }
+.desktop .tray-todo:active:not(:disabled) { box-shadow: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.grid tr.alert.selected td { outline: 1px dotted var(--c-ink); outline-offset: -1px; }
+.mail-todo { margin: 4px 0; }
