@@ -84,6 +84,8 @@ export interface Step {
   below: SNode | null;
   /** The value of a leaf or list was left out (allowed by `delete`). */
   bare: boolean;
+  /** A flag or leaf inside a one-line box (`local-as 65001 private no-prepend-global-as`): the words after it are its siblings. */
+  sibling?: true;
 }
 
 export const stepText = (s: Pick<Step, "kind" | "kw" | "value" | "values">): string => {
@@ -145,6 +147,8 @@ export function walk(words: readonly string[], mode: WalkMode): { steps: Step[];
     const { kid, rank } = hit;
     const node = kid.node;
     const base = { kw: kid.name, rank, choice: kid.choice ?? null, inline: false, bare: false };
+    // In a one-line box, flags and leaves are followed by their siblings.
+    const flat = cur.flat === true;
     i++;
     const value = (v: Val): { text: string } | CliError | null => {
       if (i >= words.length) return null;
@@ -163,8 +167,8 @@ export function walk(words: readonly string[], mode: WalkMode): { steps: Step[];
         cur = node;
         break;
       case "flag":
-        steps.push({ ...base, key: kid.name, kind: "flag", value: "", values: [], below: null });
-        cur = { k: "flag" };
+        steps.push({ ...base, key: kid.name, kind: "flag", value: "", values: [], below: null, ...(flat && { sibling: true as const }) });
+        if (!flat) cur = { k: "flag" };
         break;
       case "named": {
         const v = value(node.v);
@@ -189,8 +193,8 @@ export function walk(words: readonly string[], mode: WalkMode): { steps: Step[];
           break;
         }
         if ("message" in v) return v;
-        steps.push({ ...base, key: kid.name, kind: "leaf", value: v.text, values: [], below: null });
-        cur = { k: "flag" };
+        steps.push({ ...base, key: kid.name, kind: "leaf", value: v.text, values: [], below: null, ...(flat && { sibling: true as const }) });
+        if (!flat) cur = { k: "flag" };
         break;
       }
       case "namedLeaf": {
@@ -251,8 +255,8 @@ function insert(parent: TNode, node: TNode): void {
 
 const nodeOf = (s: Step): TNode => ({ key: s.key, kind: s.kind, kw: s.kw, value: s.value, values: [...s.values], kids: [], rank: s.rank, choice: s.choice, inline: s.inline });
 
-/** A leaf written without its keyword (`teardown 80 …`): the words after it are its siblings, not its children. */
-const positional = (s: Step): boolean => s.kind === "leaf" && s.kw === "";
+/** A leaf written without its keyword (`teardown 80 …`), or a statement of a one-line box: the words after it are its siblings, not its children. */
+const positional = (s: Step): boolean => (s.kind === "leaf" && s.kw === "") || s.sibling === true;
 
 /** `set`: creates the path; a leaf takes the new value, a list gains values, a choice replaces its group. */
 export function setPath(root: TNode, steps: readonly Step[]): void {

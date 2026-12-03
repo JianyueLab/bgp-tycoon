@@ -18,6 +18,7 @@ import { emptyIx, memberId } from "./ix/index.ts";
 import { emptyCh6 } from "./city/types.ts";
 import { allUpstreams } from "./city/index.ts";
 import { ch5Problem, emptyCh5 } from "./ch5/index.ts";
+import { acqProblem } from "./acq/problem.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -61,6 +62,7 @@ export function decodeState(data: string): GameState {
   if (s.rpkiCarry === undefined) s.rpkiCarry = [];
   if (s.bgpLimits === undefined) s.bgpLimits = [];
   if (s.ch5 === undefined) s.ch5 = emptyCh5();
+  if (s.acq === undefined) s.acq = null;
   if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
   if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =
@@ -92,7 +94,8 @@ export function decodeState(data: string): GameState {
     ddosProblem(s.ddos, s) ??
     (Array.isArray(s.rpkiCarry) && s.rpkiCarry.every((h: unknown) => isObject(h) && typeof h.dev === "string" && typeof h.name === "string" && Array.isArray(h.roas)) ? null : "an RPKI cache record is malformed") ??
     (Array.isArray(s.bgpLimits) && s.bgpLimits.every((h: unknown) => isObject(h) && typeof h.dev === "string" && typeof h.name === "string" && typeof h.flaps === "number" && (h.down === null || isObject(h.down))) ? null : "a BGP route limit record is malformed") ??
-    ch5Problem(s.ch5);
+    ch5Problem(s.ch5) ??
+    acqProblem(s.acq);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.

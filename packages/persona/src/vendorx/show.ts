@@ -1,7 +1,8 @@
 /** vendor-x operational show commands over the computed network, in Junos style. */
-import { afOf, comparePrefix, formatIp, formatPrefix, parseCidr, parseIp, prefixContains, prefixCovers, prefixEq, prefixOf, roaState, type Route, type RunningConfig } from "@bgp-tycoon/net";
+import { afOf, comparePrefix, formatIp, formatPrefix, parseCidr, parseIp, prefixContains, prefixCovers, prefixEq, prefixOf, roaState, type IpAddr, type Route, type RunningConfig } from "@bgp-tycoon/net";
 import type { NetView } from "../linux/netview.ts";
 import { VX_ROA_TABLES, vxUnit } from "./compile.ts";
+import type { TNode } from "./tree.ts";
 
 const SINCE = "00:00:00";
 const STATE: Record<string, string> = { Established: "Establ", Idle: "Idle", Connect: "Connect", Active: "Active" };
@@ -64,6 +65,76 @@ export function bgpSummary(net: NetView, applied: RunningConfig | null): string[
     if (est) for (const r of v!.routes) out.push(`  ${table(r.af)}: ${r.preferred}/${r.imported + r.filtered}/${r.imported}/0`);
   }
   return out;
+}
+
+const LAST_ERROR: Record<string, string> = { badPeerAs: "Open Message Error", limit: "Cease" };
+
+/**
+ * `show bgp neighbor [ADDRESS]`: one block per configured neighbor, as Junos prints it. A session with `local-as`
+ * shows the AS it runs as on the `Local:` line, and `Local AS:` / `Local System AS:` (M7, AS migrations).
+ */
+export function bgpNeighbor(net: NetView, applied: RunningConfig | null, committed: TNode, only: IpAddr | null): string[] {
+  const bgp = applied?.bgp;
+  if (!bgp) return [];
+  const views = new Map(net.sessions().map((s) => [s.name, s]));
+  const groups = (committed.kids.find((k) => k.key === "protocols")?.kids.find((k) => k.key === "bgp")?.kids ?? []).filter((k) => k.kw === "group");
+  const out: string[] = [];
+  for (const s of bgp.sessions) {
+    if (only !== null && s.peer !== only) continue;
+    const v = views.get(s.name);
+    const gname = s.name.replace(/-\d+$/, "");
+    const gi = groups.findIndex((g) => g.value === gname);
+    const g = groups[gi];
+    const pi = Number(s.name.slice(gname.length + 1)) - 1;
+    const n = g?.kids.filter((k) => k.kw === "neighbor")[pi];
+    const policies = (kw: string): string[] => {
+      const own = n?.kids.find((k) => k.key === kw)?.values ?? [];
+      return own.length ? own : (g?.kids.find((k) => k.key === kw)?.values ?? []);
+    };
+    const est = v?.state === "Established";
+    const myAs = v?.localAs ?? s.localAs?.asn ?? bgp.localAs;
+    const local = v?.localAddr ?? s.source;
+    const ebgp = s.peerAs !== myAs;
+    // The side that connected uses 179; the other an ephemeral port.
+    const eph = 49152 + Number(BigInt(s.peer) % 16384n);
+    const peerText = `${formatIp(s.peer)}${est ? "+179" : ""}`;
+    const localText = local === null ? "unspecified" : `${formatIp(local)}${est ? `+${eph}` : ""}`;
+    const cols = (a: string, b: string) => `${a}${" ".repeat(Math.max(1, 31 - a.length))}${b}`;
+    out.push(cols(`Peer: ${peerText} AS ${s.peerAs}`, `Local: ${localText} AS ${myAs}`));
+    out.push(cols(`  Group: ${gname}`, "Routing-Instance: master"), "  Forwarding routing-instance: master");
+    out.push(`  Type: ${ebgp ? "External" : "Internal"}    State: ${v?.state ?? "Idle"}    Flags: <${est ? "Sync" : ""}>`);
+    out.push(est ? "  Last State: OpenConfirm   Last Event: RecvKeepAlive" : `  Last State: ${v?.state === "Active" ? "Idle" : "Active"}    Last Event: ConnectRetry`);
+    const code = v?.limit ? "limit" : v?.info.startsWith("Error: Bad peer AS") || v?.info === "Received: Bad peer AS" ? "badPeerAs" : "";
+    out.push(`  Last Error: ${LAST_ERROR[code] ?? "None"}`);
+    const exp = policies("export");
+    const imp = policies("import");
+    const pol = [...(exp.length ? [`Export: [ ${exp.join(" ")} ]`] : []), ...(imp.length ? [`Import: [ ${imp.join(" ")} ]`] : [])];
+    if (pol.length) out.push(`  ${pol.join(" ")}`);
+    const options = ["Preference", ...(s.source !== null ? ["LocalAddress"] : []), "PeerAS", ...(s.localAs ? ["LocalAS"] : []), "Refresh"];
+    out.push(`  Options: <${options.join(" ")}>`);
+    out.push(`  ${s.source !== null ? `Local Address: ${formatIp(s.source)} ` : ""}Holdtime: 90 Preference: 170${s.localAs ? ` Local AS: ${s.localAs.asn} Local System AS: ${bgp.localAs}` : ""}`);
+    out.push(`  Number of flaps: ${v?.flaps ?? 0}`);
+    if (est) {
+      out.push(`  Peer ID: ${formatIp(v!.neighborId ?? 0).padEnd(16)}Local ID: ${formatIp(applied!.routerId).padEnd(18)}Active Holdtime: 90`);
+      out.push(`  Keepalive Interval: 30         Group index: ${Math.max(0, gi)}    Peer index: ${Math.max(0, pi)}`);
+      const nlri = v!.routes.map((r) => (r.af === 4 ? "inet-unicast" : "inet6-unicast")).join(" ");
+      out.push(`  NLRI for this session: ${nlri}`, "  Peer supports Refresh capability (2)", `  Peer supports 4 byte AS extension (peer-as ${s.peerAs})`);
+      for (const r of v!.routes) {
+        out.push(
+          `  Table ${table(r.af)} Bit: ${r.af === 4 ? "10000" : "20000"}`,
+          "    RIB State: BGP restart is complete",
+          "    Send state: in sync",
+          `    Active prefixes:              ${r.preferred}`,
+          `    Received prefixes:            ${r.imported + r.filtered}`,
+          `    Accepted prefixes:            ${r.imported}`,
+          "    Suppressed due to damping:    0",
+          `    Advertised prefixes:          ${r.exported.length}`,
+        );
+      }
+    }
+    out.push("");
+  }
+  return out.slice(0, -1);
 }
 
 export interface RouteQuery {

@@ -5,7 +5,7 @@ import type { Application, Client, RegistryView, RovStatus } from "../../rpc.ts"
 import { errorText, useLoad } from "../useLoad.ts";
 import { Site } from "./Site.tsx";
 
-type RirClient = Pick<Client, "registryView" | "rirApply" | "rirReply" | "roaAdd" | "roaRemove" | "routeAdd" | "routeRemove" | "asSetSet">;
+type RirClient = Pick<Client, "registryView" | "rirApply" | "rirReply" | "roaAdd" | "roaRemove" | "routeAdd" | "routeRemove" | "asSetSet" | "rirAsns" | "asnReturn">;
 
 const SECTIONS = ["Resources", "ROAs", "IRR objects"] as const;
 type Section = (typeof SECTIONS)[number];
@@ -118,6 +118,7 @@ function ReplyForm({ app, reg, onSubmit }: { app: Application; reg: RegistryView
 export function RirPortal({ client, view }: { client: RirClient; view: { day: number } | null }) {
   const t = useT();
   const { data: reg, error, reload } = useLoad(() => client.registryView(), view);
+  const asns = useLoad(() => client.rirAsns(), view).data ?? [];
   const [section, setSection] = useState<Section>("Resources");
   // An action's outcome, for the day it happened; another section or another day shows none.
   const [status, setStatus] = useState<{ text: string; error: boolean; day: number | undefined } | null>(null);
@@ -169,6 +170,35 @@ export function RirPortal({ client, view }: { client: RirClient; view: { day: nu
                   <td>{a.day === 0 ? t("rir.opening") : t("finance.dayN", { day: a.day })}</td>
                   <td>{has(reg.routes, a.prefix) ? t("ix.yes") : missing}</td>
                   <td>{has(reg.roas, a.prefix) ? t("ix.yes") : missing}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h4>{t("rir.asnsTitle")}</h4>
+          <table className="grid" aria-label={t("rir.asnsTitle")}>
+            <thead>
+              <tr>
+                <th>ASN</th>
+                <th>{t("rir.asnHolder")}</th>
+                <th>{t("rir.since")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {asns.map((a) => (
+                <tr key={a.asn}>
+                  <td>AS{a.asn}</td>
+                  <td>{a.holder}</td>
+                  <td>{a.since === 0 ? t("rir.opening") : t("finance.dayN", { day: a.since })}</td>
+                  <td>
+                    {a.primary ? (
+                      <span className="muted">{t("rir.asnPrimary")}</span>
+                    ) : (
+                      <button type="button" onClick={() => void run(t("rir.asnReturnedStatus", { asn: a.asn }), () => client.asnReturn(a.asn))}>
+                        {t("rir.returnAsn")}
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

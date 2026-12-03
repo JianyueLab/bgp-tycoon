@@ -81,7 +81,7 @@ function bgpDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
   const v = ctx.net.sessions().find((x) => x.name === name) ?? { state: "Idle", info: "", neighborId: null, routes: [] };
   const limit = "limit" in v ? v.limit : undefined;
   const disabled = limit?.action === "disable";
-  const out = [`  BGP state:          ${disabled ? "Down" : v.state}`, `    Neighbor address: ${formatIp(s.peer)}`, `    Neighbor AS:      ${s.peerAs}`, `    Local AS:         ${bgp.localAs}`];
+  const out = [`  BGP state:          ${disabled ? "Down" : v.state}`, `    Neighbor address: ${formatIp(s.peer)}`, `    Neighbor AS:      ${s.peerAs}`, `    Local AS:         ${s.localAs?.asn ?? bgp.localAs}`];
   if (v.neighborId !== null) out.push(`    Neighbor ID:      ${formatIp(v.neighborId)}`);
   // Restarted by its limit: Idle until the startup delay runs out (shown half gone).
   if (limit?.action === "restart") {

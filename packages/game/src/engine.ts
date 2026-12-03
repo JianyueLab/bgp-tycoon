@@ -32,6 +32,7 @@ import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } fr
 import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitSpeed } from "./city/index.ts";
 import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
 import { ch5Morning, ch5Trace, emptyCh5, reviewView, submitReview, type ReviewInput, type ReviewResult, type ReviewView } from "./ch5/index.ts";
+import { acqFlows, acqShellDevices, acqSynthetic, dataRoomView, returnAsn, rirAsns, type AsnView, type DataRoomView } from "./acq/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -182,6 +183,12 @@ export interface GameEngine extends RegistryFinanceApi {
   reviewView(): ReviewView;
   /** Sends the post-incident review: graded at once, with the CTO's and the finance lead's answers by mail. */
   submitReview(input: ReviewInput): ReviewResult;
+  /** M7 Task 1: the acquisition target's data room (financials, customers, contracts, diagram); null before chapter 7. */
+  dataRoomView(): DataRoomView | null;
+  /** M7 Task 1 (RIR portal): the ASNs the player holds. */
+  rirAsns(): AsnView[];
+  /** M7 Task 1 (RIR portal): returns an acquired ASN; throws while it is in use. */
+  asnReturn(asn: number): AsnView[];
 }
 
 /** What the Finance app shows. */
@@ -243,6 +250,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     rpkiCarry: [],
     bgpLimits: [],
     ch5: emptyCh5(),
+    acq: null,
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -264,7 +272,8 @@ function viewOf(s: GameState): GameView {
     guided: s.guided.on,
     openTodos: openTodos(s),
     unreadMail: s.mail.filter((m) => !m.read).length,
-    devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
+    // M7: the acquisition target's routers can be logged into (read-only) before the transfer.
+    devices: [...s.world.devices, ...acqShellDevices(s)].map((d) => ({ id: d.id, hostname: d.hostname })),
     mail: s.mail.map((m) => {
       const { hint: _, ...rest } = m;
       const hint = s.guided.on ? hintView(s, m) : undefined;
@@ -287,7 +296,7 @@ export function createGame(): GameEngine {
     return state;
   };
   const deviceOf = (devId: string): PlayerDevice => {
-    const d = current().world.devices.find((x) => x.id === devId);
+    const d = current().world.devices.find((x) => x.id === devId) ?? acqShellDevices(current()).find((x) => x.id === devId);
     if (!d) throw new TextError(tx("error.noDevice", { dev: devId }));
     return d;
   };
@@ -385,7 +394,7 @@ export function createGame(): GameEngine {
     net = null;
     checkScenario(s, network());
     businessCheck(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...ixFlows(s, network(), customerFlows(s)), ...cityFlows(s, network())] });
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...ixFlows(s, network(), customerFlows(s)), ...cityFlows(s, network()), ...acqFlows(s)] });
     financeMorning(s);
     // M5 Task 2: faults strike during the working day, after the morning sample; the check below opens their tickets.
     if (faultsStrike(s)) {
@@ -410,7 +419,7 @@ export function createGame(): GameEngine {
     shell(devId, sessionId, line) {
       const s = current();
       const device = deviceOf(devId);
-      const view = netView(network(), devId, { synthetic: faultSynthetic(s, { ...synthetic(s.names), ...citySynthetic(s) }), marginal: marginalPorts(s, devId) });
+      const view = netView(network(), devId, { synthetic: faultSynthetic(s, { ...synthetic(s.names), ...citySynthetic(s), ...acqSynthetic(s) }), marginal: marginalPorts(s, devId) });
       let res: ShellResult;
       let promptText: () => string;
       // The device's personality (M4 plan decision 4) decides who reads the line.
@@ -605,5 +614,11 @@ export function createGame(): GameEngine {
     },
     reviewView: () => reviewView(current()),
     submitReview: (input) => submitReview(current(), input),
+    dataRoomView: () => dataRoomView(current()),
+    rirAsns: () => rirAsns(current()),
+    asnReturn(asn) {
+      returnAsn(current(), network(), asn);
+      return rirAsns(current());
+    },
   };
 }

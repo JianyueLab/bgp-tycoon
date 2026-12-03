@@ -108,6 +108,19 @@ export interface BgpSession {
   rsClient?: true;
   /** Per family; `nextHopSelf` rewrites the next hop of every route exported over iBGP, reflected ones included. */
   families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean; limits?: RouteLimits; keepFiltered?: true }[];
+  /**
+   * M7: the AS this session runs as when it is not the router's own (`bgp.localAs`).
+   *
+   * vendor-x `local-as` (Junos semantics): the router sends `asn` in its OPEN; with `alias` it falls back to its own AS
+   * when the neighbour expects that one. Updates sent to the neighbour get `asn`, then the router's AS (only `asn` for
+   * routes the router originates, or with `noPrependGlobal`; with `alias`, only the AS the session came up with).
+   * Routes received get `asn` prepended unless `private` or `alias`. Loops are detected on the router's AS and on
+   * every local AS configured on the device.
+   *
+   * BIRD `local as` per protocol (`separate`): the protocol is a BGP speaker of `asn` alone: only `asn` is prepended
+   * on export, nothing on import, and loops are detected on `asn` only.
+   */
+  localAs?: { asn: number; private: boolean; alias: boolean; noPrependGlobal: boolean; separate?: true };
 }
 
 /** BIRD channel route limit actions. */

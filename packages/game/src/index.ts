@@ -31,3 +31,5 @@ export { IPAM_PURPOSES, IPAM_STATUSES } from "./ipam/index.ts";
 export type { IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView } from "./ipam/index.ts";
 export { REVIEW_POINTS, TIMELINE_ROWS } from "./ch5/index.ts";
 export type { Ch5Step, Ch5Time, ReviewGrade, ReviewInput, ReviewOption, ReviewResult, ReviewView } from "./ch5/index.ts";
+export { acqTarget, dataRoomSite, transferOwnership, unlockAcquisition, FINDING_KINDS } from "./acq/index.ts";
+export type { AsnView, DataRoomView, FindingKind, Target, TargetCustomer, TargetFlaw, TargetSupplier } from "./acq/index.ts";

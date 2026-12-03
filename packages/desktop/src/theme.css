@@ -361,6 +361,8 @@ svg text.small, svg .small { font-size: 10px; }
 .site-supplier-c .site-header { background: #7f6000; }
 .site-carrier .site-header { background: #741b47; }
 .site-ix .site-header { background: #b45f06; }
+.site-dataroom .site-header { background: #274e13; }
+.dataroom-diagram { margin: 4px 0; padding: 6px 8px; background: var(--c-light); box-shadow: var(--bevel-sunken); font-family: var(--font-pixel); white-space: pre; overflow-x: auto; }
 .site-home, .site-error { padding: 10px 16px; }
 .bookmarks { list-style: none; padding: 0; display: grid; gap: 6px; }
 .site-status { margin: 4px 0; padding: 2px 6px; background: var(--c-light); box-shadow: var(--bevel-sunken); }

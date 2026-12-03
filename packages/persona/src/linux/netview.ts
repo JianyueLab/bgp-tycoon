@@ -53,6 +53,9 @@ export interface SessionView {
   limit?: { dir: LimitDir; action: "restart" | "disable"; trips: number; fresh: number };
   /** Times route limits took the session down (vendor-x `Flaps`); absent when none. */
   flaps?: number;
+  /** M7: the AS this side runs the session as, and the local address of the connection (absent on stub views). */
+  localAs?: number;
+  localAddr?: IpAddr | null;
 }
 
 export interface OspfNeighborView {

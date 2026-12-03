@@ -265,13 +265,30 @@ const ospf = (): SNode =>
     ...unsupported("export import reference-bandwidth traceoptions overload"),
   ]);
 
+/**
+ * `local-as <autonomous-system> [private | alias] [no-prepend-global-as]`, one line as Junos prints it: the AS the
+ * session runs as instead of `routing-options autonomous-system` (AS migrations; semantics in the network core).
+ */
+const LOCAL_AS: SNode = {
+  k: "box",
+  kids: [
+    kid("private", FLAG, "Hide this local AS in paths learned from this peering", "local-as-mode"),
+    kid("alias", FLAG, "Treat this AS as an alias to the system AS", "local-as-mode"),
+    kid("no-prepend-global-as", FLAG, "Do not prepend global autonomous-system number in advertised paths"),
+    ...unsupported("loops"),
+  ],
+  pos: { key: "autonomous-system", v: ASN, help: "Autonomous system number" },
+  flat: true,
+};
+
 const BGP_COMMON: Kid[] = [
   kid("description", leaf(TEXT), "Text description"),
   kid("peer-as", leaf(ASN), "Autonomous system number of the peer"),
   kid("local-address", leaf(IP), "Address of the local end of the session"),
+  kid("local-as", LOCAL_AS, "Local autonomous system number"),
   kid("import", list(NAME("<policy-name>")), "Import policy chain"),
   kid("export", list(NAME("<policy-name>")), "Export policy chain"),
-  ...unsupported("authentication-key bfd-liveness-detection hold-time local-as remove-private as-override multipath damping advertise-inactive passive allow local-preference metric-out out-delay keep log-updown"),
+  ...unsupported("authentication-key bfd-liveness-detection hold-time remove-private as-override multipath damping advertise-inactive passive allow local-preference metric-out out-delay keep log-updown"),
 ];
 
 /** `teardown idle-timeout`: minutes the session stays down, or `forever`. */

@@ -13,6 +13,7 @@ import type {
   IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
   CalendarEvent, CalendarView, Reminder,
   ReviewInput, ReviewOption, ReviewResult, ReviewView,
+  AsnView, DataRoomView,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -28,6 +29,7 @@ export type {
   IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
   CalendarEvent, CalendarView, Reminder,
   ReviewInput, ReviewOption, ReviewResult, ReviewView,
+  AsnView, DataRoomView,
 };
 
 export interface DeviceView {
@@ -222,6 +224,12 @@ export interface GameApi {
   reviewView(): ReviewView;
   /** Sends the post-incident review; graded at once, answered by mail. Throws when not due or incomplete. */
   submitReview(input: ReviewInput): ReviewResult;
+  /** M7: the acquisition target's data room; null before chapter 7. */
+  dataRoomView(): DataRoomView | null;
+  /** M7 (RIR portal): the ASNs the player holds. */
+  rirAsns(): AsnView[];
+  /** M7 (RIR portal): returns an acquired ASN; throws while it is in use. */
+  asnReturn(asn: number): AsnView[];
 }
 
 export type Method = keyof GameApi;
@@ -238,6 +246,7 @@ export const MUTATING: readonly Method[] = [
   "addReminder", "deleteReminder",
   "carrierOrder",
   "submitReview",
+  "asnReturn",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -275,6 +284,7 @@ const METHODS: readonly Method[] = [
   "calendarView", "addReminder", "deleteReminder",
   "carrierView", "carrierOrder",
   "reviewView", "submitReview",
+  "dataRoomView", "rirAsns", "asnReturn",
 ];
 
 export function createClient(port: Port): Client {

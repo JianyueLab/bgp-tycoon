@@ -19,6 +19,7 @@ import type { AgendaState } from "./agenda/index.ts";
 import type { Ch6State, CityState } from "./city/types.ts";
 import type { DdosState } from "./ddos/types.ts";
 import type { Ch5State } from "./ch5/types.ts";
+import type { AcqState } from "./acq/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -42,7 +43,8 @@ export interface PlayerDevice {
 /** A device the game configures and the player never sees: an upstream, its remote Internet, an IX route server, member or fabric. */
 export interface AiDevice {
   id: string;
-  role: "upstream" | "remote" | "routeserver" | "customer" | "member" | "fabric";
+  /** `acquired`: M7, a device of the acquisition target (its routers until the transfer, its customers and upstream). */
+  role: "upstream" | "remote" | "routeserver" | "customer" | "member" | "fabric" | "acquired";
   config: RunningConfig;
 }
 
@@ -174,6 +176,8 @@ export interface GameState {
   rpkiCarry: RpkiHeld[];
   /** M6: what route limits did to the player's BGP sessions: flap counts, and the sessions they keep down. */
   bgpLimits: BgpLimitHeld[];
+  /** M7 Task 1: the acquisition target (routers, customers, upstream, data room, flaws); null until chapter 7 unlocks it. */
+  acq: AcqState | null;
 }
 
 export interface BgpLimitHeld {

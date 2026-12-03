@@ -232,3 +232,21 @@ describe("vendor-x route origin validation", () => {
     expect(dbLines).toContain("  IPv4 records: 2");
   });
 });
+
+describe("vendor-x read-only login class (M7 due diligence)", () => {
+  test("show, ping and traceroute work; configure, clear and file edit are refused", () => {
+    const world = vxLabNetwork();
+    const dev: VxDevice = { ...world.dev, user: "dd-audit", readOnly: true };
+    const session = newVxSession();
+    const run = (line: string) => runVx(dev, session, line, world.view(), 1);
+    expect(vxPrompt(dev, session)).toBe("dd-audit@r1> ");
+    expect(run("configure").output).toBe("error: permission denied");
+    expect(session.mode).toBe("operational");
+    expect(run("clear bgp neighbor").output).toBe("error: permission denied");
+    expect(run("clear bgp neighbor").effects).toEqual([]);
+    expect(run("file edit x.conf").output).toBe("error: permission denied");
+    expect(run("show configuration protocols bgp group upstream-b").output).toBe("type external;\npeer-as 64700;\nneighbor 198.51.100.2;");
+    expect(run("show bgp summary").output).toContain("Groups: 2 Peers: 3 Down peers: 1");
+    expect(run("ping 198.51.100.0 count 1").output).toContain("1 packets received");
+  });
+});
