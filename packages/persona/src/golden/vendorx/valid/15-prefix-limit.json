@@ -21,7 +21,7 @@
             "export": "none",
             "keepFiltered": true,
             "limits": [
-              "receive limit 1000 action disable"
+              "receive limit 1000 action restart"
             ]
           }
         ]
@@ -38,7 +38,7 @@
             "export": "none",
             "keepFiltered": true,
             "limits": [
-              "receive limit 10 action warn"
+              "receive limit 10 action disable"
             ]
           }
         ]

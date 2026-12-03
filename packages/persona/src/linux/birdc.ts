@@ -1,6 +1,6 @@
 import { shortHelp } from "@bgp-tycoon/manual";
 import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, prefixCovers, prefixEq, prefixOf, prefixKey, runPolicy, type BgpAttrs, type Policy, type Prefix, type Roa, type Route, type RpkiSessionState } from "@bgp-tycoon/net";
-import { appliedBird, appliedBirdWhere, BIRD_READY as READY, BIRD_VERSION, birdConfigure } from "./apply.ts";
+import { appliedBird, appliedBirdWhere, BIRD_READY as READY, BIRD_VERSION, birdConfigure, limitDisabled } from "./apply.ts";
 import type { BirdConfig, ProtocolInfo } from "./bird/compile.ts";
 import { appendLog, BIRD_LOG } from "./fs.ts";
 import { fail, hostnameOf, ok, type CommandCtx, type CommandOut } from "./host.ts";
@@ -374,7 +374,7 @@ export function birdc(args: string[], ctx: CommandCtx): CommandOut {
     if (args[1] !== undefined && opt === null) {
       return args[1].startsWith('"') || args[1].includes("/") ? replyError([READY, "configure <file>: not supported by the game"]) : syntaxError(args[1]);
     }
-    const res = birdConfigure(ctx.host, ctx.effects, opt === "check");
+    const res = birdConfigure(ctx.host, ctx.effects, opt === "check", limitDisabled(ctx.net));
     return { out: res.out, err: [], code: res.ok ? 0 : 1 };
   }
   if (top === "enable") return enable(ctx, args[1]);

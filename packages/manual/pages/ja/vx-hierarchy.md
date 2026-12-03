@@ -118,8 +118,10 @@ set protocols bgp group core neighbor 185.232.112.2
 |`cluster A.B.C.D`|internal グループのみ。このルーターがグループのネイバーに経路をリフレクトする（ルートリフレクター）|
 |`family inet unicast`、`family inet6 unicast`|グループをこれらのファミリーに限定する|
 |`family inet unicast prefix-limit maximum N`|各ネイバーがそのファミリーで送ってくるプレフィックスを、隠れた経路も含めて数える。N を超えてもそれだけでは何も変わらない|
-|`family inet unicast prefix-limit teardown`|N を超えるとセッションを閉じる。`show bgp summary` では `Idle` になり、flap（フラップ）が 1 回数えられる。セッションの設定を変えるコミットがあるまで閉じたまま|
-|`family inet unicast prefix-limit teardown idle-timeout M`|同じだが、M 分後（1–2400、既定値は `forever`）にセッションが戻る。ネイバーがまだ送りすぎていれば、また閉じて flap がもう 1 回数えられる。ゲームの 1 日は 1440 分として数える|
+|`family inet unicast prefix-limit teardown`|N を超えるとセッションを閉じる。`show bgp summary` では `Idle` になり、flap（フラップ）が 1 回数えられる。少し後に再確立される。ゲームではそれは翌朝で、ネイバーがまだ送りすぎていれば、また閉じて flap がもう 1 回数えられる。セッションの設定を変えるコミットがあればすぐに戻る|
+|`family inet unicast prefix-limit teardown idle-timeout M`|同じだが、M 分後（1–2400）にセッションが戻る。ゲームの 1 日は 1440 分として数える|
+|`family inet unicast prefix-limit teardown idle-timeout forever`|コミットがあっても、`clear bgp neighbor ADDRESS` までセッションは閉じたまま|
+|`family inet unicast prefix-limit teardown P`|P（1–100）は、Junos が警告を記録し始める N に対する割合。`teardown 80 idle-timeout 30;` のように残りと 1 行で表示される。それ以外は何も変えない|
 |`description TEXT`|メモ|
 
 `set … import P` は P をチェーンの末尾に追加するもので、既存のものを置き換えません。チェーンからポリシーを外すには `delete … import OLD` を使い、`show` で確認してください。

@@ -80,7 +80,7 @@ protocol bgp bit {
 |`warn`|什麼都不變，BIRD 只記一筆日誌。|
 |`block`|超過 N 的路由被丟棄：`import limit` 把它們算成已過濾，`receive limit` 直接忘掉它們，`export limit` 不送出它們。|
 |`restart`|會話被關閉，等過 BIRD 的錯誤等待時間後重新啟動；如果情況沒變，又會再次觸發上限：會話反覆振盪。|
-|`disable`|預設值。會話被關閉並維持關閉，直到執行 `birdc enable NAME`，或用改過的檔案執行 `birdc configure`。|
+|`disable`|預設值。會話被關閉並維持關閉，直到執行 `birdc enable NAME`，或下一次成功執行 `birdc configure`：與 BIRD 一樣，即使檔案沒有改過，configure 也會重新啟動這樣的 protocol，並記下 `Enabling protocol NAME`。|
 
 BIRD 會把每次觸發寫進 `/var/log/bird.log`，例如 `Protocol bit hits route import limit (1000), action: block`；被 receive 或 import 上限關閉的會話還會多一筆 `bit: Route limit exceeded, shutting down`。`birdc show protocols` 會把這樣的會話顯示為 `down`（disable）或 `start` 加 `Idle`（restart），並附上 `Automatic shutdown: Route limit exceeded`；鄰居那一側看到的是 `Received: Maximum number of prefixes reached`。`birdc show protocols all bit` 會在 channel 底下列出各項上限，觸發後標記 `[HIT]`：
 

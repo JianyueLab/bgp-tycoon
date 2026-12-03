@@ -35,7 +35,7 @@ set protocols bgp group bit neighbor 212.103.28.48
 
 `routing-options validation` を設定すると、BGP で受信したすべての経路がインポート時に検証され、`valid`、`invalid`、`unknown`（カバーする ROA がない）のいずれかになります。インポートポリシーに `from validation-state invalid` と `then reject` の term を置くと、invalid な経路が捨てられます。チェーンの先頭、すべてを受け入れるポリシーより前に置いてください。`valid` と `unknown` も同じように使えます。たとえば unknown な経路の local-pref を下げられます。
 
-`from validation-state` は BGP 経路にだけ一致します。`routing-options validation` がなければ、すべての経路は `unverified` で、`from validation-state` は何にも一致しません。
+`from validation-state` は BGP 経路にだけ一致します。`routing-options validation` がなければ、すべての経路は `unverified` で、`from validation-state` は何にも一致しません。AS パスが空の経路（iBGP で学んだ自社の経路）は、RFC 6811 のとおり自社の AS を発信元として検証されます。
 
 ## show コマンド {#show-commands}
 
@@ -45,7 +45,7 @@ Session                                  State   Flaps     Uptime #IPv4/IPv6 rec
 212.103.174.10                           Up          0   00:00:00 24/18
 ```
 
-`Up` はデータベースがこのキャッシュから埋められていることを示します。`Connect` は、キャッシュが応答しない、接続を拒否する、または到達できないことを示し、ルーターは試行を続けます。`show validation database` はレコードを一覧します。プレフィックスと最大長、発信元 AS、レコードの出どころのセッションです。
+`Up` はデータベースがこのキャッシュから埋められていることを示します。`Connect` は、キャッシュが応答しない、接続を拒否する、または到達できないことを示し、ルーターは試行を続けます。レコード数には、切れたセッションが `record-lifetime` の間保持しているレコードも含まれます。`show validation database` はレコードを一覧します。プレフィックスと最大長、発信元 AS、レコードの出どころのセッションです。レコードを渡したセッションごとに 1 行で、切れたセッションの保持中のレコードも含まれます。
 
 `show route` は各 BGP 経路の AS path 行の末尾にその状態を表示し、インポートポリシーが拒否した経路を hidden（隠れた経路）として数えます。`show route hidden` で一覧できます。
 

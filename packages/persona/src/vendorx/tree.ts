@@ -94,7 +94,7 @@ export const stepText = (s: Pick<Step, "kind" | "kw" | "value" | "values">): str
     case "named":
       return s.kw === "" ? s.value : `${s.kw} ${s.value}`;
     case "leaf":
-      return s.values.length ? `${s.kw} ${s.value} ${s.values[0]}` : s.value === "" ? s.kw : `${s.kw} ${s.value}`;
+      return s.values.length ? `${s.kw} ${s.value} ${s.values[0]}` : s.value === "" ? s.kw : s.kw === "" ? s.value : `${s.kw} ${s.value}`;
     case "list":
       return s.values.length === 0 ? s.kw : s.values.length === 1 ? `${s.kw} ${s.values[0]}` : `${s.kw} [ ${s.values.join(" ")} ]`;
   }
@@ -124,6 +124,14 @@ export function walk(words: readonly string[], mode: WalkMode): { steps: Step[];
     if (cur.k !== "box") return { path: path(), word: w, message: "syntax error, expecting <statement>" };
     const hit = findKid(cur.kids, w);
     if (!hit) {
+      if (cur.pos) {
+        const v = cur.pos.v.take(words, i);
+        if (!v) return { path: path(), word: w, message: `syntax error, expecting <statement> or ${cur.pos.v.label}` };
+        // Ranked before the keyword statements: Junos prints it right after the container's keyword.
+        steps.push({ key: cur.pos.key, kind: "leaf", kw: "", value: v.text, values: [], rank: -1, choice: null, inline: false, below: null, bare: false });
+        i += v.n;
+        continue;
+      }
       if (cur.any) {
         const v = cur.any.v.take(words, i);
         if (!v) return { path: path(), word: w, message: `syntax error, expecting <statement> or ${cur.any.v.label}` };
@@ -151,7 +159,7 @@ export function walk(words: readonly string[], mode: WalkMode): { steps: Step[];
       case "unsupported":
         return { path: path(), word: kid.name, message: "not supported by the game" };
       case "box":
-        steps.push({ ...base, key: kid.name, kind: "box", value: "", values: [], below: node });
+        steps.push({ ...base, inline: node.flat ?? false, key: kid.name, kind: "box", value: "", values: [], below: node });
         cur = node;
         break;
       case "flag":
@@ -243,6 +251,9 @@ function insert(parent: TNode, node: TNode): void {
 
 const nodeOf = (s: Step): TNode => ({ key: s.key, kind: s.kind, kw: s.kw, value: s.value, values: [...s.values], kids: [], rank: s.rank, choice: s.choice, inline: s.inline });
 
+/** A leaf written without its keyword (`teardown 80 …`): the words after it are its siblings, not its children. */
+const positional = (s: Step): boolean => s.kind === "leaf" && s.kw === "";
+
 /** `set`: creates the path; a leaf takes the new value, a list gains values, a choice replaces its group. */
 export function setPath(root: TNode, steps: readonly Step[]): void {
   let cur = root;
@@ -258,7 +269,7 @@ export function setPath(root: TNode, steps: readonly Step[]): void {
     } else if (s.kind === "list") {
       for (const v of s.values) if (!n.values.includes(v)) n.values.push(v);
     }
-    cur = n;
+    if (!positional(s)) cur = n;
   }
 }
 
@@ -283,7 +294,7 @@ export function deletePath(root: TNode, steps: readonly Step[]): boolean {
       parent.kids = parent.kids.filter((k) => k !== n);
       return true;
     }
-    parent = n;
+    if (!positional(s)) parent = n;
   }
   return false;
 }
@@ -291,9 +302,10 @@ export function deletePath(root: TNode, steps: readonly Step[]): boolean {
 /** The statement at `steps`, or undefined. A bare named keyword gives a container of every statement with it. */
 export function nodeAt(root: TNode, steps: readonly Step[]): TNode | undefined {
   let cur: TNode | undefined = root;
-  for (const s of steps) {
+  for (const [i, s] of steps.entries()) {
     if (!cur) return undefined;
     if (s.bare && s.kind === "named") return { ...emptyTree(), kids: cur.kids.filter((k) => k.kw === s.kw) };
+    if (positional(s) && i < steps.length - 1) continue;
     cur = child(cur, s.key);
   }
   return cur;
@@ -308,7 +320,7 @@ function renderNode(n: TNode, depth: number): string[] {
   const pad = " ".repeat(depth * 4);
   const text = stepText(n);
   if (n.kids.length === 0) return [`${pad}${text};`];
-  if (n.inline && n.kids.length === 1 && n.kids[0]!.kids.length === 0) return [`${pad}${text} ${stepText(n.kids[0]!)};`];
+  if (n.inline && (n.kind === "box" ? n.kids.every((k) => k.kids.length === 0) : n.kids.length === 1 && n.kids[0]!.kids.length === 0)) return [`${pad}${[text, ...n.kids.map(stepText)].join(" ")};`];
   return [`${pad}${text} {`, ...renderKids(n, depth + 1), `${pad}}`];
 }
 

@@ -39,6 +39,7 @@ noc@cr1#
 |`show version`|ホスト名、モデル、ソフトウェア|
 |`ping ADDRESS [count N] [source ADDRESS]`|`count` の指定がなければ 5 回 ping|
 |`traceroute ADDRESS [source ADDRESS]`|アドレスまでの経路|
+|`clear bgp neighbor [ADDRESS]`|そのネイバー、またはすべての BGP セッションをリセットする。何も表示しない。`prefix-limit teardown` で `Idle` のままのセッションも再接続する|
 |`file list`、`file show FILE`|`/var/tmp` 内のファイル|
 |`file edit FILE`|`/var/tmp` 内のファイルをターミナルのタブ内のエディタで開く（存在しなければ新規ファイル）|
 |`help`|コマンドの短い一覧|

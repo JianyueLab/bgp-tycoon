@@ -116,7 +116,7 @@ export type LimitDir = "receive" | "import" | "export";
 export interface RouteLimit {
   max: number;
   action: LimitAction;
-  /** `restart`: seconds the session stays down before it reconnects (vendor-x `teardown idle-timeout`); none: BIRD's error wait. */
+  /** `restart`: seconds the session stays down before it reconnects (vendor-x `teardown idle-timeout`); none: BIRD's error wait, or vendor-x's short retry after a bare `teardown`. */
   idle?: number;
 }
 /**
@@ -124,7 +124,7 @@ export interface RouteLimit {
  * rejected ones too), `import` the routes the import policy accepted, `export` the routes sent. Going over `max`:
  * `warn` changes nothing, `block` drops the excess routes (import: as if rejected), `restart` takes the session down
  * until it reconnects, `disable` until the protocol is enabled again (see `BgpLimitMemory`). A vendor-x `teardown` is
- * `disable`, or `restart` with an `idle-timeout`.
+ * `restart` (with `idle-timeout N`, `idle`), or `disable` with `idle-timeout forever`.
  */
 export interface RouteLimits {
   receive?: RouteLimit;
@@ -151,13 +151,14 @@ export type Match =
   | { kind: "source"; source: "bgp" | "static" | "direct" | "ospf" }
   /**
    * M6: the route's RFC 6811 state is one of `states`, checked against the device's ROA tables in `tables` of the
-   * route's family (none of that family: unknown). `origin` is the origin AS, `null` for the last AS of the path (0 when
-   * empty). `needsPath`: as BIRD's `roa_check(table)`, a route without an AS path (not from BGP) is a filter error and
-   * the policy rejects it. `badTable`: the table is not a ROA table (BIRD `roa_check(master4)`), so every check is a
-   * filter runtime error and the policy rejects every route that reaches it. `line`: where the check is written, for
-   * the personality's runtime error messages.
+   * route's family (none of that family: unknown). `origin` is the origin AS, `null` for the last AS of the path; an
+   * empty path (the router's own routes) has `emptyOrigin`: the router's own AS as RFC 6811 says (vendor-x), or 0 when
+   * absent (BIRD's `bgp_path.last`). `needsPath`: as BIRD's `roa_check(table)`, a route without an AS path (not from
+   * BGP) is a filter error and the policy rejects it. `badTable`: the table is not a ROA table (BIRD
+   * `roa_check(master4)`), so every check is a filter runtime error and the policy rejects every route that reaches
+   * it. `line`: where the check is written, for the personality's runtime error messages.
    */
-  | { kind: "roa"; tables: string[]; origin: number | null; states: RoaState[]; negate: boolean; needsPath?: true; badTable?: true; line?: number };
+  | { kind: "roa"; tables: string[]; origin: number | null; emptyOrigin?: number; states: RoaState[]; negate: boolean; needsPath?: true; badTable?: true; line?: number };
 
 export type Action =
   | { kind: "localPref"; value: number }

@@ -154,8 +154,8 @@ function showTree(t: TNode | undefined, pipes: string[][], prefix: string[]): st
 }
 
 const OP_SHOW = ["bgp", "configuration", "interfaces", "ospf", "ospf3", "route", "system", "validation", "version"] as const;
-const OP_COMMANDS = ["configure", "exit", "file", "help", "ping", "quit", "show", "traceroute"] as const;
-const OP_UNSUPPORTED = new Set("request clear restart monitor start set test op ssh telnet mtrace".split(" "));
+const OP_COMMANDS = ["clear", "configure", "exit", "file", "help", "ping", "quit", "show", "traceroute"] as const;
+const OP_UNSUPPORTED = new Set("request restart monitor start set test op ssh telnet mtrace".split(" "));
 const CONF_COMMANDS = ["commit", "delete", "edit", "exit", "help", "load", "quit", "rollback", "run", "save", "set", "show", "top", "up"] as const;
 const CONF_UNSUPPORTED = new Set("activate deactivate annotate copy rename insert replace protect unprotect wildcard status".split(" "));
 
@@ -171,6 +171,7 @@ const HELP_OP = [
   "show version",
   "ping ADDRESS [count N] [source ADDRESS]",
   "traceroute ADDRESS [source ADDRESS]",
+  "clear bgp neighbor [ADDRESS]  Reset BGP sessions (all, or one)",
   "file list|show|edit  Files in /var/tmp; file edit FILE opens it in the editor",
   "exit                 Log out",
 ];
@@ -203,7 +204,7 @@ function showOp(words: string[], pipes: string[][], ctx: Ctx): string[] {
     case "validation": {
       const what = arg(2, ["session", "database", "statistics", "replication"]);
       if (what === "session") return validationSession(net, dev.applied);
-      if (what === "database") return validationDatabase(net, dev.applied);
+      if (what === "database") return validationDatabase(net);
       if (what !== null) return [`'show validation ${what}' is not supported by the game; use show validation session or show validation database`];
       return marker(ctx, words, 2, "syntax error, expecting <command>.");
     }
@@ -231,6 +232,23 @@ function showOp(words: string[], pipes: string[][], ctx: Ctx): string[] {
     default:
       return marker(ctx, words, 1, "syntax error, expecting <command>.");
   }
+}
+
+/**
+ * `clear bgp neighbor [ADDRESS]`: resets the sessions (all, or the neighbor's); one a prefix-limit teardown keeps
+ * Idle reconnects. Junos prints nothing back.
+ */
+function clearOp(words: string[], ctx: Ctx): string[] {
+  if (keyword(words[1], ["bgp"]) !== "bgp") return words[1] === undefined ? marker(ctx, words, 1, "syntax error, expecting <command>.") : [`'clear ${words[1]}' is not supported by the game; use clear bgp neighbor`];
+  if (keyword(words[2], ["neighbor"]) !== "neighbor") return words[2] === undefined ? marker(ctx, words, 2, "syntax error, expecting <command>.") : [`'clear bgp ${words[2]}' is not supported by the game; use clear bgp neighbor`];
+  const peer = words[3] === undefined ? null : parseIp(words[3]);
+  if (words[3] !== undefined && peer === null) {
+    if (["soft", "soft-inbound", "all", "as", "instance", "logical-system", "gracefully"].includes(words[3])) return [`'clear bgp neighbor ${words[3]}' is not supported by the game; use clear bgp neighbor [ADDRESS]`];
+    return marker(ctx, words, 3, "syntax error.");
+  }
+  if (words.length > 4) return [`'clear bgp neighbor ${words[3]} ${words[4]}' is not supported by the game; use clear bgp neighbor [ADDRESS]`];
+  for (const s of ctx.dev.applied?.bgp?.sessions ?? []) if (peer === null || s.peer === peer) ctx.effects.push({ kind: "clearBgp", proto: s.name });
+  return [];
 }
 
 /** `ping ADDRESS [count N] [source ADDRESS]` and `traceroute ADDRESS [source ADDRESS]`, Junos style. */
@@ -333,6 +351,8 @@ function operational(words: string[], pipes: string[][], ctx: Ctx): string[] {
     case "ping":
     case "traceroute":
       return pipeOut(probe(cmd, words, ctx), pipes);
+    case "clear":
+      return clearOp(words, ctx);
     case "help":
       return HELP_OP;
     case "exit":

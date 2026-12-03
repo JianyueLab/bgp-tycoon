@@ -112,6 +112,8 @@ interface Defs {
   policies: Map<string, TNode>;
   /** `routing-options validation` is configured. */
   validation: boolean;
+  /** `routing-options autonomous-system`: the origin of routes with an empty AS path (RFC 6811). */
+  localAs: number | null;
 }
 
 const SOURCES: Record<string, Match & { kind: "source" }> = {
@@ -180,7 +182,7 @@ function termRules(term: TNode, path: string[], defs: Defs, errors: CommitError[
     state === null
       ? []
       : defs.validation
-        ? [{ kind: "source", source: "bgp" }, { kind: "roa", tables: [VX_ROA_TABLES[4], VX_ROA_TABLES[6]], origin: null, states: [state], negate: false }]
+        ? [{ kind: "source", source: "bgp" }, { kind: "roa", tables: [VX_ROA_TABLES[4], VX_ROA_TABLES[6]], origin: null, ...(defs.localAs !== null && { emptyOrigin: defs.localAs }), states: [state], negate: false }]
         : [{ kind: "roa", tables: [], origin: null, states: [], negate: false }];
 
   const actions: Action[] = [];
@@ -329,6 +331,8 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
   }
   const roaTables: RoaTable[] = validation ? [{ name: VX_ROA_TABLES[4], af: 4 }, { name: VX_ROA_TABLES[6], af: 6 }] : [];
 
+  const asText = leafOf(ro, "autonomous-system");
+  const localAs = asText === null ? null : Number(asText);
   const po = kid(root, "policy-options");
   const defs: Defs = {
     prefixLists: new Map(namedKids(po, "prefix-list").map((l) => [l.value, l.kids.map((e) => parsePrefix(e.value)!)])),
@@ -336,11 +340,10 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
     asPaths: new Map((po?.kids ?? []).filter((k) => k.kw === "as-path").map((a) => [a.value, asPattern(a.values[0]!)])),
     policies: new Map(namedKids(po, "policy-statement").map((p) => [p.value, p])),
     validation: validation !== undefined,
+    localAs,
   };
 
   const bgpNode = kid(protocols, "bgp");
-  const asText = leafOf(ro, "autonomous-system");
-  const localAs = asText === null ? null : Number(asText);
   const sessions: BgpSession[] = [];
   const seen = new Map<string, string>();
   const groups = namedKids(bgpNode, "group");
@@ -356,8 +359,9 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
     const internal = type === "internal";
     if (!internal && kid(g, "cluster")) errors.push({ path: gpath, message: "'cluster' is only valid in an internal group" });
     const families = namedKids(g, "family").map((f) => (f.value === "inet" ? 4 : 6));
-    // Junos prefix-limit counts every prefix received, hidden ones included. teardown closes the session: for good
-    // (until its configuration changes), or for idle-timeout minutes before it reconnects.
+    // Junos prefix-limit counts every prefix received, hidden ones included. teardown closes the session: without
+    // idle-timeout it is re-established a short time later, with idle-timeout N after N minutes, with `forever` only
+    // after `clear bgp neighbor`. The limit-threshold percentage only starts warnings in the log.
     const limits = new Map<4 | 6, RouteLimits>();
     for (const f of namedKids(g, "family")) {
       const pl = kid(kid(f, "unicast"), "prefix-limit");
@@ -369,7 +373,7 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
       }
       const teardown = kid(pl, "teardown");
       const idle = leafOf(teardown, "idle-timeout");
-      const limit: RouteLimit = !teardown ? { max: Number(max), action: "warn" } : idle === null || idle === "forever" ? { max: Number(max), action: "disable" } : { max: Number(max), action: "restart", idle: Number(idle) * 60 };
+      const limit: RouteLimit = !teardown ? { max: Number(max), action: "warn" } : idle === "forever" ? { max: Number(max), action: "disable" } : idle === null ? { max: Number(max), action: "restart" } : { max: Number(max), action: "restart", idle: Number(idle) * 60 };
       limits.set(f.value === "inet" ? 4 : 6, { receive: limit });
     }
     neighbors.forEach((n, i) => {

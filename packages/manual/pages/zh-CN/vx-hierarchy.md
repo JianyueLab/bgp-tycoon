@@ -118,8 +118,10 @@ set protocols bgp group core neighbor 185.232.112.2
 |`cluster A.B.C.D`|仅限内部组：本路由器向组内 neighbor 反射路由（路由反射器）|
 |`family inet unicast`、`family inet6 unicast`|把组限制在这些地址族|
 |`family inet unicast prefix-limit maximum N`|统计每个邻居在该地址族中发来的前缀数，隐藏路由也计入。超过 N 本身不会改变什么|
-|`family inet unicast prefix-limit teardown`|超过 N 时关闭该会话：`show bgp summary` 中显示 `Idle`，并计一次 flap（振荡）。会话保持关闭，直到某次提交改动了该会话的配置|
-|`family inet unicast prefix-limit teardown idle-timeout M`|同上，但 M 分钟后（1–2400；默认是 `forever`）会话恢复；如果邻居发来的前缀仍然过多，它会再次关闭并多计一次 flap。游戏中的一天按 1440 分钟计|
+|`family inet unicast prefix-limit teardown`|超过 N 时关闭该会话：`show bgp summary` 中显示 `Idle`，并计一次 flap（振荡）。不久后会话会重新建立；在游戏中就是第二天早上，如果邻居发来的前缀仍然过多，它会再次关闭并多计一次 flap。改动了该会话配置的提交会让它立即恢复|
+|`family inet unicast prefix-limit teardown idle-timeout M`|同上，但会话在 M 分钟后（1–2400）恢复。游戏中的一天按 1440 分钟计|
+|`family inet unicast prefix-limit teardown idle-timeout forever`|会话保持关闭，提交也不会让它恢复，直到执行 `clear bgp neighbor ADDRESS`|
+|`family inet unicast prefix-limit teardown P`|P（1–100）是 Junos 开始记录警告时相对 N 的百分比；与其余部分显示在同一行，例如 `teardown 80 idle-timeout 30;`。它不改变其他任何东西|
 |`description TEXT`|备注|
 
 `set … import P` 把 P 追加到链的末尾，而不是替换已有的内容。用 `delete … import OLD` 从链中移除某个策略，并用 `show` 检查。

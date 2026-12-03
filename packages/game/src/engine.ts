@@ -15,7 +15,7 @@ import { newWorld, synthetic } from "./world.ts";
 import { DEFAULT_COMPANY, newNames } from "./world/names.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
 import { publishRpki, syncRpkiCarry } from "./rpki/index.ts";
-import { enableProtocol, syncBgpLimits } from "./limits.ts";
+import { clearSession, enableProtocol, syncBgpLimits } from "./limits.ts";
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { mapView, type MapView } from "./api-map.ts";
 import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
@@ -436,8 +436,9 @@ export function createGame(): GameEngine {
         else if (e.kind === "applied") {
           net = null;
           check = true;
-        } else if (e.kind === "enable") {
-          enableProtocol(s, devId, e.proto);
+        } else if (e.kind === "enable" || e.kind === "clearBgp") {
+          if (e.kind === "enable") enableProtocol(s, devId, e.proto);
+          else clearSession(s, devId, e.proto);
           net = null;
           check = true;
         } else if (e.kind === "trace") {

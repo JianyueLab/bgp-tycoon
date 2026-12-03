@@ -35,7 +35,7 @@ set protocols bgp group bit neighbor 212.103.28.48
 
 Once `routing-options validation` is configured, every route received over BGP is validated on import: `valid`, `invalid` or `unknown` (no ROA covers it). An import policy term `from validation-state invalid` with `then reject` drops invalid routes; put it first in the chain, before a policy that accepts everything. `valid` and `unknown` work the same way, e.g. to lower the local preference of unknown routes.
 
-`from validation-state` matches only BGP routes. Without `routing-options validation` every route is `unverified` and `from validation-state` matches nothing.
+`from validation-state` matches only BGP routes. Without `routing-options validation` every route is `unverified` and `from validation-state` matches nothing. A route with an empty AS path (your own, learned over iBGP) is validated with your own AS as its origin, as RFC 6811 says.
 
 ## Show commands
 
@@ -45,7 +45,7 @@ Session                                  State   Flaps     Uptime #IPv4/IPv6 rec
 212.103.174.10                           Up          0   00:00:00 24/18
 ```
 
-`Up` means the database is filled from this cache; `Connect` means it does not answer, refuses, or cannot be reached, and the router keeps trying. `show validation database` lists the records: prefix and maximum length, origin AS and the session they came from.
+`Up` means the database is filled from this cache; `Connect` means it does not answer, refuses, or cannot be reached, and the router keeps trying. The record counts include what a lost session supplied while its `record-lifetime` lasts. `show validation database` lists the records: prefix and maximum length, origin AS and the session they came from, one line for each session that supplied the record, a lost session's kept records included.
 
 `show route` ends the AS path line of each BGP route with its state, and counts routes the import policy rejected as hidden; `show route hidden` lists them:
 
