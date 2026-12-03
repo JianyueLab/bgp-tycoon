@@ -1,4 +1,6 @@
+import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useState } from "react";
+import { useT, type Translator } from "../../i18n.tsx";
 import type { Application, Client, RegistryView, RovStatus } from "../../rpc.ts";
 import { errorText, useLoad } from "../useLoad.ts";
 import { Site } from "./Site.tsx";
@@ -7,15 +9,16 @@ type RirClient = Pick<Client, "registryView" | "rirApply" | "rirReply" | "roaAdd
 
 const SECTIONS = ["Resources", "ROAs", "IRR objects"] as const;
 type Section = (typeof SECTIONS)[number];
+const SECTION_TEXT: Record<Section, MessageKey> = { Resources: "rir.resources", ROAs: "rir.roas", "IRR objects": "rir.irr" };
 
 const lengths = (r: { min: number; max: number }) => Array.from({ length: r.max - r.min + 1 }, (_, i) => r.min + i);
 
-export const ROV_TEXT: Record<RovStatus, string> = { valid: "RPKI valid", invalid: "RPKI invalid", notfound: "no ROA" };
+const ROV_TEXT: Record<RovStatus, MessageKey> = { valid: "rir.rov.valid", invalid: "rir.rov.invalid", notfound: "rir.rov.notfound" };
 
-function appState(a: Application): string {
-  if (a.state === "approved") return `approved: ${a.prefix}`;
-  if (a.state === "info") return "more information needed";
-  return `in review, answer by day ${a.dueDay}`;
+function appState(t: Translator, a: Application): string {
+  if (a.state === "approved") return t("rir.app.approved", { prefix: a.prefix ?? "" });
+  if (a.state === "info") return t("rir.app.info");
+  return t("rir.app.review", { day: a.dueDay });
 }
 
 /** Parses `AS65001, 65002 AS65003` into ASNs; null when a word is not an AS number. */
@@ -31,20 +34,21 @@ export function parseAsns(text: string): number[] | null {
 }
 
 function ApplyForm({ reg, onSubmit }: { reg: RegistryView; onSubmit: (af: 4 | 6, len: number, text: string) => Promise<boolean> }) {
+  const t = useT();
   const [af, setAf] = useState<4 | 6>(4);
   const [len, setLen] = useState(reg.lens[4].max);
   const [text, setText] = useState("");
   return (
     <form
       className="site-form"
-      aria-label="Apply for addresses"
+      aria-label={t("rir.apply")}
       onSubmit={async (e) => {
         e.preventDefault();
         if (await onSubmit(af, len, text)) setText("");
       }}
     >
       <label>
-        Family{" "}
+        {t("rir.family")}{" "}
         <select
           value={af}
           onChange={(e) => {
@@ -58,7 +62,7 @@ function ApplyForm({ reg, onSubmit }: { reg: RegistryView; onSubmit: (af: 4 | 6,
         </select>
       </label>
       <label>
-        Size{" "}
+        {t("rir.size")}{" "}
         <select value={len} onChange={(e) => setLen(Number(e.target.value))}>
           {lengths(reg.lens[af]).map((l) => (
             <option key={l} value={l}>
@@ -68,32 +72,31 @@ function ApplyForm({ reg, onSubmit }: { reg: RegistryView; onSubmit: (af: 4 | 6,
         </select>
       </label>
       <label className="wide">
-        Justification: what the addresses are for
+        {t("rir.justificationFor")}
         <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
       </label>
-      <span className={text.trim().length < reg.minJustification ? "muted" : undefined}>
-        {text.trim().length} characters (at least {reg.minJustification})
-      </span>
-      <button type="submit">Submit application</button>
+      <span className={text.trim().length < reg.minJustification ? "muted" : undefined}>{t("rir.characters", { n: text.trim().length, min: reg.minJustification })}</span>
+      <button type="submit">{t("rir.submit")}</button>
     </form>
   );
 }
 
 function ReplyForm({ app, reg, onSubmit }: { app: Application; reg: RegistryView; onSubmit: (text: string, len: number) => Promise<boolean> }) {
+  const t = useT();
   const [text, setText] = useState(app.justification);
   const [len, setLen] = useState(app.len);
   return (
     <form
       className="site-form"
-      aria-label={`Reply to ${app.id}`}
+      aria-label={t("rir.replyTo", { id: app.id })}
       onSubmit={(e) => {
         e.preventDefault();
         void onSubmit(text, len);
       }}
     >
-      <strong>{app.id}: the RIR needs more information</strong>
+      <strong>{t("rir.needsInfo", { id: app.id })}</strong>
       <label>
-        Size{" "}
+        {t("rir.size")}{" "}
         <select value={len} onChange={(e) => setLen(Number(e.target.value))}>
           {lengths(reg.lens[app.af]).map((l) => (
             <option key={l} value={l}>
@@ -103,16 +106,17 @@ function ReplyForm({ app, reg, onSubmit }: { app: Application; reg: RegistryView
         </select>
       </label>
       <label className="wide">
-        Justification
+        {t("rir.justification")}
         <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
       </label>
-      <button type="submit">Send reply</button>
+      <button type="submit">{t("rir.sendReply")}</button>
     </form>
   );
 }
 
 /** `portal.rir.example`: allocations and applications, ROAs, IRR route objects and the as-set. */
 export function RirPortal({ client, view }: { client: RirClient; view: unknown }) {
+  const t = useT();
   const { data: reg, error, reload } = useLoad(() => client.registryView(), view);
   const [section, setSection] = useState<Section>("Resources");
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
@@ -128,17 +132,18 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
       reload();
       return true;
     } catch (e) {
-      setStatus({ text: errorText(e), error: true });
+      setStatus({ text: errorText(t, e), error: true });
       return false;
     }
   };
 
-  if (!reg) return <p className={error ? "app-status error" : "muted"}>{error ?? "Loading…"}</p>;
+  if (!reg) return <p className={error ? "app-status error" : "muted"}>{error ?? t("common.loading")}</p>;
   const has = (list: { prefix: string }[], prefix: string) => list.some((x) => x.prefix === prefix);
   const pending = reg.applications.filter((a) => a.state === "info");
+  const missing = <span className="badge down">{t("rir.missing")}</span>;
 
   return (
-    <Site name="RIR portal" tagline={`Member AS${reg.asn}`} theme="rir" sections={SECTIONS} section={section} onSection={setSection}>
+    <Site name={t("rir.name")} tagline={t("rir.tagline", { asn: reg.asn })} theme="rir" sections={SECTIONS} label={(s) => t(SECTION_TEXT[s])} section={section} onSection={setSection}>
       {status && (
         <p className={`site-status${status.error ? " error" : ""}`} role="status">
           {status.text}
@@ -146,13 +151,13 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
       )}
       {section === "Resources" && (
         <>
-          <h4>Your allocations</h4>
-          <table className="grid" aria-label="Allocations">
+          <h4>{t("rir.allocationsTitle")}</h4>
+          <table className="grid" aria-label={t("rir.allocations")}>
             <thead>
               <tr>
-                <th>Prefix</th>
-                <th>Since</th>
-                <th>Route object</th>
+                <th>{t("rir.prefix")}</th>
+                <th>{t("rir.since")}</th>
+                <th>{t("rir.routeObject")}</th>
                 <th>ROA</th>
               </tr>
             </thead>
@@ -160,24 +165,24 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
               {reg.allocations.map((a) => (
                 <tr key={a.prefix}>
                   <td>{a.prefix}</td>
-                  <td>{a.day === 0 ? "opening" : `day ${a.day}`}</td>
-                  <td>{has(reg.routes, a.prefix) ? "yes" : <span className="badge down">missing</span>}</td>
-                  <td>{has(reg.roas, a.prefix) ? "yes" : <span className="badge down">missing</span>}</td>
+                  <td>{a.day === 0 ? t("rir.opening") : t("finance.dayN", { day: a.day })}</td>
+                  <td>{has(reg.routes, a.prefix) ? t("ix.yes") : missing}</td>
+                  <td>{has(reg.roas, a.prefix) ? t("ix.yes") : missing}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <h4>Applications</h4>
+          <h4>{t("rir.applications")}</h4>
           {reg.applications.length === 0 ? (
-            <p className="muted">No applications.</p>
+            <p className="muted">{t("rir.noApplications")}</p>
           ) : (
-            <table className="grid" aria-label="Applications">
+            <table className="grid" aria-label={t("rir.applications")}>
               <thead>
                 <tr>
-                  <th>Request</th>
-                  <th>Size</th>
-                  <th>Submitted</th>
-                  <th>State</th>
+                  <th>{t("rir.request")}</th>
+                  <th>{t("rir.size")}</th>
+                  <th>{t("rir.submitted")}</th>
+                  <th>{t("rir.state")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -187,34 +192,31 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
                     <td>
                       IPv{a.af} /{a.len}
                     </td>
-                    <td>day {a.submitted}</td>
-                    <td>{appState(a)}</td>
+                    <td>{t("finance.dayN", { day: a.submitted })}</td>
+                    <td>{appState(t, a)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
           {pending.map((a) => (
-            <ReplyForm key={a.id} app={a} reg={reg} onSubmit={(text, len) => run(`Reply to ${a.id} sent. The RIR reviews it again in 3–5 working days.`, () => client.rirReply(a.id, text, len))} />
+            <ReplyForm key={a.id} app={a} reg={reg} onSubmit={(text, len) => run(t("rir.replySent", { id: a.id }), () => client.rirReply(a.id, text, len))} />
           ))}
-          <h4>Apply for addresses</h4>
-          <p className="muted">
-            We answer in 3–5 working days. We assign at most twice what you hold plus one block (/{reg.lens[4].max} or /{reg.lens[6].max}), and need a justification of at least{" "}
-            {reg.minJustification} characters.
-          </p>
-          <ApplyForm reg={reg} onSubmit={(af, len, text) => run("Application submitted. We will answer by mail.", () => client.rirApply(af, len, text))} />
+          <h4>{t("rir.apply")}</h4>
+          <p className="muted">{t("rir.applyNote", { v4: reg.lens[4].max, v6: reg.lens[6].max, min: reg.minJustification })}</p>
+          <ApplyForm reg={reg} onSubmit={(af, len, text) => run(t("rir.applied"), () => client.rirApply(af, len, text))} />
         </>
       )}
       {section === "ROAs" && (
         <>
-          <p className="muted">A ROA says which AS may originate a prefix, up to a maximum length. Upstreams and route servers drop RPKI-invalid routes.</p>
-          <table className="grid" aria-label="ROAs">
+          <p className="muted">{t("rir.roaNote")}</p>
+          <table className="grid" aria-label={t("rir.roas")}>
             <thead>
               <tr>
-                <th>Prefix</th>
-                <th>Max length</th>
-                <th>Origin AS</th>
-                <th>Maintainer</th>
+                <th>{t("rir.prefix")}</th>
+                <th>{t("rir.maxLength")}</th>
+                <th>{t("rir.originAs")}</th>
+                <th>{t("rir.maintainer")}</th>
                 <th />
               </tr>
             </thead>
@@ -227,8 +229,8 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
                   <td>{r.maintainer}</td>
                   <td>
                     {r.holder === "self" && (
-                      <button type="button" onClick={() => void run(`ROA for ${r.prefix} removed.`, () => client.roaRemove(r.prefix, r.maxLen, r.asn))}>
-                        Remove
+                      <button type="button" onClick={() => void run(t("rir.roaRemoved", { prefix: r.prefix }), () => client.roaRemove(r.prefix, r.maxLen, r.asn))}>
+                        {t("rir.remove")}
                       </button>
                     )}
                   </td>
@@ -238,38 +240,38 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
           </table>
           <form
             className="site-form"
-            aria-label="Create ROA"
+            aria-label={t("rir.createRoa")}
             onSubmit={(e) => {
               e.preventDefault();
               const maxLen = roa.maxLen === "" ? Number(roa.prefix.split("/")[1]) : Number(roa.maxLen);
               const asn = roa.asn === "" ? reg.asn : Number(roa.asn.replace(/^as/i, ""));
-              void run(`ROA for ${roa.prefix} created.`, () => client.roaAdd(roa.prefix.trim(), maxLen, asn)).then((ok) => ok && setRoa({ prefix: "", maxLen: "", asn: "" }));
+              void run(t("rir.roaCreated", { prefix: roa.prefix }), () => client.roaAdd(roa.prefix.trim(), maxLen, asn)).then((ok) => ok && setRoa({ prefix: "", maxLen: "", asn: "" }));
             }}
           >
             <label>
-              Prefix <input value={roa.prefix} onChange={(e) => setRoa({ ...roa, prefix: e.target.value })} placeholder={reg.allocations[0]?.prefix} />
+              {t("rir.prefix")} <input value={roa.prefix} onChange={(e) => setRoa({ ...roa, prefix: e.target.value })} placeholder={reg.allocations[0]?.prefix} />
             </label>
             <label>
-              Max length <input value={roa.maxLen} onChange={(e) => setRoa({ ...roa, maxLen: e.target.value })} placeholder="prefix length" size={6} />
+              {t("rir.maxLength")} <input value={roa.maxLen} onChange={(e) => setRoa({ ...roa, maxLen: e.target.value })} placeholder={t("rir.prefixLength")} size={6} />
             </label>
             <label>
-              Origin AS <input value={roa.asn} onChange={(e) => setRoa({ ...roa, asn: e.target.value })} placeholder={String(reg.asn)} size={10} />
+              {t("rir.originAs")} <input value={roa.asn} onChange={(e) => setRoa({ ...roa, asn: e.target.value })} placeholder={String(reg.asn)} size={10} />
             </label>
-            <button type="submit">Create ROA</button>
+            <button type="submit">{t("rir.createRoa")}</button>
           </form>
         </>
       )}
       {section === "IRR objects" && (
         <>
-          <p className="muted">Upstreams and the IX route servers build their prefix filters from these objects. A prefix without a route object is dropped.</p>
-          <table className="grid" aria-label="Route objects">
+          <p className="muted">{t("rir.irrNote")}</p>
+          <table className="grid" aria-label={t("rir.routeObjects")}>
             <thead>
               <tr>
-                <th>Object</th>
-                <th>Prefix</th>
-                <th>Origin</th>
+                <th>{t("rir.object")}</th>
+                <th>{t("rir.prefix")}</th>
+                <th>{t("rir.origin")}</th>
                 <th>RPKI</th>
-                <th>Maintainer</th>
+                <th>{t("rir.maintainer")}</th>
                 <th />
               </tr>
             </thead>
@@ -280,13 +282,13 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
                   <td>{r.prefix}</td>
                   <td>AS{r.origin}</td>
                   <td>
-                    <span className={`badge ${r.rov === "valid" ? "up" : r.rov === "invalid" ? "down" : "none"}`}>{ROV_TEXT[r.rov]}</span>
+                    <span className={`badge ${r.rov === "valid" ? "up" : r.rov === "invalid" ? "down" : "none"}`}>{t(ROV_TEXT[r.rov])}</span>
                   </td>
                   <td>{r.maintainer}</td>
                   <td>
                     {r.holder === "self" && (
-                      <button type="button" onClick={() => void run(`Route object for ${r.prefix} removed.`, () => client.routeRemove(r.prefix, r.origin))}>
-                        Remove
+                      <button type="button" onClick={() => void run(t("rir.routeRemoved", { prefix: r.prefix }), () => client.routeRemove(r.prefix, r.origin))}>
+                        {t("rir.remove")}
                       </button>
                     )}
                   </td>
@@ -296,38 +298,38 @@ export function RirPortal({ client, view }: { client: RirClient; view: unknown }
           </table>
           <form
             className="site-form"
-            aria-label="Create route object"
+            aria-label={t("rir.createRoute")}
             onSubmit={(e) => {
               e.preventDefault();
               const origin = route.origin === "" ? reg.asn : Number(route.origin.replace(/^as/i, ""));
-              void run(`Route object for ${route.prefix} created.`, () => client.routeAdd(route.prefix.trim(), origin)).then((ok) => ok && setRoute({ prefix: "", origin: "" }));
+              void run(t("rir.routeCreated", { prefix: route.prefix }), () => client.routeAdd(route.prefix.trim(), origin)).then((ok) => ok && setRoute({ prefix: "", origin: "" }));
             }}
           >
             <label>
-              Prefix <input value={route.prefix} onChange={(e) => setRoute({ ...route, prefix: e.target.value })} placeholder={reg.allocations[0]?.prefix} />
+              {t("rir.prefix")} <input value={route.prefix} onChange={(e) => setRoute({ ...route, prefix: e.target.value })} placeholder={reg.allocations[0]?.prefix} />
             </label>
             <label>
-              Origin AS <input value={route.origin} onChange={(e) => setRoute({ ...route, origin: e.target.value })} placeholder={String(reg.asn)} size={10} />
+              {t("rir.originAs")} <input value={route.origin} onChange={(e) => setRoute({ ...route, origin: e.target.value })} placeholder={String(reg.asn)} size={10} />
             </label>
-            <button type="submit">Create route object</button>
+            <button type="submit">{t("rir.createRoute")}</button>
           </form>
           <h4>as-set {reg.asSet.name}</h4>
-          <p className="muted">Your customers' AS numbers. Upstreams accept route objects whose origin is AS{reg.asn} or a member.</p>
+          <p className="muted">{t("rir.asSetNote", { asn: reg.asn })}</p>
           <form
             className="site-form"
-            aria-label="as-set members"
+            aria-label={t("rir.asSetMembers")}
             onSubmit={(e) => {
               e.preventDefault();
               const asns = parseAsns(members ?? "");
-              if (asns === null) return setStatus({ text: "Members must be AS numbers, e.g. AS65001, AS65002", error: true });
-              void run(`${reg.asSet.name} saved.`, () => client.asSetSet(asns)).then((ok) => ok && setMembers(null));
+              if (asns === null) return setStatus({ text: t("rir.badMembers"), error: true });
+              void run(t("rir.asSetSaved", { name: reg.asSet.name }), () => client.asSetSet(asns)).then((ok) => ok && setMembers(null));
             }}
           >
             <label className="wide">
-              Members
-              <input value={members ?? reg.asSet.members.map((m) => `AS${m}`).join(", ")} onChange={(e) => setMembers(e.target.value)} placeholder="none" />
+              {t("rir.members")}
+              <input value={members ?? reg.asSet.members.map((m) => `AS${m}`).join(", ")} onChange={(e) => setMembers(e.target.value)} placeholder={t("rir.none")} />
             </label>
-            <button type="submit">Save as-set</button>
+            <button type="submit">{t("rir.saveAsSet")}</button>
           </form>
         </>
       )}

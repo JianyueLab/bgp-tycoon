@@ -1,4 +1,5 @@
 /** Game wiring of the DC layer: world placement, topology from link states, ordering, remote hands, DCIM views. */
+import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import type { Link, LinkEnd } from "@bgp-tycoon/net";
 import { addWorkingDays, streamRand } from "./calendar.ts";
 import {
@@ -30,8 +31,8 @@ import type { GameState, Order, OrderLine, PlayerDevice } from "./state.ts";
 import { BIRD_CONF_STUB, PLAYER, UPSTREAMS, type UpstreamSpec } from "./world.ts";
 
 export const HOME_DC = "city1";
-const NOC_DC = "City1 Datacenter <noc@dc.city1.example>";
-const SUPPLIER = "Packet Supply Co. <orders@packetsupply.example>";
+const NOC_DC = tx("sender.dcNoc");
+const SUPPLIER = tx("sender.supplier");
 /** Working days from order to delivery at the datacenter. */
 export const DELIVERY_DAYS = 3;
 
@@ -168,25 +169,25 @@ export type DcActResult = { kind: "done" } | { kind: "ticket"; id: string; dueDa
 export function dcAct(s: GameState, action: DcAction): DcActResult {
   const site = actionSite(s.dc, action);
   const dc = s.dc.datacenters.find((d) => d.id === site);
-  if (!dc) throw new Error("no such datacenter object");
+  if (!dc) throw new TextError(tx("error.dc.noObject"));
   // Cross-connects are the datacenter's own work, so they always go through a ticket.
   if (dc.remote || action.kind === "crossConnect") {
     // A cross-connect move depends on nothing still pending, so refuse an impossible one before charging for it.
     const check = action.kind === "crossConnect" ? applyAction(s.dc, action) : null;
-    if (check && !check.ok) throw new Error(check.error);
+    if (check && !check.ok) throw new TextError(check.error);
     const t = openTicket(s.dc, `rh${s.tickets.length + 1}`, action, s.day, streamRand(s.rng.remoteHands));
     s.tickets.push(t);
-    book(s, `Remote hands ${t.id}, ${dc.name}`, -REMOTE_HANDS_FEE_USD);
+    book(s, tx("ledger.remoteHands", { ticket: t.id, dc: dc.name }), -REMOTE_HANDS_FEE_USD);
     return { kind: "ticket", id: t.id, dueDay: t.dueDay };
   }
   const r = applyAction(s.dc, action);
-  if (!r.ok) throw new Error(r.error);
+  if (!r.ok) throw new TextError(r.error);
   s.dc = r.dc;
   adoptDevices(s);
   return { kind: "done" };
 }
 
-export function book(s: GameState, label: string, amount: number): void {
+export function book(s: GameState, label: Text, amount: number): void {
   s.cash += amount;
   s.ledger.push({ day: s.day, label, amount });
 }
@@ -194,12 +195,12 @@ export function book(s: GameState, label: string, amount: number): void {
 const itemPrice = (item: InventoryItem): number =>
   item.kind === "device" ? DEVICE_MODELS[item.model].priceUsd : item.kind === "optic" ? OPTICS[item.optic].priceUsd : (CABLES.find((c) => c.fibre === item.fibre && c.lengthM === item.lengthM)?.priceUsd ?? NaN);
 
-export const itemName = (item: InventoryItem): string =>
-  item.kind === "device" ? DEVICE_MODELS[item.model].name : item.kind === "optic" ? item.optic : `${item.fibre} patch cable, ${item.lengthM} m`;
+export const itemName = (item: InventoryItem): Text =>
+  item.kind === "device" ? tx("common.verbatim", { text: DEVICE_MODELS[item.model].name }) : item.kind === "optic" ? tx("common.verbatim", { text: item.optic }) : tx("item.cable", { fibre: item.fibre, m: item.lengthM });
 
 export interface CatalogueEntry {
   item: InventoryItem;
-  name: string;
+  name: Text;
   priceUsd: number;
 }
 
@@ -214,17 +215,17 @@ export function catalogue(): CatalogueEntry[] {
 
 /** Charges the order now; it arrives in the datacenter inventory after `DELIVERY_DAYS` working days. */
 export function placeOrder(s: GameState, dcId: string, lines: OrderLine[]): Order {
-  if (!s.dc.datacenters.some((d) => d.id === dcId)) throw new Error(`no datacenter ${dcId}`);
-  if (lines.length === 0 || lines.some((l) => !Number.isInteger(l.qty) || l.qty < 1 || !Number.isFinite(itemPrice(l.item)))) throw new Error("order lines are invalid");
+  if (!s.dc.datacenters.some((d) => d.id === dcId)) throw new TextError(tx("error.order.noDc", { dc: dcId }));
+  if (lines.length === 0 || lines.some((l) => !Number.isInteger(l.qty) || l.qty < 1 || !Number.isFinite(itemPrice(l.item)))) throw new TextError(tx("error.order.lines"));
   const total = lines.reduce((sum, l) => sum + itemPrice(l.item) * l.qty, 0);
   const order: Order = { id: `o${s.orders.length + 1}`, dc: dcId, lines: lines.map((l) => ({ item: { ...l.item }, qty: l.qty })), total, dueDay: addWorkingDays(s.day, DELIVERY_DAYS), delivered: false };
   s.orders.push(order);
   s.cash -= total;
-  s.ledger.push({ day: s.day, label: `Order ${order.id}`, amount: -total, capex: true });
+  s.ledger.push({ day: s.day, label: tx("ledger.order", { order: order.id }), amount: -total, capex: true });
   return order;
 }
 
-const listLines = (lines: OrderLine[]) => lines.map((l) => `  ${String(l.qty).padStart(3)} × ${itemName(l.item)}`).join("\n");
+const listLines = (lines: OrderLine[]): Text[] => lines.map((l) => tx("mail.order.line", { qty: String(l.qty).padStart(3), item: itemName(l.item) }));
 
 /** Morning: deliveries due today and remote hands tickets due today (their mail always says done). */
 export function morningPhysical(s: GameState): void {
@@ -236,41 +237,41 @@ export function morningPhysical(s: GameState): void {
       if (line) line.qty += l.qty;
       else s.dc.inventory.push({ dc: o.dc, item: { ...l.item }, qty: l.qty });
     }
-    send(s, { thread: `order-${o.id}`, from: SUPPLIER, subject: `Order ${o.id} delivered`, body: `Hello,\n\nYour order ${o.id} was delivered to the ${o.dc} datacenter inventory today:\n\n${listLines(o.lines)}\n\nThank you for your business.\n` });
+    send(s, { thread: `order-${o.id}`, from: SUPPLIER, subject: tx("mail.order.subject", { order: o.id }), body: tx("mail.order.body", { order: o.id, dc: o.dc, lines: listLines(o.lines) }) });
   }
   const r = completeTickets(s.dc, s.tickets, s.day);
   s.dc = r.dc;
   s.tickets = r.tickets;
   adoptDevices(s);
   for (const c of r.completed) {
-    const status = c.error ? `could not be completed: ${c.error}` : "has been completed as requested";
-    send(s, { thread: `rh-${c.ticket.id}`, from: NOC_DC, subject: `Remote hands ${c.ticket.id}: ${c.error ? "failed" : "done"}`, body: `Hello,\n\nYour remote hands ticket ${c.ticket.id} (${describe(c.ticket.action)}) ${status}.\n\nCity1 Datacenter NOC\n` });
+    const subject = tx(c.error ? "mail.rh.failedSubject" : "mail.rh.doneSubject", { ticket: c.ticket.id });
+    send(s, { thread: `rh-${c.ticket.id}`, from: NOC_DC, subject, body: tx(c.error ? "mail.rh.failedBody" : "mail.rh.doneBody", { ticket: c.ticket.id, action: describe(c.ticket.action), error: c.error ?? "" }) });
   }
 }
 
-export function describe(a: DcAction): string {
+export function describe(a: DcAction): Text {
   switch (a.kind) {
     case "install":
-      return `install ${a.model} as ${a.dev} in ${a.rack} U${a.u}`;
+      return tx("dc.action.install", { model: a.model, dev: a.dev, rack: a.rack, u: a.u });
     case "insertOptic":
-      return `insert ${a.optic} into ${a.dev} ${a.port}`;
+      return tx("dc.action.insertOptic", { optic: a.optic, dev: a.dev, port: a.port });
     case "removeOptic":
-      return `remove the optic from ${a.dev} ${a.port}`;
+      return tx("dc.action.removeOptic", { dev: a.dev, port: a.port });
     case "cable":
-      return `cable ${endText(a.a)} to ${endText(a.b)}`;
+      return tx("dc.action.cable", { a: endText(a.a), b: endText(a.b) });
     case "uncable":
-      return `remove cable ${a.cable}`;
+      return tx("dc.action.uncable", { cable: a.cable });
     case "power":
-      return `connect ${a.dev} PSU ${a.psu + 1} to ${a.feed ? `feed ${a.feed}` : "nothing"}`;
+      return a.feed ? tx("dc.action.power", { dev: a.dev, psu: a.psu + 1, feed: a.feed }) : tx("dc.action.unpower", { dev: a.dev, psu: a.psu + 1 });
     case "crossConnect":
-      return `move cross-connect ${a.xc} to ${a.panelPort.panel} port ${a.panelPort.port}`;
+      return tx("dc.action.crossConnect", { xc: a.xc, panel: a.panelPort.panel, port: a.panelPort.port });
     case "resetFeed":
-      return `reset feed ${a.feed} in ${a.rack}`;
+      return tx("dc.action.resetFeed", { feed: a.feed, rack: a.rack });
   }
 }
 
-const endText = (e: End): string =>
-  e.kind === "port" ? `${e.dev} ${e.port}` : e.kind === "panel" ? `${e.panel} port ${e.port}` : `cross-connect ${e.xc}`;
+const endText = (e: End): Text =>
+  e.kind === "port" ? tx("dc.end.port", { dev: e.dev, port: e.port }) : e.kind === "panel" ? tx("dc.end.panel", { panel: e.panel, port: e.port }) : tx("dc.end.xc", { xc: e.xc });
 
 export interface DcLinkView {
   key: string;

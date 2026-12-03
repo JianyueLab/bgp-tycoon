@@ -1,4 +1,5 @@
 /** OKR templates (M4 plan decision 1): scaled to the company's current size, measured against the quarter's snapshot. */
+import { tx, type Text } from "@bgp-tycoon/i18n";
 import type { NetState } from "@bgp-tycoon/net";
 import { monthOf } from "../calendar.ts";
 import { profitAndLoss } from "../finance/index.ts";
@@ -16,7 +17,7 @@ export interface OkrContext {
 
 export interface OkrTemplate {
   id: string;
-  title(p: Params): string;
+  title(p: Params): Text;
   applies(s: GameState): boolean;
   target(s: GameState): Params;
   progress(ctx: OkrContext, snap: OkrSnapshot, p: Params, q: Pick<OkrQuarter, "start" | "end">): OkrProgress;
@@ -28,8 +29,6 @@ export interface OkrTemplate {
 export const MILESTONES = 13;
 
 const customerContracts = (s: GameState) => s.finance.contracts.filter((c) => c.party === "customer");
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 const atLeast = (value: number, goal: number): OkrProgress => ({ value, goal, done: value >= goal });
 const atMost = (value: number, goal: number): OkrProgress => ({ value, goal, done: value <= goal });
 const openPlay = (s: GameState) => s.business.story >= 3;
@@ -91,21 +90,21 @@ const routeServers = (s: GameState) => new Set(s.world.ai.filter((d) => d.role =
 export const TEMPLATES: readonly OkrTemplate[] = [
   {
     id: "sign-customers",
-    title: (p) => `Sign ${plural(p.n!, "new customer")}`,
+    title: (p) => tx("okr.sign-customers.title", p),
     applies: openPlay,
     target: (s) => ({ n: Math.min(4, 1 + Math.floor(liveCount(s) / 3)) }),
     progress: ({ s }, snap, p) => atLeast(customerContracts(s).length - snap.signed, p.n!),
   },
   {
     id: "live-customers",
-    title: (p) => `Bring ${plural(p.n!, "customer")} live`,
+    title: (p) => tx("okr.live-customers.title", p),
     applies: (s) => openPlay(s) || customerContracts(s).some((c) => c.live === null),
     target: (s) => ({ n: liveCount(s) >= 3 ? 2 : 1 }),
     progress: ({ s }, snap, p) => atLeast(liveCount(s) - snap.live, p.n!),
   },
   {
     id: "both-upstreams",
-    title: () => "Both upstreams carry traffic",
+    title: () => tx("okr.both-upstreams.title"),
     // A repair objective: once both carry traffic it would pass by itself (M4 Task 6 balance).
     applies: (s) => UPSTREAMS.every((u) => isCabled(s.world, u)) && upstreamsCarrying(s) < UPSTREAMS.length,
     target: () => ({ n: UPSTREAMS.length }),
@@ -113,14 +112,14 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   },
   {
     id: "sla-breaches",
-    title: (p) => `At most ${plural(p.n!, "customer SLA breach", "customer SLA breaches")}`,
+    title: (p) => tx("okr.sla-breaches.title", p),
     applies: (s) => customerContracts(s).length > 0,
     target: () => ({ n: 1 }),
     progress: ({ s }, snap, p) => atMost(s.business.tickets.filter((t) => t.breached).length - snap.breaches, p.n!),
   },
   {
     id: "gross-margin",
-    title: (p) => `Gross margin of at least ${p.pct}%`,
+    title: (p) => tx("okr.gross-margin.title", p),
     applies: (s) => liveCount(s) > 0,
     target: (s) => ({ pct: liveCount(s) >= 5 ? 20 : 15 }),
     progress: ({ s }, _snap, p, q) => atLeast(marginPct(s, q) ?? 0, p.pct!),
@@ -128,7 +127,7 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   },
   {
     id: "routing-hygiene",
-    title: () => "Every prefix has a ROA and a route object",
+    title: () => tx("okr.routing-hygiene.title"),
     applies: (s) => {
       const c = covered(s);
       return c.covered < c.total;
@@ -141,7 +140,7 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   },
   {
     id: "no-security",
-    title: () => "Zero security incidents",
+    title: () => tx("okr.no-security.title"),
     // With fewer than two customers it passes by itself (M4 Task 6 balance).
     applies: (s) => openPlay(s) && liveCount(s) >= 2,
     target: () => ({}),
@@ -149,14 +148,14 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   },
   {
     id: "dual-fed",
-    title: (p) => `Add ${p.n === 1 ? "a dual-fed device" : `${p.n} dual-fed devices`}`,
+    title: (p) => tx("okr.dual-fed.title", p),
     applies: () => true,
     target: () => ({ n: 1 }),
     progress: ({ s }, snap, p) => atLeast(dualFedCount(s) - snap.dualFed, p.n!),
   },
   {
     id: "ix-peering",
-    title: () => "At least one IX peering session up",
+    title: () => tx("okr.ix-peering.title"),
     applies: (s) => routeServers(s).size > 0,
     target: () => ({ n: 1 }),
     progress: ({ s, net }, _snap, p) => {
@@ -167,7 +166,7 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   },
   {
     id: "reputation",
-    title: (p) => `Raise reputation to ${p.pct}%`,
+    title: (p) => tx("okr.reputation.title", p),
     applies: (s) => openPlay(s) && s.business.reputation < 0.96,
     target: (s) => ({ pct: Math.min(100, Math.round(s.business.reputation * 100) + 5) }),
     progress: ({ s }, _snap, p) => atLeast(Math.round(s.business.reputation * 100), p.pct!),
@@ -175,14 +174,14 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   },
   {
     id: "resolve-tickets",
-    title: (p) => `Resolve ${plural(p.n!, "service ticket")} within SLA`,
+    title: (p) => tx("okr.resolve-tickets.title", p),
     applies: openPlay,
     target: (s) => ({ n: liveCount(s) >= 4 ? 3 : 2 }),
     progress: ({ s }, snap, p) => atLeast(s.business.tickets.filter((t) => t.state === "resolved" && !t.breached).length - snap.resolved, p.n!),
   },
   {
     id: "cash-growth",
-    title: (p) => `Grow cash by ${money(p.usd!)}`,
+    title: (p) => tx("okr.cash-growth.title", p),
     applies: (s) => liveCount(s) > 0,
     target: (s) => ({ usd: 5000 * (1 + Math.floor(liveCount(s) / 3)) }),
     progress: ({ s }, snap, p) => atLeast(Math.round(s.cash - snap.cash), p.usd!),
@@ -190,7 +189,7 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   },
   {
     id: "cash-floor",
-    title: (p) => `End the quarter with at least ${money(p.usd!)} cash`,
+    title: (p) => tx("okr.cash-floor.title", p),
     applies: () => true,
     // Not losing money: today's cash rounded down to $10,000 (half of it passed by itself; M4 Task 6 balance).
     target: (s) => ({ usd: Math.max(0, Math.floor(s.cash / 10_000) * 10_000) }),
@@ -199,21 +198,21 @@ export const TEMPLATES: readonly OkrTemplate[] = [
   },
   {
     id: "more-routers",
-    title: (p) => `Run ${p.n} routers`,
+    title: (p) => tx("okr.more-routers.title", p),
     applies: (s) => s.scenario.step === 10 && s.world.devices.length < 4,
     target: (s) => ({ n: s.world.devices.length + 1 }),
     progress: ({ s }, _snap, p) => atLeast(s.world.devices.length, p.n!),
   },
   {
     id: "no-outage",
-    title: () => "No customer outage days",
+    title: () => tx("okr.no-outage.title"),
     applies: (s) => liveCount(s) >= 2,
     target: () => ({}),
     progress: ({ s }, snap) => atMost(customerContracts(s).reduce((t, c) => t + c.outageDays.length, 0) - snap.outageDays, 0),
   },
   {
     id: "story-progress",
-    title: (p) => `Complete ${plural(p.n!, "project milestone")}`,
+    title: (p) => tx("okr.story-progress.title", p),
     applies: (s) => s.scenario.step - 2 + s.business.story < MILESTONES,
     target: (s) => ({ n: Math.min(2, MILESTONES - (s.scenario.step - 2 + s.business.story)) }),
     progress: ({ s }, snap, p) => atLeast(s.scenario.step - 2 + s.business.story - snap.milestones, p.n!),
@@ -223,8 +222,7 @@ export const TEMPLATES: readonly OkrTemplate[] = [
 export const TEMPLATE_BY_ID: ReadonlyMap<string, OkrTemplate> = new Map(TEMPLATES.map((t) => [t.id, t]));
 
 /** "value / goal" in the objective's unit: `$66,227 / $60,000`, `12% / 20%`, `1 / 2`. */
-export function progressText(r: Pick<OkrResult, "template" | "value" | "goal">): string {
-  const unit = TEMPLATE_BY_ID.get(r.template)?.unit;
-  const f = (n: number) => (unit === "usd" ? (n < 0 ? `-${money(-n)}` : money(n)) : unit === "pct" ? `${n}%` : `${n}`);
-  return `${f(r.value)} / ${f(r.goal)}`;
+export function progressText(r: Pick<OkrResult, "template" | "value" | "goal">): Text {
+  const unit = TEMPLATE_BY_ID.get(r.template)?.unit ?? "count";
+  return tx(`okr.progress.${unit}`, { value: r.value, goal: r.goal });
 }

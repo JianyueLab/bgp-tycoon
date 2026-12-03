@@ -17,6 +17,17 @@ test("wrapLines hangs continuation rows under a help table's second column", () 
   expect(wrapLines("  a                       b c d e", 30)).toEqual(["  a                       b c", "  d e"]);
 });
 
+test("wrapLines counts wide characters as two cells and breaks between them, never before closing punctuation", () => {
+  expect(wrapLines("漢字かなカナ", 6)).toEqual(["漢字か", "なカナ"]);
+  expect(wrapLines("ab 漢字漢字", 6)).toEqual(["ab 漢", "字漢字"]);
+  expect(wrapLines("漢字、漢字", 4)).toEqual(["漢", "字、", "漢字"]);
+  expect(wrapLines("  設定は rm -r で消えます", 12)).toEqual(["  設定は rm", "  -r で消え", "  ます"]);
+});
+
+test("the status line is cut to the terminal width in cells", () => {
+  expect(new Pager("漢字漢字", "x", 10, 3).open()).toEndWith("\x1b[7m漢字漢字 l\x1b[0m");
+});
+
 test("paging stays within the text; end shows (END)", () => {
   const p = new Pager("T", text, 40, 11);
   expect(p.open()).toStartWith("\x1b[?1049h");

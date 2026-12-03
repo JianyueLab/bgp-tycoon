@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english } from "@bgp-tycoon/i18n";
 import { addWorkingDays } from "./calendar.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import type { DcAction, End } from "./dc/index.ts";
@@ -64,7 +65,7 @@ describe("DC in the game", () => {
     g.endDay();
     expect(g.dcView().dc.inventory).toEqual([]);
     g.endDay();
-    expect(g.view().mail.at(-1)?.subject).toBe("Order o1 delivered");
+    expect(english(g.view().mail.at(-1)!.subject)).toBe("Order o1 delivered");
     expect(g.dcView().dc.inventory.map((l) => l.qty)).toEqual([1, 2, 3]);
     expect(addWorkingDays(5, 3)).toBe(10);
     expect(g.catalogue().find((c) => c.item.kind === "device" && c.item.model === "r-medium")?.priceUsd).toBe(22000);
@@ -127,6 +128,6 @@ describe("DC in the game", () => {
     const r = g.dcAct({ kind: "crossConnect", xc: "xc-upa", panelPort: { panel: "p1", port: 5 } });
     expect(r.kind).toBe("ticket");
     for (let i = 0; i < 4; i++) g.endDay();
-    expect(g.view().mail.some((m) => m.subject === "Remote hands rh1: done")).toBe(true);
+    expect(g.view().mail.some((m) => english(m.subject) === "Remote hands rh1: done")).toBe(true);
   });
 });

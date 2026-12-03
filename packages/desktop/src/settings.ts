@@ -1,3 +1,5 @@
+import { detectLocale, isLocale, type Locale } from "@bgp-tycoon/i18n";
+
 export interface Settings {
   scale: number;
   fontSize: number;
@@ -34,4 +36,22 @@ export function loadSettings(storage: KeyValue): Settings {
 
 export function storeSettings(storage: KeyValue, s: Settings): void {
   storage.setItem(SETTINGS_KEY, JSON.stringify(s));
+}
+
+/** The locale lives under its own key, apart from the settings saved in slots: loading a save never changes it. */
+export const LOCALE_KEY = "bgp-tycoon.locale";
+
+/** The stored locale, or on first run the browser's. */
+export function loadLocale(storage: Pick<Storage, "getItem">, languages: readonly string[]): Locale {
+  try {
+    const stored = storage.getItem(LOCALE_KEY);
+    if (isLocale(stored)) return stored;
+  } catch {
+    // Storage may be unavailable (private mode); fall through to the browser's languages.
+  }
+  return detectLocale(languages);
+}
+
+export function storeLocale(storage: Pick<Storage, "setItem">, locale: Locale): void {
+  storage.setItem(LOCALE_KEY, locale);
 }

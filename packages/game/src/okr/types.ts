@@ -1,3 +1,5 @@
+import type { Text } from "@bgp-tycoon/i18n";
+
 /** OKR state stored in `GameState.okr` (M4 plan decision 1). Plain JSON. */
 
 export type Grade = "A" | "B" | "C" | "D";
@@ -29,7 +31,7 @@ export interface OkrSnapshot {
 /** An objective as the CTO set it: a template with its scaled parameters. */
 export interface OkrObjective {
   template: string;
-  title: string;
+  title: Text;
   params: Record<string, number>;
 }
 

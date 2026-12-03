@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english, tx } from "@bgp-tycoon/i18n";
 import { computeNet, formatPrefix, type RunningConfig } from "@bgp-tycoon/net";
 import { decodeState, encodeState } from "./codec.ts";
 import { createGame, type GameEngine } from "./engine.ts";
@@ -65,7 +66,7 @@ describe("registry API", () => {
     const v = g.registryView();
     expect(v.applications.map((a) => a.state)).toEqual(["approved", "info"]);
     expect(v.allocations.map((a) => a.prefix)).toContain("172.20.0.0/24");
-    expect(g.view().mail.map((m) => m.subject)).toContain("[rir1] IPv4 assignment approved: 172.20.0.0/24");
+    expect(g.view().mail.map((m) => english(m.subject))).toContain("[rir1] IPv4 assignment approved: 172.20.0.0/24");
     expect(() => g.rirReply("rir1", LONG)).toThrow("rir1 is not waiting for information");
     expect(g.rirReply(short.id, LONG).state).toBe("pending");
   });
@@ -122,7 +123,7 @@ describe("supplier API", () => {
   test("ixView: peering request mails are listed, and their senders join the member list", () => {
     const g = game();
     const s = decodeState(g.save());
-    for (const name of ["Kestrel CDN", "Puffin Social", "Kestrel CDN"]) send(s, { thread: `ix-${s.day}`, from: `${name} Peering <peering@x.example>`, subject: `Peering request from ${name}`, body: "" });
+    for (const name of ["Kestrel CDN", "Puffin Social", "Kestrel CDN"]) send(s, { thread: `ix-${s.day}`, from: tx("sender.peering", { name, slug: "x" }), subject: tx("mail.peering.subject", { name }), body: tx("mail.peering.body", { name, company: s.company }) });
     g.load(encodeState(s));
     const ix = g.ixView();
     expect(ix.requests).toEqual([

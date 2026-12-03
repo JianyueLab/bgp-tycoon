@@ -1,6 +1,7 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { english, tx } from "@bgp-tycoon/i18n";
 import { HINT_IDS, newState, storyHint } from "@bgp-tycoon/game";
 import { page, resolveLink } from "@bgp-tycoon/manual";
 import type { MailView } from "../rpc.ts";
@@ -13,16 +14,16 @@ const msg = (id: string, thread: string, day: number, read: boolean, subject = i
   id,
   thread,
   day,
-  from: `Sender ${id} <${id}@example>`,
+  from: tx("sender.named", { name: `Sender ${id}`, address: `${id}@example` }),
   to: "noc@example",
-  subject,
-  body: `body ${id}`,
+  subject: tx("common.verbatim", { text: subject }),
+  body: tx("common.verbatim", { text: `body ${id}` }),
   read,
 });
 
 test("threads group messages and sort by latest activity", () => {
   const ts = threads([msg("a1", "a", 1, true, "Alpha"), msg("b1", "b", 2, false, "Beta"), msg("a2", "a", 3, false, "Re: Alpha")]);
-  expect(ts.map((t) => [t.id, t.subject, t.messages.length, t.unread, t.day])).toEqual([
+  expect(ts.map((t) => [t.id, english(t.subject), t.messages.length, t.unread, t.day])).toEqual([
     ["a", "Alpha", 2, 1, 3],
     ["b", "Beta", 1, 1, 2],
   ]);
@@ -99,12 +100,12 @@ test("MailHint shows the revealed levels and offers the next one", () => {
   const { rerender } = render(<MailHint hint={{ id: "x", level: 0 }} onReveal={() => reveals.push(1)} onManual={(h) => opened.push(h)} />);
   fireEvent.click(ui().getByRole("button", { name: "Hint: approach" }));
   expect(reveals).toHaveLength(1);
-  rerender(<MailHint hint={{ id: "x", level: 2, approach: "Do it.", manual: ["ospf.md#stub-interfaces"] }} onReveal={() => reveals.push(1)} onManual={(h) => opened.push(h)} />);
+  rerender(<MailHint hint={{ id: "x", level: 2, approach: tx("common.verbatim", { text: "Do it." }), manual: ["ospf.md#stub-interfaces"] }} onReveal={() => reveals.push(1)} onManual={(h) => opened.push(h)} />);
   expect(ui().getByText("Do it.")).toBeTruthy();
   fireEvent.click(ui().getByRole("button", { name: "OSPF › Stub interfaces" }));
   expect(opened).toEqual(["ospf.md#stub-interfaces"]);
   expect(ui().getByRole("button", { name: "Hint: reference configuration" })).toBeTruthy();
-  rerender(<MailHint hint={{ id: "x", level: 3, approach: "Do it.", manual: [], snippet: "router id 1.2.3.4;" }} onReveal={() => {}} onManual={() => {}} />);
+  rerender(<MailHint hint={{ id: "x", level: 3, approach: tx("common.verbatim", { text: "Do it." }), manual: [], snippet: tx("common.verbatim", { text: "router id 1.2.3.4;" }) }} onReveal={() => {}} onManual={() => {}} />);
   expect(ui().getByLabelText("Reference configuration").textContent).toBe("router id 1.2.3.4;");
   expect(ui().queryByRole("button", { name: /^Hint:/ })).toBeNull();
 });

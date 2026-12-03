@@ -5,7 +5,8 @@ import { Settings } from "../apps/Settings.tsx";
 import { createClient, type Port } from "../rpc.ts";
 import type { View } from "../rpc.ts";
 import { MemorySaveStore } from "../save.ts";
-import { formatCash, MenuBar } from "./MenuBar.tsx";
+import { MenuBar } from "./MenuBar.tsx";
+import { translator, windowTitle } from "../i18n.tsx";
 import { initialWm, wmReducer } from "./state.ts";
 import { Taskbar } from "./Taskbar.tsx";
 import { isCloseShortcut } from "./Window.tsx";
@@ -13,14 +14,20 @@ import { isCloseShortcut } from "./Window.tsx";
 const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true };
 
 test("menu bar shows company, date, cash and alert light", () => {
-  const html = renderToString(<MenuBar view={view} menu={[{ label: "Console", onSelect: () => {} }]} onEndDay={() => {}} onSkipDays={() => {}} />);
+  const html = renderToString(<MenuBar view={view} menu={[{ id: "console", label: "Console", onSelect: () => {} }]} onEndDay={() => {}} onSkipDays={() => {}} />);
   expect(html).toContain("Acme Net");
-  expect(html).toContain("Day <!-- -->7");
+  expect(html).toContain("Day 7");
   expect(html).toContain("-$1,234");
   expect(html).toContain("menubar-alert on");
   expect(html).toContain("Console");
   expect(html).toContain("Skip days");
-  expect(formatCash(100000)).toBe("$100,000");
+});
+
+test("windows and the taskbar show launcher apps by name in the current locale, other windows by stored title", () => {
+  const t = translator("en");
+  expect(windowTitle(t, { app: "dcim", title: "anything" })).toBe("DCIM");
+  expect(windowTitle(t, { app: "editor", title: "bird.conf — r1" })).toBe("bird.conf — r1");
+  expect(windowTitle(t, { app: "nope", title: "Nope" })).toBe("Nope");
 });
 
 test("taskbar lists windows in open order, marks focus and minimised", () => {
@@ -34,8 +41,9 @@ test("taskbar lists windows in open order, marks focus and minimised", () => {
   expect(html).toMatch(/taskbar-btn minimized"[^>]*>Beta/);
 });
 
-test("settings shows current scale and font size", () => {
-  const html = renderToString(<Settings settings={{ scale: 1.5, fontSize: 18, tourDone: true }} onChange={() => {}} />);
+test("settings shows current scale, font size and language", () => {
+  const html = renderToString(<Settings settings={{ scale: 1.5, fontSize: 18, tourDone: true }} onChange={() => {}} locale="zh-TW" onLocale={() => {}} />);
+  expect(html).toContain('value="zh-TW" lang="zh-TW" selected=""');
   expect(html).toContain('value="1.5" selected=""');
   expect(html).toContain('value="18"');
 });

@@ -251,6 +251,28 @@ least $N" asks to keep today's cash (rounded down to $10,000) instead of half of
 traffic" is only set when they do not; "No customer outage days" and "Zero security incidents" need two live
 customers.
 
+## Languages
+
+The game is in English, Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`) and Japanese (`ja`).
+On first run it follows the browser's languages; **Settings › Language** switches at once, open
+windows and mail already received included. The choice is kept in `localStorage`, not in saves, so
+loading a save never changes it.
+
+Translated: the desktop, every app, mail and hints, OKRs, the manual, and the prose of `man` pages.
+Left in English, as on real equipment: everything a device prints (shell, `birdc`, `networkctl`,
+vendor-x CLI, the pager's key hints), configuration files, the `Usage:` blocks shown by `--help`,
+product model names, and company and person names.
+
+| What | Where |
+|---|---|
+| UI and mail strings | `packages/i18n/src/locales/<locale>/` (en is the source; a missing key falls back to en) |
+| Manual pages | `packages/manual/pages/<locale>/`; then `bun run --cwd packages/manual gen` |
+| Terminology | `packages/i18n/GLOSSARY.md`, binding for both |
+
+`bun run test` checks that every translation uses known keys with the en placeholders, that every
+translated manual page keeps its en page's code blocks, anchors, topics and section, and that its links
+resolve. A page with no translation is shown in English.
+
 ## Keyboard
 
 **Windows**
@@ -288,6 +310,7 @@ apply it.
 
 | Package | Purpose |
 |---|---|
+| `packages/i18n` | Locales, message catalogues, the formatter for messages, numbers and money, and the translation glossary |
 | `packages/net` | Vendor-neutral network core: addressing, OSPF, BGP, forwarding, traffic |
 | `packages/persona` | Device personalities: `linux-bird` (shell, networkd, BIRD compiler, birdc) and `vendor-x` (Junos-style CLI, set-format configuration, compiler, show commands) |
 | `packages/game` | World, scenario, mail, day loop, saves; `dc/` cables, optics, power, remote hands; `monitor/` samples and alerts; `registry/` RIR, IRR and ROAs; `finance/` contracts, billing, forecast; `business/` customers, sales, provisioning, tickets, the event generator and the M3 story; `okr/` quarterly objectives; `balance/` scripted players |

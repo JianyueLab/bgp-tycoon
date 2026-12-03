@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english, tx } from "@bgp-tycoon/i18n";
 import { addWorkingDays } from "../calendar.ts";
 import { encodeState } from "../codec.ts";
 import { newState } from "../engine.ts";
@@ -6,7 +7,7 @@ import { signContract, startBilling, type Quote } from "../finance/contracts.ts"
 import type { GameState } from "../state.ts";
 import { UPSTREAM_A, UPSTREAM_B } from "../world.ts";
 import { deviceIdOf, firstHost, generateCustomerDevice, newCustomer } from "./customers.ts";
-import { FAULTS, openFault, ticketAction } from "./faults.ts";
+import { FAULTS, faultText, openFault, ticketAction } from "./faults.ts";
 import { RENEWAL_NOTICE, renew, YEAR_DAYS } from "./generator.ts";
 import { businessMorning, customerFlows } from "./index.ts";
 import { openTicket } from "./tickets.ts";
@@ -34,7 +35,7 @@ function morning(s: GameState, days = 1): void {
   }
 }
 
-const subjectsSince = (s: GameState, from: number) => s.mail.slice(from).map((m) => m.subject);
+const subjectsSince = (s: GameState, from: number) => s.mail.slice(from).map((m) => english(m.subject));
 
 describe("business generator", () => {
   test("deterministic cadence: same seed, same events; nothing before open play", () => {
@@ -95,7 +96,8 @@ describe("business generator", () => {
     const { s, k } = live();
     expect(() => renew(s, k.id)).toThrow("not up for renewal");
     while (s.day < k.end - RENEWAL_NOTICE) morning(s);
-    expect(s.mail.at(-1)).toMatchObject({ subject: `Renewal of ${k.id}`, action: { kind: "renew", contract: k.id } });
+    expect(english(s.mail.at(-1)!.subject)).toBe(`Renewal of ${k.id}`);
+    expect(s.mail.at(-1)).toMatchObject({ action: { kind: "renew", contract: k.id } });
     const end = k.end;
     expect(renew(s, k.id).end).toBe(end + 56);
     expect(() => renew(s, k.id)).toThrow("not up for renewal");
@@ -104,7 +106,7 @@ describe("business generator", () => {
     while (other.s.day <= other.k.end) morning(other.s);
     expect(other.c.state).toBe("churned");
     expect(other.s.world.ai.find((d) => d.id === other.c.device)!.config.interfaces.find((i) => i.name === "eth1")!.up).toBe(false);
-    expect(other.s.mail.some((m) => m.subject === `Goodbye: ${other.k.id} has ended`)).toBe(true);
+    expect(other.s.mail.some((m) => english(m.subject) === `Goodbye: ${other.k.id} has ended`)).toBe(true);
     expect(() => renew(other.s, other.k.id)).toThrow("has ended");
   });
 
@@ -114,8 +116,8 @@ describe("business generator", () => {
     s.day = YEAR_DAYS - 1;
     const cash = s.cash;
     morning(s);
-    expect(s.mail.some((m) => m.subject === "Annual membership fee and registry check")).toBe(true);
-    expect(s.ledger.at(-1)).toMatchObject({ label: "RIR annual membership fee", amount: -500 });
+    expect(s.mail.some((m) => english(m.subject) === "Annual membership fee and registry check")).toBe(true);
+    expect(s.ledger.at(-1)).toMatchObject({ label: tx("ledger.rirFee"), amount: -500 });
     expect(s.cash).toBe(cash - 500);
   });
 
@@ -137,19 +139,23 @@ describe("fault tickets", () => {
   test("templates: at least 8, each with 2–4 options, exactly one right, wrong ones cost SLA days, every option hinted", () => {
     const all = Object.values(FAULTS);
     expect(all.length).toBeGreaterThanOrEqual(8);
+    const { c } = live();
     for (const f of all) {
       expect(f.options.length).toBeGreaterThanOrEqual(2);
       expect(f.options.length).toBeLessThanOrEqual(4);
       expect(f.options.filter((o) => o.correct)).toHaveLength(1);
       expect(f.options.filter((o) => !o.correct).every((o) => o.cost >= 1)).toBe(true);
-      expect(f.options.every((o) => o.hint.length > 20)).toBe(true);
+      expect(f.options.every((o) => english(faultText(f, c, `${o.id}.hint`)).length > 20)).toBe(true);
+      // Every text of the template is in the catalogue: a missing key would render its placeholder braces.
+      for (const part of ["subject", "symptom", "fixed", ...f.options.flatMap((o) => [`${o.id}.label`, `${o.id}.hint`])]) expect(english(faultText(f, c, part))).not.toMatch(/[{}]/);
     }
   });
 
   test("a wrong option costs a wait; the right one resolves; options never say which is right", () => {
     const { s, c } = live();
     const t = openFault(s, c, "flapping");
-    expect(s.mail.at(-1)).toMatchObject({ subject: `[${t.id}] BGP session keeps flapping`, action: { kind: "ticket", ticket: t.id } });
+    expect(english(s.mail.at(-1)!.subject)).toBe(`[${t.id}] BGP session keeps flapping`);
+    expect(s.mail.at(-1)).toMatchObject({ action: { kind: "ticket", ticket: t.id } });
     expect(t).toMatchObject({ type: "fault", priority: "high", state: "open", customer: c.id, devices: [c.device], dueDay: addWorkingDays(s.day, 2) });
     expect(t.options.map((o) => Object.keys(o).sort())).toEqual(t.options.map(() => ["hint", "id", "label", "tried"]));
 
@@ -158,10 +164,10 @@ describe("fault tickets", () => {
     expect(() => ticketAction(s, t.id, "optic")).toThrow("waiting for the customer");
     morning(s, t.waitUntil! - s.day);
     expect(t.state).toBe("open");
-    expect(s.mail.at(-1)!.subject).toBe(`Re: [${t.id}] BGP session keeps flapping — still broken`);
+    expect(english(s.mail.at(-1)!.subject)).toBe(`Re: [${t.id}] BGP session keeps flapping — still broken`);
     expect(() => ticketAction(s, t.id, "reset")).toThrow("already tried");
     const rep = s.business.reputation;
-    expect(ticketAction(s, t.id, "optic")).toEqual({ correct: true, text: FAULTS.flapping!.fixed });
+    expect(ticketAction(s, t.id, "optic")).toEqual({ correct: true, text: faultText(FAULTS.flapping!, c, "fixed") });
     expect(t).toMatchObject({ state: "resolved", breached: false, resolvedDay: s.day });
     expect(s.business.reputation).toBeCloseTo(rep + 0.02);
     expect(() => ticketAction(s, t.id, "timers")).toThrow("is resolved");
@@ -173,7 +179,7 @@ describe("fault tickets", () => {
     const rep = s.business.reputation;
     while (s.day <= t.dueDay) morning(s);
     while (!t.breached) morning(s);
-    expect(k.credits).toEqual([{ day: s.day, amount: 50, reason: `ticket ${t.id} past its SLA` }]);
+    expect(k.credits).toEqual([{ day: s.day, amount: 50, reason: tx("credit.ticketBreach", { ticket: t.id }) }]);
     expect(s.business.reputation).toBeCloseTo(rep - 0.05);
     ticketAction(s, t.id, "mtu");
     expect(s.business.reputation).toBeCloseTo(rep - 0.05);
@@ -184,10 +190,10 @@ test("the invoice complaint only comes after an invoice with a burst charge", ()
   const { s, c, k } = live();
   const applies = () => FAULTS.invoice!.applies!(s, c);
   expect(applies()).toBe(false);
-  const bill = { id: "B-9", contract: k.id, party: "customer" as const, counterparty: c.name, month: 1, from: 1, to: 28, day: 29, p95: 150, total: 1000, lines: [{ label: "Commit 200 Mbps × $5", amount: 1000 }] };
+  const bill = { id: "B-9", contract: k.id, party: "customer" as const, counterparty: c.name, month: 1, from: 1, to: 28, day: 29, p95: 150, total: 1000, lines: [{ label: tx("bill.line.commit", { mbps: 200, rate: 5, partial: "no", days: 28, month: 28 }), amount: 1000 }] };
   s.finance.bills.push(bill);
   expect(applies()).toBe(false);
-  s.finance.bills.push({ ...bill, id: "B-10", month: 2, lines: [...bill.lines, { label: "Burst 40 Mbps over commit (95th 240 Mbps) × $7", amount: 280 }] });
+  s.finance.bills.push({ ...bill, id: "B-10", month: 2, lines: [...bill.lines, { label: tx("bill.line.burst", { over: 40, p95: 240, rate: 7, partial: "no", days: 28, month: 28 }), amount: 280 }] });
   expect(applies()).toBe(true);
 });
 
@@ -198,7 +204,7 @@ test("transit contracts renew automatically even before open play starts", () =>
   const end = a.end;
   morning(s, end - RENEWAL_NOTICE - s.day);
   expect(a.end).toBe(end + 12 * 28);
-  expect(s.mail.at(-1)!.subject).toBe(`Contract ${a.id} renewed until day ${a.end}`);
+  expect(english(s.mail.at(-1)!.subject)).toBe(`Contract ${a.id} renewed until day ${a.end}`);
 });
 
 test("a one-month customer contract is asked to renew once it is live", () => {
@@ -217,8 +223,8 @@ test("a breached fault ticket credits the customer; a breached security ticket d
   const fault = openFault(s, c, "mtu");
   fault.dueDay = s.day;
   morning(s, 3);
-  expect(k.credits.map((x) => x.reason)).toEqual([`ticket ${fault.id} past its SLA`]);
-  const sec = openTicket(s, { type: "security", priority: "high", subject: "leak", body: "", customer: c, dueDay: s.day });
+  expect(k.credits.map((x) => english(x.reason))).toEqual([`ticket ${fault.id} past its SLA`]);
+  const sec = openTicket(s, { type: "security", priority: "high", subject: tx("ticket.leak.subject", { asn: c.asn, prefix: "192.0.2.0/25" }), body: tx("ticket.log.opened"), customer: c, dueDay: s.day });
   morning(s, 3);
   expect(sec.breached).toBe(true);
   expect(k.credits.length).toBe(1);
@@ -236,6 +242,7 @@ test("customer outbound traffic alternates between the upstreams' networks", () 
 });
 
 test("fault hints say where to look, not what the network shows (templates do not change the network)", () => {
+  const { c } = live();
   const claims = /replies stop|is close to|spikes|far from full|are tiny|near its capacity|Established for days|points at an upstream/;
-  for (const f of Object.values(FAULTS)) for (const o of f.options) expect(`${f.id}/${o.id}: ${o.hint}`).not.toMatch(claims);
+  for (const f of Object.values(FAULTS)) for (const o of f.options) expect(`${f.id}/${o.id}: ${english(faultText(f, c, `${o.id}.hint`))}`).not.toMatch(claims);
 });

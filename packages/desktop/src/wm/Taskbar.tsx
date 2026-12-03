@@ -1,6 +1,8 @@
+import { useT, windowTitle } from "../i18n.tsx";
 import { openOrder, type Win } from "./state.ts";
 
 export function Taskbar({ windows, focused, onClick }: { windows: Win[]; focused: number | null; onClick: (id: number) => void }) {
+  const t = useT();
   return (
     <footer className="taskbar">
       {openOrder(windows).map((w) => (
@@ -11,7 +13,7 @@ export function Taskbar({ windows, focused, onClick }: { windows: Win[]; focused
           aria-pressed={w.id === focused}
           onClick={() => onClick(w.id)}
         >
-          {w.title}
+          {windowTitle(t, w)}
         </button>
       ))}
     </footer>

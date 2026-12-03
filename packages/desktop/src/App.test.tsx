@@ -291,8 +291,8 @@ test("New game asks first, then clears the autosave and starts over on the inbox
 });
 
 test("a start-up notice shows until dismissed", async () => {
-  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialNotice="The autosave could not be restored." />);
-  expect(ui().getByRole("alert").textContent).toContain("The autosave could not be restored.");
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialNotice={{ key: "notice.autosaveBroken", params: { reason: "bad" } }} />);
+  expect(ui().getByRole("alert").textContent).toContain("The autosave could not be restored (bad), so a new game has started.");
   await act(async () => fireEvent.click(within(ui().getByRole("alert")).getByRole("button", { name: "OK" })));
   expect(ui().queryByRole("alert")).toBeNull();
 });
@@ -366,4 +366,15 @@ test("OKR opens from the launcher and its Help button opens its manual page", as
   await waitFor(() => expect(okr.textContent).toContain("Onboarding: the CTO sets the first objectives on day 85."));
   await act(async () => fireEvent.click(within(okr).getByRole("button", { name: "Help" })));
   await waitFor(() => expect(ui().getByRole("dialog", { name: "Manual" }).querySelector("h1")!.textContent).toBe("OKR"));
+});
+
+test("Settings switches the language at once and reports it; the page language follows", async () => {
+  const changes: string[] = [];
+  const layout = wmReducer(initialWm, { type: "open", app: "settings", title: "Settings" });
+  render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} initialLocale="en" onLocaleChange={(l) => void changes.push(l)} />);
+  const select = await waitFor(() => ui().getByRole("combobox", { name: "Language" }) as HTMLSelectElement);
+  expect([...select.options].map((o) => o.textContent)).toEqual(["English", "简体中文", "繁體中文", "日本語"]);
+  await act(async () => fireEvent.change(select, { target: { value: "ja" } }));
+  expect(document.documentElement.lang).toBe("ja");
+  expect(changes).toEqual(["en", "ja"]);
 });

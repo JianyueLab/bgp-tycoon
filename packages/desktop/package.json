@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@bgp-tycoon/game": "workspace:*",
+    "@bgp-tycoon/i18n": "workspace:*",
     "@bgp-tycoon/manual": "workspace:*",
     "@codemirror/commands": "6.11.2",
     "@codemirror/language": "6.13.1",

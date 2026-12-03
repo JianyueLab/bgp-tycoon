@@ -3,6 +3,7 @@
  * and filter after checking its IRR data, billing, visibility through an upstream, the first invoice; then open
  * play. An enquiry lost to a bad quote or no answer brings another hosting company the next morning.
  */
+import { tx } from "@bgp-tycoon/i18n";
 import { parsePrefix, prefixEq, type NetState } from "@bgp-tycoon/net";
 import { cto, send } from "../mail.ts";
 import type { GameState } from "../state.ts";
@@ -31,15 +32,8 @@ export function storyMorning(s: GameState): void {
       thread: "m3",
       hint: "m3-quote",
       from: cto(s),
-      subject: "Time to sell: our first customer",
-      body: `Two routers, two upstreams, both feeds: we are ready to sell transit.
-
-A local hosting company is about to send us an enquiry. Quote it from the Mail app: port speed, commit, commit
-and burst price per Mbps, term and delivery time. The market pays about $8 per Mbps below 100 Mbps, $6 up to
-500 Mbps and $4.50 up to 1 Gbps; quote too high and they go elsewhere, too low and we lose money on transit.
-Upstream A costs us $1.85 per Mbps on a 600 Mbps commit ($2.50 above it), Upstream B $2.55 ($3.50 above).
-
-Dana`,
+      subject: tx("mail.m3.start.subject"),
+      body: tx("mail.m3.start.body", { m100: 8, m500: 6, m1000: 4.5, aRate: 1.85, aCommit: 600, aBurst: 2.5, bRate: 2.55, bBurst: 3.5 }),
     });
     storyEnquiry(s);
     return;
@@ -49,7 +43,7 @@ Dana`,
     const c = customerOf(s, b.storyCustomer);
     if (c.state !== "churned") return;
     b.story = 1;
-    send(s, { thread: "m3", hint: "m3-quote", from: cto(s), subject: `Re: Time to sell: ${c.name} went elsewhere`, body: `We lost ${c.name}. Another hosting company has asked for a quote; let's get this one.\n\nDana` });
+    send(s, { thread: "m3", hint: "m3-quote", from: cto(s), subject: tx("mail.m3.lost.subject", { name: c.name }), body: tx("mail.m3.lost.body", { name: c.name }) });
     storyEnquiry(s);
   }
 }
@@ -71,20 +65,8 @@ export function storyCheck(s: GameState, net: NetState): void {
       thread: "m3",
       hint: "m3-deliver",
       from: cto(s),
-      subject: `Re: Time to sell — ${c.name} signed`,
-      body: `${c.name} signed. Now deliver before the due day, or we pay a penalty for every working day late:
-
-1. Send the LOA (the button on their mail). The datacenter then lists their circuit as cross-connect
-   xc-cust-${c.id}.
-2. In DCIM, order that cross-connect onto a free port of patch panel p1 (remote hands). Order an LR optic and a
-   patch cable if we have none left.
-3. When it is delivered, insert the optic in a free r1 port (eth4 is free) and patch it to that panel port.
-4. They will mail their ASN, prefixes and link addresses. Check their route objects in the RIR portal, add
-   their ASN to our as-set ${s.registry.asSet.name} so our upstreams accept their prefixes, then configure the
-   sessions on r1 with an import filter that accepts only their prefixes. Send them our routes, and announce
-   their prefixes to our upstreams.
-
-Dana`,
+      subject: tx("mail.m3.signed.subject", { name: c.name }),
+      body: tx("mail.m3.signed.body", { name: c.name, xc: `xc-cust-${c.id}`, asSet: s.registry.asSet.name }),
     });
   }
   if (b.story === 2 && c.state === "live") {
@@ -94,18 +76,13 @@ Dana`,
       thread: "m3",
       ...(!shown && { hint: "m3-visible" }),
       from: cto(s),
-      subject: `Re: Time to sell — ${c.name} is live`,
-      body: `${c.name}'s sessions are up and billing has started: their first invoice goes out on the first day of next
-month. ${shown ? "Their prefixes are visible through our upstreams too." : `But our upstreams do not have their prefixes yet: check our as-set lists AS${c.asn} and that r1 announces ${c.prefix4} and ${c.prefix6} upstream.`}
-
-From now on enquiries, renewals, faults and notices will keep coming: keep an eye on Mail and Tickets.
-
-Dana`,
+      subject: tx("mail.m3.live.subject", { name: c.name }),
+      body: tx("mail.m3.live.body", { name: c.name, shown: shown ? "yes" : "no", asn: c.asn, prefix4: c.prefix4, prefix6: c.prefix6 }),
     });
   }
   if (b.story === 3 && visible(s, net, c)) {
     b.story = 4;
-    send(s, { thread: `customer-${c.id}`, from: `${c.name} <noc@${c.name.toLowerCase().replace(/[^a-z]+/g, "")}.example>`, subject: "We are visible worldwide", body: `Looking glasses everywhere show ${c.prefix4} through you now. Great work!\n\n${c.name}` });
+    send(s, { thread: `customer-${c.id}`, from: tx("sender.named", { name: c.name, address: `noc@${c.name.toLowerCase().replace(/[^a-z]+/g, "")}.example` }), subject: tx("mail.m3.visible.subject"), body: tx("mail.m3.visible.body", { prefix4: c.prefix4, name: c.name }) });
   }
   const bill = s.finance.bills.find((x) => x.contract === c.contract);
   if (b.story === 4 && bill) {
@@ -113,13 +90,8 @@ Dana`,
     send(s, {
       thread: "m3",
       from: cto(s),
-      subject: `Our first invoice: ${bill.id}`,
-      body: `We sent ${c.name} invoice ${bill.id} for month ${bill.month}: $${bill.total.toLocaleString("en-US")} (95th percentile ${bill.p95} Mbps against a
-${s.finance.contracts.find((k) => k.id === c.contract)!.commitMbps} Mbps commit). Finance has the details, our P&L and the cash forecast.
-
-The sell → provision → bill loop works. Keep it going!
-
-Dana`,
+      subject: tx("mail.m3.invoice.subject", { bill: bill.id }),
+      body: tx("mail.m3.invoice.body", { name: c.name, bill: bill.id, month: bill.month, total: bill.total, p95: bill.p95, commit: s.finance.contracts.find((k) => k.id === c.contract)!.commitMbps }),
     });
   }
 }

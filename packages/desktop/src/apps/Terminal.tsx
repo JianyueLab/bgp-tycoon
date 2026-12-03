@@ -1,6 +1,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../i18n.tsx";
 import type { Client, DeviceView, Effect } from "../rpc.ts";
 import { LOCAL_TITLE, TermSession } from "./terminal/session.ts";
 
@@ -30,6 +31,7 @@ interface Props {
 
 /** Terminal app: tabs, each a workstation shell that can `ssh` into devices. */
 export function Terminal({ client, devices, fontSize, onEffect, onClose, ssh, onSshUsed }: Props) {
+  const tr = useT();
   const [tabs, setTabs] = useState<Tab[]>([{ id: 1, title: LOCAL_TITLE }]);
   const [active, setActive] = useState(1);
   const nextId = useRef(2);
@@ -58,12 +60,12 @@ export function Terminal({ client, devices, fontSize, onEffect, onClose, ssh, on
             <button type="button" role="tab" aria-selected={t.id === active} onClick={() => setActive(t.id)}>
               {t.title}
             </button>
-            <button type="button" className="term-tab-close" aria-label={`Close ${t.title}`} onClick={() => closeTab(t.id)}>
+            <button type="button" className="term-tab-close" aria-label={tr("terminal.closeTab", { title: t.title })} onClick={() => closeTab(t.id)}>
               ×
             </button>
           </div>
         ))}
-        <button type="button" className="term-tab-new" aria-label="New tab" onClick={addTab}>
+        <button type="button" className="term-tab-new" aria-label={tr("terminal.newTab")} onClick={addTab}>
           +
         </button>
       </div>

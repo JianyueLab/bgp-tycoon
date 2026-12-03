@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english, tx } from "@bgp-tycoon/i18n";
 import { addWorkingDays, MONTH_DAYS } from "../calendar.ts";
 import { decodeState, encodeState } from "../codec.ts";
 import { COSTS } from "../day.ts";
@@ -109,7 +110,7 @@ describe("billing", () => {
     expect(bill).toMatchObject({ id: "B-1", contract: "C-1", party: "customer", month: 1, from: 8, to: 28, day: 29, p95: 127, total: commit + burst });
     expect(bill.lines.map((l) => l.amount)).toEqual([commit, burst]);
     expect(s.cash).toBe(cash + commit + burst);
-    expect(s.ledger.at(-1)).toEqual({ day: 29, label: "Invoice B-1: Hostco, month 1", amount: commit + burst, bill: "B-1" });
+    expect(s.ledger.at(-1)).toEqual({ day: 29, label: tx("ledger.invoice", { bill: "B-1", name: "Hostco", month: 1 }), amount: commit + burst, bill: "B-1" });
   });
 
   test("supplier bills cost money; no burst line within commit; nothing billed before billing starts or after the end", () => {
@@ -129,7 +130,7 @@ describe("billing", () => {
     morningOf(s, 57);
     expect(s.finance.bills[0]).toMatchObject({ month: 2, from: 29, to: 40, total: Math.round((1000 * 12) / 28) });
     expect(s.cash).toBe(cash - Math.round((1000 * 12) / 28));
-    expect(s.ledger.at(-1)!.label).toBe("Bill B-1: Transit X, month 2");
+    expect(english(s.ledger.at(-1)!.label)).toBe("Bill B-1: Transit X, month 2");
   });
 
   test("no samples bills commit only", () => {
@@ -153,24 +154,22 @@ describe("SLA credits", () => {
     s.world.topology.links.at(-1)!.up = true;
     morningOf(s, 5);
     expect(c.outageDays).toEqual([3, 4]);
-    addSlaCredit(s, c.id, 50, "Ticket T-1 resolved late");
-    expect(c.credits).toEqual([{ day: 5, amount: 50, reason: "Ticket T-1 resolved late" }]);
+    addSlaCredit(s, c.id, 50, tx("credit.ticketBreach", { ticket: "T-1" }));
+    expect(c.credits).toEqual([{ day: 5, amount: 50, reason: tx("credit.ticketBreach", { ticket: "T-1" }) }]);
     morningOf(s, 29);
     const commit = Math.round(1000 * (27 / 28));
     const outage = Math.round(commit * 0.1 * 2);
     const bill = s.finance.bills[0]!;
-    expect(bill.lines).toEqual([
-      { label: expect.stringContaining("Commit 100 Mbps"), amount: commit },
-      { label: "SLA credit: 2 outage days", amount: -outage },
-      { label: "SLA credit: Ticket T-1 resolved late", amount: -50 },
-    ]);
+    expect(bill.lines.map((l) => l.amount)).toEqual([commit, -outage, -50]);
+    expect(bill.lines.map((l) => english(l.label))).toEqual([expect.stringContaining("Commit 100 Mbps"), "SLA credit: 2 outage days", "SLA credit: ticket T-1 past its SLA"]);
     expect(bill.total).toBe(commit - outage - 50);
     expect(c.credits).toEqual([]);
-    addSlaCredit(s, c.id, 5000, "Major outage");
+    addSlaCredit(s, c.id, 5000, tx("credit.outage", { n: 3 }));
     morningOf(s, 57);
     expect(s.finance.bills[1]!.total).toBe(0);
-    expect(s.finance.bills[1]!.lines.at(-1)).toEqual({ label: "SLA credit: Major outage", amount: -1000 });
-    expect(() => addSlaCredit(s, c.id, 0, "x")).toThrow();
+    expect(s.finance.bills[1]!.lines.at(-1)).toEqual({ label: tx("bill.line.credit", { reason: tx("credit.outage", { n: 3 }) }), amount: -1000 });
+    expect(english(s.finance.bills[1]!.lines.at(-1)!.label)).toBe("SLA credit: 3 outage days");
+    expect(() => addSlaCredit(s, c.id, 0, tx("credit.outage", { n: 1 }))).toThrow();
   });
 
   test("supplier links going down earn nothing", () => {
@@ -193,7 +192,7 @@ describe("late delivery", () => {
     // Days 4, 5, 8, 9 are working days past day 3.
     expect(c.lateDays).toBe(4);
     expect(s.cash).toBe(cash - 400);
-    expect(s.ledger.at(-1)).toEqual({ day: 9, label: "Late delivery penalty: Hostco", amount: -100 });
+    expect(s.ledger.at(-1)).toEqual({ day: 9, label: tx("ledger.latePenalty", { name: "Hostco" }), amount: -100 });
     startBilling(s, c.id);
     morningOf(s, 10);
     expect(c.lateDays).toBe(4);
@@ -228,7 +227,7 @@ describe("forecast and P&L", () => {
     const s = bare();
     const c = signContract(s, { party: "customer", counterparty: "Hostco", device: "cust-1", quote: QUOTE });
     startBilling(s, c.id, 1);
-    s.ledger.push({ day: 10, label: "Optics", amount: -300 });
+    s.ledger.push({ day: 10, label: tx("ledger.order", { order: "o9" }), amount: -300 });
     morningOf(s, 29);
     expect(profitAndLoss(s)).toEqual([
       { month: 1, revenue: 1000, costs: 300, net: 700 },
@@ -251,16 +250,16 @@ describe("bankruptcy", () => {
     expect(s.finance.gameOver).toBeNull();
     const mails = s.mail.length;
     morningOf(s, 13 + BANKRUPTCY_DAYS - 1);
-    expect(s.finance.gameOver).toEqual({ day: 13 + BANKRUPTCY_DAYS - 1, reason: `Cash below zero for ${BANKRUPTCY_DAYS} consecutive days` });
+    expect(s.finance.gameOver).toEqual({ day: 13 + BANKRUPTCY_DAYS - 1, reason: tx("gameOver.cash", { days: BANKRUPTCY_DAYS }) });
     expect(s.mail.length).toBe(mails + 1);
-    expect(s.mail.at(-1)!.subject).toBe("We are bankrupt");
+    expect(english(s.mail.at(-1)!.subject)).toBe("We are bankrupt");
   });
 });
 
 describe("saves", () => {
   test("finance round-trips and malformed finance is refused", () => {
     const s = newState(1);
-    addSlaCredit(s, "C-1", 10, "x");
+    addSlaCredit(s, "C-1", 10, tx("credit.outage", { n: 1 }));
     expect(decodeState(encodeState(s)).finance).toEqual(s.finance);
     for (const bad of [
       { ...s.finance, contracts: [{ id: "C-1" }] },

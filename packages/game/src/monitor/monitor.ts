@@ -1,4 +1,5 @@
 /** Daily monitoring: samples in a 90-day ring buffer and fixed alert rules (plan decision 6, spec §7). */
+import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { parseIp, routeFlows, type Flow, type NetState } from "@bgp-tycoon/net";
 import { OPTICS, portLinkState, type DcState, type PowerReport } from "../dc/index.ts";
 import { PLAYER, UPSTREAMS } from "../world.ts";
@@ -34,7 +35,7 @@ export interface Alert {
   rule: AlertRule;
   target: string;
   severity: Severity;
-  detail: string;
+  detail: Text;
   since: number;
   state: "firing" | "acked" | "resolved";
   resolvedDay: number | null;
@@ -103,7 +104,7 @@ export function takeSample({ day, net, dc, power, devices, flows = [] }: SampleI
 interface Condition {
   rule: AlertRule;
   target: string;
-  detail: string;
+  detail: Text;
 }
 
 /** Conditions true in this sample. `seen` lists sessions that were up before. */
@@ -111,11 +112,11 @@ export function evaluate(sample: Sample, net: NetState, dc: DcState, power: Powe
   const out: Condition[] = [];
   for (const [key, l] of Object.entries(sample.links)) {
     const peak = Math.max(l.ab, l.ba);
-    if (peak > 0.9 * l.capacity) out.push({ rule: "link-utilisation", target: key, detail: `${Math.round((100 * peak) / l.capacity)}% of ${l.capacity} Mbps` });
+    if (peak > 0.9 * l.capacity) out.push({ rule: "link-utilisation", target: key, detail: tx("alert.detail.utilisation", { pct: Math.round((100 * peak) / l.capacity), capacity: l.capacity }) });
   }
   for (const key of seen) {
     const st = sample.sessions[key] ?? "Down";
-    if (st !== "Established" && st !== "Full") out.push({ rule: "session-down", target: key, detail: st });
+    if (st !== "Established" && st !== "Full") out.push({ rule: "session-down", target: key, detail: tx("common.verbatim", { text: st }) });
   }
   // Interface admin state from the running configs, as the network core reads it.
   const adminUp = (dev: string, port: string) => net.l2.configs[dev]?.interfaces.some((i) => i.name === port && i.up) ?? false;
@@ -128,15 +129,15 @@ export function evaluate(sample: Sample, net: NetState, dc: DcState, power: Powe
     const st = portLinkState(dc, dev, port, { powered: power.powered, adminUp });
     if (st.reason === "unpowered" || st.reason === "admin down") continue;
     const optic = dc.devices.find((d) => d.id === dev)?.ports.find((p) => p.name === port)?.optic;
-    if (!st.up) out.push({ rule: "optical-los", target: key, detail: `LOS (${st.reason === "no cable" ? "nothing at the far end" : st.reason})` });
-    else if (optic && rx < OPTICS[optic].minRxDbm + 2) out.push({ rule: "optical-abnormal", target: key, detail: `${rx} dBm` });
+    if (!st.up) out.push({ rule: "optical-los", target: key, detail: tx("alert.detail.los", { reason: st.reason === "no cable" ? tx("alert.detail.farEnd") : tx(`link.reason.${st.reason ?? "low light"}`) }) });
+    else if (optic && rx < OPTICS[optic].minRxDbm + 2) out.push({ rule: "optical-abnormal", target: key, detail: tx("alert.detail.rx", { rx }) });
   }
   for (const f of power.feeds) {
     const key = `${f.rack}:${f.feed}`;
-    if (f.tripped) out.push({ rule: "pdu-trip", target: key, detail: "tripped" });
-    else if (f.live && f.w > 0.8 * f.maxW) out.push({ rule: "rack-power", target: key, detail: `${Math.round(f.w)} W of ${f.maxW} W` });
+    if (f.tripped) out.push({ rule: "pdu-trip", target: key, detail: tx("alert.detail.tripped") });
+    else if (f.live && f.w > 0.8 * f.maxW) out.push({ rule: "rack-power", target: key, detail: tx("alert.detail.power", { w: Math.round(f.w), max: f.maxW }) });
   }
-  for (const dev of power.singleFed) out.push({ rule: "single-fed", target: dev, detail: "all PSUs on one feed" });
+  for (const dev of power.singleFed) out.push({ rule: "single-fed", target: dev, detail: tx("alert.detail.singleFed") });
   return out;
 }
 
@@ -193,6 +194,6 @@ export function monitorDay(m: MonitorState, input: SampleInput): Alert[] {
 /** firing → acked; other states are left alone. */
 export function ackAlert(m: MonitorState, id: string): void {
   const a = m.alerts.find((x) => x.id === id);
-  if (!a) throw new Error(`no alert ${id}`);
+  if (!a) throw new TextError(tx("error.alert.none", { id }));
   if (a.state === "firing") a.state = "acked";
 }

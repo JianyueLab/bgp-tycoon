@@ -1,15 +1,17 @@
+import type { Locale, Text } from "@bgp-tycoon/i18n";
 import { page, resolveLink } from "@bgp-tycoon/manual";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Client, HintView, MailView } from "../rpc.ts";
 import { MailActions, type ActionClient } from "./MailActions.tsx";
 import { useLoad } from "./useLoad.ts";
+import { useT } from "../i18n.tsx";
 
-const NEXT_HINT = ["Hint: approach", "Hint: manual pages", "Hint: reference configuration"] as const;
+const NEXT_HINT = ["mailApp.hint.next1", "mailApp.hint.next2", "mailApp.hint.next3"] as const;
 
-/** A manual link's text: the page title, and the section when the link has an anchor. */
-function manualTitle(href: string): string {
+/** A manual link's text in `locale`: the page title, and the section when the link has an anchor. */
+function manualTitle(href: string, locale: Locale): string {
   const to = resolveLink(href);
-  const p = to && page(to.slug);
+  const p = to && page(to.slug, locale);
   if (!p) return href;
   const section = to.anchor ? p.headings.find((h) => h.id === to.anchor)?.text : undefined;
   return section ? `${p.title} › ${section}` : p.title;
@@ -17,31 +19,32 @@ function manualTitle(href: string): string {
 
 /** Guided mode under a story message: the hint levels revealed so far and a button for the next one. */
 export function MailHint({ hint, onReveal, onManual }: { hint: HintView; onReveal: () => void; onManual: (href: string) => void }) {
+  const t = useT();
   return (
-    <section className="mail-hint" aria-label="Hint">
+    <section className="mail-hint" aria-label={t("mailApp.hint.label")}>
       {hint.approach && (
         <p>
-          <b>Approach.</b> {hint.approach}
+          <b>{t("mailApp.hint.approach")}</b> {t.text(hint.approach)}
         </p>
       )}
       {hint.manual && (
-        <ul className="mail-hint-links" aria-label="Manual pages">
+        <ul className="mail-hint-links" aria-label={t("mailApp.hint.manual")}>
           {hint.manual.map((href) => (
             <li key={href}>
               <button type="button" className="link" onClick={() => onManual(href)}>
-                {manualTitle(href)}
+                {manualTitle(href, t.locale)}
               </button>
             </li>
           ))}
         </ul>
       )}
-      {hint.snippet && <pre className="mail-hint-snippet" aria-label="Reference configuration">{hint.snippet}</pre>}
+      {hint.snippet && <pre className="mail-hint-snippet" aria-label={t("mailApp.hint.snippet")}>{t.text(hint.snippet)}</pre>}
       {hint.level !== 3 && (
         <p className="mail-hint-next">
           <button type="button" onClick={onReveal}>
-            {NEXT_HINT[hint.level]}
+            {t(NEXT_HINT[hint.level])}
           </button>
-          {hint.level === 2 && <span className="muted"> A working configuration. Using it is noted on the OKR page, without penalty.</span>}
+          {hint.level === 2 && <span className="muted"> {t("mailApp.hint.snippetNote")}</span>}
         </p>
       )}
     </section>
@@ -51,7 +54,7 @@ export function MailHint({ hint, onReveal, onManual }: { hint: HintView; onRevea
 export interface Thread {
   id: string;
   /** Subject of the first message. */
-  subject: string;
+  subject: Text;
   /** Messages in arrival order. */
   messages: MailView[];
   unread: number;
@@ -128,6 +131,7 @@ export function Mail({
   /** Opens a manual link (`slug.md#anchor`). */
   onManual?: (href: string) => void;
 }) {
+  const tr = useT();
   const biz = useLoad(() => (client ? client.businessView() : Promise.resolve(null)), mail).data;
   const contracts = useLoad(() => (client ? client.financeView().then((f) => f.contracts) : Promise.resolve(null)), mail).data;
   const list = threads(mail);
@@ -154,38 +158,38 @@ export function Mail({
   return (
     <div className="mail">
       <div className="mail-header">
-        Inbox — {list.length} {list.length === 1 ? "thread" : "threads"}, {unread} unread
+        {tr("mailApp.header", { threads: list.length, unread })}
       </div>
-      <ul className="mail-list" role="listbox" aria-label="Threads">
-        {list.length === 0 && <li className="mail-empty">No mail.</li>}
+      <ul className="mail-list" role="listbox" aria-label={tr("mailApp.threads")}>
+        {list.length === 0 && <li className="mail-empty">{tr("mailApp.none")}</li>}
         {list.map((t) => (
           <li key={t.id} role="option" aria-selected={t.id === selected} className={`mail-row${t.unread ? " unread" : ""}${t.id === selected ? " selected" : ""}`} onClick={() => open(t)} onKeyDown={(e) => e.key === "Enter" && open(t)} tabIndex={0}>
-            <span className="mail-from">{t.messages.at(-1)!.from.replace(/\s*<[^>]*>$/, "")}</span>
+            <span className="mail-from">{tr.text(t.messages.at(-1)!.from).replace(/\s*<[^>]*>$/, "")}</span>
             <span className="mail-subject">
-              {t.subject}
+              {tr.text(t.subject)}
               {t.messages.length > 1 && <span className="mail-count"> ({t.messages.length})</span>}
             </span>
-            <span className="mail-day">Day {t.day}</span>
+            <span className="mail-day">{tr.day(t.day)}</span>
           </li>
         ))}
       </ul>
-      <div className="mail-thread" aria-label="Thread" ref={threadRef}>
+      <div className="mail-thread" aria-label={tr("mailApp.thread")} ref={threadRef}>
         {thread ? (
           thread.messages.map((m) => (
             <article key={m.id} className="mail-message" data-mail={m.id}>
               <header>
-                <div className="mail-message-subject">{m.subject}</div>
-                <div>From: {m.from}</div>
-                <div>To: {m.to}</div>
-                <div>Day {m.day}</div>
+                <div className="mail-message-subject">{tr.text(m.subject)}</div>
+                <div>{tr("mailApp.from", { from: m.from })}</div>
+                <div>{tr("mailApp.to", { to: m.to })}</div>
+                <div>{tr.day(m.day)}</div>
               </header>
-              <pre>{reflow(m.body)}</pre>
+              <pre>{reflow(tr.text(m.body))}</pre>
               {m.action && client && <MailActions action={m.action} day={m.day} biz={biz} contracts={contracts} client={client} onOpenTicket={onOpenTicket} />}
               {m.hint && onHint && <MailHint hint={m.hint} onReveal={() => onHint(m.id)} onManual={onManual} />}
             </article>
           ))
         ) : (
-          <p className="mail-empty">Select a thread to read it.</p>
+          <p className="mail-empty">{tr("mailApp.select")}</p>
         )}
       </div>
     </div>

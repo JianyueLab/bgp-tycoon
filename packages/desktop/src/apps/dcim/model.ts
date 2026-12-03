@@ -1,39 +1,41 @@
 /** DCIM view helpers over the game's DC state: labels, link lookup per port and cable, action text. */
 import { endKey, linkKey, resolvePath, type DcAction, type DcState, type End, type InventoryItem } from "@bgp-tycoon/game/dc";
+import type { MessageKey } from "@bgp-tycoon/i18n";
+import type { Translator } from "../../i18n.tsx";
 import type { DcView } from "../../rpc.ts";
 
 export type DcLink = DcView["links"][number];
 
-export function endLabel(e: End): string {
+export function endLabel(t: Translator, e: End): string {
   if (e.kind === "port") return `${e.dev} ${e.port}`;
-  if (e.kind === "panel") return `${e.panel} port ${e.port}`;
-  return `cross-connect ${e.xc}`;
+  if (e.kind === "panel") return t("dcim.panelPort", { panel: e.panel, port: e.port });
+  return t("dcim.xcEnd", { xc: e.xc });
 }
 
-export function itemLabel(item: InventoryItem): string {
+export function itemLabel(t: Translator, item: InventoryItem): string {
   if (item.kind === "device") return item.model;
   if (item.kind === "optic") return item.optic;
-  return `${item.fibre} patch cable, ${item.lengthM} m`;
+  return t("dcim.patchCable", { fibre: item.fibre, length: item.lengthM });
 }
 
-export function describeAction(a: DcAction): string {
+export function describeAction(t: Translator, a: DcAction): string {
   switch (a.kind) {
     case "install":
-      return `Install ${a.model} as ${a.dev} in ${a.rack} U${a.u}`;
+      return t("dcim.do.install", { model: a.model, dev: a.dev, rack: a.rack, u: a.u });
     case "insertOptic":
-      return `Insert ${a.optic} into ${a.dev} ${a.port}`;
+      return t("dcim.do.insertOptic", { optic: a.optic, dev: a.dev, port: a.port });
     case "removeOptic":
-      return `Remove the optic from ${a.dev} ${a.port}`;
+      return t("dcim.do.removeOptic", { dev: a.dev, port: a.port });
     case "cable":
-      return `Cable ${endLabel(a.a)} to ${endLabel(a.b)} (${a.fibre}, ${a.lengthM} m)`;
+      return t("dcim.do.cable", { a: endLabel(t, a.a), b: endLabel(t, a.b), fibre: a.fibre, length: a.lengthM });
     case "uncable":
-      return `Remove cable ${a.cable}`;
+      return t("dcim.do.uncable", { cable: a.cable });
     case "power":
-      return `Connect ${a.dev} PSU ${a.psu + 1} to ${a.feed ? `feed ${a.feed}` : "nothing"}`;
+      return a.feed ? t("dcim.do.power", { dev: a.dev, psu: a.psu + 1, feed: a.feed }) : t("dcim.do.unpower", { dev: a.dev, psu: a.psu + 1 });
     case "crossConnect":
-      return `Move cross-connect ${a.xc} to ${a.panelPort.panel} port ${a.panelPort.port}`;
+      return t("dcim.do.crossConnect", { xc: a.xc, panel: a.panelPort.panel, port: a.panelPort.port });
     case "resetFeed":
-      return `Reset feed ${a.feed} in ${a.rack}`;
+      return t("dcim.do.resetFeed", { feed: a.feed, rack: a.rack });
   }
 }
 
@@ -82,9 +84,19 @@ export function nextCableId(dc: DcState): string {
   return `c${n}`;
 }
 
+const REASONS: Record<NonNullable<DcLink["reason"]>, MessageKey> = {
+  "no cable": "dcim.reason.noCable",
+  "no optic": "dcim.reason.noOptic",
+  "optic mismatch": "dcim.reason.opticMismatch",
+  "wrong fibre": "dcim.reason.wrongFibre",
+  unpowered: "dcim.reason.unpowered",
+  "admin down": "dcim.reason.adminDown",
+  "low light": "dcim.reason.lowLight",
+};
+
 /** Link badge text: `up, -2.1 dBm` or `down: wrong fibre, LOS`. */
-export function linkText(link: DcLink | null): string {
-  if (!link) return "no cable path";
+export function linkText(t: Translator, link: DcLink | null): string {
+  if (!link) return t("dcim.link.none");
   const rx = link.rxDbm <= -40 ? "LOS" : `${link.rxDbm.toFixed(1)} dBm`;
-  return link.up ? `up, ${rx}` : `down: ${link.reason ?? "LOS"}, ${rx}`;
+  return link.up ? t("dcim.link.up", { rx }) : t("dcim.link.down", { reason: link.reason ? t(REASONS[link.reason]) : "LOS", rx });
 }

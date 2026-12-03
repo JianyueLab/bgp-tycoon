@@ -1,6 +1,8 @@
+import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useEffect, useState } from "react";
 import type { BusinessView, Client, Customer, ServiceTicket } from "../rpc.ts";
 import { errorText, useLoad } from "./useLoad.ts";
+import { useT, type Translator } from "../i18n.tsx";
 
 /** Day 1 is a Monday; Saturdays and Sundays are not working days (the game's calendar). */
 export const isWorkingDay = (day: number): boolean => (day - 1) % 7 < 5;
@@ -13,26 +15,26 @@ export function workingDaysLeft(day: number, due: number): number {
 }
 
 /** The SLA as people read it: time left, breached, or when it was resolved. */
-export function slaText(t: Pick<ServiceTicket, "state" | "dueDay" | "breached" | "resolvedDay">, day: number): string {
-  if (t.state === "resolved") return `resolved day ${t.resolvedDay}${t.breached ? " (SLA breached)" : ""}`;
-  if (t.breached) return `SLA breached (due day ${t.dueDay})`;
+export function slaText(tr: Translator, t: Pick<ServiceTicket, "state" | "dueDay" | "breached" | "resolvedDay">, day: number): string {
+  if (t.state === "resolved") return tr(t.breached ? "tickets.sla.resolvedBreached" : "tickets.sla.resolved", { day: t.resolvedDay ?? day });
+  if (t.breached) return tr("tickets.sla.breached", { day: t.dueDay });
   // Past due over a weekend: the SLA breaches on the next working day's morning.
-  if (day > t.dueDay) return `past due (day ${t.dueDay}): breached next working day`;
+  if (day > t.dueDay) return tr("tickets.sla.pastDue", { day: t.dueDay });
   const left = workingDaysLeft(day, t.dueDay);
-  if (left === 0) return `due today (day ${t.dueDay})`;
-  return `${left} working day${left === 1 ? "" : "s"} left (day ${t.dueDay})`;
+  if (left === 0) return tr("tickets.sla.today", { day: t.dueDay });
+  return tr("tickets.sla.left", { n: left, day: t.dueDay });
 }
 
-const STAGES: { stage: NonNullable<Customer["stage"]>; label: string }[] = [
-  { stage: "signed", label: "Contract signed" },
-  { stage: "loaSent", label: "LOA sent to the datacenter (Mail)" },
-  { stage: "xcOrdered", label: "Cross-connect ordered onto a panel port (DCIM)" },
-  { stage: "cabled", label: "Customer circuit cabled to a router port and up (DCIM)" },
-  { stage: "configured", label: "BGP Established, prefixes received, import filter (Terminal)" },
-  { stage: "live", label: "Customer confirms: live" },
+const STAGES: { stage: NonNullable<Customer["stage"]>; label: MessageKey }[] = [
+  { stage: "signed", label: "tickets.stage.signed" },
+  { stage: "loaSent", label: "tickets.stage.loaSent" },
+  { stage: "xcOrdered", label: "tickets.stage.xcOrdered" },
+  { stage: "cabled", label: "tickets.stage.cabled" },
+  { stage: "configured", label: "tickets.stage.configured" },
+  { stage: "live", label: "tickets.stage.live" },
 ];
 
-const FILTERS = { active: "Open and waiting", open: "Open", waiting: "Waiting", resolved: "Resolved", all: "All" } as const;
+const FILTERS = { active: "tickets.filter.active", open: "tickets.filter.open", waiting: "tickets.filter.waiting", resolved: "tickets.filter.resolved", all: "tickets.filter.all" } as const satisfies Record<string, MessageKey>;
 type StateFilter = keyof typeof FILTERS;
 const TYPES = ["all", "provisioning", "fault", "security"] as const;
 type TypeFilter = (typeof TYPES)[number];
@@ -43,29 +45,27 @@ function matches(t: ServiceTicket, state: StateFilter, type: TypeFilter): boolea
 }
 
 function Provisioning({ c }: { c: Customer }) {
+  const t = useT();
   const at = STAGES.findIndex((s) => s.stage === c.stage);
   return (
-    <section aria-label="Provisioning">
-      <h4>Provisioning</h4>
+    <section aria-label={t("tickets.provisioning")}>
+      <h4>{t("tickets.provisioning")}</h4>
       <ol className="checklist">
         {STAGES.map((s, i) => (
           <li key={s.stage} className={i <= at ? "done" : i === at + 1 ? "current" : "todo"}>
-            {s.label}
+            {t(s.label)}
           </li>
         ))}
       </ol>
-      {c.peer4 && (
-        <p>
-          Link {c.link4} / {c.link6}: customer router {c.peer4} and {c.peer6}, AS{c.asn}, prefixes {c.prefix4} and {c.prefix6}.
-        </p>
-      )}
-      {c.filtered === false && <p className="finance-warning">No import filter limits this customer to its own prefixes.</p>}
+      {c.peer4 && <p>{t("tickets.link", { link4: c.link4 ?? "", link6: c.link6 ?? "", peer4: c.peer4, peer6: c.peer6 ?? "", asn: c.asn, prefix4: c.prefix4, prefix6: c.prefix6 })}</p>}
+      {c.filtered === false && <p className="finance-warning">{t("tickets.noFilter")}</p>}
     </section>
   );
 }
 
 /** Tickets app: provisioning, fault and security tickets with their SLA, handling options and log. */
 export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<Client, "ticketsView" | "businessView" | "ticketAction">; view: { day: number } | null; ticket?: string | undefined; nav?: string | undefined }) {
+  const tr = useT();
   const tickets = useLoad(() => client.ticketsView(), view);
   const biz = useLoad<BusinessView>(() => client.businessView(), view);
   const [state, setState] = useState<StateFilter>("active");
@@ -90,9 +90,9 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
   const act = async (id: string, option: string) => {
     try {
       const r = await client.ticketAction(id, option);
-      setResult({ ticket: id, text: r.text, error: false });
+      setResult({ ticket: id, text: tr.text(r.text), error: false });
     } catch (e) {
-      setResult({ ticket: id, text: errorText(e), error: true });
+      setResult({ ticket: id, text: errorText(tr, e), error: true });
     }
   };
 
@@ -100,30 +100,28 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
     <div className="tickets app-col">
       <div className="app-toolbar">
         <label>
-          Show{" "}
+          {tr("tickets.show")}{" "}
           <select value={state} onChange={(e) => setState(e.target.value as StateFilter)}>
             {Object.entries(FILTERS).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {tr(v)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Type{" "}
+          {tr("tickets.typeCol")}{" "}
           <select value={type} onChange={(e) => setType(e.target.value as TypeFilter)}>
             {TYPES.map((k) => (
               <option key={k} value={k}>
-                {k === "all" ? "All" : k}
+                {tr("tickets.type", { type: k })}
               </option>
             ))}
           </select>
         </label>
         <span className="app-spacer" />
         {biz.data && (
-          <span title="Ticket record and delivery times; customers weigh it when they decide on a quote">
-            Reputation {Math.round(biz.data.reputation * 100)}%{biz.data.securityMarks > 0 && `, ${biz.data.securityMarks} security mark${biz.data.securityMarks === 1 ? "" : "s"}`}
-          </span>
+          <span title={tr("tickets.reputationTitle")}>{tr("tickets.reputation", { pct: Math.round(biz.data.reputation * 100), marks: biz.data.securityMarks })}</span>
         )}
       </div>
       {(tickets.error ?? biz.error) && (
@@ -133,17 +131,17 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
       )}
       <div className="tickets-list">
         {shown.length === 0 ? (
-          <p className="muted">{all.length === 0 ? "No tickets yet. Signed customers and their faults open tickets here." : "No tickets match."}</p>
+          <p className="muted">{tr(all.length === 0 ? "tickets.none" : "tickets.noMatch")}</p>
         ) : (
-          <table className="grid" aria-label="Tickets">
+          <table className="grid" aria-label={tr("app.tickets")}>
             <thead>
               <tr>
-                <th>Ticket</th>
-                <th>Type</th>
-                <th>Priority</th>
-                <th>Subject</th>
-                <th>Customer</th>
-                <th>State</th>
+                <th>{tr("tickets.ticket")}</th>
+                <th>{tr("tickets.typeCol")}</th>
+                <th>{tr("tickets.priority")}</th>
+                <th>{tr("tickets.subject")}</th>
+                <th>{tr("tickets.customer")}</th>
+                <th>{tr("tickets.state")}</th>
                 <th>SLA</th>
               </tr>
             </thead>
@@ -155,43 +153,47 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
                       {x.id}
                     </button>
                   </td>
-                  <td>{x.type}</td>
-                  <td>{x.priority}</td>
-                  <td>{x.subject}</td>
+                  <td>{tr("tickets.type", { type: x.type })}</td>
+                  <td>{tr("tickets.priorityValue", { priority: x.priority })}</td>
+                  <td>{tr.text(x.subject)}</td>
                   <td>{customer(x.customer)?.name ?? "—"}</td>
-                  <td>{x.state}</td>
-                  <td>{slaText(x, day)}</td>
+                  <td>{tr("tickets.stateValue", { state: x.state })}</td>
+                  <td>{slaText(tr, x, day)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
-      <div className="app-scroll tickets-detail" aria-label="Ticket">
+      <div className="app-scroll tickets-detail" aria-label={tr("tickets.ticket")}>
         {t ? (
-          <article className="ticket-detail" aria-label={`Ticket ${t.id}`}>
-            <h3>
-              {t.id}: {t.subject}
-            </h3>
+          <article className="ticket-detail" aria-label={tr("tickets.ticketLabel", { id: t.id })}>
+            <h3>{tr("tickets.heading", { id: t.id, subject: t.subject })}</h3>
             <p className="muted">
-              {t.type}, {t.priority} priority, opened day {t.opened}
-              {t.devices.length > 0 && `, devices ${t.devices.join(", ")}`}. {t.state === "waiting" && t.waitUntil !== null ? `Waiting for the customer until day ${t.waitUntil}. ` : ""}
-              SLA: {slaText(t, day)}.
+              {tr("tickets.meta", {
+                type: tr("tickets.type", { type: t.type }),
+                priority: tr("tickets.priorityValue", { priority: t.priority }),
+                day: t.opened,
+                devices: t.devices,
+                n: t.devices.length,
+                wait: t.state === "waiting" && t.waitUntil !== null ? t.waitUntil : 0,
+                sla: slaText(tr, t, day),
+              })}
             </p>
-            <pre>{t.body}</pre>
+            <pre>{tr.text(t.body)}</pre>
             {t.type === "provisioning" && customer(t.customer) && <Provisioning c={customer(t.customer)!} />}
             {t.options.length > 0 && (
-              <section aria-label="Options">
-                <h4>What to do</h4>
-                <p className="muted">One of these fixes it; a wrong one costs working days while the customer checks. The hints say where to look first.</p>
+              <section aria-label={tr("tickets.options")}>
+                <h4>{tr("tickets.whatToDo")}</h4>
+                <p className="muted">{tr("tickets.optionsNote")}</p>
                 <ul className="ticket-options">
                   {t.options.map((o) => (
                     <li key={o.id} className={o.tried ? "tried" : undefined}>
                       <button type="button" disabled={o.tried || t.state !== "open"} onClick={() => void act(t.id, o.id)}>
-                        {o.tried ? "Tried" : "Do this"}
+                        {tr(o.tried ? "tickets.tried" : "tickets.doThis")}
                       </button>{" "}
-                      <span>{o.label}</span>
-                      <div className="muted">Hint: {o.hint}</div>
+                      <span>{tr.text(o.label)}</span>
+                      <div className="muted">{tr("tickets.hint", { hint: o.hint })}</div>
                     </li>
                   ))}
                 </ul>
@@ -202,17 +204,15 @@ export function Tickets({ client, view, ticket = "", nav = "" }: { client: Pick<
                 {result.text}
               </p>
             )}
-            <h4>Log</h4>
+            <h4>{tr("tickets.log")}</h4>
             <ul className="ticket-log">
               {t.log.map((l, i) => (
-                <li key={i}>
-                  day {l.day}: {l.text}
-                </li>
+                <li key={i}>{tr("tickets.logRow", { day: l.day, text: l.text })}</li>
               ))}
             </ul>
           </article>
         ) : (
-          <p className="muted">Select a ticket.</p>
+          <p className="muted">{tr("tickets.select")}</p>
         )}
       </div>
     </div>

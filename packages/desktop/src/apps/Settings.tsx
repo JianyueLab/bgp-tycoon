@@ -1,12 +1,15 @@
+import { isLocale, LOCALE_NAMES, LOCALES, type Locale } from "@bgp-tycoon/i18n";
+import { useT } from "../i18n.tsx";
 import { FONT_MAX, FONT_MIN, SCALES, type Settings as S } from "../settings.ts";
 
-export function Settings({ settings, onChange }: { settings: S; onChange: (s: S) => void }) {
+export function Settings({ settings, onChange, locale, onLocale }: { settings: S; onChange: (s: S) => void; locale: Locale; onLocale: (l: Locale) => void }) {
+  const t = useT();
   return (
     <form className="settings" onSubmit={(e) => e.preventDefault()}>
       <fieldset>
-        <legend>Display</legend>
+        <legend>{t("settings.display")}</legend>
         <label>
-          Scale{" "}
+          {t("settings.scale")}{" "}
           <select value={settings.scale} onChange={(e) => onChange({ ...settings, scale: Number(e.target.value) })}>
             {SCALES.map((s) => (
               <option key={s} value={s}>
@@ -16,9 +19,22 @@ export function Settings({ settings, onChange }: { settings: S; onChange: (s: S)
           </select>
         </label>
         <label>
-          Font size{" "}
+          {t("settings.fontSize")}{" "}
           <input type="number" min={FONT_MIN} max={FONT_MAX} value={settings.fontSize} onChange={(e) => onChange({ ...settings, fontSize: Number(e.target.value) })} />
-          px
+          {t("settings.px")}
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>{t("settings.language")}</legend>
+        <label>
+          {t("settings.languageLabel")}{" "}
+          <select value={locale} onChange={(e) => isLocale(e.target.value) && onLocale(e.target.value)}>
+            {LOCALES.map((l) => (
+              <option key={l} value={l} lang={l}>
+                {LOCALE_NAMES[l]}
+              </option>
+            ))}
+          </select>
         </label>
       </fieldset>
     </form>

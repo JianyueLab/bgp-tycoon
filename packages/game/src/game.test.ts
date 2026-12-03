@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english, tx } from "@bgp-tycoon/i18n";
 import { decodeState, encodeState } from "./codec.ts";
 import { COSTS, STARTING_CASH } from "./day.ts";
 import { STATE_VERSION } from "./state.ts";
@@ -8,7 +9,7 @@ import { AGGREGATES, isCabled, UPSTREAM_A, UPSTREAM_B } from "./world.ts";
 
 const sh = (g: GameEngine, line: string) => g.shell("r1", "t1", line);
 const step = (g: GameEngine) => (decodeState(g.save()).scenario.step);
-const subjects = (g: GameEngine) => g.view().mail.map((m) => m.subject);
+const subjects = (g: GameEngine) => g.view().mail.map((m) => english(m.subject));
 
 /** Writes files through the editor path and applies them from the shell. */
 function apply(g: GameEngine, files: Record<string, string>): void {
@@ -42,9 +43,9 @@ describe("new game", () => {
       ["welcome", false],
       ["upstream-a", false],
     ]);
-    expect(s.mail[1]!.body).toContain("198.51.100.0/31");
-    expect(s.mail[1]!.body).toContain("2001:db8:ffff::1");
-    expect(s.mail[1]!.body).toContain("AS64600");
+    expect(english(s.mail[1]!.body)).toContain("198.51.100.0/31");
+    expect(english(s.mail[1]!.body)).toContain("2001:db8:ffff::1");
+    expect(english(s.mail[1]!.body)).toContain("AS64600");
     expect(s.world.topology.links.filter((l) => l.a.dev === "r1").map((l) => [l.a.iface, l.b.dev])).toEqual([["eth1", "upa"]]);
     expect(isCabled(s.world, UPSTREAM_A)).toBe(true);
     expect(isCabled(s.world, UPSTREAM_B)).toBe(false);
@@ -104,6 +105,16 @@ describe("shell, files and completion", () => {
     if (e.kind !== "pager") return;
     expect(e.title).toBe("OSPF");
     expect(e.text.split("\n")[0]).toBe("OSPF");
+  });
+
+  test("setLocale works before a game and reaches open terminals; untranslated pages fall back to en", () => {
+    const g = createGame();
+    g.setLocale("ja");
+    g.newGame(1);
+    const e = sh(g, "man ospf").effects[0]!;
+    expect(e.kind === "pager" && e.title).toBe("OSPF");
+    g.setLocale("zh-CN");
+    expect(sh(g, "birdc --help").output).toStartWith("Usage: birdc");
   });
 
   test("readFile and writeFile; read-only paths are refused", () => {
@@ -222,7 +233,7 @@ describe("day loop", () => {
     const g = createGame();
     g.newGame(1);
     expect(g.endDay()).toMatchObject({ day: 2, cash: STARTING_CASH - COSTS.rack });
-    expect(decodeState(g.save()).ledger.slice(1)).toEqual([{ day: 1, label: "Rack rent, Rack 1", amount: -50 }]);
+    expect(decodeState(g.save()).ledger.slice(1)).toEqual([{ day: 1, label: tx("ledger.rackRent", { rack: "Rack 1" }), amount: -50 }]);
     const h = stepTwoDone();
     sh(h, "traceroute 192.0.2.1");
     h.endDay();
@@ -252,10 +263,10 @@ describe("day loop", () => {
     s.cash = -1_000_000;
     g.load(encodeState(s));
     expect(g.skipDays(40)).toMatchObject({ day: 31, gameOver: true });
-    expect(g.view().mail.at(-1)!.subject).toBe("We are bankrupt");
+    expect(english(g.view().mail.at(-1)!.subject)).toBe("We are bankrupt");
     expect(g.endDay().day).toBe(31);
     expect(g.skipDays(5).day).toBe(31);
-    expect(g.financeView().gameOver).toEqual({ day: 31, reason: "Cash below zero for 30 consecutive days" });
+    expect(g.financeView().gameOver).toEqual({ day: 31, reason: tx("gameOver.cash", { days: 30 }) });
   });
 
   test("skipDays stops on new mail", () => {

@@ -1,4 +1,5 @@
 /** Monthly billing: commit + 95th-percentile burst from Monitor's daily samples, SLA credits (M3 plan decision 7). */
+import { tx, type Text } from "@bgp-tycoon/i18n";
 import { MONTH_DAYS, monthEnd, monthStart } from "../calendar.ts";
 import type { Sample } from "../monitor/monitor.ts";
 import type { GameState } from "../state.ts";
@@ -9,7 +10,7 @@ export const OUTAGE_CREDIT = 0.1;
 
 /** A charge (positive) or credit (negative), in dollars. */
 export interface BillLine {
-  label: string;
+  label: Text;
   amount: number;
 }
 
@@ -70,16 +71,14 @@ export function billedDays(c: Contract, month: number, live: number | null = c.l
   return from <= to ? { from, to } : null;
 }
 
-const money = (n: number) => `$${n.toLocaleString("en-US")}`;
-
 /** Commit and burst lines for days `from`–`to` with a known p95, both pro-rated to the days billed. */
 export function usageLines(c: Contract, from: number, to: number, p: number): BillLine[] {
   const days = to - from + 1;
   const share = days / MONTH_DAYS;
-  const part = days < MONTH_DAYS ? ` (${days} of ${MONTH_DAYS} days)` : "";
-  const lines = [{ label: `Commit ${c.commitMbps} Mbps × ${money(c.commitRate)}${part}`, amount: Math.round(c.commitMbps * c.commitRate * share) }];
+  const part = { partial: days < MONTH_DAYS ? "yes" : "no", days, month: MONTH_DAYS };
+  const lines = [{ label: tx("bill.line.commit", { mbps: c.commitMbps, rate: c.commitRate, ...part }), amount: Math.round(c.commitMbps * c.commitRate * share) }];
   const over = Math.max(0, p - c.commitMbps);
-  if (over > 0) lines.push({ label: `Burst ${over} Mbps over commit (95th ${p} Mbps) × ${money(c.burstRate)}${part}`, amount: Math.round(over * c.burstRate * share) });
+  if (over > 0) lines.push({ label: tx("bill.line.burst", { over, p95: p, rate: c.burstRate, ...part }), amount: Math.round(over * c.burstRate * share) });
   return lines;
 }
 
@@ -92,12 +91,12 @@ export function billFor(s: GameState, c: Contract, month: number): Bill | null {
   if (c.party === "customer") {
     const charged = lines.reduce((t, l) => t + l.amount, 0);
     const outages = c.outageDays.filter((d) => d >= days.from && d <= days.to).length;
-    const credits = [...(outages ? [{ reason: `${outages} outage day${outages > 1 ? "s" : ""}`, amount: Math.round(lines[0]!.amount * OUTAGE_CREDIT * outages) }] : []), ...c.credits];
+    const credits = [...(outages ? [{ reason: tx("credit.outage", { n: outages }), amount: Math.round(lines[0]!.amount * OUTAGE_CREDIT * outages) }] : []), ...c.credits];
     let left = charged;
     for (const cr of credits) {
       const amount = Math.min(cr.amount, left);
       left -= amount;
-      lines.push({ label: `SLA credit: ${cr.reason}`, amount: -amount });
+      lines.push({ label: tx("bill.line.credit", { reason: cr.reason }), amount: -amount });
     }
   }
   return {
@@ -125,7 +124,7 @@ export function runBilling(s: GameState, month: number): Bill[] {
     if (c.party === "customer") c.credits = [];
     const amount = c.party === "customer" ? bill.total : -bill.total;
     s.cash += amount;
-    s.ledger.push({ day: s.day, label: `${c.party === "customer" ? "Invoice" : "Bill"} ${bill.id}: ${c.counterparty}, month ${month}`, amount, bill: bill.id });
+    s.ledger.push({ day: s.day, label: tx(c.party === "customer" ? "ledger.invoice" : "ledger.bill", { bill: bill.id, name: c.counterparty, month }), amount, bill: bill.id });
     out.push(bill);
   }
   return out;

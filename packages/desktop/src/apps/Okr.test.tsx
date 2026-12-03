@@ -1,12 +1,21 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, render, waitFor, within } from "@testing-library/react";
+import { tx, type MessageKey, type Params } from "@bgp-tycoon/i18n";
 import type { OkrView } from "../rpc.ts";
 import { Okr } from "./Okr.tsx";
 
 afterEach(cleanup);
 
-const result = (template: string, title: string, value: number, goal: number, done: boolean, progress = `${value} / ${goal}`) => ({ template, title, params: {}, value, goal, done, progress });
+const result = (template: string, params: Params, value: number, goal: number, done: boolean, unit = "count") => ({
+  template,
+  title: tx(`okr.${template}.title` as MessageKey, params),
+  params: {},
+  value,
+  goal,
+  done,
+  progress: tx(`okr.progress.${unit}` as MessageKey, { value, goal }),
+});
 
 const VIEW: OkrView = {
   current: {
@@ -14,13 +23,13 @@ const VIEW: OkrView = {
     start: 169,
     end: 252,
     results: [
-      result("sign-customers", "Sign 2 new customers", 1, 2, false),
-      result("sla-breaches", "At most 1 customer SLA breach", 3, 1, false),
-      result("cash-floor", "End the quarter with at least $60,000 cash", 66_227, 60_000, true, "$66,227 / $60,000"),
+      result("sign-customers", { n: 2 }, 1, 2, false),
+      result("sla-breaches", { n: 1 }, 3, 1, false),
+      result("cash-floor", { usd: 60_000 }, 66_227, 60_000, true, "usd"),
     ],
     level3Hints: 1,
   },
-  history: [{ quarter: 2, start: 85, end: 168, results: [result("dual-fed", "Add a dual-fed device", 1, 1, true), result("cash-floor", "End the quarter with at least $40,000 cash", 38_000, 40_000, false)], grade: "B", level3Hints: 2, cash: 10_000, reputation: 0.02 }],
+  history: [{ quarter: 2, start: 85, end: 168, results: [result("dual-fed", { n: 1 }, 1, 1, true), result("cash-floor", { usd: 40_000 }, 38_000, 40_000, false, "usd")], grade: "B", level3Hints: 2, cash: 10_000, reputation: 0.02 }],
   nextQuarterDay: 253,
   level3Total: 5,
 };

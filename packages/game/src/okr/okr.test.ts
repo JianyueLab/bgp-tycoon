@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english, tx } from "@bgp-tycoon/i18n";
 import type { NetState } from "@bgp-tycoon/net";
 import { decodeState, encodeState } from "../codec.ts";
 import { createGame, newState } from "../engine.ts";
@@ -29,7 +30,7 @@ const sign = (s: GameState, live: boolean) => {
   return c;
 };
 const ticket = (over: Partial<ServiceTicket>): ServiceTicket => ({
-  id: `T-${Math.random()}`, type: "fault", priority: "normal", subject: "x", body: "x", customer: null, devices: [], opened: 1, dueDay: 5, state: "open",
+  id: `T-${Math.random()}`, type: "fault", priority: "normal", subject: tx("ticket.log.opened"), body: tx("ticket.log.opened"), customer: null, devices: [], opened: 1, dueDay: 5, state: "open",
   breached: false, resolvedDay: null, template: null, options: [], waitUntil: null, log: [], ...over,
 });
 const openPlay = (s: GameState) => {
@@ -51,7 +52,7 @@ describe("templates", () => {
     expect(r.params.n).toBe(1);
     expect(r.before).toEqual({ value: 0, goal: 1, done: false });
     expect(r.after.done).toBe(true);
-    expect(tpl("sign-customers").title(r.params)).toBe("Sign 1 new customer");
+    expect(english(tpl("sign-customers").title(r.params))).toBe("Sign 1 new customer");
   });
 
   test("sign-customers scales with live customers", () => {
@@ -103,11 +104,11 @@ describe("templates", () => {
     expect(tpl("gross-margin").applies(s)).toBe(false);
     sign(s, true);
     s.day = Q.end + 1;
-    s.ledger.push({ day: Q.start, label: "Invoice", amount: 10_000 }, { day: Q.start + 30, label: "Costs", amount: -8_000 });
+    s.ledger.push({ day: Q.start, label: tx("ledger.invoice", { bill: "B-1", name: "Hostco", month: 4 }), amount: 10_000 }, { day: Q.start + 30, label: tx("ledger.bill", { bill: "B-2", name: "Upstream A", month: 5 }), amount: -8_000 });
     const r = measure(s, "gross-margin", () => {});
     expect(r.params.pct).toBe(15);
     expect(r.after).toEqual({ value: 20, goal: 15, done: true });
-    s.ledger.push({ day: Q.start + 60, label: "Device", amount: -1_000 });
+    s.ledger.push({ day: Q.start + 60, label: tx("ledger.rackRent", { rack: "Rack 1" }), amount: -1_000 });
     expect(tpl("gross-margin").progress({ s, net: NO_NET }, snapshot(s), r.params, Q).done).toBe(false);
   });
 
@@ -139,7 +140,7 @@ describe("templates", () => {
     const r = measure(s, "dual-fed", () => (r1.psus = ["A", "B"]));
     expect(r.before.done).toBe(false);
     expect(r.after).toEqual({ value: 1, goal: 1, done: true });
-    expect(tpl("dual-fed").title(r.params)).toBe("Add a dual-fed device");
+    expect(english(tpl("dual-fed").title(r.params))).toBe("Add a dual-fed device");
   });
 
   test("ix-peering applies with a route server and needs an established session to it", () => {
@@ -178,7 +179,7 @@ describe("templates", () => {
     sign(s, true);
     const r = measure(s, "cash-growth", (x) => (x.cash += 5000));
     expect(r.after).toEqual({ value: 5000, goal: 5000, done: true });
-    expect(tpl("cash-growth").title(r.params)).toBe("Grow cash by $5,000");
+    expect(english(tpl("cash-growth").title(r.params))).toBe("Grow cash by $5,000");
   });
 
   test("cash-floor wants today's cash kept, rounded down to $10k", () => {
@@ -251,8 +252,8 @@ describe("quarters", () => {
     expect(new Set(q.objectives.map((o) => o.template)).size).toBe(3);
     for (const o of q.objectives) expect(TEMPLATE_BY_ID.get(o.template)!.applies(newState(1))).toBe(true);
     const mail = s.mail.at(-1)!;
-    expect(mail.subject).toBe("Q2 objectives");
-    for (const o of q.objectives) expect(mail.body).toContain(o.title);
+    expect(english(mail.subject)).toBe("Q2 objectives");
+    for (const o of q.objectives) expect(english(mail.body)).toContain(english(o.title));
   });
 
   test("selection is seeded", () => {
@@ -276,7 +277,7 @@ describe("quarters", () => {
     r1.psus = ["A", null];
     s.okr.current = {
       quarter: 2, start: 85, end: 168, level3Hints: 0, snapshot: snapshot(s),
-      objectives: ["dual-fed", "cash-floor", "story-progress"].map((id) => ({ template: id, title: id, params: id === "cash-floor" ? { usd: 0 } : tpl(id).target(s) })),
+      objectives: ["dual-fed", "cash-floor", "story-progress"].map((id) => ({ template: id, title: tpl(id).title(tpl(id).target(s)), params: id === "cash-floor" ? { usd: 0 } : tpl(id).target(s) })),
     };
     recordLevel3Hint(s);
     if (done < 3) s.cash = -1;
@@ -300,12 +301,12 @@ describe("quarters", () => {
       expect(h.level3Hints).toBe(1);
       expect(s.cash).toBe(cash + fx.cash);
       expect(s.business.reputation).toBeCloseTo(reputation + fx.reputation, 5);
-      const entry = s.ledger.find((e) => e.label.includes("Q2 OKR"));
+      const entry = s.ledger.find((e) => english(e.label).includes("Q2 OKR"));
       if (fx.cash === 0) expect(entry).toBeUndefined();
       else expect(entry).toMatchObject({ amount: fx.cash, ...(fx.cash > 0 ? { capital: true } : {}) });
-      expect(s.mail.map((m) => m.subject)).toContain(`Q2 OKR grade: ${grade}`);
+      expect(s.mail.map((m) => english(m.subject))).toContain(`Q2 OKR grade: ${grade}`);
       expect(s.okr.current!.quarter).toBe(3);
-      expect(s.mail.at(-1)!.subject).toBe("Q3 objectives");
+      expect(english(s.mail.at(-1)!.subject)).toBe("Q3 objectives");
     });
   }
 
@@ -320,15 +321,16 @@ describe("quarters", () => {
   });
 
   test("progress reads in the objective's unit, in the view and the grade mail", () => {
-    expect(progressText({ template: "cash-floor", value: 66_227, goal: 60_000 })).toBe("$66,227 / $60,000");
-    expect(progressText({ template: "cash-growth", value: -1_500, goal: 5_000 })).toBe("-$1,500 / $5,000");
-    expect(progressText({ template: "gross-margin", value: 12, goal: 20 })).toBe("12% / 20%");
-    expect(progressText({ template: "sign-customers", value: 1, goal: 2 })).toBe("1 / 2");
+    const p = (r: Parameters<typeof progressText>[0]) => english(progressText(r));
+    expect(p({ template: "cash-floor", value: 66_227, goal: 60_000 })).toBe("$66,227 / $60,000");
+    expect(p({ template: "cash-growth", value: -1_500, goal: 5_000 })).toBe("-$1,500 / $5,000");
+    expect(p({ template: "gross-margin", value: 12, goal: 20 })).toBe("12% / 20%");
+    expect(p({ template: "sign-customers", value: 1, goal: 2 })).toBe("1 / 2");
     const { s } = gradeWith(2);
     const v = okrView(s, NO_NET);
-    expect(v.current!.results.every((r) => r.progress === progressText(r))).toBe(true);
-    expect(v.history[0]!.results.every((r) => r.progress === progressText(r))).toBe(true);
-    expect(s.mail.find((m) => m.subject === "Q2 OKR grade: B")!.body).toContain(`(${progressText(s.okr.history[0]!.results[0]!)})`);
+    expect(v.current!.results.every((r) => english(r.progress) === p(r))).toBe(true);
+    expect(v.history[0]!.results.every((r) => english(r.progress) === p(r))).toBe(true);
+    expect(english(s.mail.find((m) => english(m.subject) === "Q2 OKR grade: B")!.body)).toContain(`(${p(s.okr.history[0]!.results[0]!)})`);
   });
 
   test("save and load keep OKR state; a damaged quarter is refused", () => {
@@ -366,7 +368,7 @@ test("the engine sets objectives on the first morning of quarter 2", () => {
   expect(g.okrView().nextQuarterDay).toBe(85);
   for (let i = 0; i < 84; i++) g.endDay();
   expect(g.view().day).toBe(85);
-  expect(g.view().mail.map((m) => m.subject)).toContain("Q2 objectives");
+  expect(g.view().mail.map((m) => english(m.subject))).toContain("Q2 objectives");
   const v = g.okrView();
   expect(v.current!.results).toHaveLength(3);
   for (const r of v.current!.results) expect(typeof r.done).toBe("boolean");

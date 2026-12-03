@@ -1,7 +1,7 @@
+import type { MessageKey } from "@bgp-tycoon/i18n";
 import { useState, type ReactNode } from "react";
+import { useT } from "../i18n.tsx";
 import type { BusinessView, Client, Contract, Enquiry, MailAction, Quote } from "../rpc.ts";
-import { formatCash } from "../wm/MenuBar.tsx";
-import { formatRate } from "./Finance.tsx";
 import { errorText } from "./useLoad.ts";
 
 export type ActionClient = Pick<Client, "quote" | "acceptCounter" | "sendLoa" | "renew">;
@@ -35,28 +35,29 @@ export function monthlyAtDemand(e: Pick<Enquiry, "demandMbps">, q: Quote, market
 }
 
 /** Rates take any cents (`step="any"`: a 0.1 step would refuse 5.55, and float steps misjudge 5.5). */
-const FIELDS: { key: keyof Quote; label: string; step: number | "any" }[] = [
-  { key: "commitMbps", label: "Commit (Mbps)", step: 1 },
-  { key: "commitRate", label: "Commit rate ($/Mbps)", step: "any" },
-  { key: "burstRate", label: "Burst rate ($/Mbps)", step: "any" },
-  { key: "termMonths", label: "Term (months)", step: 1 },
-  { key: "deliveryDays", label: "Delivery (working days)", step: 1 },
+const FIELDS: { key: keyof Quote; label: MessageKey; step: number | "any" }[] = [
+  { key: "commitMbps", label: "quote.commit", step: 1 },
+  { key: "commitRate", label: "quote.commitRate", step: "any" },
+  { key: "burstRate", label: "quote.burstRate", step: "any" },
+  { key: "termMonths", label: "quote.term", step: 1 },
+  { key: "deliveryDays", label: "quote.delivery", step: 1 },
 ];
 
 function QuoteForm({ e, biz, onQuote }: { e: Enquiry; biz: BusinessView; onQuote: (q: Quote) => void }) {
+  const t = useT();
   const [q, setQ] = useState<Quote>(() => (e.state === "countered" && e.counter ? { ...e.counter } : draftQuote(e, biz.market)));
   const m = monthlyAtDemand(e, q, biz.market);
   return (
     <form
       className="site-form quote-form"
-      aria-label={`Quote for ${e.id}`}
+      aria-label={t("quote.label", { id: e.id })}
       onSubmit={(ev) => {
         ev.preventDefault();
         onQuote(q);
       }}
     >
       <label>
-        Port{" "}
+        {t("quote.port")}{" "}
         <select value={q.portMbps} onChange={(ev) => setQ({ ...q, portMbps: Number(ev.target.value) })}>
           {PORTS.map((p) => (
             <option key={p} value={p}>
@@ -67,26 +68,32 @@ function QuoteForm({ e, biz, onQuote }: { e: Enquiry; biz: BusinessView; onQuote
       </label>
       {FIELDS.map((f) => (
         <label key={f.key}>
-          {f.label} <input type="number" min={0} step={f.step} value={q[f.key]} onChange={(ev) => setQ({ ...q, [f.key]: Number(ev.target.value) })} />
+          {t(f.label)} <input type="number" min={0} step={f.step} value={q[f.key]} onChange={(ev) => setQ({ ...q, [f.key]: Number(ev.target.value) })} />
         </label>
       ))}
       <p className="wide muted">
-        Asked: about {e.demandMbps} Mbps at peak, delivery within {e.requestedDays} working days, {e.requestedTermMonths} months. At that peak they would pay about {formatCash(m.cost)} a month;
-        the market price is about {formatCash(m.market)} ({formatRate(marketRate(biz.market, Math.max(q.commitMbps, e.demandMbps)))}/Mbps). Reputation{" "}
-        {Math.round(biz.reputation * 100)}%.
+        {t("quote.asked", {
+          demand: e.demandMbps,
+          days: e.requestedDays,
+          months: e.requestedTermMonths,
+          cost: m.cost,
+          market: m.market,
+          rate: marketRate(biz.market, Math.max(q.commitMbps, e.demandMbps)),
+          reputation: Math.round(biz.reputation * 100),
+        })}
       </p>
-      <button type="submit">Send quote</button>
+      <button type="submit">{t("quote.send")}</button>
     </form>
   );
 }
 
-const ENQUIRY_STATE: Record<Enquiry["state"], string> = {
-  open: "waiting for your quote",
-  quoted: "quote sent; they answer next working day",
-  countered: "they sent a counter-offer",
-  accepted: "accepted: contract signed",
-  declined: "declined",
-  expired: "expired: no answer in time",
+const ENQUIRY_STATE: Record<Enquiry["state"], MessageKey> = {
+  open: "enquiry.state.open",
+  quoted: "enquiry.state.quoted",
+  countered: "enquiry.state.countered",
+  accepted: "enquiry.state.accepted",
+  declined: "enquiry.state.declined",
+  expired: "enquiry.state.expired",
 };
 
 /** Days before a contract's end that its renewal comes up (the game's `RENEWAL_NOTICE`). */
@@ -108,12 +115,13 @@ export function MailActions({
   client: ActionClient;
   onOpenTicket: (id: string) => void;
 }) {
+  const t = useT();
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
   const run = async (f: () => Promise<string>) => {
     try {
       setStatus({ text: await f(), error: false });
     } catch (e) {
-      setStatus({ text: errorText(e), error: true });
+      setStatus({ text: errorText(t, e), error: true });
     }
   };
   const enquiry = "enquiry" in action ? biz?.enquiries.find((x) => x.id === action.enquiry) : undefined;
@@ -128,35 +136,35 @@ export function MailActions({
             key={`${enquiry.id}:${enquiry.state}`}
             e={enquiry}
             biz={biz}
-            onQuote={(q) => void run(async () => (await client.quote(enquiry.id, q), `Quote for ${enquiry.id} sent. The customer answers next working day.`))}
+            onQuote={(q) => void run(async () => (await client.quote(enquiry.id, q), t("quote.sent", { id: enquiry.id })))}
           />
         );
-      else if (enquiry) body = <p className="muted">Enquiry {enquiry.id}: {ENQUIRY_STATE[enquiry.state]}.</p>;
+      else if (enquiry) body = <p className="muted">{t("enquiry.status", { id: enquiry.id, state: t(ENQUIRY_STATE[enquiry.state]) })}</p>;
       break;
     case "acceptCounter":
       body =
         enquiry?.state === "countered" ? (
-          <button type="button" onClick={() => void run(async () => `Contract ${(await client.acceptCounter(enquiry.id)).id} signed.`)}>
-            Accept counter-offer
+          <button type="button" onClick={() => void run(async () => t("counter.signed", { id: (await client.acceptCounter(enquiry.id)).id }))}>
+            {t("counter.accept")}
           </button>
         ) : enquiry ? (
-          <p className="muted">Enquiry {enquiry.id}: {ENQUIRY_STATE[enquiry.state]}.</p>
+          <p className="muted">{t("enquiry.status", { id: enquiry.id, state: t(ENQUIRY_STATE[enquiry.state]) })}</p>
         ) : null;
       break;
     case "sendLoa":
       body =
         customer?.stage === "signed" ? (
-          <button type="button" onClick={() => void run(async () => (await client.sendLoa(action.contract), "LOA sent to the datacenter."))}>
-            Send LOA to the datacenter
+          <button type="button" onClick={() => void run(async () => (await client.sendLoa(action.contract), t("loa.sentDc")))}>
+            {t("loa.send")}
           </button>
         ) : customer ? (
-          <p className="muted">LOA sent.</p>
+          <p className="muted">{t("loa.sent")}</p>
         ) : null;
       break;
     case "ticket":
       body = (
         <button type="button" onClick={() => onOpenTicket(action.ticket)}>
-          Open ticket {action.ticket}
+          {t("ticket.open", { ticket: action.ticket })}
         </button>
       );
       break;
@@ -165,12 +173,12 @@ export function MailActions({
       // This request belongs to the contract's current term until it is renewed (its end moves on) or ends.
       const current = k && day >= Math.max(k.start, k.end - RENEWAL_NOTICE);
       if (!k || !customer) body = null;
-      else if (customer.state === "churned") body = <p className="muted">{action.contract} has ended.</p>;
-      else if (!current) body = <p className="muted">Renewed until day {k.end}.</p>;
+      else if (customer.state === "churned") body = <p className="muted">{t("renew.ended", { contract: action.contract })}</p>;
+      else if (!current) body = <p className="muted">{t("renew.until", { day: k.end })}</p>;
       else
         body = (
-          <button type="button" onClick={() => void run(async () => `Renewed ${action.contract} until day ${(await client.renew(action.contract)).end}.`)}>
-            Renew {action.contract}
+          <button type="button" onClick={() => void run(async () => t("renew.done", { contract: action.contract, day: (await client.renew(action.contract)).end }))}>
+            {t("renew.button", { contract: action.contract })}
           </button>
         );
       break;

@@ -3,6 +3,7 @@
  * Monday). On a quarter's first morning the CTO grades the last one and sets three objectives drawn from the
  * applicable templates. The first quarter is onboarding: objectives start with quarter 2.
  */
+import { tx, type Text } from "@bgp-tycoon/i18n";
 import type { NetState } from "@bgp-tycoon/net";
 import { MONTH_DAYS, streamRand } from "../calendar.ts";
 import { adjustReputation } from "../business/tickets.ts";
@@ -51,23 +52,27 @@ function grade(s: GameState, net: NetState): GradedQuarter {
   const fx = GRADE_EFFECTS[g];
   if (fx.cash !== 0) {
     s.cash += fx.cash;
-    s.ledger.push(fx.cash > 0 ? { day: s.day, label: `Capital injection: Q${q.quarter} OKR grade ${g}`, amount: fx.cash, capital: true } : { day: s.day, label: `Budget cut: Q${q.quarter} OKR grade ${g}`, amount: fx.cash });
+    s.ledger.push(fx.cash > 0 ? { day: s.day, label: tx("ledger.capital", { quarter: q.quarter, grade: g }), amount: fx.cash, capital: true } : { day: s.day, label: tx("ledger.budgetCut", { quarter: q.quarter, grade: g }), amount: fx.cash });
   }
   if (fx.reputation !== 0) adjustReputation(s, null, fx.reputation);
   const graded: GradedQuarter = { quarter: q.quarter, start: q.start, end: q.end, results, grade: g, level3Hints: q.level3Hints, cash: fx.cash, reputation: fx.reputation };
   s.okr.history.push(graded);
-  const effect = fx.cash > 0 ? `The board is injecting $${fx.cash.toLocaleString("en-US")} of capital` : fx.cash < 0 ? `The board is cutting $${(-fx.cash).toLocaleString("en-US")} from our cash` : "No change to our budget";
+  const rep = Math.round(fx.reputation * 100);
   send(s, {
     thread: `okr-q${q.quarter}`,
     from: cto(s),
-    subject: `Q${q.quarter} OKR grade: ${g}`,
-    body: `Q${q.quarter} is over. How we did:
-
-${results.map((r) => `  [${r.done ? "x" : " "}] ${r.title} (${progressText(r)})`).join("\n")}
-
-Grade ${g}: ${results.filter((r) => r.done).length} of ${OBJECTIVES} done. ${effect}${fx.reputation === 0 ? "." : `, and our reputation ${fx.reputation > 0 ? "rises" : "falls"} by ${Math.round(Math.abs(fx.reputation) * 100)} points.`}
-
-Dana`,
+    subject: tx("mail.okr.grade.subject", { quarter: q.quarter, grade: g }),
+    body: tx("mail.okr.grade.body", {
+      quarter: q.quarter,
+      results: results.map((r) => tx("mail.okr.grade.result", { mark: r.done ? "x" : " ", title: r.title, progress: progressText(r) })),
+      grade: g,
+      done: results.filter((r) => r.done).length,
+      total: OBJECTIVES,
+      effect: fx.cash > 0 ? "capital" : fx.cash < 0 ? "cut" : "none",
+      cash: Math.abs(fx.cash),
+      rep: rep > 0 ? "rises" : rep < 0 ? "falls" : "same",
+      points: Math.abs(rep),
+    }),
   });
   return graded;
 }
@@ -93,15 +98,8 @@ function issue(s: GameState, quarter: number): void {
   send(s, {
     thread: `okr-q${quarter}`,
     from: cto(s),
-    subject: `Q${quarter} objectives`,
-    body: `Our objectives for Q${quarter} (days ${start}–${start + QUARTER_DAYS - 1}):
-
-${objectives.map((o, i) => `  ${i + 1}. ${o.title}`).join("\n")}
-
-The board grades us on the first day of next quarter: all three done is an A (+$20,000 capital), two a B
-(+$10,000), one a C, none a D (−$10,000). Progress is in the OKR app.
-
-Dana`,
+    subject: tx("mail.okr.issue.subject", { quarter }),
+    body: tx("mail.okr.issue.body", { quarter, start, end: start + QUARTER_DAYS - 1, objectives: objectives.map((o, i) => tx("mail.okr.issue.objective", { n: i + 1, title: o.title })), a: GRADE_EFFECTS.A.cash, b: GRADE_EFFECTS.B.cash, d: -GRADE_EFFECTS.D.cash }),
   });
 }
 
@@ -114,7 +112,7 @@ export function okrMorning(s: GameState, net: NetState): void {
 }
 
 /** An objective's result as the OKR app shows it: with `progress`, "value / goal" in its unit. */
-export type OkrResultView = OkrResult & { progress: string };
+export type OkrResultView = OkrResult & { progress: Text };
 
 /** What the OKR app shows. */
 export interface OkrView {

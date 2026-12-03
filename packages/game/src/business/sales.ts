@@ -1,4 +1,5 @@
 /** Enquiries, quotes and the customer's decision (M3 plan decision 2). */
+import { TextError, tx } from "@bgp-tycoon/i18n";
 import { addWorkingDays, streamRand } from "../calendar.ts";
 import { quoteProblem, signContract, type Contract, type Quote } from "../finance/contracts.ts";
 import type { GameState } from "../state.ts";
@@ -60,7 +61,7 @@ export const penaltyFor = (q: Quote): number => Math.max(25, Math.round((q.commi
 
 export function enquiryOf(s: GameState, id: string): Enquiry {
   const e = s.business.enquiries.find((x) => x.id === id);
-  if (!e) throw new Error(`no enquiry ${id}`);
+  if (!e) throw new TextError(tx("error.sales.noEnquiry", { id }));
   return e;
 }
 
@@ -86,9 +87,9 @@ export function openEnquiry(s: GameState, c: Customer, opts: { requestedDays: nu
 /** Sends a quote; the customer answers by mail the next working day. */
 export function quote(s: GameState, id: string, q: Quote): Enquiry {
   const e = enquiryOf(s, id);
-  if (e.state !== "open" && e.state !== "countered") throw new Error(`${id} is ${e.state}: it takes no quote`);
+  if (e.state !== "open" && e.state !== "countered") throw new TextError(tx("error.sales.noQuote", { id, state: e.state }));
   const problem = quoteProblem(q);
-  if (problem) throw new Error(`bad quote: ${problem}`);
+  if (problem) throw new TextError(tx("error.quote.bad", { problem }));
   e.quote = { ...q };
   e.state = "quoted";
   e.dueDay = addWorkingDays(s.day, 1);
@@ -113,7 +114,7 @@ function sign(s: GameState, e: Enquiry, q: Quote): Contract {
 /** Accepts the customer's counter-offer: signs at once. */
 export function acceptCounter(s: GameState, id: string): Contract {
   const e = enquiryOf(s, id);
-  if (e.state !== "countered" || !e.counter) throw new Error(`${id} has no counter-offer to accept`);
+  if (e.state !== "countered" || !e.counter) throw new TextError(tx("error.sales.noCounter", { id }));
   return sign(s, e, e.counter);
 }
 

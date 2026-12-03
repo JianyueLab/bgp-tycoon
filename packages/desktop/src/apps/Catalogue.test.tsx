@@ -26,7 +26,7 @@ test("lists the catalogue by group; ordering charges cash and lists the order wi
   expect(game.view().cash).toBe(cash - 6180);
   r.rerender(<Catalogue client={client} view={game.view()} />);
   const orders = await waitFor(() => ui().getByRole("table", { name: "Orders" }));
-  expect(within(orders).getAllByRole("row")[1]!.textContent).toBe("o1City1 Datacenter1 × r-small router (1U, 8×SFP+), 3 × SFP+-10G-LR$6,180Due day 4");
+  expect(within(orders).getAllByRole("row")[1]!.textContent).toBe("o1City1 Datacenter1 × r-small router (1U, 8×SFP+) and 3 × SFP+-10G-LR$6,180Due day 4");
   // Cleared after ordering: empty, showing the 0 placeholder.
   const cleared = ui().getByLabelText("Quantity of SFP+-10G-LR") as HTMLInputElement;
   expect([cleared.value, cleared.placeholder]).toEqual(["", "0"]);

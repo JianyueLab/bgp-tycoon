@@ -1,11 +1,13 @@
 /** Scripted playthroughs of the M1 and M2 stories for tests: what a player writes and clicks. Not used by the game. */
+import { english } from "@bgp-tycoon/i18n";
 import { decodeState } from "./codec.ts";
 import type { DcAction, End } from "./dc/index.ts";
 import { createGame, type GameEngine } from "./engine.ts";
 import { birdA, birdAB, ETH1_NETWORK, ETH2_NETWORK, LO_NETWORK } from "./testing.ts";
 
 export const step = (g: GameEngine) => decodeState(g.save()).scenario.step;
-export const subjects = (g: GameEngine) => g.view().mail.map((m) => m.subject);
+/** Subjects of every message, rendered in English. */
+export const subjects = (g: GameEngine) => g.view().mail.map((m) => english(m.subject));
 export const port = (dev: string, p: string): End => ({ kind: "port", dev, port: p });
 export const panel = (id: string, p: number): End => ({ kind: "panel", panel: id, port: p });
 export const cable = (id: string, a: End, b: End): DcAction => ({ kind: "cable", id, a, b, fibre: "SMF", lengthM: 3 });

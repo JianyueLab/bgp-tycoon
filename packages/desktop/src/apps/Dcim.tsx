@@ -1,6 +1,7 @@
 import { endKey, endSite, OPTICS, portSpec, type DcAction, type DcState, type End, type Feed } from "@bgp-tycoon/game/dc";
 import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { useT } from "../i18n.tsx";
 import type { Client, DcView } from "../rpc.ts";
 import { cableLinks, cablesAt, describeAction, endLabel, farEnd, itemLabel, linkText, nextCableId, nextDeviceId, portLink, type DcLink } from "./dcim/model.ts";
 import { Elevation, FrontPanel, PanelStrip, PortStrip, type DragPayload, type Drop, type Selection, type StartDrag } from "./dcim/svg.tsx";
@@ -13,7 +14,8 @@ type Status = { text: string; error: boolean };
 const DRAG_START_PX = 4;
 
 function LinkBadge({ link }: { link: DcLink | null }) {
-  return <span className={`badge ${link ? (link.up ? "up" : "down") : "none"}`}>{linkText(link)}</span>;
+  const t = useT();
+  return <span className={`badge ${link ? (link.up ? "up" : "down") : "none"}`}>{linkText(t, link)}</span>;
 }
 
 /**
@@ -22,6 +24,7 @@ function LinkBadge({ link }: { link: DcLink | null }) {
  * `focus` (the Map's DCIM action) opens that device's front panel; a new `nav` opens it again.
  */
 export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client, "dcView" | "dcAct">; view: unknown; onHelp: (slug: string, anchor?: string) => void; focus?: string | undefined; nav?: string | undefined }) {
+  const t = useT();
   const { data, error, reload } = useLoad(() => client.dcView(), view);
   const [site, setSite] = useState<string | null>(null);
   const [at, setAt] = useState<{ rack: string | null; dev: string | null }>({ rack: null, dev: null });
@@ -43,7 +46,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
     }
   }
 
-  if (!data) return <p className={error ? "app-status error" : "muted"}>{error ?? "Loading…"}</p>;
+  if (!data) return <p className={error ? "app-status error" : "muted"}>{error ?? t("common.loading")}</p>;
   const dc: DcState = data.dc;
   const here = site ?? dc.datacenters[0]?.id ?? "";
   const dcInfo = dc.datacenters.find((d) => d.id === here);
@@ -60,11 +63,11 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
   const act = async (action: DcAction): Promise<boolean> => {
     try {
       const r = await client.dcAct(action);
-      setStatus({ text: r.kind === "done" ? `${describeAction(action)}: done.` : `Remote hands ticket ${r.id} opened: ${describeAction(action)}. Due day ${r.dueDay}.`, error: false });
+      setStatus({ text: r.kind === "done" ? t("dcim.done", { action: describeAction(t, action) }) : t("dcim.ticketOpened", { id: r.id, action: describeAction(t, action), day: r.dueDay }), error: false });
       reload();
       return true;
     } catch (e) {
-      setStatus({ text: `${describeAction(action)}: ${errorText(e)}`, error: true });
+      setStatus({ text: t("dcim.failed", { action: describeAction(t, action), error: errorText(t, e) }), error: true });
       return false;
     }
   };
@@ -86,7 +89,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
     if (e.button !== 0) return;
     e.preventDefault();
     drag.current = { payload, sx: e.clientX, sy: e.clientY, moved: false };
-    const label = payload.kind === "device" ? payload.model : endLabel(payload.end);
+    const label = payload.kind === "device" ? payload.model : endLabel(t, payload.end);
     const move = (ev: PointerEvent) => {
       const d = drag.current;
       if (!d || (!d.moved && Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < DRAG_START_PX)) return;
@@ -121,7 +124,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
     if (!dialog) return;
     if (dialog.kind === "install") {
       const name = dialog.name.trim();
-      if (!/^[a-z][a-z0-9-]*$/.test(name)) return setStatus({ text: "Host names use lower-case letters, digits and -, starting with a letter.", error: true });
+      if (!/^[a-z][a-z0-9-]*$/.test(name)) return setStatus({ text: t("dcim.badHost"), error: true });
       if (await act({ kind: "install", dev: name, model: dialog.model.model, rack: dialog.rack, u: dialog.u })) {
         setAt({ rack: dialog.rack, dev: name });
         setDialog(null);
@@ -138,7 +141,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
 
   const details = () => {
     const s = selection;
-    if (!s) return <p className="muted">Click a port, PSU or panel port.</p>;
+    if (!s) return <p className="muted">{t("dcim.clickHint")}</p>;
     if (s.kind === "port") {
       const d = dc.devices.find((x) => x.id === s.dev);
       const port = d?.ports.find((p) => p.name === s.port);
@@ -152,31 +155,31 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
           <h4>
             {d.id} {port.name} <span className="muted">({type})</span>
           </h4>
-          <p>Optic: {port.optic ?? "none"}</p>
+          <p>{t("dcim.optic", { optic: port.optic ?? t("dcim.none") })}</p>
           <p>
-            Link: <LinkBadge link={portLink(dc, data.links, d.id, port.name)} />{" "}
+            {t("dcim.link")} <LinkBadge link={portLink(dc, data.links, d.id, port.name)} />{" "}
             <button type="button" className="link" onClick={() => onHelp("dc-cabling", "link-state")}>
               ?
             </button>
           </p>
-          {farEnd(dc, d.id, port.name) && <p>Far end: {farEnd(dc, d.id, port.name)}</p>}
+          {farEnd(dc, d.id, port.name) && <p>{t("dcim.farEnd", { end: farEnd(dc, d.id, port.name)! })}</p>}
           <div className="actions">
             {port.optic ? (
               <button type="button" onClick={() => void act({ kind: "removeOptic", dev: d.id, port: port.name })}>
-                Remove optic
+                {t("dcim.removeOptic")}
               </button>
             ) : fitting.length ? (
               fitting.map((l) => (
-                <button key={itemLabel(l.item)} type="button" onClick={() => l.item.kind === "optic" && void act({ kind: "insertOptic", dev: d.id, port: port.name, optic: l.item.optic })}>
-                  Insert {itemLabel(l.item)} ({l.qty})
+                <button key={itemLabel(t, l.item)} type="button" onClick={() => l.item.kind === "optic" && void act({ kind: "insertOptic", dev: d.id, port: port.name, optic: l.item.optic })}>
+                  {t("dcim.insert", { item: itemLabel(t, l.item), qty: l.qty })}
                 </button>
               ))
             ) : (
-              <span className="muted">No {type} optics in inventory.</span>
+              <span className="muted">{t("dcim.noOptics", { type: type ?? "" })}</span>
             )}
             {cables.map((c) => (
               <button key={c.id} type="button" onClick={() => void act({ kind: "uncable", cable: c.id })}>
-                Remove cable {c.id}
+                {t("dcim.removeCable", { cable: c.id })}
               </button>
             ))}
           </div>
@@ -192,11 +195,11 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
           <h4>
             {d.id} PSU {s.psu + 1}
           </h4>
-          <p>Connected to: {feed ? `feed ${feed}` : "nothing"}</p>
+          <p>{feed ? t("dcim.connectedFeed", { feed }) : t("dcim.connectedNothing")}</p>
           <div className="actions">
             {(["A", "B", null] as (Feed | null)[]).map((f) => (
               <button key={f ?? "none"} type="button" aria-pressed={feed === f} disabled={feed === f} onClick={() => void act({ kind: "power", dev: d.id, psu: s.psu, feed: f })}>
-                {f ? `Feed ${f}` : "None"}
+                {f ? t("monitorApp.feedLabel", { feed: f }) : t("dcim.noFeed")}
               </button>
             ))}
           </div>
@@ -210,9 +213,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
     const free = panels.flatMap((p) => Array.from({ length: p.ports }, (_, i) => ({ panel: p.id, port: i + 1 }))).filter((pp) => !dc.crossConnects.some((x) => x.panelPort?.panel === pp.panel && x.panelPort.port === pp.port));
     return (
       <>
-        <h4>
-          {s.panel} port {s.port}
-        </h4>
+        <h4>{t("dcim.panelPort", { panel: s.panel, port: s.port })}</h4>
         {xc && (
           <form
             className="actions"
@@ -222,41 +223,37 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
               void act({ kind: "crossConnect", xc: xc.id, panelPort: { panel: panel!, port: Number(port) } });
             }}
           >
-            <p>
-              Cross-connect {xc.id} to {xc.to}
-            </p>
+            <p>{t("dcim.xcTo", { xc: xc.id, to: xc.to })}</p>
             <label>
-              Move to{" "}
-              <select name="to" aria-label="Move cross-connect to">
+              {t("dcim.moveTo")}{" "}
+              <select name="to" aria-label={t("dcim.moveXc")}>
                 {free.map((pp) => (
                   <option key={`${pp.panel}:${pp.port}`} value={`${pp.panel}:${pp.port}`}>
-                    {pp.panel} port {pp.port}
+                    {t("dcim.panelPort", { panel: pp.panel, port: pp.port })}
                   </option>
                 ))}
               </select>
             </label>
-            <button type="submit">Order move (remote hands)</button>
+            <button type="submit">{t("dcim.orderMove")}</button>
           </form>
         )}
         <div className="actions">
           {cablesAt(dc, end).map((c) => (
             <button key={c.id} type="button" onClick={() => void act({ kind: "uncable", cable: c.id })}>
-              Remove cable {c.id} to {endLabel(endKey(c.a) === endKey(end) ? c.b : c.a)}
+              {t("dcim.removeCableTo", { cable: c.id, end: endLabel(t, endKey(c.a) === endKey(end) ? c.b : c.a) })}
             </button>
           ))}
-          {cablesAt(dc, end).length === 0 && !xc && <span className="muted">Not cabled.</span>}
+          {cablesAt(dc, end).length === 0 && !xc && <span className="muted">{t("dcim.notCabled")}</span>}
         </div>
         {!xc &&
           waiting.map((x) => (
             <div key={x.id} className="actions">
-              <span>
-                Cross-connect {x.id} to {x.to} is in the meet-me room.
-              </span>
+              <span>{t("dcim.meetMe", { xc: x.id, to: x.to })}</span>
               {ordered(x.id) ? (
-                <span className="muted">Ordered ({ordered(x.id)!.id}).</span>
+                <span className="muted">{t("dcim.ordered", { id: ordered(x.id)!.id })}</span>
               ) : (
                 <button type="button" onClick={() => void act({ kind: "crossConnect", xc: x.id, panelPort: { panel: s.panel, port: s.port } })}>
-                  Deliver {x.id} here (remote hands)
+                  {t("dcim.deliverHere", { xc: x.id })}
                 </button>
               )}
             </div>
@@ -269,24 +266,24 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
   const words = query.toLowerCase().replace(/:/g, " ").split(/\s+/).filter(Boolean);
   const cables = dc.cables.filter((c) => endSite(dc, c.a) === here);
   const shown = cables.filter((c) => {
-    const text = `${c.id} ${endLabel(c.a)} ${endLabel(c.b)}`.toLowerCase();
+    const text = `${c.id} ${endLabel(t, c.a)} ${endLabel(t, c.b)}`.toLowerCase();
     return words.every((w) => text.includes(w));
   });
 
   return (
     <div className="dcim app-col">
       <div className="app-toolbar">
-        <select aria-label="Datacenter" value={here} onChange={(e) => (setSite(e.target.value), setAt({ rack: null, dev: null }))}>
+        <select aria-label={t("catalogue.datacenter")} value={here} onChange={(e) => (setSite(e.target.value), setAt({ rack: null, dev: null }))}>
           {dc.datacenters.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
-              {d.remote ? " (remote hands)" : ""}
+              {d.remote ? t("dcim.remoteSuffix") : ""}
             </option>
           ))}
         </select>
-        <nav className="crumbs" aria-label="Location">
+        <nav className="crumbs" aria-label={t("dcim.location")}>
           <button type="button" className="link" onClick={() => setAt({ rack: null, dev: null })}>
-            Floor
+            {t("dcim.floor")}
           </button>
           {rack && (
             <>
@@ -302,7 +299,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
       <div className="dcim-main">
         <div className="dcim-view">
           {!rack && (
-            <svg className="floor" viewBox={`0 0 ${racks.length * 110 + 10} 190`} width={racks.length * 110 + 10} height={190} role="group" aria-label="Floor plan">
+            <svg className="floor" viewBox={`0 0 ${racks.length * 110 + 10} 190`} width={racks.length * 110 + 10} height={190} role="group" aria-label={t("dcim.floorPlan")}>
               {racks.map((r, i) => {
                 const fs = feeds(r.id);
                 const bad = fs.some((f) => f.tripped);
@@ -315,11 +312,11 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
                       {r.name}
                     </text>
                     <text x={57 + i * 110} y={62} textAnchor="middle" className="small">
-                      {n} {n === 1 ? "device" : "devices"}
+                      {t("dcim.devices", { n })}
                     </text>
                     {fs.map((f, j) => (
                       <text key={f.feed} x={57 + i * 110} y={92 + j * 18} textAnchor="middle" className="small">
-                        {f.feed}: {f.tripped ? "TRIPPED" : f.maintenance ? "maintenance" : `${Math.round(f.w)} W`}
+                        {f.feed}: {f.tripped ? t("dcim.tripped") : f.maintenance ? t("dcim.maintenance") : `${Math.round(f.w)} W`}
                       </text>
                     ))}
                     <text x={57 + i * 110} y={180} textAnchor="middle" className="small">
@@ -334,18 +331,18 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
             <div className="rack-view">
               <Elevation dc={dc} rack={rack} links={data.links} onDevice={(id) => setAt({ rack: rack.id, dev: id })} />
               <div className="rack-side">
-                <h4>Power</h4>
+                <h4>{t("monitorApp.tab.power")}</h4>
                 {feeds(rack.id).map((f) => (
                   <div key={f.feed} className={`bar-row${f.live ? "" : " down"}`}>
-                    <span className="bar-label">Feed {f.feed}</span>
-                    <div className="bar" role="meter" aria-label={`Feed ${f.feed}`} aria-valuemin={0} aria-valuemax={f.maxW} aria-valuenow={Math.round(f.w)}>
+                    <span className="bar-label">{t("monitorApp.feedLabel", { feed: f.feed })}</span>
+                    <div className="bar" role="meter" aria-label={t("monitorApp.feedLabel", { feed: f.feed })} aria-valuemin={0} aria-valuemax={f.maxW} aria-valuenow={Math.round(f.w)}>
                       <div className={`bar-fill${f.w > 0.8 * f.maxW ? " hot" : ""}`} style={{ width: `${Math.min(100, (100 * f.w) / f.maxW)}%` }} />
                       <div className="bar-mark" style={{ left: "80%" }} />
                     </div>
-                    <span className="bar-value">{f.tripped ? "TRIPPED" : f.maintenance ? "maintenance" : `${Math.round(f.w)} W / ${f.maxW} W`}</span>
+                    <span className="bar-value">{f.tripped ? t("dcim.tripped") : f.maintenance ? t("dcim.maintenance") : `${Math.round(f.w)} W / ${f.maxW} W`}</span>
                     {f.tripped && (
                       <button type="button" onClick={() => void act({ kind: "resetFeed", rack: rack.id, feed: f.feed })}>
-                        Reset feed {f.feed}
+                        {t("dcim.resetFeed", { feed: f.feed })}
                       </button>
                     )}
                   </div>
@@ -354,16 +351,16 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
                   .filter((m) => m.rack === rack.id)
                   .map((m) => (
                     <p key={`${m.feed}${m.day}`} className="muted">
-                      Planned maintenance: feed {m.feed} off on day {m.day}
+                      {t("dcim.plannedMaintenance", { feed: m.feed, day: m.day })}
                     </p>
                   ))}
-                <h4>Patch panels</h4>
+                <h4>{t("dcim.patchPanels")}</h4>
                 {dc.panels
                   .filter((p) => p.rack === rack.id)
                   .map((p) => (
                     <PanelStrip key={p.id} {...strips} panel={p} />
                   ))}
-                <p className="muted">Drag a device from the inventory to a free U. Click a device to open its front panel.</p>
+                <p className="muted">{t("dcim.rackHint")}</p>
               </div>
             </div>
           )}
@@ -371,13 +368,13 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
             <div className="device-view">
               <FrontPanel {...strips} device={device} />
               <p className="muted">
-                {rack?.name} U{device.u}. Click a port for its optic and link, a PSU for its feed. Drag from a port to another port or a panel port to cable it.
+                {t("dcim.deviceHint", { rack: rack?.name ?? "", u: device.u ?? 0 })}
               </p>
-              <h4>Patch panels</h4>
+              <h4>{t("dcim.patchPanels")}</h4>
               {panels.map((p) => (
                 <PanelStrip key={p.id} {...strips} panel={p} />
               ))}
-              <h4>Other devices</h4>
+              <h4>{t("dcim.otherDevices")}</h4>
               {racked
                 .filter((d) => d.id !== device.id)
                 .map((d) => (
@@ -387,49 +384,49 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
           )}
         </div>
         <aside className="dcim-side">
-          <h4>Inventory</h4>
+          <h4>{t("dcim.inventory")}</h4>
           {inventory.length === 0 ? (
-            <p className="muted">Empty. Order from the Catalogue.</p>
+            <p className="muted">{t("dcim.inventoryEmpty")}</p>
           ) : (
-            <ul className="inventory" aria-label="Inventory">
+            <ul className="inventory" aria-label={t("dcim.inventory")}>
               {inventory.map((l) => (
                 <li
                   key={JSON.stringify(l.item)}
                   className={l.item.kind === "device" ? "draggable" : undefined}
-                  title={l.item.kind === "device" ? "Drag to a free U in a rack" : undefined}
+                  title={l.item.kind === "device" ? t("dcim.dragHint") : undefined}
                   onPointerDown={l.item.kind === "device" ? (e) => l.item.kind === "device" && startDrag(e, { kind: "device", model: l.item.model }) : undefined}
                 >
-                  {l.qty} × {itemLabel(l.item)}
+                  {t("catalogue.line", { qty: l.qty, item: itemLabel(t, l.item) })}
                 </li>
               ))}
             </ul>
           )}
-          <h4>Details</h4>
-          <div className="details" aria-label="Details">
+          <h4>{t("dcim.details")}</h4>
+          <div className="details" aria-label={t("dcim.details")}>
             {details()}
           </div>
         </aside>
       </div>
       <div className="dcim-bottom">
         <div className="app-tabs" role="tablist">
-          {(["Connections", "Remote hands"] as const).map((t) => (
-            <button key={t} type="button" role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
-              {t}
+          {(["Connections", "Remote hands"] as const).map((x) => (
+            <button key={x} type="button" role="tab" aria-selected={x === tab} onClick={() => setTab(x)}>
+              {t(x === "Connections" ? "dcim.connections" : "dcim.remoteHands")}
             </button>
           ))}
-          {tab === "Connections" && <input type="search" aria-label="Search connections" placeholder="Device or port" value={query} onChange={(e) => setQuery(e.target.value)} />}
+          {tab === "Connections" && <input type="search" aria-label={t("dcim.searchConnections")} placeholder={t("dcim.devicePort")} value={query} onChange={(e) => setQuery(e.target.value)} />}
         </div>
         <div className="app-scroll">
           {tab === "Connections" ? (
             <>
-              <table className="grid" aria-label="Connections">
+              <table className="grid" aria-label={t("dcim.connections")}>
                 <thead>
                   <tr>
-                    <th>Cable</th>
-                    <th>End A</th>
-                    <th>End B</th>
-                    <th>Fibre</th>
-                    <th>Link</th>
+                    <th>{t("dcim.cable")}</th>
+                    <th>{t("dcim.endA")}</th>
+                    <th>{t("dcim.endB")}</th>
+                    <th>{t("dcim.fibre")}</th>
+                    <th>{t("dcim.linkCol")}</th>
                     <th />
                   </tr>
                 </thead>
@@ -437,8 +434,8 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
                   {shown.map((c) => (
                     <tr key={c.id}>
                       <td>{c.id}</td>
-                      <td>{endLabel(c.a)}</td>
-                      <td>{endLabel(c.b)}</td>
+                      <td>{endLabel(t, c.a)}</td>
+                      <td>{endLabel(t, c.b)}</td>
                       <td>
                         {c.fibre} {c.lengthM} m
                       </td>
@@ -447,7 +444,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
                       </td>
                       <td>
                         <button type="button" onClick={() => void act({ kind: "uncable", cable: c.id })}>
-                          Remove
+                          {t("rir.remove")}
                         </button>
                       </td>
                     </tr>
@@ -455,18 +452,18 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
                   {shown.length === 0 && (
                     <tr>
                       <td colSpan={6} className="muted">
-                        {cables.length ? "No cable matches." : "No cables."}
+                        {t(cables.length ? "dcim.noCableMatch" : "dcim.noCables")}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
-              <table className="grid" aria-label="Cross-connects">
+              <table className="grid" aria-label={t("dcim.crossConnects")}>
                 <thead>
                   <tr>
-                    <th>Cross-connect</th>
-                    <th>To</th>
-                    <th>Delivered on</th>
+                    <th>{t("dcim.crossConnect")}</th>
+                    <th>{t("dcim.to")}</th>
+                    <th>{t("dcim.deliveredOn")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -476,7 +473,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
                       <tr key={x.id}>
                         <td>{x.id}</td>
                         <td>{x.to}</td>
-                        <td>{x.panelPort ? `${x.panelPort.panel} port ${x.panelPort.port}` : ordered(x.id) ? `not yet (${ordered(x.id)!.id} open)` : "not yet: pick a free panel port"}</td>
+                        <td>{x.panelPort ? t("dcim.panelPort", { panel: x.panelPort.panel, port: x.panelPort.port }) : ordered(x.id) ? t("dcim.notYetOpen", { id: ordered(x.id)!.id }) : t("dcim.notYet")}</td>
                       </tr>
                     ))}
                 </tbody>
@@ -493,44 +490,39 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
         </p>
       )}
       {dialog && (
-        <form className="dcim-dialog bevel" role="dialog" aria-label={dialog.kind === "install" ? "Install device" : "Connect cable"} onSubmit={(e) => void submitDialog(e)}>
+        <form className="dcim-dialog bevel" role="dialog" aria-label={t(dialog.kind === "install" ? "dcim.installDevice" : "dcim.connectCable")} onSubmit={(e) => void submitDialog(e)}>
           {dialog.kind === "install" ? (
             <>
-              <p>
-                Install {dialog.model.model} in {dc.racks.find((r) => r.id === dialog.rack)?.name} U{dialog.u}
-                {dcInfo?.remote ? " (remote hands ticket)" : ""}.
-              </p>
+              <p>{t(dcInfo?.remote ? "dcim.installRemote" : "dcim.installText", { model: dialog.model.model, rack: dc.racks.find((r) => r.id === dialog.rack)?.name ?? dialog.rack, u: dialog.u })}</p>
               <label>
-                Host name <input aria-label="Host name" value={dialog.name} onChange={(e) => setDialog({ ...dialog, name: e.target.value })} autoFocus />
+                {t("dcim.hostName")} <input aria-label={t("dcim.hostName")} value={dialog.name} onChange={(e) => setDialog({ ...dialog, name: e.target.value })} autoFocus />
               </label>
             </>
           ) : (
             <>
-              <p>
-                Cable {endLabel(dialog.a)} to {endLabel(dialog.b)}.
-              </p>
+              <p>{t("dcim.cableText", { a: endLabel(t, dialog.a), b: endLabel(t, dialog.b) })}</p>
               {cableStock.length ? (
                 <label>
-                  Cable{" "}
-                  <select aria-label="Cable" value={dialog.cable} onChange={(e) => setDialog({ ...dialog, cable: e.target.value })}>
+                  {t("dcim.cable")}{" "}
+                  <select aria-label={t("dcim.cable")} value={dialog.cable} onChange={(e) => setDialog({ ...dialog, cable: e.target.value })}>
                     {cableStock.map((l) => (
                       <option key={JSON.stringify(l.item)} value={JSON.stringify(l.item)}>
-                        {itemLabel(l.item)} ({l.qty} in stock)
+                        {t("dcim.inStock", { item: itemLabel(t, l.item), qty: l.qty })}
                       </option>
                     ))}
                   </select>
                 </label>
               ) : (
-                <p className="muted">No patch cables in inventory. Order some in the Catalogue.</p>
+                <p className="muted">{t("dcim.noPatchCables")}</p>
               )}
             </>
           )}
           <div className="actions">
             <button type="submit" disabled={dialog.kind === "cable" && !dialog.cable}>
-              {dialog.kind === "install" ? "Install" : "Connect"}
+              {t(dialog.kind === "install" ? "dcim.install" : "dcim.connect")}
             </button>
             <button type="button" onClick={() => setDialog(null)}>
-              Cancel
+              {t("dcim.cancel")}
             </button>
           </div>
         </form>
@@ -547,24 +539,25 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
 }
 
 function TicketTable({ view }: { view: DcView }) {
-  if (view.tickets.length === 0) return <p className="muted">No remote hands tickets.</p>;
+  const t = useT();
+  if (view.tickets.length === 0) return <p className="muted">{t("dcim.noTickets")}</p>;
   return (
-    <table className="grid" aria-label="Remote hands tickets">
+    <table className="grid" aria-label={t("dcim.rhTickets")}>
       <thead>
         <tr>
-          <th>Ticket</th>
-          <th>Work</th>
-          <th>Due</th>
-          <th>Status</th>
+          <th>{t("tickets.ticket")}</th>
+          <th>{t("dcim.work")}</th>
+          <th>{t("dcim.due")}</th>
+          <th>{t("finance.status")}</th>
         </tr>
       </thead>
       <tbody>
-        {[...view.tickets].reverse().map((t) => (
-          <tr key={t.id}>
-            <td>{t.id}</td>
-            <td>{describeAction(t.action)}</td>
-            <td>day {t.dueDay}</td>
-            <td>{t.done ? "done" : "open"}</td>
+        {[...view.tickets].reverse().map((k) => (
+          <tr key={k.id}>
+            <td>{k.id}</td>
+            <td>{describeAction(t, k.action)}</td>
+            <td>{t("finance.dayN", { day: k.dueDay })}</td>
+            <td>{t(k.done ? "dcim.ticketDone" : "dcim.ticketOpen")}</td>
           </tr>
         ))}
       </tbody>

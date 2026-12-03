@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../i18n.tsx";
 import type { View } from "../rpc.ts";
 
 export type MenuItem = {
+  /** Stable id: which menu is open, and the desktop tour's `menu`. */
+  id: string;
   label: string;
   /** Count shown next to the label (e.g. unread mail); hidden when 0. */
   badge?: number;
@@ -11,11 +14,14 @@ export type MenuItem = {
   tour?: string;
 } & ({ onSelect: () => void; items?: never } | { items: MenuItem[]; onSelect?: never });
 
-export function formatCash(cash: number): string {
-  return `${cash < 0 ? "-" : ""}$${Math.abs(cash).toLocaleString("en-US")}`;
+function Badge({ n }: { n: number | undefined }) {
+  const t = useT();
+  return n ? (
+    <span className="menubar-badge" aria-label={t("menu.unread", { n })}>
+      {n}
+    </span>
+  ) : null;
 }
-
-const Badge = ({ n }: { n: number | undefined }) => (n ? <span className="menubar-badge" aria-label={`${n} unread`}>{n}</span> : null);
 
 export function MenuBar({
   view,
@@ -30,9 +36,10 @@ export function MenuBar({
   onEndDay: () => void;
   onSkipDays: () => void;
   onAlert?: () => void;
-  /** Keeps this menu open (the desktop tour points into it). */
+  /** Keeps this menu (by id) open (the desktop tour points into it). */
   forceOpen?: string | null;
 }) {
+  const t = useT();
   const [picked, setOpen] = useState<string | null>(null);
   const open = forceOpen ?? picked;
   const bar = useRef<HTMLElement>(null);
@@ -54,27 +61,29 @@ export function MenuBar({
 
   return (
     <header className="menubar" role="menubar" ref={bar} data-tour="menubar">
-      <span className="menubar-logo" aria-label="NetOS">◆</span>
+      <span className="menubar-logo" aria-label={t("menu.logo")}>
+        ◆
+      </span>
       {menu.map((m) =>
         m.items ? (
-          <div key={m.label} className="menubar-menu">
+          <div key={m.id} className="menubar-menu">
             <button
               type="button"
               role="menuitem"
-              className={`menubar-item${open === m.label ? " open" : ""}`}
+              className={`menubar-item${open === m.id ? " open" : ""}`}
               aria-haspopup="menu"
-              aria-expanded={open === m.label}
+              aria-expanded={open === m.id}
               data-tour={m.tour}
-              onClick={() => setOpen(open === m.label ? null : m.label)}
+              onClick={() => setOpen(open === m.id ? null : m.id)}
             >
               {m.label}
               <Badge n={m.badge} />
             </button>
-            {open === m.label && (
+            {open === m.id && (
               <div className="menubar-dropdown bevel" role="menu" aria-label={m.label}>
                 {m.items.map((it) => (
                   <button
-                    key={it.label}
+                    key={it.id}
                     type="button"
                     role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"}
                     aria-checked={it.checked}
@@ -94,7 +103,7 @@ export function MenuBar({
             )}
           </div>
         ) : (
-          <button key={m.label} type="button" role="menuitem" className="menubar-item" data-tour={m.tour} onClick={m.onSelect}>
+          <button key={m.id} type="button" role="menuitem" className="menubar-item" data-tour={m.tour} onClick={m.onSelect}>
             {m.label}
             <Badge n={m.badge} />
           </button>
@@ -104,14 +113,20 @@ export function MenuBar({
       {view && (
         <>
           <span className="menubar-company">{view.company}</span>
-          <span className="menubar-date">Day {view.day}</span>
-          <span className="menubar-cash">{formatCash(view.cash)}</span>
-          <button type="button" className={`menubar-alert ${view.alert ? "on" : "off"}`} title={view.alert ? "Alerts: open Monitor" : "All clear"} aria-label={view.alert ? "alert" : "ok"} onClick={onAlert} />
+          <span className="menubar-date">{t.day(view.day)}</span>
+          <span className="menubar-cash">{t.money(view.cash)}</span>
+          <button
+            type="button"
+            className={`menubar-alert ${view.alert ? "on" : "off"}`}
+            title={t(view.alert ? "menu.alertOn" : "menu.alertOff")}
+            aria-label={t(view.alert ? "menu.alertOnLabel" : "menu.alertOffLabel")}
+            onClick={onAlert}
+          />
           <button type="button" className="menubar-item" data-tour="end-day" onClick={onEndDay}>
-            End day
+            {t("menu.endDay")}
           </button>
-          <button type="button" className="menubar-item" onClick={onSkipDays} title="End days until new mail or a critical alert">
-            Skip days
+          <button type="button" className="menubar-item" onClick={onSkipDays} title={t("menu.skipDaysTitle")}>
+            {t("menu.skipDays")}
           </button>
         </>
       )}

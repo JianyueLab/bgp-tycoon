@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english } from "@bgp-tycoon/i18n";
 import { decodeState } from "./codec.ts";
 import { apply, core, coreUp, ETH3, moveB, r2Racked, R2_LO, step, subjects, toMaintenance, until } from "./playkit.ts";
 import { birdA, birdAB } from "./testing.ts";
@@ -69,7 +70,7 @@ describe("M2 story", () => {
     g.endDay();
     expect(step(g)).toBe(10);
     expect(subjects(g).at(-1)).toBe("PDU maintenance took routers down");
-    expect(g.view().mail.at(-1)?.body).toContain("took r2 offline");
+    expect(english(g.view().mail.at(-1)!.body)).toContain("took r2 offline");
   });
 
   test("wrong setups keep steps open", () => {

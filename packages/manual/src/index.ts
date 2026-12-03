@@ -1,4 +1,7 @@
+import { LOCALES, type Locale } from "@bgp-tycoon/i18n";
 import { SOURCES } from "./pages.gen.ts";
+
+export type { Locale };
 
 /** Contents order of the manual's sections. */
 export const SECTIONS = [
@@ -46,6 +49,10 @@ export interface Page {
   body: string;
   headings: Heading[];
   code: CodeBlock[];
+  /** The language the page is written in. */
+  locale: Locale;
+  /** True when the page was asked for in another locale and has no translation, so this is the `en` page. */
+  fallback: boolean;
 }
 
 /** Heading text → anchor id: lower case, words joined by `-`. */
@@ -56,8 +63,15 @@ export const headingId = (text: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
+/** A Markdown heading line; `## Text {#id}` sets the anchor explicitly (translated pages keep the `en` anchors). */
+export function parseHeading(line: string): Heading | null {
+  const h = /^(#{1,6})\s+(.*?)(?:\s+\{#([a-z0-9-]+)\})?\s*$/.exec(line);
+  if (!h) return null;
+  return { depth: h[1]!.length, text: h[2]!.trim(), id: h[3] ?? headingId(h[2]!) };
+}
+
 /** Parses one page source (front matter between `---` lines, then Markdown); throws on malformed front matter. */
-export function parsePage(slug: string, source: string): Page {
+export function parsePage(slug: string, source: string, locale: Locale = "en"): Page {
   const m = /^---\n([\s\S]*?)\n---\n/.exec(source);
   if (!m) throw new Error(`${slug}: missing front matter`);
   const meta = new Map<string, string>();
@@ -93,32 +107,49 @@ export function parsePage(slug: string, source: string): Page {
       fence = { info: line.slice(3).trim().split(/\s+/).filter(Boolean), line: offset + i + 1, lines: [] };
       return;
     }
-    const h = /^(#{1,6})\s+(.*)$/.exec(line);
-    if (h) headings.push({ depth: h[1]!.length, text: h[2]!.trim(), id: headingId(h[2]!) });
+    const h = parseHeading(line);
+    if (h) headings.push(h);
   });
   if (fence) throw new Error(`${slug}: unclosed code fence`);
-  return { slug, title, section: section as Section, order, topics, body, headings, code };
+  return { slug, title, section: section as Section, order, topics, body, headings, code, locale, fallback: false };
 }
 
-/** Every page in contents order. */
-export const pages: readonly Page[] = Object.entries(SOURCES)
+const contentsOrder = (a: Page, b: Page): number => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || a.order - b.order || a.slug.localeCompare(b.slug);
+
+/** Every `en` page in contents order. */
+export const pages: readonly Page[] = Object.entries(SOURCES.en)
   .map(([slug, src]) => parsePage(slug, src))
-  .sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || a.order - b.order || a.slug.localeCompare(b.slug));
+  .sort(contentsOrder);
 
-const bySlug = new Map(pages.map((p) => [p.slug, p]));
-const byTopic = new Map(pages.flatMap((p) => p.topics.map((t) => [t, p] as const)));
+const TRANSLATED = Object.fromEntries(LOCALES.map((l) => [l, l === "en" ? pages : Object.entries(SOURCES[l]).map(([slug, src]) => parsePage(slug, src, l)).sort(contentsOrder)])) as Record<Locale, readonly Page[]>;
 
-export const page = (slug: string): Page | undefined => bySlug.get(slug);
+/** Pages written in `locale` (no fallbacks), for checks against the `en` tree. */
+export const translated = (locale: Locale): readonly Page[] => TRANSLATED[locale];
+
+/** Every page in `locale`, in contents order; an untranslated page is the `en` one with `fallback` set. */
+const LOCALE_PAGES = Object.fromEntries(
+  LOCALES.map((l) => {
+    const own = new Map(TRANSLATED[l].map((p) => [p.slug, p]));
+    return [l, l === "en" ? pages : pages.map((p) => own.get(p.slug) ?? { ...p, fallback: true })];
+  }),
+) as Record<Locale, readonly Page[]>;
+
+export const pagesIn = (locale: Locale): readonly Page[] => LOCALE_PAGES[locale];
+
+const bySlug = Object.fromEntries(LOCALES.map((l) => [l, new Map(LOCALE_PAGES[l].map((p) => [p.slug, p]))])) as Record<Locale, Map<string, Page>>;
+const byTopic = Object.fromEntries(LOCALES.map((l) => [l, new Map(LOCALE_PAGES[l].flatMap((p) => p.topics.map((t) => [t, p] as const)))])) as Record<Locale, Map<string, Page>>;
+
+export const page = (slug: string, locale: Locale = "en"): Page | undefined => bySlug[locale].get(slug);
 
 /** The page for `man <topic>`. */
-export const manPage = (topic: string): Page | undefined => byTopic.get(topic);
+export const manPage = (topic: string, locale: Locale = "en"): Page | undefined => byTopic[locale].get(topic);
 
 /** Every `man` topic, sorted. */
-export const topics: readonly string[] = [...byTopic.keys()].sort();
+export const topics: readonly string[] = [...byTopic.en.keys()].sort();
 
 /** Short help (`<cmd> --help`, `birdc help`): the page's ```` ```help <cmd> ```` block, without the trailing newline. */
-export function shortHelp(command: string): string | undefined {
-  for (const p of pages) {
+export function shortHelp(command: string, locale: Locale = "en"): string | undefined {
+  for (const p of LOCALE_PAGES[locale]) {
     const block = p.code.find((c) => c.lang === "help" && c.args[0] === command);
     if (block) return block.text.replace(/\n$/, "");
   }
@@ -133,7 +164,7 @@ export function resolveLink(href: string, from?: string): { slug: string; anchor
   const m = /^([a-z0-9-]*?)(?:\.md)?(?:#([a-z0-9-]+))?$/.exec(href);
   if (!m || /^[a-z]+:/.test(href)) return null;
   const slug = m[1] === "" ? from : m[1];
-  if (slug === undefined || !bySlug.has(slug)) return null;
+  if (slug === undefined || !bySlug.en.has(slug)) return null;
   if (m[1] !== "" && !href.includes(".md")) return null;
   return { slug, anchor: m[2] ?? null };
 }
@@ -163,13 +194,13 @@ export function plainText(p: Page): string {
       out.push(`    ${line}`);
       continue;
     }
-    const h = /^(#{1,6})\s+(.*)$/.exec(line);
-    const text = (h ? h[2]! : line)
+    const h = parseHeading(line);
+    const text = (h ? h.text : line)
       .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
       .replace(/`([^`]*)`/g, "$1")
       .replace(/\*\*([^*]+)\*\*/g, "$1")
       .replace(/(^|\W)\*([^*\s][^*]*)\*(?=\W|$)/g, "$1$2");
-    out.push(h ? (h[1]!.length <= 2 ? text.toUpperCase() : text) : text === "" ? "" : `  ${text}`.replace(/^ {2}([-|])/, "  $1"));
+    out.push(h ? (h.depth <= 2 ? text.toUpperCase() : text) : text === "" ? "" : `  ${text}`.replace(/^ {2}([-|])/, "  $1"));
   }
   while (out[out.length - 1] === "") out.pop();
   return out.join("\n");
@@ -182,12 +213,13 @@ export interface SearchHit {
   snippet: string;
 }
 
-/** Pages containing every word of `query` (case-insensitive), best first: title, topic and heading hits weigh more. */
-export function search(query: string): SearchHit[] {
+/** Pages of `locale` containing every word of `query` (case-insensitive), best first: title, topic and heading hits weigh more. */
+export function search(query: string, locale: Locale = "en"): SearchHit[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const hits: SearchHit[] = [];
-  for (const p of pages) {
+  const list = LOCALE_PAGES[locale];
+  for (const p of list) {
     const title = p.title.toLowerCase();
     const body = p.body.toLowerCase();
     const heads = p.headings.map((h) => h.text.toLowerCase());
@@ -210,5 +242,5 @@ export function search(query: string): SearchHit[] {
     if (words.length > 1 && body.includes(phrase)) score += 20;
     hits.push({ page: p, score, snippet: line.replace(/^#+\s+/, "").trim() });
   }
-  return hits.sort((a, b) => b.score - a.score || pages.indexOf(a.page) - pages.indexOf(b.page));
+  return hits.sort((a, b) => b.score - a.score || list.indexOf(a.page) - list.indexOf(b.page));
 }

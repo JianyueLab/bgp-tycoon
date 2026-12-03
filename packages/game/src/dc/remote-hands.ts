@@ -1,4 +1,5 @@
 /** Remote hands tickets (plan decision 5). Game wiring (mail, cash, RNG stream) lives in the engine. */
+import type { Text } from "@bgp-tycoon/i18n";
 import { applyAction, type DcAction } from "./actions.ts";
 import { addWorkingDays } from "../calendar.ts";
 import type { DcState, End } from "./types.ts";
@@ -71,7 +72,7 @@ export function openTicket(dc: DcState, id: string, action: DcAction, day: numbe
 export interface Completion {
   ticket: Ticket;
   /** Error when even the performed action could not be done (e.g. missing inventory). */
-  error: string | null;
+  error: Text | null;
 }
 
 /**

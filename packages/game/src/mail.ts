@@ -1,11 +1,12 @@
+import { tx } from "@bgp-tycoon/i18n";
 import type { GameState, Mail } from "./state.ts";
 import { PLAYER, playerAddrs, PROBE4, UPSTREAM_A, UPSTREAM_B, type UpstreamSpec } from "./world.ts";
 
 export type MailDraft = Omit<Mail, "id" | "day" | "read" | "to">;
 
 const NOC = "noc@city1.example";
-export const cto = (s: GameState) => `Dana Okafor, CTO <cto@${s.company.toLowerCase().replace(/[^a-z]+/g, "")}.example>`;
-const upstreamFrom = (u: UpstreamSpec) => `Upstream ${u.label} Provisioning <provisioning@upstream-${u.label.toLowerCase()}.example>`;
+export const cto = (s: GameState) => tx("sender.cto", { domain: s.company.toLowerCase().replace(/[^a-z]+/g, "") });
+const upstreamFrom = (u: UpstreamSpec) => tx("sender.upstreamProvisioning", { label: u.label, slug: u.label.toLowerCase() });
 
 /** Delivers a message today. */
 export function send(state: GameState, draft: MailDraft): Mail {
@@ -18,26 +19,8 @@ export const welcome = (s: GameState): MailDraft => ({
   thread: "welcome",
   hint: "upstream-a",
   from: cto(s),
-  subject: `Welcome to ${s.company}`,
-  body: `Welcome aboard!
-
-You are running our first router, ${PLAYER.hostname}, in the city1 datacenter. Our resources:
-
-  AS number:     AS${PLAYER.asn}
-  IPv4 prefix:   ${PLAYER.prefix4}
-  IPv6 prefix:   ${PLAYER.prefix6}
-
-Upstream A (AS${UPSTREAM_A.asn}) is already cabled to ${UPSTREAM_A.playerIface} on ${PLAYER.hostname}; their provisioning
-mail with the link addresses should be in your inbox.
-
-First job: bring up BGP with Upstream A over IPv4 and IPv6 and announce both of our prefixes to them.
-Open a Terminal and run "ssh ${PLAYER.hostname}". Interfaces live in /etc/systemd/network/*.network
-(apply with "networkctl reload"); BGP lives in /etc/bird/bird.conf (apply with "birdc configure").
-"birdc show protocols" and "birdc show route" tell you how it is going.
-
-Every day costs money (rack, transit), so let's not take too long.
-
-Dana`,
+  subject: tx("mail.welcome.subject", { company: s.company }),
+  body: tx("mail.welcome.body", { host: PLAYER.hostname, asn: PLAYER.asn, prefix4: PLAYER.prefix4, prefix6: PLAYER.prefix6, upAsn: UPSTREAM_A.asn, iface: UPSTREAM_A.playerIface }),
 });
 
 function provisioning(u: UpstreamSpec): MailDraft {
@@ -45,23 +28,21 @@ function provisioning(u: UpstreamSpec): MailDraft {
   return {
     thread: `upstream-${u.label.toLowerCase()}`,
     from: upstreamFrom(u),
-    subject: `Your transit port is ready (AS${u.asn})`,
-    body: `Hello,
-
-Your transit port with Upstream ${u.label} is live on your ${u.playerIface}. BGP details:
-
-            IPv4               IPv6
-  Link net  ${u.link4.padEnd(18)} ${u.link6}
-  You       ${a.v4.padEnd(18)} ${a.v6}
-  Us        ${a.peer4.padEnd(18)} ${a.peer6}
-
-  Our AS:   AS${u.asn}
-  Your AS:  AS${PLAYER.asn}
-
-Please run one BGP session per address family. We accept ${PLAYER.prefix4} and ${PLAYER.prefix6} from you and send
-you a full table.
-
-Upstream ${u.label} Provisioning`,
+    subject: tx("mail.provisioning.subject", { asn: u.asn }),
+    body: tx("mail.provisioning.body", {
+      label: u.label,
+      iface: u.playerIface,
+      link4: u.link4.padEnd(18),
+      link6: u.link6,
+      you4: a.v4.padEnd(18),
+      you6: a.v6,
+      us4: a.peer4.padEnd(18),
+      us6: a.peer6,
+      asn: u.asn,
+      playerAsn: PLAYER.asn,
+      prefix4: PLAYER.prefix4,
+      prefix6: PLAYER.prefix6,
+    }),
   };
 }
 
@@ -72,143 +53,76 @@ export const tracerouteAsk = (s: GameState): MailDraft => ({
   thread: "welcome",
   hint: "traceroute",
   from: cto(s),
-  subject: "Re: Welcome — sessions are up",
-  body: `Nice work: Upstream A shows both sessions Established and they are receiving our prefixes.
-
-Now prove we can reach the Internet through them: from ${PLAYER.hostname}, run
-
-  traceroute ${UPSTREAM_A.target4}
-
-and check that it gets all the way there.
-
-Dana`,
+  subject: tx("mail.tracerouteAsk.subject"),
+  body: tx("mail.tracerouteAsk.body", { host: PLAYER.hostname, target: UPSTREAM_A.target4 }),
 });
 
 export const tracerouteDone = (s: GameState): MailDraft => ({
   thread: "welcome",
   from: cto(s),
-  subject: "Re: Welcome — we are on the Internet",
-  body: `That traceroute made it. We are on the Internet!
-
-One upstream is one failure away from an outage, so I have ordered a second one. Upstream B will cable it to
-${UPSTREAM_B.playerIface} tomorrow and mail you the details.
-
-Dana`,
+  subject: tx("mail.tracerouteDone.subject"),
+  body: tx("mail.tracerouteDone.body", { iface: UPSTREAM_B.playerIface }),
 });
 
 export const secondUpstream = (s: GameState): MailDraft => ({
   thread: "redundancy",
   hint: "prefer-b",
   from: cto(s),
-  subject: "Second upstream: prefer B",
-  body: `Upstream B (AS${UPSTREAM_B.asn}) is cabled to ${UPSTREAM_B.playerIface} now; their provisioning mail has the addresses.
-
-Bring up both sessions with B, IPv4 and IPv6, and keep A running. B is cheaper per megabit, so I want our
-outbound traffic to leave through B whenever B is up: give routes from B a higher local preference than
-routes from A (bgp_local_pref in an import filter). For example, ${PROBE4} should go out via B.
-
-Dana`,
+  subject: tx("mail.secondUpstream.subject"),
+  body: tx("mail.secondUpstream.body", { asn: UPSTREAM_B.asn, iface: UPSTREAM_B.playerIface, probe: PROBE4 }),
 });
 
 export const finished = (s: GameState): MailDraft => ({
   thread: "redundancy",
   from: cto(s),
-  subject: "Re: Second upstream: prefer B",
-  body: `Both upstreams are up and outbound traffic prefers B. If B fails, we fall back to A on our own.
-
-That's our network on its feet. Tomorrow: a second router, so one box is not a single point of failure.
-
-Thanks!
-Dana`,
+  subject: tx("mail.finished.subject"),
+  body: tx("mail.finished.body"),
 });
 
-const DC_NOC = "City1 Datacenter <noc@dc.city1.example>";
+const DC_NOC = tx("sender.dcNoc");
 
 export const secondRouter = (s: GameState): MailDraft => ({
   thread: "r2",
   hint: "r2-order",
   from: cto(s),
-  subject: "A second router: r2",
-  body: `Everything still runs through one box. Let's add a second router, r2, in another rack of the same datacenter.
-
-1. Order it from the Catalogue: one r-small, SFP+-10G-LR optics (one for each end of the r1–r2 link, and one
-   for r2's eth2, where Upstream B will move later) and a few single-mode patch cables.
-2. When it is delivered (3 working days), open DCIM: rack it in Rack 2 as "r2", feed one PSU from PDU A and
-   the other from PDU B, insert the optics, and cable r1 eth3 to r2 eth3 through the patch panels
-   (p1 in Rack 1, p2 in Rack 2).
-
-The Manual has pages on optics, patch panels and power if you need them.
-
-Dana`,
+  subject: tx("mail.secondRouter.subject"),
+  body: tx("mail.secondRouter.body"),
 });
 
 export const r2Racked = (s: GameState): MailDraft => ({
   thread: "r2",
   hint: "r2-core",
   from: cto(s),
-  subject: "Re: A second router: r2",
-  body: `r2 is racked, dual-fed, and the link to r1 is lit. Now make the two routers one network:
-
-- Give r2 a loopback (203.0.113.2/32, 2001:db8:100::2/128) and address the r1–r2 link (e.g. 10.0.12.0/31).
-- Run OSPF between r1 and r2 over eth3, with the loopbacks as stub interfaces.
-- Run iBGP (AS${PLAYER.asn}) between the loopbacks: "source address" set to the local loopback, and
-  "next hop self" so each router can reach the other's upstream.
-
-"ssh r2.city1" works from the Terminal; "birdc show ospf neighbors" and "birdc show protocols" will tell you.
-
-Dana`,
+  subject: tx("mail.r2Racked.subject"),
+  body: tx("mail.r2Racked.body", { asn: PLAYER.asn }),
 });
 
 export const moveB = (s: GameState, dueDay: number): MailDraft => ({
   thread: "r2",
   hint: "move-b",
   from: cto(s),
-  subject: "Re: A second router: r2 — move Upstream B",
-  body: `OSPF and iBGP are up. Last step: Upstream B should land on r2, so losing r1 does not take both upstreams.
-
-I have asked the datacenter to move B's cross-connect to panel p2 port 1 in Rack 2 (remote hands, due day
-${dueDay}). Patch p2 port 1 to r2 eth2, move the eth2 addresses and the B sessions from r1 to r2, and keep
-preferring B (local-pref) with next hop self towards r1. When ${PROBE4} from r1 goes out through r2 and B, we are done.
-
-Dana`,
+  subject: tx("mail.moveB.subject"),
+  body: tx("mail.moveB.body", { due: dueDay, probe: PROBE4 }),
 });
 
 export const maintenanceNotice = (day: number): MailDraft => ({
   thread: "pdu-maintenance",
   hint: "maintenance",
   from: DC_NOC,
-  subject: `Planned maintenance: PDU feed A, day ${day}`,
-  body: `Hello,
-
-On day ${day} we will service the A-feed PDUs in Rack 1 and Rack 2. Feed A will be off for the whole day.
-Equipment with a power supply on feed B keeps running; equipment fed only from A will lose power.
-
-City1 Datacenter NOC`,
+  subject: tx("mail.maintenanceNotice.subject", { day }),
+  body: tx("mail.maintenanceNotice.body", { day }),
 });
 
 export const maintenanceDone = (): MailDraft => ({
   thread: "pdu-maintenance",
   from: DC_NOC,
-  subject: "Re: Planned maintenance: PDU feed A — completed",
-  body: `Hello,
-
-The A-feed maintenance is complete and the feed is back on.
-
-City1 Datacenter NOC`,
+  subject: tx("mail.maintenanceDone.subject"),
+  body: tx("mail.maintenanceDone.body"),
 });
 
 export const m2Finished = (s: GameState, hit: readonly string[]): MailDraft => ({
   thread: "r2",
   from: cto(s),
-  subject: hit.length ? "PDU maintenance took routers down" : "Two routers, two feeds, two upstreams",
-  body: hit.length
-    ? `The A-feed maintenance took ${hit.join(" and ")} offline for the day: ${hit.length > 1 ? "they were" : "it was"} fed only from A.
-Check the PSUs in DCIM so both feeds are used — the next maintenance should be a non-event.
-
-Dana`
-    : `The A-feed maintenance came and went without a blip: every router stayed up on feed B.
-
-Two routers in two racks, both dual-fed, each with its own upstream. Nice work.
-
-Dana`,
+  subject: tx(hit.length ? "mail.m2Finished.hitSubject" : "mail.m2Finished.subject"),
+  body: hit.length ? tx("mail.m2Finished.hitBody", { hit: [...hit], n: hit.length }) : tx("mail.m2Finished.body"),
 });

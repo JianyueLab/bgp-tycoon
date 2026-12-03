@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { english } from "@bgp-tycoon/i18n";
 import { formatPrefix, type NetState } from "@bgp-tycoon/net";
 import { decodeState, encodeState } from "../codec.ts";
 import type { DcAction, End } from "../dc/index.ts";
@@ -11,7 +12,7 @@ import { misannounce } from "./leaks.ts";
 import { announceWith, applyConfig, customerBird, customerNetwork, edit, injectEnquiry, netOf } from "./testkit.ts";
 
 const GOOD: Quote = { portMbps: 1000, commitMbps: 200, commitRate: 5, burstRate: 7, termMonths: 12, deliveryDays: 15 };
-const subjects = (g: GameEngine) => g.view().mail.map((m) => m.subject);
+const subjects = (g: GameEngine) => g.view().mail.map((m) => english(m.subject));
 const customer = (g: GameEngine) => g.businessView().customers[0]!;
 const ribHas = (net: NetState, dev: string, prefix: string, peerAs?: number) =>
   (net.rib.get(dev) ?? []).some((r) => formatPrefix(r.prefix) === prefix && (peerAs === undefined || r.bgp?.peerAs === peerAs));
@@ -60,7 +61,8 @@ function configure(g: GameEngine, opts: { filter: boolean; announce?: boolean })
 describe("sales and provisioning", () => {
   test("quote → signed → LOA → cross-connect → cabled → configured → live, on the real network", () => {
     const { g, enquiry } = withEnquiry();
-    expect(g.view().mail.at(-1)).toMatchObject({ subject: "Enquiry: 200 Mbps IP transit with BGP", action: { kind: "quote", enquiry } });
+    expect(english(g.view().mail.at(-1)!.subject)).toBe("Enquiry: 200 Mbps IP transit with BGP");
+    expect(g.view().mail.at(-1)).toMatchObject({ action: { kind: "quote", enquiry } });
     expect(customer(g)).toMatchObject({ id: "c1", name: "Brightlane Hosting", asn: 65011, prefix4: "198.19.1.0/24", state: "prospect", stage: null });
 
     g.quote(enquiry, GOOD);
@@ -69,7 +71,8 @@ describe("sales and provisioning", () => {
     g.endDay();
     const c = customer(g);
     expect(c).toMatchObject({ state: "signed", stage: "signed", device: "cust-c1" });
-    expect(g.view().mail.at(-1)).toMatchObject({ subject: `Signed: 1000 Mbps transit (${c.contract})`, action: { kind: "sendLoa", contract: c.contract } });
+    expect(english(g.view().mail.at(-1)!.subject)).toBe(`Signed: 1000 Mbps transit (${c.contract})`);
+    expect(g.view().mail.at(-1)).toMatchObject({ action: { kind: "sendLoa", contract: c.contract } });
     const k = g.financeView().contracts.find((x) => x.id === c.contract)!;
     expect(k).toMatchObject({ party: "customer", counterparty: "Brightlane Hosting", device: "cust-c1", commitMbps: 200, penaltyPerDay: 25, live: null });
     expect(g.ticketsView()[0]).toMatchObject({ type: "provisioning", customer: "c1", state: "open", dueDay: k.deliveryDue });
@@ -92,14 +95,14 @@ describe("sales and provisioning", () => {
     const landed = g.dcView().dc.crossConnects.find((x) => x.id === "xc-cust-c1")!.panelPort!;
     // The datacenter is done: the ticket waits on the player again.
     expect(g.ticketsView()[0]).toMatchObject({ state: "open" });
-    expect(g.ticketsView()[0]!.log.at(-1)!.text).toBe(`Cross-connect delivered on ${landed.panel} port ${landed.port}: patch it to a router port`);
+    expect(english(g.ticketsView()[0]!.log.at(-1)!.text)).toBe(`Cross-connect delivered on ${landed.panel} port ${landed.port}: patch it to a router port`);
     g.dcAct({ kind: "insertOptic", dev: "r1", port: "eth4", optic: "SFP+-10G-LR" });
     expect(customer(g).stage).toBe("xcOrdered");
     g.dcAct({ kind: "cable", id: "cc1", a: { kind: "port", dev: "r1", port: "eth4" }, b: { kind: "panel", ...landed }, fibre: "SMF", lengthM: 3 });
     expect(customer(g).stage).toBe("cabled");
     expect(g.dcView().links.find((l) => l.key === "customer:c1|r1:eth4")).toMatchObject({ up: true });
-    expect(g.view().mail.at(-1)).toMatchObject({ subject: "Our BGP details (AS65011)" });
-    expect(g.view().mail.at(-1)!.body).toContain("10.255.1.1");
+    expect(english(g.view().mail.at(-1)!.subject)).toBe("Our BGP details (AS65011)");
+    expect(english(g.view().mail.at(-1)!.body)).toContain("10.255.1.1");
 
     configure(g, { filter: true });
     const day = g.view().day;
@@ -139,7 +142,7 @@ describe("sales and provisioning", () => {
     configure(g, { filter: true, announce: true });
     edit(g, (s) => Object.assign(s.business, { story: 3, storyCustomer: "c1" }));
     g.asSetSet([65011]);
-    expect(g.view().mail.at(-1)!.subject).toBe("We are visible worldwide");
+    expect(english(g.view().mail.at(-1)!.subject)).toBe("We are visible worldwide");
     expect(decodeState(g.save()).business.story).toBe(4);
   });
 
@@ -173,7 +176,7 @@ describe("sales and provisioning", () => {
     const contract = customer(g).contract!;
     const due = g.financeView().contracts.find((x) => x.id === contract)!.deliveryDue;
     until(g, () => g.view().day >= due + 3);
-    const penalties = g.financeView().ledger.filter((l) => l.label === "Late delivery penalty: Brightlane Hosting");
+    const penalties = g.financeView().ledger.filter((l) => english(l.label) === "Late delivery penalty: Brightlane Hosting");
     expect(penalties.length).toBeGreaterThan(0);
     expect(penalties.every((l) => l.amount === -25)).toBe(true);
     expect(g.businessView().reputation).toBeLessThan(0.5);
@@ -186,13 +189,13 @@ describe("sales and provisioning", () => {
     g.endDay();
     const id = customer(g).contract!;
     const late = () => g.financeView().contracts.find((x) => x.id === id)!.lateDays;
-    until(g, () => g.view().mail.some((m) => m.subject === `Cancelled: ${id}`), 40);
+    until(g, () => g.view().mail.some((m) => english(m.subject) === `Cancelled: ${id}`), 40);
     expect(late()).toBe(20);
     const day = g.view().day;
     expect(customer(g).state).toBe("churned");
     expect(g.financeView().contracts.find((x) => x.id === id)!.end).toBe(day - 1);
     expect(g.ticketsView().find((t) => t.type === "provisioning")).toMatchObject({ state: "resolved" });
-    const penalties = () => g.financeView().ledger.filter((l) => l.label === "Late delivery penalty: Brightlane Hosting").length;
+    const penalties = () => g.financeView().ledger.filter((l) => english(l.label) === "Late delivery penalty: Brightlane Hosting").length;
     const [paid, rep] = [penalties(), g.businessView().reputation];
     for (let i = 0; i < 10; i++) g.endDay();
     expect([penalties(), late(), g.businessView().reputation]).toEqual([paid, 20, rep]);
@@ -208,7 +211,8 @@ describe("sales and provisioning", () => {
     expect(edit(g, (s) => misannounce(s, s.business.customers[0]!))).toBe(true);
     expect(customer(g).misannounce).toBe("2001:db8:aaaa::/49");
     expect(ribHas(netOf(g), "r1", "2001:db8:aaaa::/49", 65011)).toBe(true);
-    expect(g.ticketsView()[0]).toMatchObject({ type: "security", subject: "Route leak: AS65011 announces 2001:db8:aaaa::/49" });
+    expect(g.ticketsView()[0]).toMatchObject({ type: "security" });
+    expect(english(g.ticketsView()[0]!.subject)).toBe("Route leak: AS65011 announces 2001:db8:aaaa::/49");
   });
 
   test("a mis-announcement gets in only without an import filter; filtering resolves the security ticket", () => {
@@ -226,7 +230,8 @@ describe("sales and provisioning", () => {
     expect(g.businessView().securityMarks).toBe(1);
     const t = g.ticketsView()[0]!;
     expect(t).toMatchObject({ type: "security", priority: "high", state: "open", customer: "c1" });
-    expect(g.view().mail.at(-1)).toMatchObject({ subject: "Hijack of our 192.0.2.0/25 through AS64512", action: { kind: "ticket", ticket: t.id } });
+    expect(english(g.view().mail.at(-1)!.subject)).toBe("Hijack of our 192.0.2.0/25 through AS64512");
+    expect(g.view().mail.at(-1)).toMatchObject({ action: { kind: "ticket", ticket: t.id } });
 
     configure(g, { filter: true });
     expect(ribHas(netOf(g), "r1", "192.0.2.0/25")).toBe(false);

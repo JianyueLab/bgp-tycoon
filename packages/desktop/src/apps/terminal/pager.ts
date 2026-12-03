@@ -8,22 +8,66 @@ const REVERSE = "\x1b[7m";
 const NORMAL = "\x1b[0m";
 const HINT = "space next, b back, / search, n next match, q quit";
 
+/** East Asian wide and fullwidth ranges, which a terminal draws two cells wide. */
+const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
+/** Characters that must not start a row (closing brackets and punctuation, small kana, the long vowel mark). */
+const NO_START = /[、。，．・：；？！）」』】〕〉》｝ゝゞーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]/u;
+
+const cells = (ch: string): number => (WIDE.test(ch) ? 2 : 1);
+
+/** Width of `s` in terminal cells. */
+const textWidth = (s: string): number => Array.from(s).reduce((n, ch) => n + cells(ch), 0);
+
+/** The longest start of `s` at most `cols` cells wide. */
+function fit(s: string, cols: number): string {
+  let n = 0;
+  let end = 0;
+  for (const ch of s) {
+    n += cells(ch);
+    if (n > cols) break;
+    end += ch.length;
+  }
+  return s.slice(0, end);
+}
+
 /**
- * Splits `text` into screen rows of at most `cols` characters, breaking at spaces where it can.
- * Continuation rows keep the line's indentation, or hang under the last column of a two-column row
- * (text after a run of two or more spaces, as in help tables); words longer than a row are cut.
+ * Where to cut a row that is too wide: the furthest break that fits in `cols` cells and leaves more than
+ * `indent` characters, at a space or between two characters of which one is wide, but never before closing
+ * punctuation. Without one, as many characters as fit (at least one).
+ */
+function cutAt(row: string, cols: number, indent: number): number {
+  const chars = Array.from(row);
+  let width = 0;
+  let offset = 0;
+  let fits = 0;
+  let best = -1;
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i]!;
+    const prev = chars[i - 1];
+    if (i > 0 && offset > indent && (ch === " " || ((WIDE.test(ch) || WIDE.test(prev!)) && prev !== " " && !NO_START.test(ch)))) best = offset;
+    width += cells(ch);
+    if (width > cols) break;
+    offset += ch.length;
+    fits = offset;
+  }
+  return best > 0 ? best : Math.max(fits, chars[0]!.length);
+}
+
+/**
+ * Splits `text` into screen rows of at most `cols` cells, breaking at spaces where it can, and between
+ * wide (CJK) characters. Continuation rows keep the line's indentation, or hang under the last column of a
+ * two-column row (text after a run of two or more spaces, as in help tables); words longer than a row are cut.
  */
 export function wrapLines(text: string, cols: number): string[] {
   const out: string[] = [];
   for (const line of text.replace(/\n$/, "").split("\n")) {
     const lead = /^ */.exec(line)![0].length;
     let hang = lead;
-    if (line.length > cols) for (const m of line.slice(0, cols).matchAll(/\S( {2,})(?=\S)/g)) hang = m.index + 1 + m[1]!.length;
+    if (textWidth(line) > cols) for (const m of fit(line, cols).matchAll(/\S( {2,})(?=\S)/g)) hang = textWidth(line.slice(0, m.index + 1 + m[1]!.length));
     const indent = " ".repeat(hang <= Math.floor(cols * 0.6) ? hang : Math.min(lead, Math.floor(cols / 2)));
     let rest = line;
-    while (rest.length > cols) {
-      const space = rest.lastIndexOf(" ", cols);
-      const cut = space > indent.length ? space : cols;
+    while (textWidth(rest) > cols) {
+      const cut = cutAt(rest, cols, indent.length);
       out.push(rest.slice(0, cut).trimEnd());
       rest = indent + rest.slice(cut).trimStart();
     }
@@ -183,7 +227,7 @@ export class Pager {
     const last = Math.min(this.lines.length, this.#top + this.#body);
     const where = `${this.title} lines ${this.#top + 1}-${last}/${this.lines.length}${last >= this.lines.length ? " (END)" : ""}`;
     const text = this.#message ? `${this.#message} — ${where}` : `${where} — ${HINT}`;
-    return `${REVERSE}${text.slice(0, this.cols)}${NORMAL}`;
+    return `${REVERSE}${fit(text, this.cols)}${NORMAL}`;
   }
 
   #draw(): string {

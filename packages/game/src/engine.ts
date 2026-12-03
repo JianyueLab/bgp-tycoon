@@ -1,3 +1,4 @@
+import { TextError, tx, type Locale } from "@bgp-tycoon/i18n";
 import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
 import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
@@ -102,6 +103,8 @@ export interface GameEngine extends RegistryFinanceApi {
   revealHint(mailId: string): HintLevel;
   /** M4 Task 5: turns guided mode on or off. */
   setGuided(on: boolean): void;
+  /** Language of `man` and `--help` in every terminal; not part of the save. */
+  setLocale(locale: Locale): void;
 }
 
 /** What the Finance app shows. */
@@ -132,7 +135,7 @@ export function newState(seed: number): GameState {
     world: newWorld(),
     mail: [],
     scenario: { step: 2, maintenanceDay: null, hit: [] },
-    ledger: [{ day: 1, label: "Opening capital", amount: STARTING_CASH, capital: true }],
+    ledger: [{ day: 1, label: tx("ledger.opening"), amount: STARTING_CASH, capital: true }],
     dc: initialDc(),
     rng: { remoteHands: { state: (seed ^ 0x9e3779b9) >>> 0 } },
     tickets: [],
@@ -182,17 +185,18 @@ export function createGame(): GameEngine {
   let state: GameState | null = null;
   let net: NetState | null = null;
   let sessions = new Map<string, ShellSession>();
+  let locale: Locale = "en";
   /** M4 Task 3: CLI sessions on vendor-x devices, keyed like `sessions`. */
   let vxSessions = new Map<string, VxSession>();
   const hops = synthetic();
 
   const current = (): GameState => {
-    if (!state) throw new Error("no game loaded");
+    if (!state) throw new TextError(tx("error.noGame"));
     return state;
   };
   const deviceOf = (devId: string): PlayerDevice => {
     const d = current().world.devices.find((x) => x.id === devId);
-    if (!d) throw new Error(`no device ${devId}`);
+    if (!d) throw new TextError(tx("error.noDevice", { dev: devId }));
     return d;
   };
   const hostOf = (d: PlayerDevice): LinuxHost => ({
@@ -203,7 +207,8 @@ export function createGame(): GameEngine {
   const sessionOf = (devId: string, sessionId: string): ShellSession => {
     const key = `${devId}\0${sessionId}`;
     let s = sessions.get(key);
-    if (!s) sessions.set(key, (s = newSession()));
+    if (!s) sessions.set(key, (s = newSession(locale)));
+    s.locale = locale;
     return s;
   };
   const vxSessionOf = (devId: string, sessionId: string): VxSession => {
@@ -382,6 +387,9 @@ export function createGame(): GameEngine {
     revealHint: (mailId) => revealHint(current(), mailId),
     setGuided(on) {
       current().guided.on = on;
+    },
+    setLocale(l) {
+      locale = l;
     },
   };
 }
