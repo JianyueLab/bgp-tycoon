@@ -46,7 +46,34 @@ const HL = {
   MatchParen: { bg: 6 },
 } satisfies Record<Group | string, Attr>;
 
-type Mode = "normal" | "insert" | "replace" | "visual" | "vline" | "cmdline" | "hitenter";
+type Mode = "normal" | "insert" | "replace" | "visual" | "vline" | "cmdline" | "hitenter" | "confirm";
+
+/** A running `:s`, resumable while `:s///c` waits for an answer. */
+interface SubJob {
+  re: RegExp;
+  rep: string;
+  pat: string;
+  global: boolean;
+  /** The `n` flag: count matches, change nothing. */
+  count: boolean;
+  confirm: boolean;
+  /** `a` was answered: replace the rest without asking. */
+  all: boolean;
+  noError: boolean;
+  print: "p" | "#" | "l" | null;
+  line: number;
+  col: number;
+  end: number;
+  /** No empty match right after the previous match (as in `:s/x*` on "xxa" with `/-/g`). */
+  skipEmptyAt: number;
+  found: number;
+  subs: number;
+  lines: number;
+  hitLine: number;
+  lastLine: number;
+  start: Pos;
+  match: { col: number; len: number; m: RegExpExecArray } | null;
+}
 
 interface Msg {
   text: string;
@@ -266,7 +293,8 @@ export class Vim implements TtyEditor {
   #nohl = false;
   #incMatch: Match | null = null;
   #lastFind: { key: string; arg: string } | null = null;
-  #lastSub: { pattern: string; rep: string } | null = null;
+  #lastSub: { pattern: string; rep: string; flags: string } | null = null;
+  #sub: SubJob | null = null;
   #regs = new Map<string, Register>();
 
   #undo: UndoEntry[] = [];
@@ -378,6 +406,8 @@ export class Vim implements TtyEditor {
     switch (this.#mode) {
       case "hitenter":
         return this.#hitEnterKey(k);
+      case "confirm":
+        return this.#confirmKey(k);
       case "normal":
         return this.#normalKey(k);
       case "insert":
@@ -2734,7 +2764,7 @@ export class Vim implements TtyEditor {
   #substitute(l1: number, l2: number, rest: string, repeatOnly: boolean): void {
     let pat: string;
     let rep: string;
-    let flags: string;
+    let tail: string;
     const d = rest[0];
     if (!repeatOnly && d !== undefined && !/[\sA-Za-z0-9\\"|]/.test(d)) {
       const parts: string[] = [];
@@ -2756,20 +2786,14 @@ export class Vim implements TtyEditor {
         part += c;
         i++;
       }
+      // `:s/pat` deletes the match; `:s/pat/rep` needs no closing delimiter.
       if (parts.length === 0) {
         parts.push(part);
         part = "";
-        flags = "";
-        rep = "";
       }
       pat = parts[0]!;
-      if (parts.length === 1) {
-        rep = part;
-        flags = "";
-      } else {
-        rep = parts[1]!;
-        flags = rest.slice(i).trim();
-      }
+      rep = parts.length === 1 ? part : parts[1]!;
+      tail = parts.length === 2 ? rest.slice(i) : "";
       if (pat === "") {
         if (this.#lastPattern === null) return this.#error("E35: No previous regular expression");
         pat = this.#lastPattern;
@@ -2779,11 +2803,20 @@ export class Vim implements TtyEditor {
       if (!this.#lastSub) return this.#error("E35: No previous regular expression");
       pat = this.#lastSub.pattern;
       rep = this.#lastSub.rep;
-      flags = rest.trim().replace(/^&/, "");
+      tail = rest;
     }
-    const global = flags.includes("g");
-    const reportOnly = flags.includes("n");
-    const noError = flags.includes("e");
+    // Flags, then an optional count: `:s/a/b/gc 3`.
+    let flags = /^\s*(&?[cegiInp#lr]*)/.exec(tail)![1]!;
+    let after = tail.slice(tail.indexOf(flags) + flags.length).trim();
+    if (flags.startsWith("&")) flags = (this.#lastSub?.flags ?? "") + flags.slice(1);
+    if (/^\d+/.test(after)) {
+      const count = Number(/^\d+/.exec(after)![0]);
+      after = after.replace(/^\d+\s*/, "");
+      if (count === 0) return this.#error("E939: Positive count required");
+      l1 = l2;
+      l2 = Math.min(this.#last, l2 + count - 1);
+    }
+    if (after !== "") return this.#error(`E488: Trailing characters: ${after}`);
     let re: RegExp;
     try {
       const ic = flags.includes("i") ? true : flags.includes("I") ? false : this.#opts.ignorecase && !(this.#opts.smartcase && /[A-Z]/.test(pat));
@@ -2792,53 +2825,164 @@ export class Vim implements TtyEditor {
       return this.#error(e instanceof PatternError ? e.message : `E486: Pattern not found: ${pat}`);
     }
     this.#lastPattern = pat;
-    this.#lastSub = { pattern: pat, rep };
+    this.#lastSub = { pattern: pat, rep, flags };
     this.#nohl = false;
-    let subs = 0;
-    let lines = 0;
-    let lastLine = -1;
+    const print = flags.includes("l") ? "l" : flags.includes("#") ? "#" : flags.includes("p") ? "p" : null;
+    this.#sub = {
+      re,
+      rep,
+      pat,
+      global: flags.includes("g"),
+      count: flags.includes("n"),
+      confirm: flags.includes("c") && !flags.includes("n"),
+      all: false,
+      noError: flags.includes("e"),
+      print,
+      line: l1,
+      col: 0,
+      end: l2,
+      skipEmptyAt: -1,
+      found: 0,
+      subs: 0,
+      lines: 0,
+      hitLine: -1,
+      lastLine: -1,
+      start: { ...this.#cur },
+      match: null,
+    };
     this.#begin();
-    let l = l1;
-    let end = l2;
-    while (l <= end && l <= this.#last) {
-      const text = this.#line(l);
-      const all = matchesIn(re, text);
-      const use = global ? all : all.slice(0, 1);
-      if (use.length === 0) {
-        l++;
+    this.#subRun();
+  }
+
+  /** Works through the matches of the running `:s`; stops at one that waits for its y/n/a/q/l answer. */
+  #subRun(): void {
+    const job = this.#sub!;
+    while (job.line <= job.end && job.line <= this.#last) {
+      const text = this.#line(job.line);
+      const m = matchesIn(job.re, text).find((x) => x.col >= job.col && !(x.len === 0 && x.col === job.skipEmptyAt));
+      if (!m) {
+        job.line++;
+        job.col = 0;
+        job.skipEmptyAt = -1;
         continue;
       }
-      subs += use.length;
-      lines++;
-      if (reportOnly) {
-        l++;
+      job.found++;
+      if (job.count) {
+        if (job.hitLine !== job.line) job.lines++;
+        job.hitLine = job.line;
+        job.subs++;
+        this.#subSkip(m);
         continue;
       }
-      let out = "";
-      let at = 0;
-      for (const m of use) {
-        out += text.slice(at, m.col) + expandReplacement(rep, m.m);
-        at = m.col + m.len;
+      if (job.confirm && !job.all) {
+        job.match = m;
+        this.#mode = "confirm";
+        this.#cur = { line: job.line, col: m.col };
+        this.#incMatch = { line: job.line, col: m.col, len: m.len };
+        this.#msg = { text: `replace with ${job.rep} (y/n/a/q/l/^E/^Y)?`, attr: HL.MoreMsg };
+        return;
       }
-      out += text.slice(at);
-      const split = out.split("\n");
-      this.#splice(l, 1, ...split);
-      lastLine = l + split.length - 1;
-      end += split.length - 1;
-      l += split.length;
+      this.#subApply(m);
     }
+    this.#subFinish();
+  }
+
+  #subApply(m: { col: number; len: number; m: RegExpExecArray }): void {
+    const job = this.#sub!;
+    const text = this.#line(job.line);
+    const r = expandReplacement(job.rep, m.m);
+    const parts = (text.slice(0, m.col) + r + text.slice(m.col + m.len)).split("\n");
+    this.#splice(job.line, 1, ...parts);
+    if (job.hitLine !== job.line) job.lines++;
+    job.subs++;
+    const breaks = parts.length - 1;
+    const endCol = breaks > 0 ? r.split("\n").at(-1)!.length : m.col + r.length;
+    job.end += breaks;
+    job.line += breaks;
+    job.hitLine = job.line;
+    job.lastLine = job.line;
+    if (!job.global) {
+      job.line++;
+      job.col = 0;
+      job.skipEmptyAt = -1;
+    } else {
+      job.col = endCol + (m.len === 0 ? 1 : 0);
+      job.skipEmptyAt = m.len === 0 ? -1 : endCol;
+    }
+  }
+
+  #subSkip(m: { col: number; len: number }): void {
+    const job = this.#sub!;
+    if (!job.global) {
+      job.line++;
+      job.col = 0;
+      job.skipEmptyAt = -1;
+    } else {
+      job.col = m.col + Math.max(1, m.len);
+      job.skipEmptyAt = m.len === 0 ? -1 : job.col;
+    }
+  }
+
+  /** An answer to `replace with ... (y/n/a/q/l/^E/^Y)?`. */
+  #confirmKey(k: Key): void {
+    const job = this.#sub!;
+    const m = job.match!;
+    switch (k) {
+      case "y":
+      case "l":
+      case "a":
+        this.#subApply(m);
+        if (k === "a") job.all = true;
+        if (k === "l") return this.#subFinish();
+        break;
+      case "n":
+        this.#subSkip(m);
+        break;
+      case "q":
+      case "<Esc>":
+      case "<C-c>":
+        return this.#subFinish();
+      case "<C-e>":
+      case "<C-y>":
+        this.#top = Math.max(0, Math.min(this.#last, this.#top + (k === "<C-e>" ? 1 : -1)));
+        return;
+      default:
+        return;
+    }
+    job.match = null;
+    this.#subRun();
+  }
+
+  #subFinish(): void {
+    const job = this.#sub!;
+    this.#sub = null;
+    this.#mode = "normal";
+    this.#incMatch = null;
+    this.#msg = null;
     this.#end();
-    if (subs === 0) {
-      if (!noError) this.#error(`E486: Pattern not found: ${pat}`);
+    if (job.found === 0) {
+      this.#cur = job.start;
+      if (!job.noError) this.#error(`E486: Pattern not found: ${job.pat}`);
       return;
     }
-    if (reportOnly) {
-      this.#msg = { text: `${plural(subs, "match")} on ${plural(lines, "line")}`.replace("matchs", "matches"), attr: null };
+    if (job.count) {
+      this.#cur = job.start;
+      this.#msg = { text: `${job.subs} ${job.subs === 1 ? "match" : "matches"} on ${plural(job.lines, "line")}`, attr: null };
       return;
     }
-    this.#cur = { line: lastLine, col: this.#firstNonBlank(lastLine) };
+    if (job.subs === 0) {
+      this.#cur = job.start;
+      this.#clamp();
+      return;
+    }
+    this.#cur = { line: job.lastLine, col: this.#firstNonBlank(job.lastLine) };
     this.#setWant();
-    if (subs > 2) this.#msg = { text: `${plural(subs, "substitution")} on ${plural(lines, "line")}`, attr: null };
+    if (job.subs > 2) this.#msg = { text: `${plural(job.subs, "substitution")} on ${plural(job.lines, "line")}`, attr: null };
+    if (job.print) {
+      const s = this.#line(job.lastLine);
+      const shown = job.print === "l" ? `${s.replace(/\t/g, "^I")}$` : s;
+      this.#setMsg({ text: job.print === "#" ? `${String(job.lastLine + 1).padStart(3)} ${shown}` : shown, attr: null });
+    }
   }
 
   #set(arg: string): void {
@@ -3178,7 +3322,11 @@ export class Vim implements TtyEditor {
       const shift = curCell >= cols ? curCell - cols + 1 : 0;
       last = all.slice(shift, shift + cols);
       lastCursor = curCell - shift;
-    } else last = this.#statusLine();
+    } else {
+      last = this.#statusLine();
+      // `:s///c` waits with the cursor after its question.
+      if (this.#mode === "confirm" && this.#msg) lastCursor = Math.min(cols - 1, textCells(this.#msg.text, null).length);
+    }
     let out = "\x1b[?25l";
     screen.forEach((row, r) => (out += rowAnsi(r, row, cols)));
     out += rowAnsi(h, last, cols);

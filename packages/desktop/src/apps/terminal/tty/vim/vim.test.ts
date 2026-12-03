@@ -592,6 +592,54 @@ describe("ex commands", () => {
     expect(v.text()).toBe("AS 1\n2 x\ny\n3 x\ny\nx\ny 4\n");
   });
 
+  test(":s///c asks at every match with the match highlighted: y, n, l, a, q", () => {
+    const v = open("as as\nas\nas\nas\n", { cols: 80 });
+    v.type(":%s/as/AS/gc\r");
+    expect(v.status()).toStartWith("replace with AS (y/n/a/q/l/^E/^Y)?");
+    expect(v.screen().cell(11, 0)).toMatchObject({ fg: 10 });
+    // The match is highlighted; the cursor waits after the question.
+    expect(v.screen().cell(0, 0)).toMatchObject({ reverse: true });
+    expect(v.screen().cell(0, 3)).toMatchObject({ reverse: false });
+    expect(v.cursor()).toEqual([11, 34]);
+    v.type("y");
+    expect(v.screen().cell(0, 3)).toMatchObject({ reverse: true });
+    v.type("n");
+    expect(v.screen().cell(1, 0)).toMatchObject({ reverse: true });
+    v.type("x");
+    expect(v.status()).toStartWith("replace with AS");
+    v.type("l");
+    expect(v.text()).toBe("AS as\nAS\nas\nas\n");
+    expect(v.status().trim()).toBe("2,1           All");
+    v.type(":%s/as/AS/gc\rna");
+    expect(v.text()).toBe("AS as\nAS\nAS\nAS\n");
+    // Two substitutions stay under 'report': no message.
+    expect(v.status().trim()).toBe("4,1           All");
+    v.type("u");
+    expect(v.text()).toBe("AS as\nAS\nas\nas\n");
+    v.type(":%s/as/X/c\rq");
+    expect(v.text()).toBe("AS as\nAS\nas\nas\n");
+    expect(v.cursor()[0]).toBe(1);
+  });
+
+  test(":s flags: n counts, & keeps the flags, a count, empty matches, unknown flags are errors", () => {
+    const v = open("aaa b\naaa\nc\n", { cols: 80 });
+    v.type(":%s/a//gn\r");
+    expect(v.status()).toStartWith("6 matches on 2 lines");
+    expect(v.text()).toBe("aaa b\naaa\nc\n");
+    v.type(":s/a/x/g\r");
+    expect(v.text()).toBe("xxx b\naaa\nc\n");
+    v.type("j:&&\r");
+    expect(v.text()).toBe("xxx b\nxxx\nc\n");
+    v.type("gg:s/x/y/ 2\r");
+    expect(v.text()).toBe("yxx b\nyxx\nc\n");
+    v.type(":s/b*/-/g\r");
+    expect(v.text()).toBe("yxx b\n-y-x-x-\nc\n");
+    v.type(":s/y/z/q\r");
+    expect(v.status()).toStartWith("E488: Trailing characters: q");
+    v.type("gg:s/b/B/p\r");
+    expect(v.status()).toStartWith("yxx B");
+  });
+
   test(":w writes the buffer with a final newline and reports it; :w on a new file says [New]", async () => {
     const v = open("a\nb", { cols: 80 });
     v.type("x:w\r");
