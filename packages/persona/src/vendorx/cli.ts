@@ -266,7 +266,7 @@ function probe(cmd: "ping" | "traceroute", words: string[], ctx: Ctx): string[] 
   return out;
 }
 
-/** `file list`, `file show FILE`, `file edit FILE` (the game's in-terminal editor stands in for `start shell` and vi). */
+/** `file list`, `file show FILE`, `file edit FILE` (opens vi in the terminal, standing in for `start shell` and vi). */
 function fileOp(words: string[], ctx: Ctx): string[] {
   const sub = keyword(words[1], ["list", "show", "edit"]);
   const fs = ctx.dev.fs;
@@ -275,7 +275,7 @@ function fileOp(words: string[], ctx: Ctx): string[] {
   const path = vxFilePath(words[2]);
   if (path === null) return words[2] === undefined ? marker(ctx, words, 2, "syntax error, expecting <filename>.") : [`error: files live in ${VX_FILE_DIR}`];
   if (sub === "edit") {
-    ctx.effects.push({ kind: "openEditor", path, readOnly: false });
+    ctx.effects.push({ kind: "openEditor", path, name: words[2]!, readOnly: false, editor: "vim" });
     return [];
   }
   const text = fs[path];

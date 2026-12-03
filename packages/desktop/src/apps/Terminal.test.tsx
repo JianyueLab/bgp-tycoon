@@ -1,18 +1,20 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
-import { getCM, Vim } from "@replit/codemirror-vim";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { directClient, host, R1, short, testGame } from "../test/util.ts";
-import { editorView } from "./editor/Editor.tsx";
+import { unsavedFiles } from "./terminal/unsaved.ts";
 import { Terminal } from "./Terminal.tsx";
 
 afterEach(cleanup);
 /** Queries on document.body, bound lazily (testing-library's `screen` binds at import, before happy-dom). */
 const ui = () => within(document.body);
+const ESC = "\x1b";
+
+const textarea = (container: HTMLElement) => container.querySelector<HTMLTextAreaElement>(".term-pane:not([hidden]) textarea")!;
 
 /** Types into the visible pane's xterm the way the browser does: text as input events, keys as keydown. */
 async function type(container: HTMLElement, text: string) {
-  const ta = container.querySelector<HTMLTextAreaElement>(".term-pane:not([hidden]) textarea")!;
+  const ta = textarea(container);
   for (const part of text.split(/(\r|\t)/).filter(Boolean)) {
     await act(async () => {
       if (part === "\r") fireEvent.keyDown(ta, { key: "Enter", keyCode: 13 });
@@ -20,6 +22,11 @@ async function type(container: HTMLElement, text: string) {
       else ta.dispatchEvent(new InputEvent("input", { data: part, inputType: "insertText", bubbles: true }));
     });
   }
+}
+
+/** Sends raw terminal input (Escape, control keys included) to the visible pane, as xterm's onData delivers it. */
+async function keys(container: HTMLElement, data: string) {
+  await act(async () => void textarea(container).dispatchEvent(new InputEvent("input", { data, inputType: "insertText", bubbles: true })));
 }
 
 /** Rendered rows of the visible pane (xterm DOM renderer). */
@@ -38,6 +45,14 @@ function setup(fontSize = 14) {
   return { ...r, game, client, closed: () => closed, setFont: (n: number) => r.rerender(<Terminal {...props} fontSize={n} />) };
 }
 
+const exitButton = () => ui().queryByRole("button", { name: "Exit editor" });
+
+/** Logs in to r1 and opens `cmd` (e.g. `vi /etc/hostname`); waits for the editor's first frame. */
+async function open(container: HTMLElement, cmd: string) {
+  await type(container, `ssh ${R1}\r${cmd}\r`);
+  await waitFor(() => expect(exitButton()).not.toBeNull());
+}
+
 test("tab opens on the workstation; ssh retitles it and shows the device prompt", async () => {
   const { container } = setup();
   expect(ui().getByRole("tab").textContent).toBe("workstation");
@@ -49,32 +64,101 @@ test("tab opens on the workstation; ssh retitles it and shows the device prompt"
   await waitFor(() => expect(rows(container).at(-1)).toBe(`root@${short(R1)}:~# cat /etc/bird/`));
 });
 
-test("vi opens the editor full-screen in the tab; :wq saves and returns to the prompt with the screen intact", async () => {
+test("vi runs vim in the terminal's alternate screen; :wq saves and the shell screen comes back intact", async () => {
   const { container, game } = setup();
   const p = `root@${short(R1)}:~#`;
-  await type(container, `ssh ${R1}\rvi /etc/hostname\r`);
-  const pane = container.querySelector<HTMLElement>(".term-pane:not([hidden])")!;
-  const view = await waitFor(() => editorView(pane)!);
-  expect(view.state.doc.toString()).toBe(host(R1));
-  expect(pane.querySelector<HTMLElement>(".term-screen")!.hidden).toBe(true);
-  expect(document.activeElement).toBe(view.contentDOM);
-  // Another tab has its own shell, without the editor.
+  await open(container, "vi /etc/hostname");
+  const name = host(R1);
+  await waitFor(() => expect(rows(container)[0]).toBe(name));
+  expect(rows(container)[1]).toBe("~");
+  expect(rows(container).at(-1)).toMatch(new RegExp(`^"/etc/hostname" 1L, ${name.length + 1}B +1,1 +All$`));
+  // Another tab has its own shell, without the editor or its button.
   fireEvent.click(ui().getByLabelText("New tab"));
   await waitFor(() => expect(rows(container).at(-1)).toBe("noc@workstation:~$"));
-  expect(editorView(container.querySelector(".term-pane:not([hidden])")!)).toBeNull();
+  expect(exitButton()).toBeNull();
   await act(async () => fireEvent.click(ui().getAllByRole("tab")[0]!));
-  expect(document.activeElement).toBe(view.contentDOM);
-  view.contentDOM.blur();
-  await act(async () => view.dispatch({ changes: { from: view.state.doc.length, insert: "\nedited" } }));
-  await act(async () => Vim.handleEx(getCM(view) as Parameters<typeof Vim.handleEx>[0], "wq"));
-  await waitFor(() => expect(editorView(pane)).toBeNull());
-  expect(game.readFile(R1, "/etc/hostname")).toBe(`${host(R1)}\nedited\n`);
-  expect(pane.querySelector<HTMLElement>(".term-screen")!.hidden).toBe(false);
+  expect(exitButton()).not.toBeNull();
+  await keys(container, `oedited${ESC}`);
+  await waitFor(() => expect(rows(container).slice(0, 2)).toEqual([name, "edited"]));
+  await keys(container, ":wq\r");
+  await waitFor(() => expect(exitButton()).toBeNull());
+  expect(game.readFile(R1, "/etc/hostname")).toBe(`${name}\nedited\n`);
   await waitFor(() => expect(rows(container).slice(-2)).toEqual([`${p} vi /etc/hostname`, p]));
   expect(rows(container)[0]).toBe('NetOS workstation. Type "help" for commands.');
-  expect(document.activeElement).toBe(pane.querySelector("textarea"));
+  expect(document.activeElement).toBe(textarea(container));
   await type(container, "cat /etc/hostname\r");
-  await waitFor(() => expect(rows(container).slice(-3)).toEqual([host(R1), "edited", p]));
+  await waitFor(() => expect(rows(container).slice(-3)).toEqual([name, "edited", p]));
+});
+
+test(":q with changes stays in vim with E37; a new file is [New]", async () => {
+  const { container, game } = setup();
+  await open(container, "vim /etc/bird/new.conf");
+  await waitFor(() => expect(rows(container).at(-1)).toMatch(/^"\/etc\/bird\/new.conf" \[New\]/));
+  await keys(container, `ifilter x;${ESC}:q\r`);
+  await waitFor(() => expect(rows(container).at(-1)).toStartWith("E37: No write since last change (add ! to override)"));
+  expect(unsavedFiles()).toEqual([`${R1}:/etc/bird/new.conf`]);
+  await keys(container, ":q!\r");
+  await waitFor(() => expect(exitButton()).toBeNull());
+  expect(unsavedFiles()).toEqual([]);
+  expect(game.readFile(R1, "/etc/bird/new.conf")).toBeNull();
+});
+
+test("nano and editor run nano in the terminal", async () => {
+  const { container } = setup();
+  await open(container, "nano /etc/hostname");
+  await waitFor(() => expect(rows(container)[0]).toContain("GNU nano"));
+  await keys(container, "\x18");
+  await waitFor(() => expect(exitButton()).toBeNull());
+  await type(container, "editor /etc/hostname\r");
+  await waitFor(() => expect(rows(container)[0]).toContain("GNU nano"));
+});
+
+test("Exit editor: straight out without changes; with changes it asks to save, exit without saving or cancel", async () => {
+  const { container, game } = setup();
+  const before = game.readFile(R1, "/etc/hostname");
+  await open(container, "vi /etc/hostname");
+  await act(async () => fireEvent.click(exitButton()!));
+  await waitFor(() => expect(exitButton()).toBeNull());
+  expect(ui().queryByRole("alertdialog")).toBeNull();
+
+  await type(container, "vi /etc/hostname\r");
+  await waitFor(() => expect(exitButton()).not.toBeNull());
+  await keys(container, `Oone${ESC}`);
+  await act(async () => fireEvent.click(exitButton()!));
+  let box = ui().getByRole("alertdialog", { name: "Exit editor" });
+  expect(box.textContent).toContain("Save changes to /etc/hostname?");
+  expect(within(box).getAllByRole("button").map((b) => b.textContent)).toEqual(["", "Save and exit", "Exit without saving", "Cancel"]);
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Cancel" })));
+  expect(ui().queryByRole("alertdialog")).toBeNull();
+  expect(exitButton()).not.toBeNull();
+  expect(document.activeElement).toBe(textarea(container));
+
+  await act(async () => fireEvent.click(exitButton()!));
+  box = ui().getByRole("alertdialog", { name: "Exit editor" });
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Exit without saving" })));
+  await waitFor(() => expect(exitButton()).toBeNull());
+  expect(game.readFile(R1, "/etc/hostname")).toBe(before);
+
+  await type(container, "vi /etc/hostname\r");
+  await waitFor(() => expect(exitButton()).not.toBeNull());
+  await keys(container, `Otwo${ESC}`);
+  await act(async () => fireEvent.click(exitButton()!));
+  box = ui().getByRole("alertdialog", { name: "Exit editor" });
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Save and exit" })));
+  await waitFor(() => expect(exitButton()).toBeNull());
+  expect(game.readFile(R1, "/etc/hostname")).toBe(`two\n${before}`);
+  await waitFor(() => expect(rows(container).at(-1)).toBe(`root@${short(R1)}:~#`));
+});
+
+test("Exit editor on a read-only file exits without asking", async () => {
+  const { container } = setup();
+  await open(container, "vi /var/log/bird.log");
+  await keys(container, "x");
+  await waitFor(() => expect(rows(container).at(-1)).toStartWith("W10: Warning: Changing a readonly file"));
+  expect(unsavedFiles()).toEqual([]);
+  await act(async () => fireEvent.click(exitButton()!));
+  await waitFor(() => expect(exitButton()).toBeNull());
+  expect(ui().queryByRole("alertdialog")).toBeNull();
 });
 
 test("tabs: new tab is independent, closing tabs, exit in the last tab closes the window", async () => {

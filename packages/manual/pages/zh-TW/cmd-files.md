@@ -4,7 +4,7 @@ section: Command reference
 order: 3
 topics: files, touch, mkdir, rmdir, rm, cp, mv, diff
 ---
-這些指令用來在路由器上建立、複製、移動和刪除檔案與目錄，訊息與 GNU coreutils 相同。要寫入檔案內容，請使用 [vi](cmd-vi.md)。
+這些指令用來在路由器上建立、複製、移動和刪除檔案與目錄，訊息與 GNU coreutils 相同。要寫入檔案內容，請使用 [vi](cmd-vi.md) 或 [nano](cmd-nano.md)。
 
 `/run`（最後一次套用的設定）和 `/var/log` 屬於系統。任何會更動它們的操作都會以 `Read-only file system` 失敗。系統目錄（`/etc`、`/etc/bird`、`/etc/systemd/network`、`/root` 等）永遠存在：對它們執行 `rm -r` 只會清空其中的內容。
 

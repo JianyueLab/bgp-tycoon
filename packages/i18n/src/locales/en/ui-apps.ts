@@ -1,22 +1,13 @@
-/** Desktop apps: Terminal (with the editor `vi` opens in a tab), Mail, Catalogue, OKR, Manual, Map (desktop `apps/`). */
+/** Desktop apps: Terminal (with the vim and nano it runs), Mail, Catalogue, OKR, Manual, Map (desktop `apps/`). */
 export const uiApps = {
   "terminal.closeTab": "Close {title}",
   "terminal.newTab": "New tab",
 
-  "editor.text": "Text",
-  "editor.readOnly": "read-only",
-  "editor.modified": "modified",
-  "editor.save": "Save",
-  "editor.quit": "Quit",
-  "editor.vim": "Vim",
-  "editor.diff": "Diff",
-  "editor.opening": "Opening {path}…",
-  "editor.hintsVim": ":w save · :q quit · :wq or ZZ save and quit · :q! quit without saving · :diff changes",
-  "editor.hintsPlain": "Ctrl+S save · Ctrl+Q quit",
-  "editor.confirmQuit": "Save changes to {path}?",
-  "editor.confirmSave": "y: save and quit",
-  "editor.confirmDiscard": "n: quit without saving",
-  "editor.confirmCancel": "Esc: keep editing",
+  "editor.exit": "Exit editor",
+  "editor.exitQuestion": "Save changes to {file}?",
+  "editor.saveAndExit": "Save and exit",
+  "editor.discard": "Exit without saving",
+  "editor.notSaved": "{file} was not saved: {error}",
 
   "mailApp.hint.next1": "Hint: approach",
   "mailApp.hint.next2": "Hint: manual pages",

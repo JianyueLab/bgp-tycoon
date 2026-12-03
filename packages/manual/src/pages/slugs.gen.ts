@@ -31,6 +31,7 @@ export const SLUGS: readonly string[] = [
   "cmd-ip",
   "cmd-man",
   "cmd-mtr",
+  "cmd-nano",
   "cmd-networkctl",
   "cmd-ping",
   "cmd-shell",

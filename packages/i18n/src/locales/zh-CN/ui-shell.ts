@@ -37,7 +37,7 @@ export const uiShell = {
   "confirm.unread": "{n} 封未读邮件",
   "confirm.alerts": "{n} 条告警正在触发",
   "confirm.tickets": "{n} 张工单今天到期或已逾期",
-  "confirm.unsaved": "vi 中未保存：{file}",
+  "confirm.unsaved": "编辑器中未保存：{file}",
   "confirm.ok": "确定",
   "confirm.cancel": "取消",
   "menu.skipDaysTitle": "连续结束多天，直到有新邮件、严重告警或提醒",

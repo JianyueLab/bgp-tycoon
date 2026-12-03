@@ -4,7 +4,7 @@ section: Command reference
 order: 3
 topics: files, touch, mkdir, rmdir, rm, cp, mv, diff
 ---
-これらのコマンドは、ルーター上のファイルやディレクトリを作成・コピー・移動・削除します。メッセージは GNU coreutils と同じです。ファイルの内容を書くには [vi](cmd-vi.md) を使います。
+これらのコマンドは、ルーター上のファイルやディレクトリを作成・コピー・移動・削除します。メッセージは GNU coreutils と同じです。ファイルの内容を書くには [vi](cmd-vi.md) か [nano](cmd-nano.md) を使います。
 
 `/run`（最後に適用した設定）と `/var/log` はシステムのものです。これらを変更しようとする操作はすべて `Read-only file system` で失敗します。システムディレクトリ（`/etc`、`/etc/bird`、`/etc/systemd/network`、`/root` など）は常に存在し、`rm -r` を実行しても中身が空になるだけです。
 

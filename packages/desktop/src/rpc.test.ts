@@ -26,7 +26,9 @@ test("RPC round trip with an in-process worker running the game; view pushed aft
   expect(v.devices).toEqual([{ id: R1, hostname: host(R1) }]);
   expect(await client.shell(R1, "s1", "")).toEqual({ output: "", effects: [], prompt: `root@${short(R1)}:~# ` });
   expect(await client.shell(R1, "s1", "echo hello")).toEqual({ output: "hello", effects: [], prompt: `root@${short(R1)}:~# ` });
-  expect((await client.shell(R1, "s1", "vi /etc/bird/bird.conf")).effects).toEqual([{ kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", readOnly: false }]);
+  expect((await client.shell(R1, "s1", "vi /etc/bird/bird.conf")).effects).toEqual([
+    { kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", name: "/etc/bird/bird.conf", readOnly: false, editor: "vim" },
+  ]);
   expect(await client.complete(R1, "s1", "cat /etc/b")).toEqual(["/etc/bird/"]);
   expect(await client.complete(R1, "s1", "bir")).toEqual(["birdc"]);
   await client.writeFile(R1, "/etc/systemd/network/10-eth1.network", "[Match]\nName=eth1\n");

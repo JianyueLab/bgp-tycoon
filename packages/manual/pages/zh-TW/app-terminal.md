@@ -53,4 +53,4 @@ topics: terminal
 
 ## 編輯檔案 {#editing-files}
 
-在路由器 shell 中執行 `vi FILE`（或 `vim FILE`），或在 [vendor-x](vx-cli.md) 路由器上執行 `file edit FILE`，會在同一個分頁中以全螢幕開啟編輯器。離開編輯器後會回到 shell，畫面維持原樣。請參閱[編輯檔案](app-editor.md)。
+在路由器 shell 中執行 `vi FILE`（或 `vim FILE`），或在 [vendor-x](vx-cli.md) 路由器上執行 `file edit FILE`，會在同一個分頁中用 vim 開啟檔案；`nano FILE`（或 `editor FILE`）則執行 nano。編輯器像在真實伺服器上一樣直接繪製在終端機裡。離開後會回到 shell，畫面維持原樣。編輯器執行時，分頁列上的 **離開編輯器** 按鈕可以代替被瀏覽器佔用的按鍵結束它。請參閱[編輯檔案](app-editor.md)。

@@ -4,7 +4,7 @@ section: Command reference
 order: 3
 topics: files, touch, mkdir, rmdir, rm, cp, mv, diff
 ---
-These commands create, copy, move and delete files and directories on the router, with the same messages as GNU coreutils. To write a file's contents, use [vi](cmd-vi.md).
+These commands create, copy, move and delete files and directories on the router, with the same messages as GNU coreutils. To write a file's contents, use [vi](cmd-vi.md) or [nano](cmd-nano.md).
 
 `/run` (the last applied configuration) and `/var/log` belong to the system. Anything that would change them fails with `Read-only file system`. The system directories (`/etc`, `/etc/bird`, `/etc/systemd/network`, `/root` and so on) always exist: `rm -r` on one only empties it.
 
