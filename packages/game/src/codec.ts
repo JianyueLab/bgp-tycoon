@@ -7,10 +7,13 @@ import { quoteProblem, type Quote } from "./finance/contracts.ts";
 import { OBJECTIVES } from "./okr/index.ts";
 import { TEMPLATE_BY_ID } from "./okr/templates.ts";
 import { HINT_IDS } from "./hints.ts";
-import { notesProblem } from "./notes/index.ts";
-import { todosProblem } from "./todo/index.ts";
-import { ipamProblem } from "./ipam/index.ts";
-import { agendaProblem } from "./agenda/index.ts";
+import { newNotes, notesProblem } from "./notes/index.ts";
+import { emptyTodos, todosProblem } from "./todo/index.ts";
+import { emptyIpam, ipamProblem } from "./ipam/index.ts";
+import { agendaProblem, newAgenda } from "./agenda/index.ts";
+import { newFaults } from "./faults/index.ts";
+import { newSide } from "./side/index.ts";
+import { emptyIx } from "./ix/index.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -40,6 +43,14 @@ export function decodeState(data: string): GameState {
     throw new TextError(tx("error.save.incomplete"));
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new TextError(tx("error.save.incomplete"));
+  // Saves from before these parts existed start them empty rather than being refused.
+  if (s.ix === undefined) s.ix = emptyIx();
+  if (s.faults === undefined) s.faults = newFaults(typeof s.seed === "number" ? s.seed : 0);
+  if (s.side === undefined) s.side = newSide();
+  if (s.notes === undefined) s.notes = newNotes();
+  if (s.todos === undefined) s.todos = emptyTodos();
+  if (s.ipam === undefined) s.ipam = emptyIpam();
+  if (s.agenda === undefined) s.agenda = newAgenda();
   if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
   if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =

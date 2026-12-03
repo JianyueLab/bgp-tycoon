@@ -26,7 +26,8 @@ export interface Bounds {
   h: number;
 }
 export type WmAction =
-  | { type: "open"; app: string; title: string; props?: Record<string, string>; rect?: Partial<Rect> }
+  /** `left`: where the desktop icon area ends; a window without `rect.x` opens right of it. */
+  | { type: "open"; app: string; title: string; props?: Record<string, string>; rect?: Partial<Rect>; left?: number }
   | { type: "focus"; id: number }
   | { type: "move"; id: number; x: number; y: number; bounds?: Bounds }
   | { type: "resize"; id: number; edge: Edge; start: Rect; dx: number; dy: number }
@@ -95,8 +96,8 @@ export function wmReducer(s: WmState, a: WmAction): WmState {
       const offset = (s.windows.length % 8) * 24;
       const w: Win = {
         id: s.nextId, app: a.app, title: a.title, props: a.props ?? {},
-        // Right of the desktop icon column, so new windows leave the icons visible.
-        x: a.rect?.x ?? 112 + offset, y: a.rect?.y ?? 16 + offset,
+        // Right of the desktop icon area, so new windows leave the icons visible.
+        x: a.rect?.x ?? (a.left ?? 104) + 8 + offset, y: a.rect?.y ?? 16 + offset,
         w: Math.max(MIN_W, a.rect?.w ?? 520), h: Math.max(MIN_H, a.rect?.h ?? 340),
         minimized: false, maximized: false, restore: null,
       };

@@ -10,6 +10,7 @@ import { translator, windowTitle } from "../i18n.tsx";
 import { initialWm, wmReducer } from "./state.ts";
 import { Taskbar } from "./Taskbar.tsx";
 import { isCloseShortcut } from "./Window.tsx";
+import { iconLayout } from "./DesktopIcons.tsx";
 
 const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true, openTodos: 3, remindersDue: [] };
 
@@ -82,4 +83,21 @@ test("Alt+W is the close shortcut", () => {
   expect(isCloseShortcut(k)).toBe(true);
   expect(isCloseShortcut({ ...k, altKey: false })).toBe(false);
   expect(isCloseShortcut({ ...k, ctrlKey: true })).toBe(false);
+});
+
+test("desktop icons: columns fit the workspace above the taskbar; windows open right of them", () => {
+  // An 800px-high window leaves 768px above the 32px taskbar.
+  const l = iconLayout(11, 800 - 32, 14);
+  expect(l.perColumn).toBe(9);
+  expect(l.columns).toBe(2);
+  // The last icon of a column ends above the taskbar (8px padding at the top).
+  expect(8 + l.perColumn * l.row + (l.perColumn - 1) * 4).toBeLessThanOrEqual(768);
+  expect(l.width).toBe(8 + 84 + 6 + 84 + 8);
+  // A larger label size takes more height per icon, so fewer fit in a column.
+  expect(iconLayout(11, 768, 20).perColumn).toBeLessThan(9);
+  // Tall enough for every icon: one column, and windows open where they always did.
+  expect(iconLayout(11, 1200, 14)).toMatchObject({ columns: 1, width: 100 });
+  expect(wmReducer(initialWm, { type: "open", app: "mail", title: "Mail" }).windows[0]!.x).toBe(112);
+  expect(wmReducer(initialWm, { type: "open", app: "mail", title: "Mail", left: l.width }).windows[0]!.x).toBeGreaterThan(l.width);
+  expect(wmReducer(initialWm, { type: "open", app: "mail", title: "Mail", left: l.width, rect: { x: 40 } }).windows[0]!.x).toBe(40);
 });

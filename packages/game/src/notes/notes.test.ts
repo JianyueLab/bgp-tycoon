@@ -66,7 +66,22 @@ test("notes survive save and load; a damaged notebook is refused", () => {
   expect(damaged((n) => (n.next = 1))).toBe("save is damaged: a note is malformed");
   expect(damaged((n) => (n.pages as unknown[]).push({ id: "n1", title: "", body: "", day: 1 }))).toBe("save is damaged: a note repeats");
   expect(damaged((n) => (n.pages = null))).toBe("save is damaged: the notebook is malformed");
-  const s = JSON.parse(encodeState(newState(1))) as Record<string, unknown>;
-  delete s.notes;
-  expect(message(() => decodeState(JSON.stringify(s)))).toBe("save is incomplete");
+});
+
+test("a save from before notes, todos, IPAM, the calendar, side stories, faults and the IX loads with them empty", () => {
+  const fresh = newState(1);
+  const s = JSON.parse(encodeState(fresh)) as Record<string, unknown>;
+  for (const k of ["notes", "todos", "ipam", "agenda", "side", "faults", "ix"]) delete s[k];
+  const loaded = decodeState(JSON.stringify(s));
+  expect(loaded.notes).toEqual({ pages: [], next: 1 });
+  expect(loaded.todos).toEqual({ next: 1, items: [] });
+  expect(loaded.ipam).toEqual({ entries: [], nextId: 1 });
+  expect(loaded.agenda).toEqual({ reminders: [], next: 1 });
+  expect(loaded.side).toEqual({ stories: [] });
+  expect(loaded.ix).toEqual(fresh.ix);
+  expect(loaded.faults).toEqual(fresh.faults);
+  const g = createGame();
+  g.load(JSON.stringify(s));
+  expect(g.notesView()).toEqual([]);
+  expect(message(() => decodeState(JSON.stringify({ ...s, notes: null })))).toBe("save is incomplete");
 });

@@ -547,6 +547,23 @@ test("desktop icons: a click selects, a double click or Enter opens, arrows move
   expect(ui().getByRole("dialog", { name: "Manual" }).querySelector(".manual-page h1")!.textContent).toBe("Getting started");
 });
 
+test("desktop icons at 800px: two columns above the taskbar, and an app opened from them opens right of both", async () => {
+  const height = window.innerHeight;
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+  try {
+    render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialSettings={TOURED} />);
+    const icons = await waitFor(() => ui().getByRole("listbox", { name: "Desktop" }));
+    expect(icons.style.gridTemplateRows).toMatch(/^repeat\(9, \d+px\)$/);
+    expect(icons.style.width).toBe("190px");
+    const dcim = within(icons).getByRole("option", { name: "DCIM" });
+    await act(async () => fireEvent.doubleClick(dcim));
+    const win = ui().getByRole("dialog", { name: "DCIM" });
+    expect(parseFloat(win.style.left)).toBeGreaterThan(190);
+  } finally {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+  }
+});
+
 test("window buttons: the focused window's taskbar button is pressed; minimise, maximise/restore and close work from the title bar", async () => {
   let layout = wmReducer(initialWm, { type: "open", app: "mail", title: "Mail" });
   layout = wmReducer(layout, { type: "open", app: "okr", title: "OKR" });

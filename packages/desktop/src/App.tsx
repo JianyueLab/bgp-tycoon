@@ -1,7 +1,7 @@
 import { DEFAULT_COMPANY } from "@bgp-tycoon/game/names";
 import type { Locale, Text } from "@bgp-tycoon/i18n";
 import { resolveLink } from "@bgp-tycoon/manual";
-import { useCallback, useEffect, useReducer, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import { LocaleContext, translator, useT } from "./i18n.tsx";
 import { Browser } from "./apps/Browser.tsx";
 import { Catalogue } from "./apps/Catalogue.tsx";
@@ -139,7 +139,11 @@ export function App({
   /** Shows the NetOS boot screen first (the real page; tests start on the desktop). */
   boot?: boolean;
 }) {
-  const [wm, dispatch] = useReducer(wmReducer, initialLayout);
+  const [wm, wmDispatch] = useReducer(wmReducer, initialLayout);
+  // Where the desktop icon area ends: windows open to the right of it.
+  const iconsWidth = useRef<number | undefined>(undefined);
+  const dispatch = useCallback((a: WmAction) => wmDispatch(a.type === "open" && iconsWidth.current !== undefined ? { ...a, left: iconsWidth.current } : a), []);
+  const onIconsWidth = useCallback((width: number) => void (iconsWidth.current = width), []);
   const [booting, setBooting] = useState(boot);
   const endBoot = useCallback(() => setBooting(false), []);
   // Alt+W with the keyboard focus outside every window (after a click on the taskbar or a desktop icon) closes the
@@ -400,6 +404,7 @@ export function App({
         <DesktopIcons
           icons={DESKTOP_APPS.map((app) => ({ app, label: t(`app.${app}`), ...(app === "mail" && { badge: view?.unreadMail ?? 0 }) }))}
           onOpen={(app) => openApp(app as Launched)}
+          onWidth={onIconsWidth}
         />
         {openOrder(wm.windows).map((w) => (
           <Window
