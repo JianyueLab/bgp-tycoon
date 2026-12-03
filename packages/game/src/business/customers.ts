@@ -5,7 +5,7 @@
 import { TextError, tx } from "@bgp-tycoon/i18n";
 import { afOf, formatIp, parseCidr, parseIp, parsePrefix, type IpAddr, type Policy, type Prefix, type RunningConfig } from "@bgp-tycoon/net";
 import { compileSet } from "@bgp-tycoon/persona";
-import { addRoa, addRoute, regenerateFilters } from "../registry/index.ts";
+import { addRoute, regenerateFilters } from "../registry/index.ts";
 import type { AiDevice, GameState } from "../state.ts";
 import { CUSTOMER_COMPANIES, xcId, type WorldNames } from "../world/names.ts";
 import type { Customer, CustomerKind } from "./types.ts";
@@ -194,8 +194,9 @@ export function refreshCustomer(s: GameState, c: Customer): void {
 }
 
 /**
- * Puts the customer's router on the network (no links yet: those come from DC cabling) and its route objects and
- * ROAs in the IRR. Upstreams accept them once the player adds the customer's ASN to its as-set.
+ * Puts the customer's router on the network (no links yet: those come from DC cabling) and its route objects in the
+ * IRR. Upstreams accept them once the player adds the customer's ASN to its as-set. Its provider-independent space
+ * has no ROAs: the player, as its sponsoring LIR, creates them in the RIR portal (chapter 5).
  */
 export function generateCustomerDevice(s: GameState, c: Customer): void {
   const n = Number(c.id.slice(1));
@@ -209,10 +210,7 @@ export function generateCustomerDevice(s: GameState, c: Customer): void {
     s.world.ai.push({ id: c.device, role: "customer", config: customerConfig(c, s.names.asn) });
     s.world.topology.devices.push({ id: c.device, asn: c.asn, ifaces: c.dual ? [customerPort(c), DUAL_PORT] : [customerPort(c)] });
   }
-  for (const prefix of [c.prefix4, c.prefix6]) {
-    addRoute(s.registry, { prefix, origin: c.asn, holder: c.id });
-    addRoa(s.registry, { prefix, maxLen: pfx(prefix).len, asn: c.asn, holder: c.id });
-  }
+  for (const prefix of [c.prefix4, c.prefix6]) addRoute(s.registry, { prefix, origin: c.asn, holder: c.id });
   regenerateFilters(s.world, s.registry);
 }
 

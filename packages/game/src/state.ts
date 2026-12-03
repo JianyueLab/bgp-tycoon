@@ -18,6 +18,7 @@ import type { IpamState } from "./ipam/index.ts";
 import type { AgendaState } from "./agenda/index.ts";
 import type { Ch6State, CityState } from "./city/types.ts";
 import type { DdosState } from "./ddos/types.ts";
+import type { Ch5State } from "./ch5/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
@@ -80,7 +81,9 @@ export type MailAction =
   /** M5 Task 2: raise a ticket with an upstream or customer (`raiseSupplierTicket`); the form is the desktop's. */
   | { kind: "supplierTicket"; party: string }
   /** M5 Task 5: decline a running side story (`declineSideStory`). */
-  | { kind: "sideStory"; story: string };
+  | { kind: "sideStory"; story: string }
+  /** M6 chapter 5: the post-incident review form (`submitReview`). */
+  | { kind: "review" };
 
 /** One cash movement; costs are negative. */
 export interface LedgerEntry {
@@ -155,6 +158,8 @@ export interface GameState {
   ipam: IpamState;
   /** M5 Calendar app: the player's reminders (events are derived, not saved). */
   agenda: AgendaState;
+  /** M6 chapter 5, the big incident: the incident, the steps done and the review. */
+  ch5: Ch5State;
   /** M6 Task 3: the second city (remote datacenter, its upstream, carriers, long-haul circuits); null until chapter 6 unlocks it. */
   city2: CityState | null;
   /** M6 Task 4: chapter 6 (second city): its step, the dual-homed customer and the long-haul cut. */

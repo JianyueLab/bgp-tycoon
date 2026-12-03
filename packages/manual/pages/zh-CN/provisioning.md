@@ -20,7 +20,7 @@ LOA（授权书）告诉数据中心你接受客户的线路。在客户的签�
 
 ## 4. 检查其 IRR 数据 {#4-check-its-irr-data}
 
-在 RIR 门户（[浏览器](app-browser.md)）中，客户的 route object 和 ROA 会以该客户为维护者列出。把客户的 AS 号加入你的 as-set：只有当起源 AS 在你的 as-set 中时，你的上游才会接受客户的前缀。参见 [RIR 与 IRR](registry.md#irr-objects)。
+在 RIR 门户（[浏览器](app-browser.md)）中，客户的 route object 会以该客户为维护者列出。客户的地址空间还没有 ROA：你是它的赞助 LIR，由你以客户的 AS 为起源来创建（参见 [演练 - 应对劫持](incident-response.md#2-roas-for-every-prefix)）。把客户的 AS 号加入你的 as-set：只有当起源 AS 在你的 as-set 中时，你的上游才会接受客户的前缀。参见 [RIR 与 IRR](registry.md#irr-objects)。
 
 ## 5. 配置会话 {#5-configure-the-sessions}
 

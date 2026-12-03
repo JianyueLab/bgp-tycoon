@@ -229,11 +229,9 @@ export function RirPortal({ client, view }: { client: RirClient; view: { day: nu
                   <td>AS{r.asn}</td>
                   <td>{r.maintainer}</td>
                   <td>
-                    {r.holder === "self" && (
-                      <button type="button" onClick={() => void run(t("rir.roaRemoved", { prefix: r.prefix }), () => client.roaRemove(r.prefix, r.maxLen, r.asn))}>
-                        {t("rir.remove")}
-                      </button>
-                    )}
+                    <button type="button" onClick={() => void run(t("rir.roaRemoved", { prefix: r.prefix }), () => client.roaRemove(r.prefix, r.maxLen, r.asn))}>
+                      {t("rir.remove")}
+                    </button>
                   </td>
                 </tr>
               ))}

@@ -30,12 +30,14 @@ export const activeFaults = (s: GameState): Fault[] => s.faults.faults.filter((f
 export const upstreamOf = (s: GameState, id: string | null): UpstreamSpec | undefined => allUpstreams(s).find((u) => u.id === id);
 export const customerById = (s: GameState, id: string | null): Customer | undefined => s.business.customers.find((c) => c.id === id);
 
-/** The two halves of an IPv4 prefix: more-specifics that win by longest match. */
+/** The two halves of a prefix: more-specifics that win by longest match. */
 export function halves(prefix: string): Prefix[] {
   const p = parsePrefix(prefix)!;
-  const size = 2 ** (32 - p.len - 1);
-  return [prefixOf(p.addr, p.len + 1), prefixOf((p.addr as number) + size, p.len + 1)];
+  const second = typeof p.addr === "number" ? p.addr + 2 ** (32 - p.len - 1) : p.addr + (1n << BigInt(128 - p.len - 1));
+  return [prefixOf(p.addr, p.len + 1), prefixOf(second, p.len + 1)];
 }
+/** `Fault.value` of a route leak that carries the leaker's whole table (chapter 5), not just one upstream's prefix. */
+export const FULL_TABLE_LEAK = 1;
 export const halvesText = (prefix: string): string[] => halves(prefix).map(formatPrefix);
 
 /** The address a flood aims at: the tenth host of the customer's IPv4 prefix (its main servers answer on the first). */
@@ -64,7 +66,7 @@ function originateFrom(cfg: RunningConfig, nets: Prefix[], path: number[]): Runn
     originate: [...cfg.originate, ...nets],
     bgp: cfg.bgp && {
       ...cfg.bgp,
-      sessions: cfg.bgp.sessions.map((x) => ({ ...x, families: x.families.map((f) => (f.af === 4 ? { ...f, export: f.export.kind === "rules" ? { ...f.export, rules: [rule, ...f.export.rules] } : { kind: "rules" as const, rules: [rule], default: f.export.kind === "all" ? ("accept" as const) : ("reject" as const) } } : f)) })),
+      sessions: cfg.bgp.sessions.map((x) => ({ ...x, families: x.families.map((f) => ({ ...f, export: f.export.kind === "rules" ? { ...f.export, rules: [rule, ...f.export.rules] } : { kind: "rules" as const, rules: [rule], default: f.export.kind === "all" ? ("accept" as const) : ("reject" as const) } })) })),
     },
   };
 }
@@ -97,7 +99,13 @@ function changeConfig(s: GameState, f: Fault, id: string, cfg: RunningConfig): R
       return id === u?.remote && c ? originateFrom(cfg, halves(c.prefix4), [f.actor!.asn]) : cfg;
     case "route-leak": {
       const leaked = upstreamOf(s, f.victim);
-      return id === u?.remote && leaked ? originateFrom(cfg, halves(leaked.specific4), [f.actor!.asn, leaked.asn]) : cfg;
+      if (id !== u?.remote || !leaked) return cfg;
+      if (f.value !== FULL_TABLE_LEAK) return originateFrom(cfg, halves(leaked.specific4), [f.actor!.asn, leaked.asn]);
+      // A multihomed network's route optimiser leaks more-specifics of the networks it reaches through `leaked`: every
+      // IX member that buys transit there. (`leaked`'s own prefix stays out: its NOC, traceroute target and RPKI cache.)
+      let out = cfg;
+      for (const m of s.names.ix.members) out = originateFrom(out, [m.prefix4, m.prefix6].flatMap(halves), [f.actor!.asn, leaked.asn, m.asn]);
+      return out;
     }
     default:
       return cfg;

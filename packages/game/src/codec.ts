@@ -17,6 +17,7 @@ import { newSide } from "./side/index.ts";
 import { emptyIx, memberId } from "./ix/index.ts";
 import { emptyCh6 } from "./city/types.ts";
 import { allUpstreams } from "./city/index.ts";
+import { ch5Problem, emptyCh5 } from "./ch5/index.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -59,6 +60,7 @@ export function decodeState(data: string): GameState {
   if (s.ddos === undefined) s.ddos = newDdos();
   if (s.rpkiCarry === undefined) s.rpkiCarry = [];
   if (s.bgpLimits === undefined) s.bgpLimits = [];
+  if (s.ch5 === undefined) s.ch5 = emptyCh5();
   if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
   if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =
@@ -89,7 +91,8 @@ export function decodeState(data: string): GameState {
     ch6Problem(s.ch6, s) ??
     ddosProblem(s.ddos, s) ??
     (Array.isArray(s.rpkiCarry) && s.rpkiCarry.every((h: unknown) => isObject(h) && typeof h.dev === "string" && typeof h.name === "string" && Array.isArray(h.roas)) ? null : "an RPKI cache record is malformed") ??
-    (Array.isArray(s.bgpLimits) && s.bgpLimits.every((h: unknown) => isObject(h) && typeof h.dev === "string" && typeof h.name === "string" && typeof h.flaps === "number" && (h.down === null || isObject(h.down))) ? null : "a BGP route limit record is malformed");
+    (Array.isArray(s.bgpLimits) && s.bgpLimits.every((h: unknown) => isObject(h) && typeof h.dev === "string" && typeof h.name === "string" && typeof h.flaps === "number" && (h.down === null || isObject(h.down))) ? null : "a BGP route limit record is malformed") ??
+    ch5Problem(s.ch5);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
@@ -171,7 +174,7 @@ function ixProblem(ix: unknown): string | null {
 }
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
-const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract", supplierTicket: "party", sideStory: "story" };
+const MAIL_ACTIONS: Record<string, string | null> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract", supplierTicket: "party", sideStory: "story", review: null };
 
 function isMail(m: unknown): boolean {
   if (!isObject(m) || !["id", "thread", "to"].every((k) => typeof m[k] === "string") || !isText(m.from) || !isText(m.subject) || !isText(m.body) || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
@@ -179,8 +182,8 @@ function isMail(m: unknown): boolean {
   if (!("action" in m) || m.action === undefined) return true;
   const a = m.action;
   if (!isObject(a) || typeof a.kind !== "string" || !Object.hasOwn(MAIL_ACTIONS, a.kind)) return false;
-  const field = MAIL_ACTIONS[a.kind]!;
-  return Object.keys(a).length === 2 && typeof a[field] === "string";
+  const field = MAIL_ACTIONS[a.kind] ?? null;
+  return field === null ? Object.keys(a).length === 1 : Object.keys(a).length === 2 && typeof a[field] === "string";
 }
 
 function scenarioProblem(sc: unknown): string | null {

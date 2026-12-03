@@ -1,5 +1,5 @@
 import { tx } from "@bgp-tycoon/i18n";
-import type { Af } from "@bgp-tycoon/net";
+import { parsePrefix, prefixCovers, type Af } from "@bgp-tycoon/net";
 import { byCast } from "../cast.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
@@ -19,6 +19,16 @@ export type RegistryAction =
   | { kind: "removeRoute"; prefix: string; origin: number }
   | { kind: "setAsSet"; members: number[] };
 
+/**
+ * Who holds a ROA for `prefix`: a connected customer whose provider-independent space covers it (the player is its
+ * sponsoring LIR and signs ROAs on its behalf), else the player.
+ */
+function roaHolder(state: GameState, prefix: string): string {
+  const p = parsePrefix(prefix);
+  const c = p && state.business.customers.find((k) => k.state !== "churned" && k.device !== null && [k.prefix4, k.prefix6].some((x) => prefixCovers(parsePrefix(x)!, p)));
+  return c ? c.id : "self";
+}
+
 export function registryAct(state: GameState, a: RegistryAction): Result<unknown> {
   const reg = state.registry;
   let r: Result<unknown>;
@@ -30,7 +40,7 @@ export function registryAct(state: GameState, a: RegistryAction): Result<unknown
       r = reply(reg, state.day, a.id, a);
       break;
     case "addRoa":
-      r = addRoa(reg, a);
+      r = addRoa(reg, { ...a, holder: roaHolder(state, a.prefix) });
       break;
     case "removeRoa":
       r = removeRoa(reg, a) ? { ok: true, value: null } : { ok: false, error: tx("error.rir.noRoa") };

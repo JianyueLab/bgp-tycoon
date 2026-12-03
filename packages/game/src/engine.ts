@@ -31,6 +31,7 @@ import { addIx, applyPort, emptyIx, ixFlows, ixMorning, ixView, requestPeering, 
 import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } from "./notes/index.ts";
 import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitSpeed } from "./city/index.ts";
 import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
+import { ch5Morning, ch5Trace, emptyCh5, reviewView, submitReview, type ReviewInput, type ReviewResult, type ReviewView } from "./ch5/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -177,6 +178,10 @@ export interface GameEngine extends RegistryFinanceApi {
   carrierView(): CarrierView[];
   /** Orders a long-haul circuit between the two datacenters from carrier `short`; throws when refused. */
   carrierOrder(carrier: string, speed: CircuitSpeed): CarrierView[];
+  /** M6 chapter 5: the post-incident review form: options, the timeline's days, and the graded review once sent. */
+  reviewView(): ReviewView;
+  /** Sends the post-incident review: graded at once, with the CTO's and the finance lead's answers by mail. */
+  submitReview(input: ReviewInput): ReviewResult;
 }
 
 /** What the Finance app shows. */
@@ -237,6 +242,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     ddos: newDdos(),
     rpkiCarry: [],
     bgpLimits: [],
+    ch5: emptyCh5(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -374,6 +380,8 @@ export function createGame(): GameEngine {
     const power = settlePhysical(s);
     onPower(s, power);
     ixMorning(s);
+    // M6 chapter 5: the incident may start (its faults change the network), the upstream's RFO follows its fixes.
+    ch5Morning(s);
     net = null;
     checkScenario(s, network());
     businessCheck(s, network());
@@ -432,7 +440,10 @@ export function createGame(): GameEngine {
           enableProtocol(s, devId, e.proto);
           net = null;
           check = true;
-        } else if (e.kind === "trace") onTrace(s, devId, e.dst, e.reached);
+        } else if (e.kind === "trace") {
+          onTrace(s, devId, e.dst, e.reached);
+          ch5Trace(s, e.dst);
+        }
       }
       if (check) {
         checkScenario(s, network());
@@ -520,7 +531,12 @@ export function createGame(): GameEngine {
     ticketsView: () => ticketsView(current()),
     supplierTickets: () => supplierTicketsView(current()),
     supplierParties: () => supplierParties(current()),
-    raiseSupplierTicket: (party, ticket, note) => raiseSupplierTicket(current(), party, ticket, note),
+    raiseSupplierTicket(party, ticket, note) {
+      const st = raiseSupplierTicket(current(), party, ticket, note);
+      // A ticket can be a story step (chapter 5).
+      businessCheck(current(), network());
+      return st;
+    },
     sideStories: () => sideStoriesView(current()),
     declineSideStory(id) {
       declineSideStory(current(), id);
@@ -582,5 +598,7 @@ export function createGame(): GameEngine {
       orderCircuit(current(), carrier, speed);
       return carrierViews(current());
     },
+    reviewView: () => reviewView(current()),
+    submitReview: (input) => submitReview(current(), input),
   };
 }

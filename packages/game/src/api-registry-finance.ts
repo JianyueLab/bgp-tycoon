@@ -77,7 +77,7 @@ export function registryFinanceApi(current: () => GameState, changed: () => void
     if (a.kind !== "apply" && a.kind !== "reply") changed();
     return structuredClone(r.value) as T;
   };
-  /** Customers maintain their own objects. */
+  /** Customers maintain their own route objects (ROAs for their space the player signs as sponsoring LIR). */
   const own = (holder: Holder | undefined, what: string) => {
     if (holder !== undefined && holder !== "self") throw new TextError(tx("error.rir.maintainedBy", { what, holder }));
   };
@@ -101,10 +101,8 @@ export function registryFinanceApi(current: () => GameState, changed: () => void
     rirApply: (af, len, justification) => act({ kind: "apply", af, len, justification }),
     rirReply: (id, justification, len) => act({ kind: "reply", id, justification, ...(len !== undefined && { len }) }),
     roaAdd: (prefix, maxLen, asn) => act({ kind: "addRoa", prefix, maxLen, asn }),
-    roaRemove(prefix, maxLen, asn) {
-      own(current().registry.roas.find((r) => r.prefix === prefix && r.maxLen === maxLen && r.asn === asn)?.holder, `the ROA for ${prefix}`);
-      act({ kind: "removeRoa", prefix, maxLen, asn });
-    },
+    // The player signs customers' ROAs as their sponsoring LIR, so it may remove them too.
+    roaRemove: (prefix, maxLen, asn) => act({ kind: "removeRoa", prefix, maxLen, asn }),
     routeAdd: (prefix, origin) => act({ kind: "addRoute", prefix, origin }),
     routeRemove(prefix, origin) {
       own(current().registry.routes.find((r) => r.prefix === prefix && r.origin === origin)?.holder, `the route object for ${prefix}`);

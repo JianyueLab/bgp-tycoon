@@ -4,10 +4,11 @@ import { useT, type Translator } from "../i18n.tsx";
 import type { BusinessView, Client, Contract, Enquiry, MailAction, Quote } from "../rpc.ts";
 import { errorText, useLoad } from "./useLoad.ts";
 import { SupplierTicketForm } from "./SupplierTickets.tsx";
+import { ReviewForm } from "./ReviewForm.tsx";
 
 export type ActionClient = Pick<
   Client,
-  "quote" | "acceptCounter" | "sendLoa" | "renew" | "raiseSupplierTicket" | "supplierParties" | "ticketsView" | "supplierTickets" | "sideStories" | "declineSideStory" | "chooseSideStory"
+  "quote" | "acceptCounter" | "sendLoa" | "renew" | "raiseSupplierTicket" | "supplierParties" | "ticketsView" | "supplierTickets" | "sideStories" | "declineSideStory" | "chooseSideStory" | "reviewView" | "submitReview"
 >;
 
 /**
@@ -226,6 +227,9 @@ export function MailActions({
       break;
     case "supplierTicket":
       body = <SupplierAction client={client} party={action.party} stamp={biz} />;
+      break;
+    case "review":
+      body = <ReviewForm client={client} stamp={biz} />;
       break;
     case "sideStory":
       body = <SideStoryAction client={client} story={action.story} stamp={biz} run={run} />;

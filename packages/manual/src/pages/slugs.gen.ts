@@ -54,6 +54,7 @@ export const SLUGS: readonly string[] = [
   "getting-started",
   "guided-mode",
   "ibgp",
+  "incident-response",
   "ix",
   "join-ix",
   "leaks",

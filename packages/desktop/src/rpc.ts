@@ -12,6 +12,7 @@ import type {
   SystemTodo, Todo, TodoLink, TodoView,
   IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
   CalendarEvent, CalendarView, Reminder,
+  ReviewInput, ReviewOption, ReviewResult, ReviewView,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -26,6 +27,7 @@ export type {
   SystemTodo, Todo, TodoLink, TodoView,
   IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
   CalendarEvent, CalendarView, Reminder,
+  ReviewInput, ReviewOption, ReviewResult, ReviewView,
 };
 
 export interface DeviceView {
@@ -216,6 +218,10 @@ export interface GameApi {
   carrierView(): CarrierView[];
   /** Orders a long-haul circuit from carrier `carrier` (its short name); throws when refused. */
   carrierOrder(carrier: string, speed: CircuitSpeed): CarrierView[];
+  /** Chapter 5: the post-incident review form (options, timeline days) and its graded result once sent. */
+  reviewView(): ReviewView;
+  /** Sends the post-incident review; graded at once, answered by mail. Throws when not due or incomplete. */
+  submitReview(input: ReviewInput): ReviewResult;
 }
 
 export type Method = keyof GameApi;
@@ -231,6 +237,7 @@ export const MUTATING: readonly Method[] = [
   "ipamSave", "ipamRemove", "ipamImport",
   "addReminder", "deleteReminder",
   "carrierOrder",
+  "submitReview",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -267,6 +274,7 @@ const METHODS: readonly Method[] = [
   "todoView", "todoAdd", "todoSet", "todoMove", "todoRemove",
   "calendarView", "addReminder", "deleteReminder",
   "carrierView", "carrierOrder",
+  "reviewView", "submitReview",
 ];
 
 export function createClient(port: Port): Client {
