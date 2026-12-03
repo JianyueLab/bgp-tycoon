@@ -1,0 +1,52 @@
+{
+  "hostname": "r3.city1",
+  "routerId": "203.0.113.1",
+  "interfaces": [
+    "xe-0/0/0 up mtu 1500 198.51.100.1/31"
+  ],
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream-a-1",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "none",
+            "export": "none",
+            "keepFiltered": true,
+            "limits": [
+              "receive limit 1000 action restart"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "customers-1",
+        "peer": "198.51.100.4 AS65001",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": "none",
+            "export": "none",
+            "keepFiltered": true,
+            "limits": [
+              "receive limit 10 action warn"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [
+    "198.51.100.0/31"
+  ],
+  "originateOspf": false
+}

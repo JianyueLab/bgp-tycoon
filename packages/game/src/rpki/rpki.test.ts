@@ -82,3 +82,41 @@ describe("RPKI in the game", () => {
     expect(run(g, r1, "birdc show protocols all")).toMatch(/Routes: +\d+ imported, 1 filtered, /);
   });
 });
+
+describe("RPKI cache loss and route limits in the game", () => {
+  test("a lost cache's ROAs stay for the rest of the day and expire overnight; a longer expire survives a night", () => {
+    const { g, r1 } = validating();
+    const n = namesOf(g);
+    const own = roaText(n.prefix4, parsePrefix(n.prefix4)!.len, n.asn);
+    const conf = g.readFile(r1, "/etc/bird/bird.conf")!;
+    // Blackhole the cache: the session drops, the router keeps what it had.
+    const block = `protocol static rtr_block { ipv4; route ${rtrAddress(kit(g).a).v4}/32 blackhole; }\n`;
+    apply(g, r1, { "/etc/bird/bird.conf": conf + block });
+    expect(run(g, r1, "birdc show protocols rpki1")).not.toContain("Established");
+    expect(run(g, r1, "birdc show route table r4")).toContain(own);
+    expect(run(g, r1, "birdc show protocols all rpki1")).toContain("Serial number:    1");
+    g.endDay();
+    expect(run(g, r1, "birdc show route table r4")).not.toContain(own);
+    expect(run(g, r1, "birdc show protocols all rpki1")).toContain("Serial number:    ---");
+    // Up again, then lost with a two-day expire: the ROAs outlive one night, not two.
+    apply(g, r1, { "/etc/bird/bird.conf": conf.replace(`port ${RTR_PORT};`, `port ${RTR_PORT};\n  expire 172800;`) });
+    expect(run(g, r1, "birdc show route table r4")).toContain(own);
+    apply(g, r1, { "/etc/bird/bird.conf": conf.replace(`port ${RTR_PORT};`, `port ${RTR_PORT};\n  expire 172800;`) + block });
+    g.endDay();
+    expect(run(g, r1, "birdc show route table r4")).toContain(own);
+    g.endDay();
+    expect(run(g, r1, "birdc show route table r4")).not.toContain(own);
+  });
+
+  test("an import limit blocks the excess routes and BIRD logs it once", () => {
+    const g = m1Done(3);
+    const k = kit(g);
+    apply(g, k.r1, { "/etc/bird/bird.conf": k.birdA().replace("ipv4 { import all;", "ipv4 { import all; import limit 1 action block;") });
+    expect(run(g, k.r1, "birdc show protocols all")).toContain("Import limit:   1 [HIT]");
+    const line = `<WARN> Protocol ${namesOf(g).upstreams[0]!.id} hits route import limit (1), action: block`;
+    const log = () => g.readFile(k.r1, "/var/log/bird.log")!.split("\n");
+    expect(log()).toContain(line);
+    g.endDay();
+    expect(log().filter((l) => l === line)).toHaveLength(1);
+  });
+});

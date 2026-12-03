@@ -1,4 +1,4 @@
-import { computeNet, type Policy, type Roa } from "@bgp-tycoon/net";
+import { computeNet, type NetMemory, type Policy, type Roa } from "@bgp-tycoon/net";
 import { ip, Lab, pfx } from "@bgp-tycoon/net/lab";
 import { birdConfigure, networkdReload } from "../linux/apply.ts";
 import type { LinuxHost } from "../linux/host.ts";
@@ -98,16 +98,16 @@ function labAround(ifs: readonly [string, string, string]): Lab {
 }
 
 /** The lab with r1 a `linux-bird` router configured through its files (`NET_FILES`). */
-export function labNetwork(): { lab: Lab; host: LinuxHost; view(): NetView } {
+export function labNetwork(): { lab: Lab; host: LinuxHost; view(memory?: NetMemory): NetView } {
   const lab = labAround(["eth1", "eth2", "eth3"]);
   const host: LinuxHost = { ifaces: ["eth1", "eth2", "eth3"], fs: { ...NET_FILES }, applied: null };
   if (!networkdReload(host, []).ok || !birdConfigure(host, [], false).ok) throw new Error("r1 config does not apply");
   return {
     lab,
     host,
-    view: () => {
+    view: (memory?: NetMemory) => {
       lab.configs.r1 = host.applied!;
-      return netView(computeNet(lab.topology, lab.configs), "r1", { synthetic: SYNTHETIC });
+      return netView(computeNet(lab.topology, lab.configs, memory), "r1", { synthetic: SYNTHETIC });
     },
   };
 }

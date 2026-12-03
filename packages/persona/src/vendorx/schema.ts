@@ -271,6 +271,20 @@ const BGP_COMMON: Kid[] = [
   ...unsupported("authentication-key bfd-liveness-detection hold-time local-as remove-private as-override multipath damping advertise-inactive passive allow local-preference metric-out out-delay keep log-updown"),
 ];
 
+/** `family inet unicast prefix-limit { maximum N; teardown; }`: count the prefixes each neighbor sends. */
+const UNICAST = box([
+  kid(
+    "prefix-limit",
+    box([
+      kid("maximum", leaf(uint("<maximum>", 1, 4294967295)), "Maximum number of prefixes accepted from a peer"),
+      kid("teardown", FLAG, "Clear peer connection on reaching limit"),
+      ...unsupported("drop-excess hide-excess"),
+    ]),
+    "Limit maximum number of prefixes from a peer",
+  ),
+  ...unsupported("accepted-prefix-limit add-path rib-group"),
+]);
+
 const BGP = box([
   kid(
     "group",
@@ -281,7 +295,7 @@ const BGP = box([
         ...BGP_COMMON,
         kid("multihop", FLAG, "eBGP peer is not directly connected"),
         kid("cluster", leaf(IPV4), "Act as a route reflector for this group (cluster id)"),
-        kid("family", named(enumOf("<family>", ["inet", "inet6"], ["inet-vpn", "inet6-vpn", "evpn", "l2vpn", "flow"]), box([kid("unicast", FLAG, "Unicast routes")])), "Protocol family"),
+        kid("family", named(enumOf("<family>", ["inet", "inet6"], ["inet-vpn", "inet6-vpn", "evpn", "l2vpn", "flow"]), box([kid("unicast", UNICAST, "Unicast routes")])), "Protocol family"),
         kid("neighbor", named(IP, box(BGP_COMMON)), "Configure a neighbor"),
       ]),
     ),

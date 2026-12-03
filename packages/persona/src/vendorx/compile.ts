@@ -13,6 +13,7 @@ import {
   type Action,
   type AsPathPattern,
   type BgpSession,
+  type RouteLimits,
   type Interface,
   type IpAddr,
   type LargeCommunity,
@@ -320,7 +321,9 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
     for (const s of namedKids(g, "session")) {
       if (rpki.some((c) => c.name === s.value)) continue;
       const port = leafOf(s, "port");
-      rpki.push({ name: s.value, remote: parseIp(s.value)!, port: port === null ? VX_RPKI_PORT : Number(port), tables: [{ af: 4, table: VX_ROA_TABLES[4] }, { af: 6, table: VX_ROA_TABLES[6] }] });
+      // Junos keeps a lost session's records for record-lifetime seconds (default 3600).
+      const lifetime = leafOf(s, "record-lifetime");
+      rpki.push({ name: s.value, remote: parseIp(s.value)!, port: port === null ? VX_RPKI_PORT : Number(port), tables: [{ af: 4, table: VX_ROA_TABLES[4] }, { af: 6, table: VX_ROA_TABLES[6] }], expire: lifetime === null ? 3600 : Number(lifetime) });
     }
   }
   const roaTables: RoaTable[] = validation ? [{ name: VX_ROA_TABLES[4], af: 4 }, { name: VX_ROA_TABLES[6], af: 6 }] : [];
@@ -352,6 +355,15 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
     const internal = type === "internal";
     if (!internal && kid(g, "cluster")) errors.push({ path: gpath, message: "'cluster' is only valid in an internal group" });
     const families = namedKids(g, "family").map((f) => (f.value === "inet" ? 4 : 6));
+    // Junos prefix-limit counts every prefix received, hidden ones included; teardown closes the session.
+    const limits = new Map<4 | 6, RouteLimits>();
+    for (const f of namedKids(g, "family")) {
+      const pl = kid(kid(f, "unicast"), "prefix-limit");
+      if (!pl) continue;
+      const max = leafOf(pl, "maximum");
+      if (max === null) errors.push({ path: [...gpath, `family ${f.value}`, "unicast", "prefix-limit"], message: "'maximum' is required" });
+      else limits.set(f.value === "inet" ? 4 : 6, { receive: { max: Number(max), action: flagOf(pl, "teardown") ? "restart" : "warn" } });
+    }
     neighbors.forEach((n, i) => {
       const peer = parseIp(n.value)!;
       const npath = [...gpath, `neighbor ${n.value}`];
@@ -387,7 +399,8 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
         source,
         multihop: flagOf(g, "multihop"),
         rrClient: internal && kid(g, "cluster") !== undefined,
-        families: families.length && !families.includes(af) ? [] : [{ af, import: importPolicy, export: exportPolicy, nextHopSelf: internal && ec.nextHopSelf }],
+        // Junos keeps rejected routes as hidden ones; they count towards the prefix limit.
+        families: families.length && !families.includes(af) ? [] : [{ af, import: importPolicy, export: exportPolicy, nextHopSelf: internal && ec.nextHopSelf, ...(limits.has(af) && { limits: limits.get(af)!, keepFiltered: true as const }) }],
       });
     });
   }

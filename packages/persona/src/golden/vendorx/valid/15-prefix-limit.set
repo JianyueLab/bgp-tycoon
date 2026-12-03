@@ -1,0 +1,13 @@
+set interfaces xe-0/0/0 unit 0 family inet address 198.51.100.1/31
+set routing-options router-id 203.0.113.1
+set routing-options autonomous-system 64512
+set protocols bgp group upstream-a type external
+set protocols bgp group upstream-a peer-as 64600
+set protocols bgp group upstream-a family inet unicast prefix-limit maximum 1000
+set protocols bgp group upstream-a family inet unicast prefix-limit teardown
+set protocols bgp group upstream-a family inet6 unicast
+set protocols bgp group upstream-a neighbor 198.51.100.0
+set protocols bgp group customers type external
+set protocols bgp group customers peer-as 65001
+set protocols bgp group customers family inet unicast prefix-limit maximum 10
+set protocols bgp group customers neighbor 198.51.100.4
