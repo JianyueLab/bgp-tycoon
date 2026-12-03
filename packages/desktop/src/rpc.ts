@@ -69,8 +69,11 @@ export interface View {
 }
 
 export type Effect =
-  /** Edit `path` in the editor, full-screen in the terminal tab that ran the command; the file may not exist yet. */
-  | { kind: "openEditor"; devId: string; path: string; readOnly: boolean }
+  /**
+   * Run `editor` (vim or nano) on `path`, full-screen in the terminal tab that ran the command; the file may not exist
+   * yet. `name` is the file as typed, which the editor shows.
+   */
+  | { kind: "openEditor"; devId: string; path: string; name: string; readOnly: boolean; editor: "vim" | "nano" }
   | { kind: "clear" }
   /** The device session ended (`exit`, `logout`). */
   | { kind: "exit" }

@@ -193,32 +193,13 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .term-tab.active [role="tab"] { font-weight: bold; }
 .desktop .term-tab-close { padding: 2px 4px; }
 .desktop .term-tab-new { min-height: 0; margin: 0 0 2px 4px; padding: 0 6px; }
+/* While vim or nano runs: the one way out a browser cannot swallow, at the right end of the tab strip. */
+.desktop .term-exit-editor { min-height: 0; margin: 0 0 2px auto; padding: 0 6px; }
 /* The Terminal keeps its own content colours inside a sunken frame. */
 .term-panes { position: relative; flex: 1; min-height: 0; margin: 0 2px 2px; background: #000; box-shadow: var(--bevel-sunken); }
 .term-pane { position: absolute; inset: 4px 4px 2px 6px; }
-.term-pane[hidden], .term-screen[hidden] { display: none; }
+.term-pane[hidden] { display: none; }
 .term-screen { position: absolute; inset: 0; }
-/* `vi` in a tab: the editor covers the whole black area, with a reverse-video status line and a message line. */
-.vi { position: absolute; inset: -4px -4px -2px -6px; display: flex; flex-direction: column; background: #000; color: #33ff33; color-scheme: dark; font-family: var(--font-pixel); line-height: 1.3; }
-.vi-host { flex: 1; min-height: 0; overflow: hidden; }
-.vi-host .cm-editor { height: 100%; }
-.vi-host .cm-editor.cm-focused { outline: 0; }
-.vi-host .cm-scroller { font-family: var(--font-pixel); line-height: 1.3; }
-.vi-status { display: flex; align-items: center; gap: 1ch; padding: 0 4px; background: #33ff33; color: #000; white-space: nowrap; overflow: hidden; }
-.vi-file { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.vi-mode { font-weight: bold; }
-.vi-hints { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
-.desktop .vi button { min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; font-family: inherit; }
-.desktop .vi button::before { content: "["; }
-.desktop .vi button::after { content: "]"; }
-.desktop .vi button[aria-pressed="true"] { background: #000; color: #33ff33; box-shadow: none; }
-.desktop .vi button:disabled { color: #1a661a; text-shadow: none; }
-.desktop .vi button:focus-visible { outline: 1px dotted currentColor; outline-offset: 0; }
-/* Vim's `:` command line and `/` search: terminal colours, not the desktop's sunken white field. */
-.desktop .vi input { padding: 0; background-color: #000; color: #33ff33; box-shadow: none; font-family: inherit; }
-.vi-message { min-height: 1.3em; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vi-message.error { color: #ff5555; }
-.vi-message button { margin-left: 1ch; }
 .mail-header { padding: 2px 6px; background: var(--c-face); border-bottom: 2px solid var(--c-shadow); }
 .mail-list { list-style: none; margin: 0; padding: 0; height: 38%; min-height: 60px; overflow: auto; border-bottom: 2px solid var(--c-dark); }
 .mail-row { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) auto; gap: 8px; padding: 1px 6px; cursor: default; }

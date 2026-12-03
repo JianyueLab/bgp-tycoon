@@ -3,10 +3,25 @@ import { useT } from "../i18n.tsx";
 import { isCloseShortcut } from "./Window.tsx";
 
 /**
- * A Win95 modal message box: title bar, question icon, text, OK and Cancel. Enter answers OK, Escape Cancel, wherever
- * the keyboard focus is; Tab stays inside the box, and nothing behind it (Alt+W included) sees the keys.
+ * A Win95 modal message box: title bar, question icon, text, OK and Cancel (or `okLabel`, an `other` button, Cancel).
+ * Enter answers OK, Escape Cancel, wherever the keyboard focus is; Tab stays inside the box, and nothing behind it
+ * (Alt+W included) sees the keys.
  */
-export function Confirm({ title, children, onOk, onCancel }: { title: string; children: ReactNode; onOk: () => void; onCancel: () => void }) {
+export function Confirm({
+  title,
+  children,
+  onOk,
+  onCancel,
+  okLabel,
+  other,
+}: {
+  title: string;
+  children: ReactNode;
+  onOk: () => void;
+  onCancel: () => void;
+  okLabel?: string;
+  other?: { label: string; onClick: () => void };
+}) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const ok = useRef<HTMLButtonElement>(null);
@@ -55,8 +70,13 @@ export function Confirm({ title, children, onOk, onCancel }: { title: string; ch
         </div>
         <div className="message-buttons">
           <button type="button" ref={ok} onClick={onOk}>
-            {t("confirm.ok")}
+            {okLabel ?? t("confirm.ok")}
           </button>
+          {other && (
+            <button type="button" onClick={other.onClick}>
+              {other.label}
+            </button>
+          )}
           <button type="button" onClick={onCancel}>
             {t("confirm.cancel")}
           </button>

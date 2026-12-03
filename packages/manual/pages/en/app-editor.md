@@ -4,42 +4,57 @@ section: Apps
 order: 2
 topics: editor
 ---
-`vi <file>` or `vim <file>` in a router shell, and `file edit <file>` on a [vendor-x](vx-cli.md) router, open the file in the editor. The editor fills the [Terminal](app-terminal.md) tab you typed the command in, as vi does on a real terminal. When you quit it, the tab shows the shell again with the screen as you left it, and the prompt waits for your next command. Other tabs and windows keep working while a file is open.
+Routers come with the two editors of a Debian 13 server: vim 9.1 and GNU nano 8. `vi <file>` or `vim <file>` in a router shell, and `file edit <file>` on a [vendor-x](vx-cli.md) router, run vim; `nano <file>` and `editor <file>` (Debian's default editor) run nano. The editor runs inside the [Terminal](app-terminal.md) tab you typed the command in and draws in the terminal itself, exactly as on a real server: keyboard only, no mouse. When it ends, the tab shows the shell again with the screen as you left it, and the prompt waits for your next command. Other tabs and windows keep working while a file is open.
 
-## Status line
+Saving writes the file to the router. It does not apply it: run `networkctl reload` after changing networkd files and `birdc configure` after changing `bird.conf`. Files you may not change open read-only.
 
-The bottom of the editor has two lines. The status line shows the file name, its type (for example `BIRD`), `modified` when there are unsaved changes, `read-only` for files you cannot change, the Vim mode (`NORMAL`, `INSERT`, `VISUAL`) and the keys for saving and quitting. Its buttons do the same with the mouse: **Save**, **Quit**, **Diff** and **Vim**. The line below shows messages, such as how much was written.
+## vim {#vim}
 
-## Saving
+vim starts in Normal mode, where keys are commands. `i` starts inserting text before the cursor, `a` after it, `o` on a new line; Esc goes back to Normal mode. The bottom line shows `-- INSERT --` while you insert, messages such as `"bird.conf" 42L, 1024B written`, and on the right the cursor position (line, column) and where you are in the file. vim's settings are Debian's defaults: syntax highlighting on, no line numbers (type `:set nu` for them, `:set nonu` to hide them).
 
-Type `:w` in Vim mode, press Ctrl+S (Cmd+S on a Mac), or click **Save**. Saving writes the file to the router. It does not apply it: run `networkctl reload` after changing networkd files and `birdc configure` after changing `bird.conf`.
-
-Files you may not change open read-only: you can read and search them, but not change or save them.
-
-## Quitting
-
-|Key|What it does|
+|Keys|What they do|
 |---|---|
-|`:q`|Quit. Refused when there are unsaved changes.|
-|`:wq`|Save and quit.|
-|`:x` or `ZZ`|Save if there are changes, then quit.|
+|`h` `j` `k` `l` or the arrow keys|Move left, down, up, right.|
+|`w` `b` `e`, `0` `^` `$`|Next word, previous word, end of word; start of line, first non-blank, end of line.|
+|`gg`, `G`, `:42`|First line, last line, line 42.|
+|`x`, `dd`, `dw`, `D`|Delete a character, a line, a word, the rest of the line.|
+|`cw`, `cc`, `r`|Change a word, change a line, replace one character.|
+|`yy`, `p`, `P`|Copy a line; paste after or before the cursor.|
+|`u`, Ctrl+R, `.`|Undo, redo, repeat the last change.|
+|`v`, `V`|Select characters or lines, then `d`, `y`, `c`, `>` or `<`.|
+|`/text`, `n`, `N`|Search forward, next match, previous match (`?text` searches backward).|
+|`:%s/old/new/g`|Replace every `old` with `new` in the file.|
+|Ctrl+G|Show the file name, its state and how far down you are.|
+
+Commands take a count: `3dd` deletes three lines, `5j` moves down five.
+
+|Command|What it does|
+|---|---|
+|`:w`|Save.|
+|`:q`|Quit. With unsaved changes vim refuses: `E37: No write since last change (add ! to override)`.|
+|`:wq`, `:x` or `ZZ`|Save and quit (`:x` and `ZZ` save only when there are changes).|
 |`:q!` or `ZQ`|Quit without saving.|
-|Ctrl+Q|Quit, with Vim mode off. With unsaved changes it asks first: `y` saves and quits, `n` quits without saving, Esc keeps editing.|
+|`:e!`|Throw away your changes and load the file again.|
 
-**Quit** asks the same question as Ctrl+Q.
+Changing a read-only file warns `W10: Warning: Changing a readonly file`, and `:w` refuses with `E45: 'readonly' option is set (add ! to override)`.
 
-## Vim mode
+## nano {#nano}
 
-The editor starts in Vim mode, with Vim key bindings: it opens in normal mode, `i` starts inserting text and Esc goes back to normal mode. Click **Vim** to turn Vim mode off for this file; the editor then works like an ordinary text box, and Ctrl+S and Ctrl+Q save and quit.
+nano shows the file name at the top and its commands at the bottom; `^` means Ctrl and `M-` means Alt. Type to insert text; the arrow keys move the cursor.
 
-## Highlighting
+|Keys|What they do|
+|---|---|
+|Ctrl+O or F3|Write the file: Enter confirms the name, and nano reports `[ Wrote 42 lines ]`.|
+|Ctrl+X or F2|Exit. With unsaved changes nano asks `Save modified buffer?`: `Y` saves, `N` discards, Ctrl+C cancels.|
+|Ctrl+F or F6|Search forward (Ctrl+B backward; Alt+F and Alt+B find the next and previous match).|
+|Ctrl+K, Ctrl+U|Cut the line, paste.|
+|Alt+U, Alt+E|Undo, redo.|
+|Ctrl+G or F1|Help.|
 
-Files under `/etc/bird` are highlighted as BIRD configuration. `.network` files are highlighted as INI-style networkd files. Files on a vendor-x router (in `/var/tmp`, or any file ending in `.set`) are highlighted as vendor-x configuration: commands, statements, interface names and addresses. Other files are plain text.
+## Exit editor button {#exit-button}
 
-## Indentation
+Your browser keeps some keys for itself (Ctrl+W, Ctrl+T and Ctrl+N, on some systems Ctrl+Q), so they never reach the editor. While an editor runs, the Terminal's tab strip shows an **Exit editor** button. Without unsaved changes it ends the editor at once. With unsaved changes it asks first: **Save and exit**, **Exit without saving** or **Cancel**. A read-only file just closes.
 
-Tab inserts two spaces at the cursor (in Vim mode, while inserting), the indent used in every example in this manual. With several lines selected, Tab indents all of them and Shift+Tab removes one level. With Vim mode off, press Esc and then Tab to move keyboard focus out of the editor.
+## Highlighting {#highlighting}
 
-## Diff
-
-Type `:diff` in Vim mode, or click **Diff**, to compare your changes with the saved file before saving. Do it again to hide the comparison.
+vim highlights files under `/etc/bird` as BIRD configuration, `.network` files as systemd units, files on a vendor-x router (in `/var/tmp`, or ending in `.set`) as vendor-x configuration, and `.sh` files as shell scripts, in the colours of vim's default colour scheme. Other files are plain text. nano, as Debian ships it, highlights nothing.

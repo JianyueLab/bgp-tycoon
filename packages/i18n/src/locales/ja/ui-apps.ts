@@ -1,24 +1,15 @@
 import type { uiApps as en } from "../en/ui-apps.ts";
 
-/** Desktop apps: Terminal (with the editor `vi` opens in a tab), Mail, Catalogue, OKR, Manual, Map (desktop `apps/`). */
+/** Desktop apps: Terminal (with the vim and nano it runs), Mail, Catalogue, OKR, Manual, Map (desktop `apps/`). */
 export const uiApps: { readonly [K in keyof typeof en]: string } = {
   "terminal.closeTab": "{title} を閉じる",
   "terminal.newTab": "新しいタブ",
 
-  "editor.text": "テキスト",
-  "editor.readOnly": "読み取り専用",
-  "editor.modified": "変更あり",
-  "editor.save": "保存",
-  "editor.quit": "終了",
-  "editor.vim": "Vim",
-  "editor.diff": "差分",
-  "editor.opening": "{path} を開いています…",
-  "editor.hintsVim": ":w 保存 · :q 終了 · :wq または ZZ 保存して終了 · :q! 保存せずに終了 · :diff 変更を表示",
-  "editor.hintsPlain": "Ctrl+S 保存 · Ctrl+Q 終了",
-  "editor.confirmQuit": "{path} の変更を保存しますか？",
-  "editor.confirmSave": "y：保存して終了",
-  "editor.confirmDiscard": "n：保存せずに終了",
-  "editor.confirmCancel": "Esc：編集を続ける",
+  "editor.exit": "エディタを終了",
+  "editor.exitQuestion": "{file} の変更を保存しますか？",
+  "editor.saveAndExit": "保存して終了",
+  "editor.discard": "保存せずに終了",
+  "editor.notSaved": "{file} を保存できませんでした：{error}",
 
   "mailApp.hint.next1": "ヒント：進め方",
   "mailApp.hint.next2": "ヒント：マニュアルページ",

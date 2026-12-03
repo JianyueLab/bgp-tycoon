@@ -7,12 +7,9 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          // CodeMirror and its vim mode load with the first `vi` (apps/Terminal.tsx). As chunks of their own they stay
-          // cached across releases of the editor's code, and each stays under the 500 kB warning.
-          groups: [
-            { name: "codemirror", test: /[\\/]node_modules[\\/](?:@codemirror|@lezer|codemirror)[\\/]/, priority: 2 },
-            { name: "codemirror-vim", test: /[\\/]node_modules[\\/]@replit[\\/]codemirror-vim[\\/]/, priority: 1 },
-          ],
+          // xterm.js loads with the Terminal (apps/lazy.tsx), vim and nano included. As a chunk of its own it stays
+          // cached across releases of the Terminal's code.
+          groups: [{ name: "xterm", test: /[\\/]node_modules[\\/]@xterm[\\/]/ }],
         },
       },
     },

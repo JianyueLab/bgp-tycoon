@@ -16,7 +16,7 @@ import { Taskbar, type MenuItem } from "./wm/Taskbar.tsx";
 import { Tour, TOUR } from "./wm/Tour.tsx";
 import { isCloseShortcut, Window } from "./wm/Window.tsx";
 import { Confirm } from "./wm/Confirm.tsx";
-import { unsavedFiles } from "./apps/editor/unsaved.ts";
+import { unsavedFiles } from "./apps/terminal/unsaved.ts";
 
 /** Most days one Skip days ends; it stops earlier on new mail or a critical alert. */
 export const SKIP_DAYS = 30;

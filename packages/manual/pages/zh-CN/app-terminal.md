@@ -53,4 +53,4 @@ topics: terminal
 
 ## 编辑文件 {#editing-files}
 
-在路由器 shell 中运行 `vi FILE`（或 `vim FILE`），或在 [vendor-x](vx-cli.md) 路由器上运行 `file edit FILE`，会在同一个标签页中全屏打开编辑器。退出编辑器后回到 shell，屏幕内容保持原样。参见[编辑文件](app-editor.md)。
+在路由器 shell 中运行 `vi FILE`（或 `vim FILE`），或在 [vendor-x](vx-cli.md) 路由器上运行 `file edit FILE`，会在同一个标签页中用 vim 打开文件；`nano FILE`（或 `editor FILE`）则运行 nano。编辑器像在真实服务器上一样直接绘制在终端里。退出后回到 shell，屏幕内容保持原样。编辑器运行时，标签栏上的**退出编辑器**按钮可以代替被浏览器占用的按键结束它。参见[编辑文件](app-editor.md)。

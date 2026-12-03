@@ -53,4 +53,4 @@ A [vx-edge](ds-vx-edge.md) has no shell: `ssh` opens its [vendor-x CLI](vx-cli.m
 
 ## Editing files
 
-`vi FILE` (or `vim FILE`) in a router shell, and `file edit FILE` on a [vendor-x](vx-cli.md) router, open the file in a full-screen editor in the same tab. When you quit the editor, the shell comes back with the screen as you left it. See [Editing files](app-editor.md).
+`vi FILE` (or `vim FILE`) in a router shell, and `file edit FILE` on a [vendor-x](vx-cli.md) router, run vim on the file in the same tab; `nano FILE` (or `editor FILE`) runs nano. The editor draws in the terminal, as on a real server. When it ends, the shell comes back with the screen as you left it. While it runs, an **Exit editor** button in the tab strip ends it for the keys your browser keeps. See [Editing files](app-editor.md).

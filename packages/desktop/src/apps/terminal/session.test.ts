@@ -146,7 +146,7 @@ test("vi hands the file to the editor and the prompt waits until it is quit; cle
   // Typed while the editor is open, it runs only after the editor is quit.
   const pwd = s.input("pwd\r");
   const { file, done } = await edited;
-  expect(file).toEqual({ kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", readOnly: false });
+  expect(file).toEqual({ kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", name: "/etc/bird/bird.conf", readOnly: false, editor: "vim" });
   expect((await screen(term)).at(-1)).toBe(`root@${short(R1)}:~# vi /etc/bird/bird.conf`);
   done();
   await pwd;

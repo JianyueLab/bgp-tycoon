@@ -37,7 +37,7 @@ export const uiShell = {
   "confirm.unread": "{n, plural, one {# unread message} other {# unread messages}}",
   "confirm.alerts": "{n, plural, one {# firing alert} other {# firing alerts}}",
   "confirm.tickets": "{n, plural, one {# ticket due today or overdue} other {# tickets due today or overdue}}",
-  "confirm.unsaved": "Unsaved in vi: {file}",
+  "confirm.unsaved": "Unsaved in an editor: {file}",
   "confirm.ok": "OK",
   "confirm.cancel": "Cancel",
   "menu.skipDaysTitle": "End days until new mail, a critical alert or a reminder",

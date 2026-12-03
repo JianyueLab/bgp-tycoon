@@ -39,7 +39,7 @@ export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "confirm.unread": "未読メール {n} 件",
   "confirm.alerts": "発報中のアラート {n} 件",
   "confirm.tickets": "今日が期限または期限切れのチケット {n} 件",
-  "confirm.unsaved": "vi で未保存：{file}",
+  "confirm.unsaved": "エディタで未保存：{file}",
   "confirm.ok": "OK",
   "confirm.cancel": "キャンセル",
   "menu.skipDaysTitle": "新着メール、重大なアラート、リマインダーのいずれかが来るまで日を進める",

@@ -39,7 +39,7 @@ export const uiShell: Partial<Messages> = {
   "confirm.unread": "{n} 封未讀郵件",
   "confirm.alerts": "{n} 則告警正在觸發",
   "confirm.tickets": "{n} 張工單今天到期或已逾期",
-  "confirm.unsaved": "vi 中未儲存：{file}",
+  "confirm.unsaved": "編輯器中未儲存：{file}",
   "confirm.ok": "確定",
   "confirm.cancel": "取消",
   "menu.skipDaysTitle": "連續結束數天，直到有新郵件、嚴重告警或提醒",

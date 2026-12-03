@@ -25,7 +25,7 @@ Time only moves when you end the day.
 3. **End day** in the Start menu simulates the rest of the day: traffic, costs and events. Then the next morning starts.
 4. **Skip days** ends days until something new happens, such as new mail. A critical alert also stops it.
 
-Both ask first, listing anything still open (unread mail, firing alerts, tickets due, unsaved `vi` files); press Enter for OK or Escape to cancel. [Settings](app-settings.md) can turn the question off.
+Both ask first, listing anything still open (unread mail, firing alerts, tickets due, files unsaved in vim or nano); press Enter for OK or Escape to cancel. [Settings](app-settings.md) can turn the question off.
 
 ## Money
 
