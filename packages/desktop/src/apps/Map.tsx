@@ -1,5 +1,5 @@
 import type { MessageKey } from "@bgp-tycoon/i18n";
-import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useT, type Translator } from "../i18n.tsx";
 import type { Client, MapDevice, MapLink, MapView } from "../rpc.ts";
 import { cityPositions, clampLabelX, dots, edgeGeometry, labelWidth, loadOf, logicalLabels, logicalPositions, logicalText, rate, sessionEdges, siteBox, TILE, unplacedSessions, type Point } from "./map/model.ts";
@@ -229,18 +229,28 @@ function Logical({ data, device }: { data: MapView; device: DeviceFn }) {
   );
 }
 
+/** Legend box: at least 112 px wide, wider when a translated label needs it (measured where the browser can). */
 function Legend({ x, y, items }: { x: number; y: number; items: [string, string][] }) {
+  const keys = useRef<SVGGElement>(null);
+  const [width, setWidth] = useState(112);
+  const labels = items.map(([, text]) => text).join("\n");
+  useLayoutEffect(() => {
+    const g = keys.current;
+    if (g && typeof g.getBBox === "function") setWidth(Math.max(112, Math.ceil(g.getBBox().width) + 12));
+  }, [labels]);
   return (
     <g className="map-legend" transform={`translate(${x},${y})`} aria-hidden="true">
-      <rect width={112} height={items.length * 12 + 6} />
-      {items.map(([cls, text], i) => (
-        <g key={cls} className={`map-key ${cls}`} transform={`translate(6,${i * 12 + 9})`}>
-          <line x1={0} y1={0} x2={14} y2={0} />
-          <text x={20} y={3}>
-            {text}
-          </text>
-        </g>
-      ))}
+      <rect width={width} height={items.length * 12 + 6} />
+      <g ref={keys}>
+        {items.map(([cls, text], i) => (
+          <g key={cls} className={`map-key ${cls}`} transform={`translate(6,${i * 12 + 9})`}>
+            <line x1={0} y1={0} x2={14} y2={0} />
+            <text x={20} y={3}>
+              {text}
+            </text>
+          </g>
+        ))}
+      </g>
     </g>
   );
 }

@@ -219,7 +219,7 @@ export function PanelStrip({ dc, panel, selection, onStartDrag, onSelect }: { dc
             w={size}
             h={16}
             label={String(port)}
-            name={`${panel.id} port ${port}`}
+            name={t("dcim.panelPort", { panel: panel.id, port })}
             state={cabled ? "cabled" : "empty"}
             optic={false}
             extra={xc ? "xc" : ""}

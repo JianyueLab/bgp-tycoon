@@ -12,6 +12,10 @@
   --c-alert: #e00000;
   --font-pixel: "Monaco", "Lucida Console", "Courier New", ui-monospace, monospace;
 }
+/* Han characters differ by region; name a regional CJK font after the monospace ones so each locale gets its own glyph forms. */
+:root:lang(zh-CN) { --font-pixel: "Monaco", "Lucida Console", "Courier New", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", ui-monospace, monospace; }
+:root:lang(zh-TW) { --font-pixel: "Monaco", "Lucida Console", "Courier New", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", ui-monospace, monospace; }
+:root:lang(ja) { --font-pixel: "Monaco", "Lucida Console", "Courier New", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Noto Sans CJK JP", ui-monospace, monospace; }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .desktop {
