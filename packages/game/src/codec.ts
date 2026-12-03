@@ -2,7 +2,7 @@ import { isText, TextError, tx } from "@bgp-tycoon/i18n";
 import { parseCidr, parseIp, parsePrefix } from "@bgp-tycoon/net";
 import { appliedVx, vxStateProblem } from "@bgp-tycoon/persona";
 import { STATE_VERSION, type GameState } from "./state.ts";
-import { FAULTS } from "./business/faults.ts";
+import { KINDS } from "./faults/kinds.ts";
 import { quoteProblem, type Quote } from "./finance/contracts.ts";
 import { OBJECTIVES } from "./okr/index.ts";
 import { TEMPLATE_BY_ID } from "./okr/templates.ts";
@@ -36,7 +36,7 @@ export function decodeState(data: string): GameState {
     throw new TextError(tx("error.save.incomplete"));
   }
   if (!isObject(s.dc) || !isObject(s.rng) || !Array.isArray(s.tickets) || !Array.isArray(s.orders) || !Array.isArray(s.maintenance) || !isObject(s.monitor) || !isObject(s.finance) || !isObject(s.registry) || !isObject(s.business)) throw new TextError(tx("error.save.incomplete"));
-  if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names)) throw new TextError(tx("error.save.incomplete"));
+  if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.faults)) throw new TextError(tx("error.save.incomplete"));
   const problem =
     namesProblem(s.names) ??
     worldProblem(s.world) ??
@@ -53,7 +53,8 @@ export function decodeState(data: string): GameState {
     registryProblem(s.registry) ??
     businessProblem(s.business, s.finance) ??
     okrProblem(s.okr) ??
-    guidedProblem(s.guided);
+    guidedProblem(s.guided) ??
+    faultsProblem(s.faults, s.business);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
@@ -98,7 +99,7 @@ function namesProblem(n: Record<string, unknown>): string | null {
 }
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
-const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract" };
+const MAIL_ACTIONS: Record<string, string> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract", supplierTicket: "party" };
 
 function isMail(m: unknown): boolean {
   if (!isObject(m) || !["id", "thread", "to"].every((k) => typeof m[k] === "string") || !isText(m.from) || !isText(m.subject) || !isText(m.body) || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
@@ -280,8 +281,7 @@ const isServiceTicket = (t: unknown): boolean =>
   isNum(t.dueDay) &&
   typeof t.breached === "boolean" &&
   orNull(t.resolvedDay, isNum) &&
-  orNull(t.template, (v) => typeof v === "string" && Object.hasOwn(FAULTS, v)) &&
-  listOf(t.options, (o) => isObject(o) && isStr(o.id) && isText(o.label) && isText(o.hint) && typeof o.tried === "boolean") &&
+  orNull(t.fault, isStr) &&
   orNull(t.waitUntil, isNum) &&
   listOf(t.log, (l) => isObject(l) && isNum(l.day) && isText(l.text));
 
@@ -334,5 +334,42 @@ function guidedProblem(g: Record<string, unknown>): string | null {
   const revealed = g.revealed;
   if (typeof g.on !== "boolean" || typeof g.level3 !== "number" || !Number.isInteger(g.level3) || g.level3 < 0 || !isObject(revealed)) return "the guided mode state is malformed";
   if (!Object.entries(revealed).every(([id, level]) => HINT_IDS.includes(id) && oneOf(level, [1, 2, 3]))) return "a revealed hint is malformed";
+  return null;
+}
+
+const FAULT_STRINGS = ["reporter", "upstream", "customer", "victim", "circuit", "cable", "port", "feed", "ticket"] as const;
+const SYMPTOMS = ["linkDown", "linkErrors", "remote", "inbound", "offline", "unreachable", "slow", "stall", "full", "flood"];
+
+const isFault = (f: unknown): boolean =>
+  isObject(f) &&
+  isStr(f.id) &&
+  typeof f.kind === "string" &&
+  Object.hasOwn(KINDS, f.kind) &&
+  isNum(f.day) &&
+  oneOf(f.state, ["active", "fixed", "expired"]) &&
+  orNull(f.endDay, isNum) &&
+  (f.state === "active") === (f.endDay === null) &&
+  FAULT_STRINGS.every((k) => orNull(f[k], isStr)) &&
+  orNull(f.symptom, (v) => isObject(v) && oneOf(v.kind, SYMPTOMS) && orNull(v.upstream, isStr)) &&
+  orNull(f.patch, (v) => isObject(v) && isStr(v.id) && isObject(v.far) && v.far.kind === "panel" && isStr(v.far.panel) && isNum(v.far.port) && oneOf(v.fibre, ["SMF", "MMF"]) && isNum(v.lengthM)) &&
+  orNull(f.value, isNum) &&
+  orNull(f.actor, (v) => isObject(v) && isStr(v.name) && isAsn(v.asn)) &&
+  orNull(f.selfFixDay, isNum);
+
+const isSupplierTicket = (t: unknown): boolean =>
+  isObject(t) && isStr(t.id) && isStr(t.party) && isNum(t.day) && orNull(t.ticket, isStr) && isStr(t.note) && oneOf(t.state, ["open", "fixed", "noFault"]) && isNum(t.answerDay) && orNull(t.fault, isStr);
+
+/** M5 Task 2: faults and supplier tickets, and their references to service tickets and customers. */
+function faultsProblem(f: Record<string, unknown>, b: Record<string, unknown>): string | null {
+  if (!isStream(f.rng) || !orNull(f.start, isNum) || !orNull(f.nextDay, isNum)) return "the fault schedule is malformed";
+  if (!listOf(f.faults, isFault)) return "a fault is malformed";
+  if (!listOf(f.supplierTickets, isSupplierTicket)) return "a supplier ticket is malformed";
+  const tickets = new Set((b.tickets as { id: string }[]).map((t) => t.id));
+  const customers = new Set((b.customers as { id: string }[]).map((c) => c.id));
+  const faults = f.faults as { id: string; ticket: string | null; reporter: string | null; customer: string | null }[];
+  if (faults.some((x) => x.ticket !== null && !tickets.has(x.ticket))) return "a fault's ticket is missing";
+  if (faults.some((x) => [x.reporter, x.customer].some((c) => c !== null && !customers.has(c)))) return "a fault's customer is missing";
+  const ids = new Set(faults.map((x) => x.id));
+  if ((f.supplierTickets as { ticket: string | null; fault: string | null }[]).some((t) => (t.ticket !== null && !tickets.has(t.ticket)) || (t.fault !== null && !ids.has(t.fault)))) return "a supplier ticket's reference is missing";
   return null;
 }

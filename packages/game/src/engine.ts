@@ -1,5 +1,5 @@
 import { TextError, tx, type Locale } from "@bgp-tycoon/i18n";
-import { computeNet, type NetState, type RunningConfig } from "@bgp-tycoon/net";
+import type { NetState } from "@bgp-tycoon/net";
 import { COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
@@ -16,7 +16,8 @@ import { DEFAULT_COMPANY, newNames } from "./world/names.ts";
 import { newRegistry, regenerateFilters, registryMorning } from "./registry/index.ts";
 import { registryFinanceApi, type RegistryFinanceApi } from "./api-registry-finance.ts";
 import { mapView, type MapView } from "./api-map.ts";
-import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketAction, ticketsView, type BusinessView, type Enquiry, type ServiceTicket, type TicketActionResult } from "./business/index.ts";
+import { acceptCounter, businessCheck, businessMorning, businessView, customerFlows, newBusiness, quote, renew, sendLoa, ticketsView, type BusinessView, type Enquiry, type ServiceTicket } from "./business/index.ts";
+import { faultsStrike, faultSynthetic, newFaults, raiseSupplierTicket, supplierTicketsView, worldNet, type SupplierTicketView } from "./faults/index.ts";
 import type { Quote } from "./finance/index.ts";
 import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
@@ -93,8 +94,13 @@ export interface GameEngine extends RegistryFinanceApi {
   sendLoa(contractId: string): void;
   /** Service tickets, newest first. */
   ticketsView(): ServiceTicket[];
-  /** Takes a handling option on an open fault ticket: the right one resolves it, a wrong one waits for the customer. */
-  ticketAction(ticketId: string, optionId: string): TicketActionResult;
+  /** M5 Task 2: tickets raised with upstreams and customers, newest first. */
+  supplierTickets(): SupplierTicketView[];
+  /**
+   * M5 Task 2: raises a ticket with upstream or customer `party` (its id) about a problem on their side, optionally
+   * for service ticket `ticket`; they answer by mail. Throws for an unknown party or one with a ticket still open.
+   */
+  raiseSupplierTicket(party: string, ticket: string | null, note: string): SupplierTicketView;
   /** Mail action: renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
   /** M4 Task 1: this quarter's objectives with live progress, and graded quarters. */
@@ -155,6 +161,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     business: newBusiness(seed),
     okr: emptyOkr(seed),
     guided: newGuided(),
+    faults: newFaults(seed),
   };
   regenerateFilters(state.world, state.registry);
   settlePhysical(state);
@@ -180,13 +187,6 @@ function viewOf(s: GameState): GameView {
       return hint ? { ...rest, hint } : rest;
     }),
   };
-}
-
-function computeWorld(s: GameState): NetState {
-  const configs: Record<string, RunningConfig | null> = {};
-  for (const d of s.world.devices) configs[d.id] = d.applied;
-  for (const d of s.world.ai) configs[d.id] = d.config;
-  return computeNet(s.world.topology, configs);
 }
 
 export function createGame(): GameEngine {
@@ -225,11 +225,11 @@ export function createGame(): GameEngine {
     return s;
   };
   /** The computed network; recomputed after configs or cabling change. */
-  const network = (): NetState => (net ??= computeWorld(current()));
+  const network = (): NetState => (net ??= worldNet(current()));
   /** Switches to `s` only once its view and network have been built, so a bad save leaves the current game intact. */
   const reset = (s: GameState): GameView => {
     const v = viewOf(s);
-    const n = computeWorld(s);
+    const n = worldNet(s);
     state = s;
     net = n;
     sessions = new Map();
@@ -258,6 +258,11 @@ export function createGame(): GameEngine {
     businessCheck(s, network());
     const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: customerFlows(s) });
     financeMorning(s);
+    // M5 Task 2: faults strike during the working day, after the morning sample; the check below opens their tickets.
+    if (faultsStrike(s)) {
+      settlePhysical(s);
+      net = null;
+    }
     // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
     businessCheck(s, network());
     okrMorning(s, network());
@@ -276,7 +281,7 @@ export function createGame(): GameEngine {
     shell(devId, sessionId, line) {
       const s = current();
       const device = deviceOf(devId);
-      const view = netView(network(), devId, { synthetic: synthetic(s.names) });
+      const view = netView(network(), devId, { synthetic: faultSynthetic(s, synthetic(s.names)) });
       let res: ShellResult;
       let promptText: () => string;
       // The device's personality (M4 plan decision 4) decides who reads the line.
@@ -387,7 +392,8 @@ export function createGame(): GameEngine {
       net = null;
     },
     ticketsView: () => ticketsView(current()),
-    ticketAction: (ticketId, optionId) => ticketAction(current(), ticketId, optionId),
+    supplierTickets: () => supplierTicketsView(current()),
+    raiseSupplierTicket: (party, ticket, note) => raiseSupplierTicket(current(), party, ticket, note),
     renew: (contractId) => structuredClone(renew(current(), contractId)),
     okrView: () => okrView(current(), network()),
     mapView: () => mapView(current(), network()),

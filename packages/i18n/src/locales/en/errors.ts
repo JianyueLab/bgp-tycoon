@@ -64,11 +64,8 @@ export const errors = {
   "error.customer.none": "no customer {id}",
 
   "error.ticket.none": "no ticket {ticket}",
-  "error.ticket.noOptions": "{ticket} has no handling options",
-  "error.ticket.resolved": "{ticket} is resolved",
-  "error.ticket.waiting": "{ticket} is waiting for the customer",
-  "error.ticket.noOption": "{ticket} has no option {option}",
-  "error.ticket.tried": "{option} was already tried",
+  "error.supplierTicket.party": "{party}: no upstream or customer with that id",
+  "error.supplierTicket.open": "ticket {id} with {party} is still open",
   "error.hint.none": "mail {mail} has no hint",
   "error.hint.off": "guided mode is off",
   "error.alert.none": "no alert {id}",

@@ -1,8 +1,8 @@
 /**
  * The seeded event generator of open play (M3 plan decision 8): enquiries ~1/week scaled by reputation, renewals
  * 30 days before a contract ends, supplier maintenance and IX invitations ~1/month, datacenter power maintenance,
- * yearly RIR reminders, and per live customer monthly fault tickets and (without an import filter) route leaks.
- * Streams: `business` for everything but faults and leaks, which draw from `faults`.
+ * yearly RIR reminders, and per live customer (without an import filter) route leaks. Real faults have their own
+ * schedule (`faults/`). Streams: `business` for everything but leaks, which draw from `faults`.
  */
 import { TextError, tx } from "@bgp-tycoon/i18n";
 import { addWorkingDays, isWorkingDay, MONTH_DAYS, streamRand } from "../calendar.ts";
@@ -13,7 +13,6 @@ import type { GameState } from "../state.ts";
 import { isCabled } from "../world.ts";
 import { byCast, byTeam, byUpstream, domainFor, teamFrom } from "../cast.ts";
 import { newCustomer, refreshCustomer } from "./customers.ts";
-import { FAULT_CHANCE, FAULTS, openFault } from "./faults.ts";
 import { misannounce } from "./leaks.ts";
 import { customerFrom } from "./mails.ts";
 import { customerByContract } from "./provisioning.ts";
@@ -151,19 +150,12 @@ function events(s: GameState): void {
   }
 }
 
-/** Per live customer each working day: a monthly fault ticket chance by kind, and a leak chance without an import filter. */
+/** Per live customer each working day: a leak chance without an import filter. */
 function customerEvents(s: GameState): void {
   const rand = streamRand(s.business.rng.faults);
   for (const c of s.business.customers) {
     if (c.state !== "live" || c.stage !== "live") continue;
-    const [faultR, pick, leakR] = [rand(), rand(), rand()];
-    const open = s.business.tickets.some((t) => t.customer === c.id && t.type === "fault" && t.state !== "resolved");
-    if (!open && faultR < FAULT_CHANCE[c.kind] / WORKING_DAYS) {
-      // The vendor-x enterprise has the same faults as any enterprise.
-      const kind = c.kind === "enterprise-vx" ? "enterprise" : c.kind;
-      const fit = Object.values(FAULTS).filter((f) => f.kinds.includes(kind) && (f.applies?.(s, c) ?? true));
-      openFault(s, c, fit[Math.floor(pick * fit.length)]!.id);
-    }
+    const leakR = rand();
     if (c.filtered === false && leakR < LEAK_CHANCE / WORKING_DAYS) misannounce(s, c);
   }
 }

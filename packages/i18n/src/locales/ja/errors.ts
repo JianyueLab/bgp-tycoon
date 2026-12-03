@@ -66,11 +66,8 @@ export const errors: { readonly [K in keyof typeof en]: string } = {
   "error.customer.none": "顧客 {id} は存在しません",
 
   "error.ticket.none": "チケット {ticket} は存在しません",
-  "error.ticket.noOptions": "{ticket} には対応の選択肢がありません",
-  "error.ticket.resolved": "{ticket} は解決済みです",
-  "error.ticket.waiting": "{ticket} は顧客の返答待ちです",
-  "error.ticket.noOption": "{ticket} に選択肢 {option} はありません",
-  "error.ticket.tried": "{option} は試行済みです",
+  "error.supplierTicket.party": "{party}：その ID の上流または顧客は存在しません",
+  "error.supplierTicket.open": "{party} へのチケット {id} はまだ回答待ちです",
   "error.hint.none": "メール {mail} にはヒントがありません",
   "error.hint.off": "ガイドモードがオフです",
   "error.alert.none": "アラート {id} は存在しません",

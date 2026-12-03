@@ -3,6 +3,10 @@
  * each working day, through the same engine calls as the desktop. Not used by the game.
  */
 import { xcIdOf } from "../business/customers.ts";
+import { decodeState } from "../codec.ts";
+import type { Feed } from "../dc/index.ts";
+import { KINDS, type Fault } from "../faults/index.ts";
+import type { GameState } from "../state.ts";
 import { marketRate } from "../business/sales.ts";
 import { announceWith, customerBird, customerNetwork } from "../business/testkit.ts";
 import type { Customer, Enquiry } from "../business/types.ts";
@@ -261,10 +265,52 @@ export class Player {
     }
   }
 
-  private tickets(): void {
-    for (const t of this.g.ticketsView()) {
-      if (t.type !== "fault" || t.state !== "open") continue;
-      this.g.ticketAction(t.id, t.options.find((o) => !o.tried)!.id);
+  /**
+   * Fault tickets, as a player who diagnoses them correctly would act: repairs its own DC faults, and raises a
+   * ticket with the party responsible for anything else. The diagnosis itself is read from the state.
+   */
+  private faults(): void {
+    if (!this.g.ticketsView().some((t) => t.type === "fault" && t.state !== "resolved")) return;
+    const s = decodeState(this.g.save());
+    for (const f of s.faults.faults) {
+      const t = f.ticket ? s.business.tickets.find((x) => x.id === f.ticket) : undefined;
+      if (f.state !== "active" || !t || t.state === "resolved") continue;
+      try {
+        this.fix(s, f, t.id);
+      } catch {
+        // Missing stock or a refused action: try again tomorrow.
+      }
+    }
+  }
+
+  private fix(s: GameState, f: Fault, ticket: string): void {
+    const [dev, p] = f.port ? (f.port.split(":") as [string, string]) : ["", ""];
+    switch (f.kind) {
+      case "patch-unplugged":
+        this.g.dcAct(cable(f.patch!.id, port(dev, p), f.patch!.far));
+        return;
+      case "optic-failed": {
+        const optic = s.dc.devices.find((d) => d.id === dev)!.ports.find((x) => x.name === p)!.optic!;
+        this.g.dcAct({ kind: "removeOptic", dev, port: p });
+        this.g.dcAct({ kind: "insertOptic", dev, port: p, optic });
+        return;
+      }
+      case "optic-degrade": {
+        const old = s.dc.cables.find((c) => c.id === f.cable)!;
+        this.g.dcAct({ kind: "uncable", cable: old.id });
+        this.g.dcAct(cable(`${old.id}-new`, old.a, old.b));
+        return;
+      }
+      case "pdu-trip": {
+        const [rack, feed] = f.feed!.split(":") as [string, Feed];
+        this.g.dcAct({ kind: "resetFeed", rack, feed });
+        return;
+      }
+      default: {
+        const party = KINDS[f.kind].owner === "customer" ? f.customer! : f.upstream!;
+        if (this.g.supplierTickets().some((x) => x.party === party && x.state === "open")) return;
+        this.g.raiseSupplierTicket(party, ticket, `Please check your side: ${ticket}`);
+      }
     }
   }
 
@@ -285,7 +331,7 @@ export class Player {
       this.sales();
       this.provisioning();
       this.configure();
-      if (this.a.operates) this.tickets();
+      if (this.a.operates) this.faults();
     }
     this.g.endDay();
   }

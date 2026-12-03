@@ -36,7 +36,7 @@ const sign = (s: GameState, live: boolean) => {
 };
 const ticket = (over: Partial<ServiceTicket>): ServiceTicket => ({
   id: `T-${Math.random()}`, type: "fault", priority: "normal", subject: tx("ticket.log.opened"), body: tx("ticket.log.opened"), customer: null, devices: [], opened: 1, dueDay: 5, state: "open",
-  breached: false, resolvedDay: null, template: null, options: [], waitUntil: null, log: [], ...over,
+  breached: false, resolvedDay: null, fault: null, waitUntil: null, log: [], ...over,
 });
 const openPlay = (s: GameState) => {
   s.business.story = 3;

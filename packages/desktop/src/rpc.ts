@@ -3,7 +3,7 @@ import { TextError, type Locale, type Text } from "@bgp-tycoon/i18n";
 import type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
   IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
-  TicketActionResult,
+  SupplierTicketView,
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
@@ -12,7 +12,7 @@ import type {
 export type {
   Alert, Allocation, Application, AsSet, Bill, BillLine, BusinessView, CatalogueEntry, Contract, Customer, DcAction, DcActResult, DcView, Enquiry, FinanceView, ForecastMonth, GameOver,
   IxMember, IxView, MailAction, MonitorView, Order, OrderLine, PnlMonth, Quote, RegistryView, Roa, RouteObject, RouteObjectView, RovStatus, Sample, ServiceTicket, SupplierView,
-  TicketActionResult,
+  SupplierTicketView,
   OkrView,
   MapDevice, MapLink, MapSession, MapSite, MapView,
   HintLevel, HintView,
@@ -135,8 +135,10 @@ export interface GameApi {
   sendLoa(contractId: string): void;
   /** Service tickets, newest first. */
   ticketsView(): ServiceTicket[];
-  /** Takes a handling option on an open fault ticket: the right one resolves it, a wrong one waits for the customer. Throws when not allowed. */
-  ticketAction(ticketId: string, optionId: string): TicketActionResult;
+  /** Tickets raised with upstreams and customers, newest first. */
+  supplierTickets(): SupplierTicketView[];
+  /** Raises a ticket with upstream or customer `party` (its id), optionally for a service ticket; they answer by mail. Throws when not allowed. */
+  raiseSupplierTicket(party: string, ticket: string | null, note: string): SupplierTicketView;
   /** Renews a customer contract within 30 days of its end, for another full term. */
   renew(contractId: string): Contract;
   /** OKR app: this quarter's objectives with live progress, and graded quarters. */
@@ -157,7 +159,7 @@ export type Method = keyof GameApi;
 export const MUTATING: readonly Method[] = [
   "newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert",
   "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
-  "quote", "acceptCounter", "sendLoa", "ticketAction", "renew",
+  "quote", "acceptCounter", "sendLoa", "raiseSupplierTicket", "renew",
   "revealHint", "setGuided",
 ];
 
@@ -185,7 +187,7 @@ export interface Port {
 const METHODS: readonly Method[] = [
   "newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
   "financeView", "suppliersView", "ixView", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
-  "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "ticketAction", "renew",
+  "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "supplierTickets", "raiseSupplierTicket", "renew",
   "okrView",
   "mapView",
   "revealHint", "setGuided",

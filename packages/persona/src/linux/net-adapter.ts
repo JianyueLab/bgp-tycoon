@@ -86,7 +86,9 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
       if (t.outcome === "blackhole" || t.outcome === "delivered" || end.addr === null) hops.pop();
       return { outcome: "timeout", hops };
     }
-    return { outcome: t.outcome === "delivered" ? "reached" : "unreachable", hops };
+    const mtuOf = (d: string, iface: string | null) => net.ifaceState.get(d)?.find((x) => x.name === iface)?.mtu ?? 1500;
+    const mtus = t.hops.slice(0, -1).map((h, i) => ({ egress: mtuOf(h.dev, h.outIface), ingress: mtuOf(t.hops[i + 1]!.dev, t.hops[i + 1]!.inIface), from: h.addr }));
+    return { outcome: t.outcome === "delivered" ? "reached" : "unreachable", hops, mtus };
   }
 
   return {

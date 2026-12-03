@@ -1,0 +1,171 @@
+/**
+ * Network overlays of active faults (M5 plan decision 4). Faults inside upstreams, customer routers and the remote
+ * Internet change the running configs and links the network core computes from, on top of the saved world, so
+ * regenerated IRR filters and refreshed customer configs never undo them. Physical faults change the DC state
+ * itself and need no overlay.
+ */
+import { computeNet, formatPrefix, parsePrefix, prefixOf, type Flow, type IpAddr, type NetState, type Policy, type Prefix, type RunningConfig, type Rule } from "@bgp-tycoon/net";
+import type { SyntheticHop } from "@bgp-tycoon/persona";
+import { customerPort, firstHost } from "../business/customers.ts";
+import type { Customer } from "../business/types.ts";
+import type { GameState } from "../state.ts";
+import { isCabled } from "../world.ts";
+import type { UpstreamSpec } from "../world/names.ts";
+import type { Fault } from "./types.ts";
+
+/** One-way queueing delay a congested upstream adds inside its network, from its second internal hop on. */
+export const CONGESTION_DELAY_US = 45_000;
+/** Throughput a customer still gets through a link whose MTUs differ: large packets vanish, TCP crawls. */
+export const MTU_THROUGHPUT = 0.3;
+
+export const activeFaults = (s: GameState): Fault[] => s.faults.faults.filter((f) => f.state === "active");
+
+export const upstreamOf = (s: GameState, id: string | null): UpstreamSpec | undefined => s.names.upstreams.find((u) => u.id === id);
+export const customerById = (s: GameState, id: string | null): Customer | undefined => s.business.customers.find((c) => c.id === id);
+
+/** The two halves of an IPv4 prefix: more-specifics that win by longest match. */
+export function halves(prefix: string): Prefix[] {
+  const p = parsePrefix(prefix)!;
+  const size = 2 ** (32 - p.len - 1);
+  return [prefixOf(p.addr, p.len + 1), prefixOf((p.addr as number) + size, p.len + 1)];
+}
+export const halvesText = (prefix: string): string[] => halves(prefix).map(formatPrefix);
+
+/** The address a flood aims at: the tenth host of the customer's IPv4 prefix (its main servers answer on the first). */
+export const floodTarget = (c: Customer): IpAddr => (firstHost(c.prefix4) as number) + 9;
+
+const reject = (set: Prefix[]): Rule => ({ match: [{ kind: "prefix", set: set.map((prefix) => ({ prefix, ge: prefix.len, le: 32 })), negate: false }], actions: [], terminal: "reject" });
+
+/** `policy` with a reject rule for `set` (and everything more specific) in front. */
+function rejecting(policy: Policy, set: Prefix[]): Policy {
+  if (policy.kind === "none") return policy;
+  if (policy.kind === "all") return { kind: "rules", rules: [reject(set)], default: "accept" };
+  return { ...policy, rules: [reject(set), ...policy.rules] };
+}
+
+/** The remote Internet behind `remote` starts originating `nets` with `path` prepended (a hijack or a leak). */
+function originateFrom(cfg: RunningConfig, nets: Prefix[], path: number[]): RunningConfig {
+  const rule: Rule = {
+    match: [{ kind: "prefix", set: nets.map((prefix) => ({ prefix, ge: prefix.len, le: prefix.len })), negate: false }],
+    // Prepends apply in order, each in front: the last one is nearest.
+    actions: [...path].reverse().map((asn) => ({ kind: "prepend" as const, asn, count: 1 })),
+    terminal: "accept",
+  };
+  return {
+    ...cfg,
+    statics: [...cfg.statics, ...nets.map((net) => ({ net, via: null, blackhole: true }))],
+    originate: [...cfg.originate, ...nets],
+    bgp: cfg.bgp && {
+      ...cfg.bgp,
+      sessions: cfg.bgp.sessions.map((x) => ({ ...x, families: x.families.map((f) => (f.af === 4 ? { ...f, export: f.export.kind === "rules" ? { ...f.export, rules: [rule, ...f.export.rules] } : { kind: "rules" as const, rules: [rule], default: f.export.kind === "all" ? ("accept" as const) : ("reject" as const) } } : f)) })),
+    },
+  };
+}
+
+/** The config change one active fault makes, if any. */
+function changeConfig(s: GameState, f: Fault, id: string, cfg: RunningConfig): RunningConfig {
+  const u = upstreamOf(s, f.upstream);
+  const c = customerById(s, f.customer);
+  switch (f.kind) {
+    case "upstream-session-reset":
+      // The upstream's side of every session with the player is gone after the reset: the player sees it refused.
+      return id === u?.id && cfg.bgp ? { ...cfg, bgp: { ...cfg.bgp, sessions: cfg.bgp.sessions.filter((x) => x.peerAs !== s.names.asn) } } : cfg;
+    case "upstream-filter": {
+      const victim = customerById(s, f.victim);
+      if (id !== u?.id || !cfg.bgp || !victim) return cfg;
+      const set = [parsePrefix(victim.prefix4)!];
+      return { ...cfg, bgp: { ...cfg.bgp, sessions: cfg.bgp.sessions.map((x) => (x.peerAs !== s.names.asn ? x : { ...x, families: x.families.map((fam) => (fam.af === 4 ? { ...fam, import: rejecting(fam.import, set) } : fam)) })) } };
+    }
+    case "customer-wrong-as":
+      return id === c?.device && cfg.bgp ? { ...cfg, bgp: { ...cfg.bgp, localAs: f.value! } } : cfg;
+    case "customer-extra-prefix": {
+      const victim = customerById(s, f.victim);
+      if (id !== c?.device || !victim) return cfg;
+      const nets = halves(victim.prefix4);
+      return { ...cfg, statics: [...cfg.statics, ...nets.map((net) => ({ net, via: null, blackhole: true }))], originate: [...cfg.originate, ...nets] };
+    }
+    case "customer-mtu":
+      return id === c?.device ? { ...cfg, interfaces: cfg.interfaces.map((i) => (i.name === customerPort(c) ? { ...i, mtu: f.value! } : i)) } : cfg;
+    case "remote-hijack":
+      return id === u?.remote && c ? originateFrom(cfg, halves(c.prefix4), [f.actor!.asn]) : cfg;
+    case "route-leak": {
+      const leaked = upstreamOf(s, f.victim);
+      return id === u?.remote && leaked ? originateFrom(cfg, halves(leaked.specific4), [f.actor!.asn, leaked.asn]) : cfg;
+    }
+    default:
+      return cfg;
+  }
+}
+
+/**
+ * The network the game runs: every device's running config (player devices' applied one, AI devices' generated
+ * one) with active faults applied on top, over the saved topology or a copy whose congested upstream core links
+ * carry less.
+ */
+export function worldNet(s: GameState): NetState {
+  const configs: Record<string, RunningConfig | null> = {};
+  for (const d of s.world.devices) configs[d.id] = d.applied;
+  for (const d of s.world.ai) configs[d.id] = d.config;
+  const active = activeFaults(s);
+  for (const f of active) {
+    for (const [id, cfg] of Object.entries(configs)) if (cfg) configs[id] = changeConfig(s, f, id, cfg);
+  }
+  const congested = active.filter((f) => f.kind === "upstream-congestion");
+  const topo = s.world.topology;
+  if (congested.length === 0) return computeNet(topo, configs);
+  return computeNet(
+    {
+      devices: topo.devices,
+      links: topo.links.map((l) => {
+        const f = congested.find((x) => {
+          const u = upstreamOf(s, x.upstream);
+          return u && [l.a.dev, l.b.dev].includes(u.id) && [l.a.dev, l.b.dev].includes(u.remote);
+        });
+        return f ? { ...l, mbps: f.value! } : l;
+      }),
+    },
+    configs,
+  );
+}
+
+/** Traceroute's routers inside each upstream, with the queueing delay of a congested one. */
+export function faultSynthetic(s: GameState, base: Record<string, SyntheticHop[]>): Record<string, SyntheticHop[]> {
+  const out = { ...base };
+  for (const f of activeFaults(s)) {
+    const u = f.kind === "upstream-congestion" ? upstreamOf(s, f.upstream) : undefined;
+    const hops = u && out[u.remote];
+    if (hops && hops.length > 1) out[u.remote] = hops.map((h, i) => (i === 1 ? { ...h, latencyUs: h.latencyUs + CONGESTION_DELAY_US } : h));
+  }
+  return out;
+}
+
+/** The MTU of the player's end of a customer's link, from the saved world (1500 when not configured). */
+export function playerMtuTowards(s: GameState, c: Customer): number | null {
+  const l = s.world.topology.links.find((x) => x.a.dev === c.device || x.b.dev === c.device);
+  if (!l) return null;
+  const ours = l.a.dev === c.device ? l.b : l.a;
+  return s.world.devices.find((d) => d.id === ours.dev)?.applied?.interfaces.find((i) => i.name === ours.iface)?.mtu ?? 1500;
+}
+
+/**
+ * Today's traffic with active faults: a customer's surge fills its port, a flood arrives through the upstream that
+ * carries it, and a customer behind mismatched MTUs gets a fraction of its traffic through.
+ */
+export function faultFlows(s: GameState, flows: Flow[]): Flow[] {
+  let out = flows;
+  const cabled = s.names.upstreams.filter((u) => isCabled(s.world, u));
+  for (const f of activeFaults(s)) {
+    const c = customerById(s, f.customer);
+    if (!c?.device) continue;
+    if (f.kind === "customer-mtu" && playerMtuTowards(s, c) !== f.value) {
+      const mine = firstHost(c.prefix4);
+      out = out.map((x) => (x.src === c.device || x.dst === mine ? { ...x, mbps: x.mbps * MTU_THROUGHPUT } : x));
+    } else if (f.kind === "customer-saturation" && cabled.length > 0) {
+      out = [...out, ...cabled.map((u) => ({ src: c.device!, dst: firstHost(u.specific4), mbps: f.value! / cabled.length }))];
+    } else if (f.kind === "ddos") {
+      const u = upstreamOf(s, f.upstream);
+      if (u && cabled.includes(u)) out = [...out, { src: u.remote, dst: floodTarget(c), mbps: f.value! }];
+    }
+  }
+  return out;
+}

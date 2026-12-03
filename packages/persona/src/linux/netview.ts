@@ -58,6 +58,11 @@ export interface TraceView {
   outcome: "reached" | "noRoute" | "unreachable" | "timeout";
   /** Routers in order, ending with `dst` when reached; `addr: null` for one that did not answer. Round-trip time from this device. */
   hops: { addr: IpAddr | null; rttMs: number }[];
+  /**
+   * Each link the packets cross, in order: the sender's egress MTU and the receiver's ingress MTU, with the address
+   * the sending router answers from (null for this device). `ping -s`/`-M do` reads it; absent on stub views.
+   */
+  mtus?: { egress: number; ingress: number; from: IpAddr | null }[];
 }
 
 /** A device whose network has not been computed: nothing up, nothing routed. */

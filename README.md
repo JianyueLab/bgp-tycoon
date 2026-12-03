@@ -148,7 +148,7 @@ The day after M2 ends, the CTO's mail starts the M3 story:
    announce its prefixes upstream. Billing starts the moment the session is up with both prefixes.
 4. **Visible and invoiced.** The customer confirms, looking glasses see its prefix through your
    upstream, and the first invoice goes out on the first day of the next 28-day month.
-5. **Open play.** Enquiries about weekly (more with a better reputation), fault tickets, renewals
+5. **Open play.** Enquiries about weekly (more with a better reputation), real faults (M5), renewals
    30 days before a contract ends, supplier and PDU maintenance, IX peering requests and the yearly
    RIR fee keep coming. A customer whose session accepts more than its own prefixes eventually
    leaks someone else's prefix: a complaint, a security ticket and a security mark.
@@ -156,10 +156,12 @@ The day after M2 ends, the CTO's mail starts the M3 story:
 **The new apps:**
 
 - **Tickets:** provisioning, fault and security tickets with filters, an SLA countdown in working
-  days (2, 3 or 5 by priority), a provisioning checklist with the customer's link details, and for
-  faults two to four handling options with hints on where to check (terminal, Monitor, portals).
-  The right option resolves the ticket; a wrong one waits a day or two for the customer to report
-  back. Breached tickets cost reputation and SLA credits.
+  days (2, 3 or 5 by priority) and a provisioning checklist with the customer's link details.
+  Fault tickets carry the customer's symptom only (M5): diagnose with Terminal, Monitor and DCIM;
+  the ticket closes once the network shows the problem gone. Faults in an upstream's or a
+  customer's network end when you raise a ticket with them (a wrong guess earns "no fault found",
+  and an upstream charges $150 for it), when you route around them, or days later when they notice
+  themselves. Breached tickets cost reputation and SLA credits.
 - **Browser:** an address bar and bookmarks for three kinds of site. `portal.rir.example`:
   allocations and applications for more IPv4/IPv6 space (3–5 working days, or a request for more
   information), ROAs, `route`/`route6` objects with their RPKI state, and your as-set; changes
@@ -313,7 +315,7 @@ apply it.
 | `packages/i18n` | Locales, message catalogues, the formatter for messages, numbers and money, and the translation glossary |
 | `packages/net` | Vendor-neutral network core: addressing, OSPF, BGP, forwarding, traffic |
 | `packages/persona` | Device personalities: `linux-bird` (shell, networkd, BIRD compiler, birdc) and `vendor-x` (Junos-style CLI, set-format configuration, compiler, show commands) |
-| `packages/game` | World, scenario, mail, day loop, saves; `dc/` cables, optics, power, remote hands; `monitor/` samples and alerts; `registry/` RIR, IRR and ROAs; `finance/` contracts, billing, forecast; `business/` customers, sales, provisioning, tickets, the event generator and the M3 story; `okr/` quarterly objectives; `balance/` scripted players |
+| `packages/game` | World, scenario, mail, day loop, saves; `dc/` cables, optics, power, remote hands; `monitor/` samples and alerts; `registry/` RIR, IRR and ROAs; `finance/` contracts, billing, forecast; `business/` customers, sales, provisioning, tickets, the event generator and the M3 story; `faults/` real faults, their schedule and supplier tickets; `okr/` quarterly objectives; `balance/` scripted players |
 | `packages/manual` | The manual: Markdown pages and their index, search, `man` and `--help` lookups |
 | `packages/desktop` | React desktop app (Vite) and the worker hosting the game |
 
