@@ -1,5 +1,11 @@
 # Changelog
 
+## v27.1.1 — 2026-12-03
+
+- **Start menu.** Start submenus stay on screen, opening Windows 95-style toward the free side.
+- **Apps icon.** Program-group icon for the Apps submenu.
+- **Tests.** The fault test suite has a 30 s default timeout.
+
 ## v27.1.0 — 2026-12-03
 
 First release of v3, a full rewrite as a static browser game at https://play-bgp.jianyuelab.net.
