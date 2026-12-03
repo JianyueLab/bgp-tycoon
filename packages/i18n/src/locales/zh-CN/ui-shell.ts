@@ -55,7 +55,7 @@ export const uiShell = {
   "tour.terminal.title": "终端",
   "tour.terminal.text": "用 ssh r1.city1 登录你的路由器。Tab 自动补全，man 查看手册页，vi 会在编辑器中打开文件。",
   "tour.dcim.title": "DCIM",
-  "tour.dcim.text": "数据中心：机柜、供电路、optic 和线缆。把设备拖进机柜，在端口之间拖出线缆。",
+  "tour.dcim.text": "数据中心：机柜、供电路、光模块和线缆。把设备拖进机柜，在端口之间拖出线缆。",
   "tour.endDay.title": "结束今天",
   "tour.endDay.text": "在你结束今天之前，什么都不会发生：流量开始流动，账单和邮件会在第二天早上到来。“跳过数天”会连续结束多天，遇到新邮件时停下。",
 

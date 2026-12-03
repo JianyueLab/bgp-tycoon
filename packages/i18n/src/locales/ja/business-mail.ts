@@ -51,7 +51,7 @@ export const businessMail: { readonly [K in keyof typeof en]: string } = {
 
 {company} 様より {name} の Letter of Authorisation（LOA、接続委任状）を受領しました。先方の回線は meet-me room（相互接続室）に cross-connect {xc} として収容済みで、まだ貴社には引き込まれていません。
 
-DCIM から、貴社ラック内の空きパッチパネルポートへの引き込みを発注してください（リモートハンズ作業）。その後、ルーターのポートに optic を挿し、そのパネルポートへパッチしてください。
+DCIM から、貴社ラック内の空きパッチパネルポートへの引き込みを発注してください（リモートハンズ作業）。その後、ルーターのポートに光モジュール（optic）を挿し、そのパネルポートへパッチしてください。
 
 City1 Datacenter NOC`,
   "mail.cabled.subject": "弊社の BGP 情報（AS{asn}）",

@@ -14,7 +14,7 @@ protocol rpki {
 
 ## 頂層 {#top-level}
 
-ROA 表（`roa4`、`roa6`）、其他路由表（`ipv4 table`、`ipv6 table`）、`attribute`、`include`、`eval`、`hostname`、`mrtdump`、`graceful restart`、`cli`、`threads`、MPLS、VPN 與 flowspec 表，以及 `router id from`。
+ROA 表（`roa4`、`roa6`）、其他路由表（`ipv4 table`、`ipv6 table`）、`attribute`、`eval`、`hostname`、`mrtdump`、`graceful restart`、`cli`、`threads`、MPLS、VPN 與 flowspec 表、`router id from`，以及 `include` 樣式中的 `[ ]` 字元類別。
 
 ## 協定 {#protocols}
 

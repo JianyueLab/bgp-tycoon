@@ -66,7 +66,7 @@ xe-0/0/0.0              up    up   inet     198.51.100.1/31
                                    inet6    2001:db8:ffff::1/127
 ```
 
-Admin は設定上の状態です（`disable` で `down` になります）。Link は、ポートが対向側のアップしているインターフェースと正常なリンクを持っているかどうかです。`down` のままのリンクは DCIM の問題（optic、ケーブル配線、電源）です。[ケーブル配線](dc-cabling.md) を参照してください。
+Admin は設定上の状態です（`disable` で `down` になります）。Link は、ポートが対向側のアップしているインターフェースと正常なリンクを持っているかどうかです。`down` のままのリンクは DCIM の問題（光モジュール（optic）、ケーブル配線、電源）です。[ケーブル配線](dc-cabling.md) を参照してください。
 
 ## show configuration と show system commit {#show-configuration-and-show-system-commit}
 

@@ -49,7 +49,7 @@ City1 Datacenter NOC
 `,
   "dc.action.install": "{model} を {dev} として {rack} の U{u} に設置",
   "dc.action.insertOptic": "{optic} を {dev} {port} に挿入",
-  "dc.action.removeOptic": "{dev} {port} から optic を取り外し",
+  "dc.action.removeOptic": "{dev} {port} から光モジュールを取り外し",
   "dc.action.cable": "{a} と {b} を配線",
   "dc.action.uncable": "ケーブル {cable} を撤去",
   "dc.action.power": "{dev} の PSU {psu} を給電系統 {feed} に接続",

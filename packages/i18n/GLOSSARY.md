@@ -12,7 +12,7 @@ Keep these exactly as in English, in every locale, in running text as well as in
 - Business-of-networking terms: transit, peering, IX, commit, burst, 95th (percentile billing), cross-connect, LOA,
   meet-me room, SLA.
 - Registries and security: RIR, ROA, IRR, RPKI, route object, max length.
-- Hardware and units: SFP+, optic, LR, SR, PSU, PDU, U (rack unit), Mbps, Gbps, dBm, W, MTU, LOS.
+- Hardware and units: SFP+, LR, SR, PSU, PDU, U (rack unit), Mbps, Gbps, dBm, W, MTU, LOS.
 - Product and app names: BGP Tycoon, DCIM, OKR, P&L, BIRD, `birdc`, `networkctl`, vendor-x, vx-edge, Terminal
   commands and their flags.
 - Everything inside code blocks, inline `code`, quoted commands (`"birdc configure"`), config snippets, file paths,
@@ -23,7 +23,8 @@ e.g. zh-CN `transit（上游互联网接入）`, ja `transit（インターネ�
 
 ## Fixed renderings
 
-Use exactly these for common words; do not alternate synonyms.
+Use exactly these for common words; do not alternate synonyms. A term marked † is glossed once with the English
+word in brackets on its first use in each manual page or mail, e.g. zh-CN `光模块（optic）`; UI labels stay unglossed.
 
 | English | zh-CN | zh-TW | ja |
 | --- | --- | --- | --- |
@@ -31,6 +32,7 @@ Use exactly these for common words; do not alternate synonyms.
 | datacenter | 数据中心 | 資料中心 | データセンター |
 | customer | 客户 | 客戶 | 顧客 |
 | enquiry | 询价 | 詢價 | 引き合い |
+| optic † | 光模块 | 光模組 | 光モジュール |
 | quote | 报价 | 報價 | 見積もり |
 | counter-offer | 还价 | 還價 | 対案 |
 | contract | 合同 | 合約 | 契約 |

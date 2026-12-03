@@ -12,9 +12,9 @@ topics: shell, bash, help, ls, cd, pwd, cat, echo, hostname, history, clear, exi
 - 字詞開頭的 `#` 表示註解開始。
 - `|` 把一個指令的輸出送給下一個指令。只有 [grep、head 與 tail](cmd-filters.md) 會讀取管線。
 - 不支援重新導向（`>`、`<`）、`;`、`&`、`&&`、`||`、反引號和 `$( )`。
-- 真正的 Linux 有、但遊戲省略的指令，例如 `rm`、`cp`、`mv`、`sudo`、`ssh`、`curl`、`tcpdump`、`ifconfig`、`netstat`、`ss`、`dig` 和 `vtysh`，會印出 `not supported by the game`。未知的指令會印出 `command not found`。
+- 真正的 Linux 有、但遊戲省略的指令，例如 `chmod`、`ln`、`sudo`、`ssh`、`curl`、`tcpdump`、`ifconfig`、`netstat`、`ss`、`dig` 和 `vtysh`，會印出 `not supported by the game`。未知的指令會印出 `command not found`。
 
-檔案系統中存放路由器需要的東西：`/etc/hostname`、`/etc/systemd/network/`、`/etc/bird/bird.conf`、`/var/log/bird.log`，以及保存最後一次套用設定的 `/run`。你的家目錄是 `/root`。要建立檔案，就用 `vi` 開啟它再儲存。
+檔案系統中存放路由器需要的東西：`/etc/hostname`、`/etc/systemd/network/`、`/etc/bird/bird.conf`、`/var/log/bird.log`，以及保存最後一次套用設定的 `/run`。你的家目錄是 `/root`。要建立檔案，就用 `vi` 開啟它再儲存。`touch`、`mkdir`、`rmdir`、`rm`、`cp` 和 `mv` 用來管理檔案與目錄：請參閱[檔案指令](cmd-files.md)。
 
 ## 指令 {#commands}
 

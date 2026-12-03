@@ -23,7 +23,7 @@ Changes (add, del, set, ...) are not supported; edit the configuration files.
 |旗標|意義|
 |---|---|
 |`UP,LOWER_UP`|管理上啟用，且鏈路有載波|
-|`NO-CARRIER,…,UP`|管理上啟用但沒有載波：實體問題，例如缺少線纜或 optic（光模組）|
+|`NO-CARRIER,…,UP`|管理上啟用但沒有載波：實體問題，例如缺少線纜或光模組（optic）|
 |沒有 `UP`|管理上關閉（`ActivationPolicy=down`），或未由 networkd 設定|
 
 ## ip addr {#ip-addr}

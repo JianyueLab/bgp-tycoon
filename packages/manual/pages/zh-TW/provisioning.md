@@ -16,7 +16,7 @@ topics: provisioning, loa, customer
 
 ## 3. 接線 {#3-cable-it}
 
-在路由器的空閒埠插入一個 optic（光模組），並用跳線把該埠接到 cross-connect 所在的配線架埠。若已沒有庫存，請及早從[產品目錄](app-catalogue.md)訂購 optic 和跳線。請參閱[接線](dc-cabling.md)。鏈路一啟用，客戶就會寄來它的 BGP 資料：鏈路位址、AS 號碼和前綴。
+在路由器的空閒埠插入一個光模組（optic），並用跳線把該埠接到 cross-connect 所在的配線架埠。若已沒有庫存，請及早從[產品目錄](app-catalogue.md)訂購光模組和跳線。請參閱[接線](dc-cabling.md)。鏈路一啟用，客戶就會寄來它的 BGP 資料：鏈路位址、AS 號碼和前綴。
 
 ## 4. 檢查它的 IRR 資料 {#4-check-its-irr-data}
 

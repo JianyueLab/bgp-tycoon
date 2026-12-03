@@ -23,7 +23,7 @@ Changes (add, del, set, ...) are not supported; edit the configuration files.
 |フラグ|意味|
 |---|---|
 |`UP,LOWER_UP`|管理上アップで、リンクにキャリアがある|
-|`NO-CARRIER,…,UP`|管理上アップだがキャリアがない。ケーブルや optic（光トランシーバー）がないなどの物理的な問題|
+|`NO-CARRIER,…,UP`|管理上アップだがキャリアがない。ケーブルや光モジュール（optic）がないなどの物理的な問題|
 |`UP` なし|管理上ダウン（`ActivationPolicy=down`）、または networkd で設定されていない|
 
 ## ip addr {#ip-addr}

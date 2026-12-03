@@ -1,0 +1,61 @@
+---
+title: 文件命令
+section: Command reference
+order: 3
+topics: files, touch, mkdir, rmdir, rm, cp, mv
+---
+这些命令用于在路由器上创建、复制、移动和删除文件与目录，输出的信息与 GNU coreutils 相同。要写入文件内容，请使用 [vi](cmd-vi.md)。
+
+`/run`（最近一次已应用的配置）和 `/var/log` 属于系统。任何会修改它们的操作都会以 `Read-only file system` 失败。系统目录（`/etc`、`/etc/bird`、`/etc/systemd/network`、`/root` 等）始终存在：对它们执行 `rm -r` 只会清空其中的内容。
+
+一种常见用法是重命名 networkd 会忽略的文件：systemd-networkd 只读取名称以 `.network` 结尾的文件。
+
+```text
+root@r1:~# mv /etc/systemd/network/upstream-a.conf /etc/systemd/network/20-upstream-a.network
+root@r1:~# networkctl reload
+```
+
+另一种用法是把 `bird.conf` 拆分成由它包含的多个文件（参见 [include](bird-overview.md#include)）：
+
+```text
+root@r1:~# mkdir /etc/bird/peers
+root@r1:~# vi /etc/bird/peers/upstream-a.conf
+```
+
+```help touch
+Usage: touch [-c] FILE...
+Create each FILE that does not exist, empty.
+  -c  do not create any files
+```
+
+```help mkdir
+Usage: mkdir [-p] DIRECTORY...
+Create directories.
+  -p  create parent directories as needed; no error if the directory exists
+```
+
+```help rmdir
+Usage: rmdir DIRECTORY...
+Remove empty directories.
+```
+
+```help rm
+Usage: rm [-r] [-f] FILE...
+Remove files. A directory needs -r.
+  -r, -R  remove directories and their contents
+  -f      ignore files that do not exist
+```
+
+```help cp
+Usage: cp [-r] SOURCE DEST
+  or:  cp [-r] SOURCE... DIRECTORY
+Copy SOURCE to DEST, or each SOURCE into DIRECTORY.
+  -r, -R  copy directories and their contents
+```
+
+```help mv
+Usage: mv [-f] SOURCE DEST
+  or:  mv [-f] SOURCE... DIRECTORY
+Rename SOURCE to DEST, or move each SOURCE into DIRECTORY.
+  -f  accepted; mv never asks before replacing a file
+```

@@ -50,7 +50,7 @@ export const businessMail = {
 我们已收到 {company} 为 {name} 出具的 LOA（授权书）。对方的线路已作为 cross-connect {xc}
 进入我们的 meet-me room（运营商互联机房），但尚未接到您那边。
 
-请在 DCIM 中把它订到您机柜里一个空闲的配线架端口上（远程协助作业）。然后在路由器端口插入一个 optic，
+请在 DCIM 中把它订到您机柜里一个空闲的配线架端口上（远程协助作业）。然后在路由器端口插入一个光模块（optic），
 再用跳线接到该配线架端口。
 
 City1 数据中心 NOC`,

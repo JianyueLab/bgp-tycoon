@@ -16,7 +16,7 @@ LOA（授权书）告诉数据中心你接受客户的线路。在客户的签�
 
 ## 3. 布线 {#3-cable-it}
 
-在路由器的一个空闲端口插入 optic（光模块），再用跳线把该端口接到 cross-connect 所在的配线架端口。如果手头没有了，要及时在[产品目录](app-catalogue.md)中订购 optic 和跳线。参见[布线](dc-cabling.md)。链路 up 后，客户会发邮件告知其 BGP 信息：链路地址、AS 号和前缀。
+在路由器的一个空闲端口插入光模块（optic），再用跳线把该端口接到 cross-connect 所在的配线架端口。如果手头没有了，要及时在[产品目录](app-catalogue.md)中订购光模块和跳线。参见[布线](dc-cabling.md)。链路 up 后，客户会发邮件告知其 BGP 信息：链路地址、AS 号和前缀。
 
 ## 4. 检查其 IRR 数据 {#4-check-its-irr-data}
 

@@ -19,7 +19,7 @@ topics: vx-edge
 
 ## 注意事項 {#notes}
 
-- 不含 optic（光模組）：請參閱 [optic](ds-optics.md)。DCIM 以埠的最後一個數字標示，0 到 53。
+- 不含光模組（optic）：請參閱 [光模組](ds-optics.md)。DCIM 以埠的最後一個數字標示，0 到 53。
 - 兩個 PSU 都接上時，路由器從每路供電路各取 210 W。一路供電路故障時，另一路供應全部 420 W。
 - 跟其他路由器一樣用 `ssh` 登入；提示字元是 `noc@<name>>`。設定：[vendor-x CLI](vx-cli.md) 與[階層](vx-hierarchy.md)。
 - 它在 OSPF 和 BGP 上能與 `linux-bird` 路由器互通。請參閱 [vendor-x 與 linux-bird 比較](vx-differences.md)。

@@ -19,7 +19,7 @@ topics: r-medium
 
 ## 注意事項 {#notes}
 
-- 不含 optic（光模組）。SFP+ 埠使用 SFP+ optic，QSFP28 埠使用 QSFP28 optic：請參閱 [optic](ds-optics.md)。
+- 不含光模組（optic）。SFP+ 埠使用 SFP+ 光模組，QSFP28 埠使用 QSFP28 光模組：請參閱 [光模組](ds-optics.md)。
 - 兩個 PSU 都接上時，路由器從每路供電路各取 175 W。一路供電路故障時，另一路供應全部 350 W。
 - 路由器之間的鏈路，以及需要超過 10 Gbit/s 的供應商鏈路，請使用 QSFP28 埠。
 - 設定：位址用 [networkd](networkd.md)，路由用 [BIRD](bird-overview.md)。

@@ -57,7 +57,7 @@ export const uiShell: Partial<Messages> = {
   "tour.terminal.title": "終端機",
   "tour.terminal.text": "用 ssh r1.city1 登入你的路由器。Tab 可自動補全，man 顯示手冊頁面，vi 會在編輯器中打開檔案。",
   "tour.dcim.title": "DCIM",
-  "tour.dcim.text": "資料中心：機櫃、供電路、optic 和線纜。把設備拖進機櫃，在埠之間拖曳線纜。",
+  "tour.dcim.text": "資料中心：機櫃、供電路、光模組和線纜。把設備拖進機櫃，在埠之間拖曳線纜。",
   "tour.endDay.title": "結束今天",
   "tour.endDay.text": "結束今天之前什麼都不會發生：流量運轉、帳單和郵件會在隔天早上到來。跳過數天會連續結束好幾天，遇到新郵件就停下。",
 

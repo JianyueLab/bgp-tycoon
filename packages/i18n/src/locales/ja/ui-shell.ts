@@ -57,7 +57,7 @@ export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "tour.terminal.title": "ターミナル",
   "tour.terminal.text": "ssh r1.city1 でルーターにログインします。Tab で補完、man でマニュアルページを表示、vi でファイルをエディタで開けます。",
   "tour.dcim.title": "DCIM",
-  "tour.dcim.text": "データセンターの管理画面です。ラック、給電系統、optic、ケーブルを扱います。機器をラックへ、ケーブルをポート間へドラッグします。",
+  "tour.dcim.text": "データセンターの管理画面です。ラック、給電系統、光モジュール、ケーブルを扱います。機器をラックへ、ケーブルをポート間へドラッグします。",
   "tour.endDay.title": "一日を終える",
   "tour.endDay.text": "一日を終えるまで何も起こりません。トラフィックが流れ、請求やメールは翌朝に届きます。「数日スキップ」は新着メールが来るまで複数日を進めます。",
 

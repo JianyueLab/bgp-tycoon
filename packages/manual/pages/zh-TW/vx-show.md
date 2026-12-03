@@ -66,7 +66,7 @@ xe-0/0/0.0              up    up   inet     198.51.100.1/31
                                    inet6    2001:db8:ffff::1/127
 ```
 
-Admin 是設定的狀態（`disable` 會讓它變成 `down`）；Link 表示該埠是否有一條可用鏈路，連到遠端一個啟用中的介面。一直顯示 `down` 的鏈路屬於 DCIM 的問題：optic、接線、電力。請參閱[接線](dc-cabling.md)。
+Admin 是設定的狀態（`disable` 會讓它變成 `down`）；Link 表示該埠是否有一條可用鏈路，連到遠端一個啟用中的介面。一直顯示 `down` 的鏈路屬於 DCIM 的問題：光模組（optic）、接線、電力。請參閱[接線](dc-cabling.md)。
 
 ## show configuration 與 show system commit {#show-configuration-and-show-system-commit}
 

@@ -19,7 +19,7 @@ Usage: networkctl [list [IFACE...] | status [IFACE...] | reload]
 |---|---|
 |`routable`|アップしており、キャリアとアドレスがある|
 |`carrier`|アップしてキャリアはあるが、アドレスがない|
-|`no-carrier`|アップしているがキャリアがない。ケーブル、optic（光トランシーバー）、対向側を確認してください|
+|`no-carrier`|アップしているがキャリアがない。ケーブル、光モジュール（optic）、対向側を確認してください|
 |`off`|管理上ダウン、または管理対象外|
 
 SETUP は、`.network` ファイルがインターフェースに一致すれば `configured`、一致しなければ `unmanaged` です。

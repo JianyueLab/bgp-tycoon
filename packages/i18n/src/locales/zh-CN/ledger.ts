@@ -47,7 +47,7 @@ City1 数据中心 NOC
 `,
   "dc.action.install": "把 {model} 作为 {dev} 安装到 {rack} U{u}",
   "dc.action.insertOptic": "把 {optic} 插入 {dev} {port}",
-  "dc.action.removeOptic": "从 {dev} {port} 拔出 optic",
+  "dc.action.removeOptic": "从 {dev} {port} 拔出光模块",
   "dc.action.cable": "把 {a} 接到 {b}",
   "dc.action.uncable": "拆除线缆 {cable}",
   "dc.action.power": "把 {dev} PSU {psu} 接到供电路 {feed}",

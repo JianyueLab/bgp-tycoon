@@ -4,7 +4,7 @@ section: Apps
 order: 8
 topics: catalogue, order
 ---
-產品目錄是供應商的價目表。用它為資料中心訂購設備、optic（光模組）和跳線。
+產品目錄是供應商的價目表。用它為資料中心訂購設備、光模組（optic）和跳線。
 
 1. 在 **送達** 中選擇訂單要送往的資料中心。
 2. 為每個品項設定數量。總計會顯示在頂端。
@@ -14,7 +14,7 @@ topics: catalogue, order
 
 [規格表](ds-r-small.md)說明了每個品項的內容。下單前請確認：
 
-- 每個 optic 都符合要插的埠：SFP+ optic 插 SFP+ 埠，QSFP28 optic 插 QSFP28 埠，
-- 鏈路兩端使用相同類型的 optic，
-- 跳線的光纖與 optic 相符：SR 和 SR4 用多模，LR 和 LR4 用單模，
+- 每個光模組都符合要插的埠：SFP+ 光模組插 SFP+ 埠，QSFP28 光模組插 QSFP28 埠，
+- 鏈路兩端使用相同類型的光模組，
+- 跳線的光纖與光模組相符：SR 和 SR4 用多模，LR 和 LR4 用單模，
 - 跳線長度足以涵蓋整條路徑，包括配線架。

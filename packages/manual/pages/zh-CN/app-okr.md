@@ -31,7 +31,7 @@ topics: okr, objectives, grade
 
 ## 毛利率 {#gross-margin}
 
-毛利率只计算经营性资金：客户发票计为收入；transit、机柜租金、cross-connect、远程协助、IX 端口和 RIR 费用计为成本。购买设备、optic（光模块）和线缆属于资本性支出（capex），不计入毛利率，董事会注入的资本也不计入。只有已计费的月份才算，因此毛利率从季度的第二个月开始显示。[财务](app-finance.md)的 P&L 则把采购计为成本。
+毛利率只计算经营性资金：客户发票计为收入；transit、机柜租金、cross-connect、远程协助、IX 端口和 RIR 费用计为成本。购买设备、光模块（optic）和线缆属于资本性支出（capex），不计入毛利率，董事会注入的资本也不计入。只有已计费的月份才算，因此毛利率从季度的第二个月开始显示。[财务](app-finance.md)的 P&L 则把采购计为成本。
 
 ## 评级 {#grades}
 

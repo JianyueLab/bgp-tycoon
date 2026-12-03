@@ -12,9 +12,9 @@ topics: shell, bash, help, ls, cd, pwd, cat, echo, hostname, history, clear, exi
 - 单词开头的 `#` 表示注释开始。
 - `|` 把一条命令的输出交给下一条命令。只有 [grep、head 和 tail](cmd-filters.md) 读取管道。
 - 不支持重定向（`>`、`<`）、`;`、`&`、`&&`、`||`、反引号和 `$( )`。
-- 真实 Linux 中有、游戏却没有实现的命令，例如 `rm`、`cp`、`mv`、`sudo`、`ssh`、`curl`、`tcpdump`、`ifconfig`、`netstat`、`ss`、`dig` 和 `vtysh`，会输出 `not supported by the game`。未知命令输出 `command not found`。
+- 真实 Linux 中有、游戏却没有实现的命令，例如 `chmod`、`ln`、`sudo`、`ssh`、`curl`、`tcpdump`、`ifconfig`、`netstat`、`ss`、`dig` 和 `vtysh`，会输出 `not supported by the game`。未知命令输出 `command not found`。
 
-文件系统中只有路由器需要的内容：`/etc/hostname`、`/etc/systemd/network/`、`/etc/bird/bird.conf`、`/var/log/bird.log`，以及保存最近一次已应用配置的 `/run`。主目录是 `/root`。要创建文件，用 `vi` 打开并保存即可。
+文件系统中只有路由器需要的内容：`/etc/hostname`、`/etc/systemd/network/`、`/etc/bird/bird.conf`、`/var/log/bird.log`，以及保存最近一次已应用配置的 `/run`。主目录是 `/root`。要创建文件，用 `vi` 打开并保存即可。`touch`、`mkdir`、`rmdir`、`rm`、`cp` 和 `mv` 用来管理文件和目录：参见[文件命令](cmd-files.md)。
 
 ## 命令 {#commands}
 

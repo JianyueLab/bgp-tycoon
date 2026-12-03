@@ -27,7 +27,7 @@ topics: intro, desktop
 
 ## 资金 {#money}
 
-现金每天都会因机柜租金而减少。transit（上游互联网接入）和其他合同按月计费；购买设备、optic（光模块）、线缆和远程协助则在下单时扣款。留意菜单栏里的现金数字和[财务](app-finance.md)：如果现金连续 30 天低于零，公司就会破产。网络服务如何定价见 [Transit](transit.md)，账单如何运作见[账单与破产](billing.md)。
+现金每天都会因机柜租金而减少。transit（上游互联网接入）和其他合同按月计费；购买设备、光模块（optic）、线缆和远程协助则在下单时扣款。留意菜单栏里的现金数字和[财务](app-finance.md)：如果现金连续 30 天低于零，公司就会破产。网络服务如何定价见 [Transit](transit.md)，账单如何运作见[账单与破产](billing.md)。
 
 ## 先做什么 {#what-to-do-first}
 

@@ -14,7 +14,7 @@ protocol rpki {
 
 ## トップレベル {#top-level}
 
-ROA テーブル（`roa4`、`roa6`）、ほかのルーティングテーブル（`ipv4 table`、`ipv6 table`）、`attribute`、`include`、`eval`、`hostname`、`mrtdump`、`graceful restart`、`cli`、`threads`、MPLS・VPN・flowspec のテーブル、`router id from`。
+ROA テーブル（`roa4`、`roa6`）、ほかのルーティングテーブル（`ipv4 table`、`ipv6 table`）、`attribute`、`eval`、`hostname`、`mrtdump`、`graceful restart`、`cli`、`threads`、MPLS・VPN・flowspec のテーブル、`router id from`、`include` のパターンでの `[ ]` 文字クラス。
 
 ## プロトコル {#protocols}
 

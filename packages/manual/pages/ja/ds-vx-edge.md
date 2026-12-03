@@ -19,7 +19,7 @@ topics: vx-edge
 
 ## 注記 {#notes}
 
-- optic（光トランシーバー）は付属しません。[optic](ds-optics.md) を参照してください。DCIM ではポートを末尾の番号（0〜53）で表示します。
+- 光モジュール（optic）は付属しません。[光モジュール](ds-optics.md) を参照してください。DCIM ではポートを末尾の番号（0〜53）で表示します。
 - 両方の PSU を接続すると、各給電系統から 210 W ずつ消費します。一方の給電系統が落ちると、もう一方が 420 W すべてを供給します。
 - ほかのルーターと同じく `ssh` でログインします。プロンプトは `noc@<name>>` です。設定: [vendor-x CLI](vx-cli.md) と [階層](vx-hierarchy.md)。
 - OSPF と BGP で `linux-bird` ルーターと相互接続できます。[vendor-x と linux-bird の比較](vx-differences.md) を参照してください。

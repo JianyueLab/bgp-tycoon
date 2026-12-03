@@ -19,7 +19,7 @@ topics: r-small
 
 ## 注意事項 {#notes}
 
-- 不含 optic（光模組）。每個要用的埠訂購一個 SFP+ optic：請參閱 [optic](ds-optics.md)。
+- 不含光模組（optic）。每個要用的埠訂購一個 SFP+ 光模組：請參閱 [光模組](ds-optics.md)。
 - 兩個 PSU 都接上時，路由器從每路供電路各取 90 W。一路供電路故障時，另一路供應全部 180 W。
 - 埠在前面板上由左至右編號。`lo` 是回環介面。
 - 設定：位址用 [networkd](networkd.md)，路由用 [BIRD](bird-overview.md)。

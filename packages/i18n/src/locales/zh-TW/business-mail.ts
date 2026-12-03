@@ -52,7 +52,7 @@ export const businessMail: Partial<Messages> = {
 我們已收到 {company} 為 {name} 開立的 LOA。他們的線路位於我們的 meet-me room，編號為
 cross-connect {xc}，尚未交付給您。
 
-請在 DCIM 中將它訂到您機櫃內配線架的空埠（遠端協助作業）。接著把 optic 插入路由器埠，並跳線到該配線架埠。
+請在 DCIM 中將它訂到您機櫃內配線架的空埠（遠端協助作業）。接著把光模組（optic）插入路由器埠，並跳線到該配線架埠。
 
 City1 Datacenter NOC`,
   "mail.cabled.subject": "我方 BGP 資料（AS{asn}）",

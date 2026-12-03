@@ -105,13 +105,13 @@ Dana`,
   "mail.secondRouter.subject": "第二台路由器：r2",
   "mail.secondRouter.body": `现在所有流量还都经过一台设备。我们在同一数据中心的另一个机柜里加一台路由器 r2。
 
-1. 在产品目录中订购：一台 r-small，若干 SFP+-10G-LR optic（光模块；r1–r2 链路两端各一个，
+1. 在产品目录中订购：一台 r-small，若干 SFP+-10G-LR 光模块（optic；r1–r2 链路两端各一个，
    再给 r2 的 eth2 一个，上游 B 之后会迁到那里），以及几根单模跳线。
 2. 到货后（3 个工作日），打开 DCIM：把它以 "r2" 的名字装进 Rack 2，一个 PSU 接 PDU A，
-   另一个接 PDU B，插好 optic，再经由配线架把 r1 eth3 接到 r2 eth3
+   另一个接 PDU B，插好光模块，再经由配线架把 r1 eth3 接到 r2 eth3
    （Rack 1 的 p1，Rack 2 的 p2）。
 
-需要的话，手册里有关于 optic、配线架和供电的页面。
+需要的话，手册里有关于光模块、配线架和供电的页面。
 
 Dana`,
   "mail.r2Racked.subject": "回复：第二台路由器：r2",

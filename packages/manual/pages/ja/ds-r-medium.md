@@ -19,7 +19,7 @@ topics: r-medium
 
 ## 注記 {#notes}
 
-- optic（光トランシーバー）は付属しません。SFP+ ポートには SFP+ optic を、QSFP28 ポートには QSFP28 optic を挿します。[optic](ds-optics.md) を参照してください。
+- 光モジュール（optic）は付属しません。SFP+ ポートには SFP+ 光モジュールを、QSFP28 ポートには QSFP28 光モジュールを挿します。[光モジュール](ds-optics.md) を参照してください。
 - 両方の PSU を接続すると、各給電系統から 175 W ずつ消費します。一方の給電系統が落ちると、もう一方が 350 W すべてを供給します。
 - QSFP28 ポートは、ルーター間のリンクや、10 Gbit/s を超える帯域が必要な事業者へのリンクに使います。
 - 設定: アドレスは [networkd](networkd.md)、ルーティングは [BIRD](bird-overview.md)。

@@ -13,7 +13,7 @@ topics: remote-hands
 |操作|範例|
 |---|---|
 |安裝|把已到貨的設備上架到 U 20|
-|插入 optic|在 r2 eth3 插入一個 `SFP+-10G-LR`|
+|插入光模組（optic）|在 r2 eth3 插入一個 `SFP+-10G-LR`|
 |接線|用跳線把 r2 eth3 接到配線架 1 的埠 4|
 |拆線|拔除 r2 eth3 的線|
 |供電|把 r2 的 PSU 2 改接到供電路 B|
@@ -23,7 +23,7 @@ topics: remote-hands
 
 ## 失誤 {#mistakes}
 
-技術人員大約每十次會出錯一次：線、optic 或 cross-connect 接到正確埠的隔壁、設備上架時錯開一個 U，或是該接的 PSU 接到了另一個供電路。不論如何，完成通知郵件都會說工作已完成。請務必檢查結果：
+技術人員大約每十次會出錯一次：線、光模組或 cross-connect 接到正確埠的隔壁、設備上架時錯開一個 U，或是該接的 PSU 接到了另一個供電路。不論如何，完成通知郵件都會說工作已完成。請務必檢查結果：
 
 - 路由器上的 `ip link` 和 `networkctl`：鏈路起來了嗎？
 - `birdc show protocols`：會話建立了嗎？

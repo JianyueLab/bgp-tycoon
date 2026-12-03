@@ -12,9 +12,9 @@ topics: shell, bash, help, ls, cd, pwd, cat, echo, hostname, history, clear, exi
 - 単語の先頭の `#` はコメントの始まりです。
 - `|` はコマンドの出力を次のコマンドに渡します。パイプを読むのは [grep、head、tail](cmd-filters.md) だけです。
 - リダイレクト（`>`、`<`）、`;`、`&`、`&&`、`||`、バッククォート、`$( )` はサポートされていません。
-- 実際の Linux にはあってもゲームでは省かれているコマンド（`rm`、`cp`、`mv`、`sudo`、`ssh`、`curl`、`tcpdump`、`ifconfig`、`netstat`、`ss`、`dig`、`vtysh` など）は `not supported by the game` と表示します。未知のコマンドは `command not found` と表示します。
+- 実際の Linux にはあってもゲームでは省かれているコマンド（`chmod`、`ln`、`sudo`、`ssh`、`curl`、`tcpdump`、`ifconfig`、`netstat`、`ss`、`dig`、`vtysh` など）は `not supported by the game` と表示します。未知のコマンドは `command not found` と表示します。
 
-ファイルシステムには、ルーターに必要なものが入っています: `/etc/hostname`、`/etc/systemd/network/`、`/etc/bird/bird.conf`、`/var/log/bird.log`、そして最後に適用した設定が保存される `/run` です。ホームディレクトリは `/root` です。ファイルを作るには、`vi` で開いて保存します。
+ファイルシステムには、ルーターに必要なものが入っています: `/etc/hostname`、`/etc/systemd/network/`、`/etc/bird/bird.conf`、`/var/log/bird.log`、そして最後に適用した設定が保存される `/run` です。ホームディレクトリは `/root` です。ファイルを作るには、`vi` で開いて保存します。`touch`、`mkdir`、`rmdir`、`rm`、`cp`、`mv` でファイルとディレクトリを管理できます。[ファイル操作コマンド](cmd-files.md) を参照してください。
 
 ## コマンド {#commands}
 
