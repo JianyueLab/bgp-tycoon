@@ -1,8 +1,9 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
+import { getCM, Vim } from "@replit/codemirror-vim";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
-import type { Effect } from "../rpc.ts";
 import { directClient, testGame } from "../test/util.ts";
+import { editorView } from "./editor/Editor.tsx";
 import { Terminal } from "./Terminal.tsx";
 
 afterEach(cleanup);
@@ -31,11 +32,10 @@ function rows(container: HTMLElement): string[] {
 function setup(fontSize = 14) {
   const game = testGame();
   const client = directClient(game);
-  const effects: Effect[] = [];
   let closed = false;
-  const props = { client, devices: game.view().devices, onEffect: (e: Effect) => effects.push(e), onClose: () => (closed = true) };
+  const props = { client, devices: game.view().devices, onClose: () => (closed = true) };
   const r = render(<Terminal {...props} fontSize={fontSize} />);
-  return { ...r, client, effects, closed: () => closed, setFont: (n: number) => r.rerender(<Terminal {...props} fontSize={n} />) };
+  return { ...r, game, client, closed: () => closed, setFont: (n: number) => r.rerender(<Terminal {...props} fontSize={n} />) };
 }
 
 test("tab opens on the workstation; ssh retitles it and shows the device prompt", async () => {
@@ -49,10 +49,31 @@ test("tab opens on the workstation; ssh retitles it and shows the device prompt"
   await waitFor(() => expect(rows(container).at(-1)).toBe("root@r1:~# cat /etc/bird/"));
 });
 
-test("vi in a session reports the openEditor effect", async () => {
-  const { container, effects } = setup();
+test("vi opens the editor full-screen in the tab; :wq saves and returns to the prompt with the screen intact", async () => {
+  const { container, game } = setup();
   await type(container, "ssh r1\rvi /etc/hostname\r");
-  await waitFor(() => expect(effects).toEqual([{ kind: "openEditor", devId: "r1", path: "/etc/hostname", readOnly: false }]));
+  const pane = container.querySelector<HTMLElement>(".term-pane:not([hidden])")!;
+  const view = await waitFor(() => editorView(pane)!);
+  expect(view.state.doc.toString()).toBe("r1.city1\n");
+  expect(pane.querySelector<HTMLElement>(".term-screen")!.hidden).toBe(true);
+  expect(document.activeElement).toBe(view.contentDOM);
+  // Another tab has its own shell, without the editor.
+  fireEvent.click(ui().getByLabelText("New tab"));
+  await waitFor(() => expect(rows(container).at(-1)).toBe("noc@workstation:~$"));
+  expect(editorView(container.querySelector(".term-pane:not([hidden])")!)).toBeNull();
+  await act(async () => fireEvent.click(ui().getAllByRole("tab")[0]!));
+  expect(document.activeElement).toBe(view.contentDOM);
+  view.contentDOM.blur();
+  await act(async () => view.dispatch({ changes: { from: view.state.doc.length, insert: "edited\n" } }));
+  await act(async () => Vim.handleEx(getCM(view) as Parameters<typeof Vim.handleEx>[0], "wq"));
+  await waitFor(() => expect(editorView(pane)).toBeNull());
+  expect(game.readFile("r1", "/etc/hostname")).toBe("r1.city1\nedited\n");
+  expect(pane.querySelector<HTMLElement>(".term-screen")!.hidden).toBe(false);
+  await waitFor(() => expect(rows(container).slice(-2)).toEqual(["root@r1:~# vi /etc/hostname", "root@r1:~#"]));
+  expect(rows(container)[0]).toBe('NetOS workstation. Type "help" for commands.');
+  expect(document.activeElement).toBe(pane.querySelector("textarea"));
+  await type(container, "cat /etc/hostname\r");
+  await waitFor(() => expect(rows(container).slice(-3)).toEqual(["r1.city1", "edited", "root@r1:~#"]));
 });
 
 test("tabs: new tab is independent, closing tabs, exit in the last tab closes the window", async () => {

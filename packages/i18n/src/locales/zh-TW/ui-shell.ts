@@ -62,7 +62,7 @@ export const uiShell: Partial<Messages> = {
   "tour.mail.title": "郵件",
   "tour.mail.text": "技術長、供應商、資料中心和客戶都會寫信到這裡。主線郵件會告訴你下一步做什麼；在引導模式下，郵件有分三級的提示按鈕。",
   "tour.terminal.title": "終端機",
-  "tour.terminal.text": "用 ssh r1.city1 登入你的路由器。Tab 可自動補全，man 顯示手冊頁面，vi 會在編輯器中打開檔案。",
+  "tour.terminal.text": "用 ssh r1.city1 登入你的路由器。Tab 可自動補全，man 顯示手冊頁面，vi 會在目前的分頁中以全螢幕打開檔案。",
   "tour.dcim.title": "DCIM",
   "tour.dcim.text": "資料中心：機櫃、供電路、光模組和線纜。把設備拖進機櫃，在埠之間拖曳線纜。",
   "tour.endDay.title": "結束今天",

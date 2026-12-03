@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { decodeState, encodeState } from "@bgp-tycoon/game";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { App, Fatal, NEW_GAME_LAYOUT, SKIP_DAYS } from "./App.tsx";
-import { editorView } from "./apps/Editor.tsx";
+import { editorView } from "./apps/editor/Editor.tsx";
 import { AUTOSAVE, MemorySaveStore, saveSlot } from "./save.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { BOOT_MS } from "./wm/Boot.tsx";
@@ -209,47 +209,50 @@ test("bankruptcy shows the game-over screen; Look around closes it and leaves a 
   expect(ui().getByRole("dialog", { name: "Saves" })).toBeTruthy();
 });
 
-test("vi in a terminal opens the editor on that file; a second vi does not open another", async () => {
+/** Runs `line` in the visible tab of the Terminal window `term`, typed the way the browser delivers it. */
+function shell(term: HTMLElement) {
+  return (line: string) =>
+    act(async () => {
+      const ta = term.querySelector<HTMLTextAreaElement>(".term-pane:not([hidden]) textarea")!;
+      ta.dispatchEvent(new InputEvent("input", { data: line, inputType: "insertText", bubbles: true }));
+      fireEvent.keyDown(ta, { key: "Enter", keyCode: 13 });
+    });
+}
+
+test("vi in a terminal opens the file inside that terminal's tab, not in a window of its own", async () => {
   const game = testGame();
   render(<App client={directClient(game)} store={new MemorySaveStore()} initialSettings={TOURED} />);
   await launch("Terminal");
   const term = ui().getByRole("dialog", { name: "Terminal" });
-  const ta = term.querySelector("textarea")!;
-  const run = (line: string) =>
-    act(async () => {
-      ta.dispatchEvent(new InputEvent("input", { data: line, inputType: "insertText", bubbles: true }));
-      fireEvent.keyDown(ta, { key: "Enter", keyCode: 13 });
-    });
+  const run = shell(term);
   await run("ssh r1.city1");
   await run("vi /etc/bird/bird.conf");
-  const editor = await waitFor(() => ui().getByRole("dialog", { name: "/etc/bird/bird.conf — r1.city1" }));
-  const view = await waitFor(() => editorView(editor)!);
+  const view = await waitFor(() => editorView(term)!);
   expect(view.state.doc.toString()).toBe(game.readFile("r1", "/etc/bird/bird.conf")!);
-  await run("vi /etc/bird/bird.conf");
-  await waitFor(() => expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Terminal", "/etc/bird/bird.conf — r1.city1"]));
+  expect(ui().getAllByRole("dialog").map((d) => d.getAttribute("aria-label"))).toEqual(["Terminal"]);
+  expect(term.querySelector(".vi-flags")!.textContent).toBe("BIRD");
 });
 
 test("focusing, minimising and restoring windows never moves or remounts them; the Manual keeps its page and scroll", async () => {
-  const path = "/etc/bird/bird.conf";
-  const editorTitle = `${path} — r1.city1`;
   let layout = initialWm;
-  for (const [app, title, props] of [
+  for (const [app, title] of [
     ["manual", "Manual"],
     ["terminal", "Terminal"],
-    ["editor", editorTitle, { devId: "r1", path, readOnly: "" }],
     ["dcim", "DCIM"],
     ["browser", "Browser"],
     ["tickets", "Tickets"],
   ] as const)
-    layout = wmReducer(layout, { type: "open", app, title, ...(props && { props }) });
+    layout = wmReducer(layout, { type: "open", app, title });
   render(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} />);
   const win = (name: string) => ui().getByRole("dialog", { name });
   const manual = win("Manual");
   const article = manual.querySelector<HTMLElement>(".manual-page")!;
   fireEvent.click(within(manual).getByRole("button", { name: "DCIM" }));
   article.scrollTop = 300;
-  await waitFor(() => expect(editorView(win(editorTitle))).not.toBeNull());
-  const editor = editorView(win(editorTitle))!;
+  const run = shell(win("Terminal"));
+  await run("ssh r1.city1");
+  await run("vi /etc/bird/bird.conf");
+  const editor = await waitFor(() => editorView(win("Terminal"))!);
   // happy-dom fires selectionchange synchronously while a focused view writes its DOM selection; unfocused, it does not.
   editor.contentDOM.blur();
   await act(async () => editor.dispatch({ changes: { from: 0, insert: "# mine\n" }, selection: { anchor: 4 } }));
@@ -277,7 +280,7 @@ test("focusing, minimising and restoring windows never moves or remounts them; t
   expect(manual.classList.contains("focused")).toBe(true);
   expect(article.querySelector("h1")!.textContent).toBe("DCIM");
   expect(article.scrollTop).toBe(300);
-  expect(editorView(win(editorTitle)) === editor).toBe(true);
+  expect(editorView(win("Terminal")) === editor).toBe(true);
   expect(editor.state.doc.line(1).text).toBe("# mine");
   expect(editor.state.selection.main.head).toBe(4);
 });
@@ -300,16 +303,24 @@ test("loading a slot reopens its windows on the loaded game, even where window i
   const client = directClient(game);
   const store = new MemorySaveStore();
   const path = "/etc/bird/bird.conf";
-  const layout = wmReducer(initialWm, { type: "open", app: "editor", title: `${path} — r1.city1`, props: { devId: "r1", path, readOnly: "" } });
+  const layout = wmReducer(initialWm, { type: "open", app: "terminal", title: "Terminal" });
   const saved = game.readFile("r1", path)!;
   await saveSlot(client, store, "old", layout, DEFAULT_SETTINGS);
   game.writeFile("r1", path, "# changed after the save\n");
   render(<App client={client} store={store} initialLayout={layout} />);
-  const editorText = () => editorView(ui().getByRole("dialog", { name: `${path} — r1.city1` }))?.state.doc.toString();
+  const term = () => ui().getByRole("dialog", { name: "Terminal" });
+  const editorText = () => editorView(term())?.state.doc.toString();
+  await shell(term())("ssh r1.city1");
+  await shell(term())(`vi ${path}`);
   await waitFor(() => expect(editorText()).toBe("# changed after the save\n"));
   await pick("Saves");
   const saves = ui().getByRole("dialog", { name: "Saves" });
   await act(async () => fireEvent.click(await waitFor(() => within(saves).getByRole("button", { name: "Load" }))));
+  // The Terminal starts over on the workstation: no session and no open file from the other game.
+  await waitFor(() => expect(editorText()).toBeUndefined());
+  await waitFor(() => expect(ui().getByRole("tab").textContent).toBe("workstation"));
+  await shell(term())("ssh r1.city1");
+  await shell(term())(`vi ${path}`);
   await waitFor(() => expect(editorText()).toBe(saved));
 });
 

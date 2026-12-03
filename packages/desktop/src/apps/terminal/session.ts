@@ -9,13 +9,16 @@ export interface TermIO {
   rows(): number;
 }
 
+/** A file `vi` or `file edit` opens in the tab. */
+export type EditRequest = Extract<Effect, { kind: "openEditor" }>;
+
 export interface TermHooks {
   /** Tab title: `workstation` or the device hostname. */
   onTitle(title: string): void;
   /** `exit` in the local shell: close the tab. */
   onExit(): void;
-  /** Effects from device sessions other than `clear`, `exit` and `pager` (e.g. `openEditor`). */
-  onEffect(effect: Effect): void;
+  /** Shows the editor on a file in place of the shell; resolves when the player quits it, and the prompt returns. */
+  onEdit(request: EditRequest): Promise<void>;
 }
 
 export const LOCAL_TITLE = "workstation";
@@ -166,7 +169,8 @@ export class TermSession {
         if (e.kind === "clear") this.io.write(CLEAR);
         else if (e.kind === "exit") this.#disconnect(`Connection to ${remote.dev.hostname} closed.`);
         else if (e.kind === "pager") this.#pager = new Pager(e.title, e.text, this.io.cols(), this.io.rows());
-        else this.hooks.onEffect(e);
+        // Input waits in the queue until the editor is closed, as a shell waits for vi.
+        else await this.hooks.onEdit(e);
       }
     } catch (e) {
       this.#print(`error: ${e instanceof Error ? e.message : String(e)}`);

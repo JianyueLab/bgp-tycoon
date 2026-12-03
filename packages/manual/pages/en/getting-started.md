@@ -6,7 +6,7 @@ topics: intro, desktop
 ---
 You run a small network operator. You own one autonomous system, a block of IPv4 and IPv6 addresses, and routers in a datacenter. Your job is to connect the network to the Internet, keep it up, and grow it without running out of money.
 
-The game looks like a desktop computer. Everything you do happens in apps on that desktop: you read mail, log in to routers from the [Terminal](app-terminal.md), edit configuration files in the [Editor](app-editor.md), and look after the physical side in [DCIM](app-dcim.md).
+The game looks like a desktop computer. Everything you do happens in apps on that desktop: you read mail, log in to routers from the [Terminal](app-terminal.md), edit configuration files with `vi` [right in the Terminal](app-editor.md), and look after the physical side in [DCIM](app-dcim.md).
 
 ## The desktop
 

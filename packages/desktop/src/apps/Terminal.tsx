@@ -2,8 +2,9 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n.tsx";
-import type { Client, DeviceView, Effect } from "../rpc.ts";
-import { LOCAL_TITLE, TermSession } from "./terminal/session.ts";
+import type { Client, DeviceView } from "../rpc.ts";
+import { Editor, editorView } from "./editor/Editor.tsx";
+import { LOCAL_TITLE, TermSession, type EditRequest } from "./terminal/session.ts";
 
 /** Same stack as `--font-pixel` in theme.css; xterm needs it as a string. */
 export const TERM_FONT = 'Monaco, Menlo, "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace';
@@ -16,11 +17,13 @@ interface Tab {
   title: string;
 }
 
+/** Shell RPCs, plus the file RPCs of the editor that `vi` opens in a tab. */
+type TermClient = Pick<Client, "shell" | "complete" | "readFile" | "writeFile">;
+
 interface Props {
-  client: Pick<Client, "shell" | "complete">;
+  client: TermClient;
   devices: readonly DeviceView[];
   fontSize: number;
-  onEffect: (e: Effect) => void;
   /** The last tab was closed. */
   onClose: () => void;
   /** Host to log in to in the first tab when the window opens (the Map's ssh action). */
@@ -29,8 +32,8 @@ interface Props {
   onSshUsed?: (() => void) | undefined;
 }
 
-/** Terminal app: tabs, each a workstation shell that can `ssh` into devices. */
-export function Terminal({ client, devices, fontSize, onEffect, onClose, ssh, onSshUsed }: Props) {
+/** Terminal app: tabs, each a workstation shell that can `ssh` into devices and edit their files with `vi`. */
+export function Terminal({ client, devices, fontSize, onClose, ssh, onSshUsed }: Props) {
   const tr = useT();
   const [tabs, setTabs] = useState<Tab[]>([{ id: 1, title: LOCAL_TITLE }]);
   const [active, setActive] = useState(1);
@@ -79,7 +82,6 @@ export function Terminal({ client, devices, fontSize, onEffect, onClose, ssh, on
             fontSize={fontSize}
             onTitle={(title) => setTitle(t.id, title)}
             onExit={() => closeTab(t.id)}
-            onEffect={onEffect}
             ssh={t.id === 1 ? ssh : undefined}
             onSshUsed={onSshUsed}
           />
@@ -91,23 +93,31 @@ export function Terminal({ client, devices, fontSize, onEffect, onClose, ssh, on
 
 interface PaneProps {
   visible: boolean;
-  client: Pick<Client, "shell" | "complete">;
+  client: TermClient;
   devices: () => readonly DeviceView[];
   fontSize: number;
   onTitle: (title: string) => void;
   onExit: () => void;
-  onEffect: (e: Effect) => void;
   ssh?: string | undefined;
   onSshUsed?: (() => void) | undefined;
 }
 
-function TermPane({ visible, client, devices, fontSize, onTitle, onExit, onEffect, ssh, onSshUsed }: PaneProps) {
+/** A file open in the pane's editor; `done` lets the waiting shell show its prompt again. */
+interface Editing {
+  file: EditRequest;
+  done: () => void;
+}
+
+function TermPane({ visible, client, devices, fontSize, onTitle, onExit, ssh, onSshUsed }: PaneProps) {
+  const pane = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const term = useRef<{ xterm: XTerm; fit: () => void } | null>(null);
   const [prefix] = useState(() => `t${++sessionPrefixes}`);
+  /** `vi` replaces the shell with the editor until the player quits it, as on a real terminal. */
+  const [editing, setEditing] = useState<Editing | null>(null);
   // Latest callbacks for the long-lived session.
-  const hooks = useRef({ onTitle, onExit, onEffect, devices });
-  hooks.current = { onTitle, onExit, onEffect, devices };
+  const hooks = useRef({ onTitle, onExit, devices });
+  hooks.current = { onTitle, onExit, devices };
 
   useEffect(() => {
     const host = el.current!;
@@ -128,7 +138,11 @@ function TermPane({ visible, client, devices, fontSize, onTitle, onExit, onEffec
       {
         onTitle: (t) => hooks.current.onTitle(t),
         onExit: () => hooks.current.onExit(),
-        onEffect: (e) => hooks.current.onEffect(e),
+        onEdit: (file) => {
+          const { promise, resolve } = Promise.withResolvers<void>();
+          setEditing({ file, done: resolve });
+          return promise;
+        },
       },
     );
     session.start();
@@ -155,11 +169,35 @@ function TermPane({ visible, client, devices, fontSize, onTitle, onExit, onEffec
     t.fit();
   }, [fontSize]);
 
+  // The visible pane takes the keyboard: its editor while one is open, else the shell, refitted after a resize
+  // while it was hidden.
   useEffect(() => {
     if (!visible || !term.current) return;
+    if (editing) {
+      editorView(pane.current!)?.focus();
+      return;
+    }
     term.current.fit();
     term.current.xterm.focus();
-  }, [visible]);
+  }, [visible, editing]);
 
-  return <div className="term-pane" ref={el} hidden={!visible} />;
+  const closeEditor = () => {
+    editing?.done();
+    setEditing(null);
+  };
+  return (
+    <div className="term-pane" ref={pane} hidden={!visible}>
+      <div className="term-screen" ref={el} hidden={editing !== null} />
+      {editing && (
+        <Editor
+          client={client}
+          devId={editing.file.devId}
+          path={editing.file.path}
+          readOnly={editing.file.readOnly}
+          fontSize={fontSize}
+          onClose={closeEditor}
+        />
+      )}
+    </div>
+  );
 }

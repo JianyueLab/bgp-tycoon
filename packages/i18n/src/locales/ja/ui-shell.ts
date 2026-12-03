@@ -62,7 +62,7 @@ export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "tour.mail.title": "メール",
   "tour.mail.text": "CTO、仕入先、データセンター、顧客からのメールが届きます。ストーリーのメールには次にやることが書かれています。ガイドモードでは 3 段階のヒントボタンが付きます。",
   "tour.terminal.title": "ターミナル",
-  "tour.terminal.text": "ssh r1.city1 でルーターにログインします。Tab で補完、man でマニュアルページを表示、vi でファイルをエディタで開けます。",
+  "tour.terminal.text": "ssh r1.city1 でルーターにログインします。Tab で補完、man でマニュアルページを表示、vi でファイルをそのタブの中に全画面で開けます。",
   "tour.dcim.title": "DCIM",
   "tour.dcim.text": "データセンターの管理画面です。ラック、給電系統、光モジュール、ケーブルを扱います。機器をラックへ、ケーブルをポート間へドラッグします。",
   "tour.endDay.title": "一日を終える",

@@ -40,7 +40,7 @@ noc@r3#
 |`ping ADDRESS [count N] [source ADDRESS]`|`count` の指定がなければ 5 回 ping|
 |`traceroute ADDRESS [source ADDRESS]`|アドレスまでの経路|
 |`file list`、`file show FILE`|`/var/tmp` 内のファイル|
-|`file edit FILE`|`/var/tmp` 内のファイルをエディタで開く（存在しなければ新規ファイル）|
+|`file edit FILE`|`/var/tmp` 内のファイルをターミナルのタブ内のエディタで開く（存在しなければ新規ファイル）|
 |`help`|コマンドの短い一覧|
 |`exit`、`quit`|ログアウト|
 
@@ -136,7 +136,7 @@ noc@r3# set protocols bgp grop upstream-a
 
 vendor-x の各ルーターには、設定ファイル用の `/var/tmp` ディレクトリがあります。`/` を含まないファイル名はそこにあるファイルを指し、ほかの場所のファイルは拒否されます。
 
-- `file edit r3.set` は、vendor-x のハイライト付きで [エディタ](app-editor.md) にファイルを開きます。そこで Ctrl+S で保存します。
+- `file edit r3.set` は、同じタブの中に vendor-x のハイライト付きで [エディタ](app-editor.md) を開きます。`:w`（または Ctrl+S）で保存し、`:q` で終了すると CLI に戻ります。
 - `load set r3.set`（設定モード）はファイルを 1 行ずつ読み込みます。各行は階層の最上位からの `set` または `delete` コマンドで、空行と `#` で始まる行は飛ばされます。どれか 1 行でも誤っていれば何も読み込まれず、エラーがその行を示します。読み込んだら `show | compare` で結果を確認し、`commit` します。
 - `save r3.set` は、候補設定を `set` コマンドとしてファイルに書き出します。次の編集の出発点になります。
 - `file show r3.set` はファイルを表示し、`file list` はファイルを一覧します。

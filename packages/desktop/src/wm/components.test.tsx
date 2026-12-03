@@ -39,7 +39,6 @@ test("every pixel icon is 16 by 16 and uses palette colours", () => {
 test("windows and the taskbar show launcher apps by name in the current locale, other windows by stored title", () => {
   const t = translator("en");
   expect(windowTitle(t, { app: "dcim", title: "anything" })).toBe("DCIM");
-  expect(windowTitle(t, { app: "editor", title: "bird.conf — r1" })).toBe("bird.conf — r1");
   expect(windowTitle(t, { app: "nope", title: "Nope" })).toBe("Nope");
 });
 

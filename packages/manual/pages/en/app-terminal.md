@@ -50,3 +50,7 @@ A [vx-edge](ds-vx-edge.md) has no shell: `ssh` opens its [vendor-x CLI](vx-cli.m
 |`/` word Enter|Search forward for the word; matches are highlighted. An empty search repeats the last one.|
 |`n` / `N`|Next / previous match|
 |`q` or Ctrl+C|Quit and return to the shell|
+
+## Editing files
+
+`vi FILE` (or `vim FILE`) in a router shell, and `file edit FILE` on a [vendor-x](vx-cli.md) router, open the file in a full-screen editor in the same tab. When you quit the editor, the shell comes back with the screen as you left it. See [Editing files](app-editor.md).
