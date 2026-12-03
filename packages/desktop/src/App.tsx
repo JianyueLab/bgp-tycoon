@@ -256,7 +256,7 @@ export function App({
     {
       id: "apps",
       label: t("menu.apps"),
-      icon: "window",
+      icon: "programs",
       tour: "start-apps",
       badge: view?.unreadMail ?? 0,
       items: LAUNCHER.map(({ app }) => ({
