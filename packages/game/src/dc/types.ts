@@ -38,6 +38,8 @@ export interface DcDevice {
   rack: string | null;
   /** Lowest U occupied, 1-based. */
   u: number | null;
+  /** Datacenter whose inventory holds the device while it is out of a rack (after `uninstall`). */
+  site?: string;
   psus: (Feed | null)[];
   ports: DcPort[];
 }

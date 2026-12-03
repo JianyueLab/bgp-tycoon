@@ -7,7 +7,11 @@ import { cableLinks, cablesAt, describeAction, endLabel, farEnd, itemLabel, link
 import { Elevation, FrontPanel, PanelStrip, PortStrip, type DragPayload, type Drop, type Selection, type StartDrag } from "./dcim/svg.tsx";
 import { errorText, useLoad } from "./useLoad.ts";
 
-type Dialog = { kind: "install"; model: DragPayload & { kind: "device" }; rack: string; u: number; name: string } | { kind: "cable"; a: End; b: End; cable: string };
+type Dialog =
+  | { kind: "install"; model: DragPayload & { kind: "device" }; rack: string; u: number; name: string }
+  | { kind: "reinstall"; dev: string; model: DragPayload & { kind: "device" }; rack: string; u: number }
+  | { kind: "uninstall"; dev: string; rack: string; u: number }
+  | { kind: "cable"; a: End; b: End; cable: string };
 type Status = { text: string; error: boolean };
 
 /** Pixels a pointer must move before a press becomes a drag. */
@@ -56,6 +60,10 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
   const rack = racks.find((r) => r.id === at.rack) ?? null;
   const device = dc.devices.find((d) => d.id === at.dev && d.rack !== null) ?? null;
   const inventory = dc.inventory.filter((l) => l.dc === here);
+  /** Devices taken out of a rack here, waiting in the inventory with their optics, files and configuration. */
+  const stored = dc.devices.filter((d) => d.rack === null && d.site === here);
+  const hostOf = (id: string) => data.hostnames[id] ?? id;
+  const xcName = (to: string) => data.xcNames[to] ?? to;
   const panels = dc.panels.filter((p) => racks.some((r) => r.id === p.rack));
   const racked = dc.devices.filter((d) => d.rack !== null && racks.some((r) => r.id === d.rack));
   const byCable = cableLinks(dc, data.links);
@@ -76,7 +84,10 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
   const cableStock = inventory.filter((l) => l.item.kind === "cable");
 
   const drop = (payload: DragPayload, target: Drop) => {
-    if (payload.kind === "device" && target.kind === "u") setDialog({ kind: "install", model: payload, rack: target.rack, u: target.u, name: nextDeviceId(dc, dc.racks.find((r) => r.id === target.rack)!.dc) });
+    if (payload.kind === "device" && target.kind === "u") {
+      if (payload.dev) setDialog({ kind: "reinstall", dev: payload.dev, model: payload, rack: target.rack, u: target.u });
+      else setDialog({ kind: "install", model: payload, rack: target.rack, u: target.u, name: nextDeviceId(dc, dc.racks.find((r) => r.id === target.rack)!.dc) });
+    }
     if (payload.kind === "end" && target.kind === "end" && endKey(payload.end) !== endKey(target.end)) {
       const optic = opticAt(payload.end) ?? opticAt(target.end);
       const fibre = optic ? OPTICS[optic].fibre : null;
@@ -89,7 +100,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
     if (e.button !== 0) return;
     e.preventDefault();
     drag.current = { payload, sx: e.clientX, sy: e.clientY, moved: false };
-    const label = payload.kind === "device" ? payload.model : endLabel(t, payload.end);
+    const label = payload.kind === "device" ? (payload.dev ? hostOf(payload.dev) : payload.model) : endLabel(t, payload.end);
     const move = (ev: PointerEvent) => {
       const d = drag.current;
       if (!d || (!d.moved && Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < DRAG_START_PX)) return;
@@ -131,6 +142,17 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
       }
       return;
     }
+    if (dialog.kind === "reinstall") {
+      if (await act({ kind: "install", dev: dialog.dev, model: dialog.model.model, rack: dialog.rack, u: dialog.u })) {
+        setAt({ rack: dialog.rack, dev: dialog.dev });
+        setDialog(null);
+      }
+      return;
+    }
+    if (dialog.kind === "uninstall") {
+      if (await act({ kind: "uninstall", dev: dialog.dev })) setDialog(null);
+      return;
+    }
     if (!dialog.cable) return;
     const item = JSON.parse(dialog.cable) as { kind: "cable"; fibre: "SMF" | "MMF"; lengthM: number };
     if (await act({ kind: "cable", id: nextCableId(dc), a: dialog.a, b: dialog.b, fibre: item.fibre, lengthM: item.lengthM })) setDialog(null);
@@ -162,7 +184,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
               ?
             </button>
           </p>
-          {farEnd(dc, d.id, port.name) && <p>{t("dcim.farEnd", { end: farEnd(dc, d.id, port.name)! })}</p>}
+          {farEnd(dc, d.id, port.name, data.xcNames) && <p>{t("dcim.farEnd", { end: farEnd(dc, d.id, port.name, data.xcNames)! })}</p>}
           <div className="actions">
             {port.optic ? (
               <button type="button" onClick={() => void act({ kind: "removeOptic", dev: d.id, port: port.name })}>
@@ -223,7 +245,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
               void act({ kind: "crossConnect", xc: xc.id, panelPort: { panel: panel!, port: Number(port) } });
             }}
           >
-            <p>{t("dcim.xcTo", { xc: xc.id, to: xc.to })}</p>
+            <p>{t("dcim.xcTo", { xc: xc.id, to: xcName(xc.to) })}</p>
             <label>
               {t("dcim.moveTo")}{" "}
               <select name="to" aria-label={t("dcim.moveXc")}>
@@ -248,7 +270,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
         {!xc &&
           waiting.map((x) => (
             <div key={x.id} className="actions">
-              <span>{t("dcim.meetMe", { xc: x.id, to: x.to })}</span>
+              <span>{t("dcim.meetMe", { xc: x.id, to: xcName(x.to) })}</span>
               {ordered(x.id) ? (
                 <span className="muted">{t("dcim.ordered", { id: ordered(x.id)!.id })}</span>
               ) : (
@@ -358,7 +380,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
                 {dc.panels
                   .filter((p) => p.rack === rack.id)
                   .map((p) => (
-                    <PanelStrip key={p.id} {...strips} panel={p} />
+                    <PanelStrip key={p.id} {...strips} xcNames={data.xcNames} panel={p} />
                   ))}
                 <p className="muted">{t("dcim.rackHint")}</p>
               </div>
@@ -370,9 +392,14 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
               <p className="muted">
                 {t("dcim.deviceHint", { rack: rack?.name ?? "", u: device.u ?? 0 })}
               </p>
+              <div className="actions">
+                <button type="button" onClick={() => setDialog({ kind: "uninstall", dev: device.id, rack: rack?.name ?? device.rack ?? "", u: device.u ?? 0 })}>
+                  {t("dcim.removeFromRack")}
+                </button>
+              </div>
               <h4>{t("dcim.patchPanels")}</h4>
               {panels.map((p) => (
-                <PanelStrip key={p.id} {...strips} panel={p} />
+                <PanelStrip key={p.id} {...strips} xcNames={data.xcNames} panel={p} />
               ))}
               <h4>{t("dcim.otherDevices")}</h4>
               {racked
@@ -385,10 +412,15 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
         </div>
         <aside className="dcim-side">
           <h4>{t("dcim.inventory")}</h4>
-          {inventory.length === 0 ? (
+          {inventory.length === 0 && stored.length === 0 ? (
             <p className="muted">{t("dcim.inventoryEmpty")}</p>
           ) : (
             <ul className="inventory" aria-label={t("dcim.inventory")}>
+              {stored.map((d) => (
+                <li key={d.id} className="draggable" title={t("dcim.dragHint")} onPointerDown={(e) => startDrag(e, { kind: "device", model: d.model, dev: d.id })}>
+                  {t("dcim.storedDevice", { host: hostOf(d.id), model: d.model })}
+                </li>
+              ))}
               {inventory.map((l) => (
                 <li
                   key={JSON.stringify(l.item)}
@@ -472,7 +504,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
                     .map((x) => (
                       <tr key={x.id}>
                         <td>{x.id}</td>
-                        <td>{x.to}</td>
+                        <td>{xcName(x.to)}</td>
                         <td>{x.panelPort ? t("dcim.panelPort", { panel: x.panelPort.panel, port: x.panelPort.port }) : ordered(x.id) ? t("dcim.notYetOpen", { id: ordered(x.id)!.id }) : t("dcim.notYet")}</td>
                       </tr>
                     ))}
@@ -490,7 +522,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
         </p>
       )}
       {dialog && (
-        <form className="dcim-dialog bevel" role="dialog" aria-label={t(dialog.kind === "install" ? "dcim.installDevice" : "dcim.connectCable")} onSubmit={(e) => void submitDialog(e)}>
+        <form className="dcim-dialog bevel" role="dialog" aria-label={t(dialog.kind === "install" || dialog.kind === "reinstall" ? "dcim.installDevice" : dialog.kind === "uninstall" ? "dcim.removeFromRack" : "dcim.connectCable")} onSubmit={(e) => void submitDialog(e)}>
           {dialog.kind === "install" ? (
             <>
               <p>{t(dcInfo?.remote ? "dcim.installRemote" : "dcim.installText", { model: dialog.model.model, rack: dc.racks.find((r) => r.id === dialog.rack)?.name ?? dialog.rack, u: dialog.u })}</p>
@@ -498,6 +530,10 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
                 {t("dcim.hostName")} <input aria-label={t("dcim.hostName")} value={dialog.name} onChange={(e) => setDialog({ ...dialog, name: e.target.value })} autoFocus />
               </label>
             </>
+          ) : dialog.kind === "reinstall" ? (
+            <p>{t(dcInfo?.remote ? "dcim.reinstallRemote" : "dcim.reinstallText", { dev: hostOf(dialog.dev), model: dialog.model.model, rack: dc.racks.find((r) => r.id === dialog.rack)?.name ?? dialog.rack, u: dialog.u })}</p>
+          ) : dialog.kind === "uninstall" ? (
+            <p>{t(dcInfo?.remote ? "dcim.uninstallRemote" : "dcim.uninstallText", { dev: hostOf(dialog.dev), rack: dialog.rack, u: dialog.u })}</p>
           ) : (
             <>
               <p>{t("dcim.cableText", { a: endLabel(t, dialog.a), b: endLabel(t, dialog.b) })}</p>
@@ -519,7 +555,7 @@ export function Dcim({ client, view, onHelp, focus, nav }: { client: Pick<Client
           )}
           <div className="actions">
             <button type="submit" disabled={dialog.kind === "cable" && !dialog.cable}>
-              {t(dialog.kind === "install" ? "dcim.install" : "dcim.connect")}
+              {t(dialog.kind === "install" || dialog.kind === "reinstall" ? "dcim.install" : dialog.kind === "uninstall" ? "dcim.removeFromRack" : "dcim.connect")}
             </button>
             <button type="button" onClick={() => setDialog(null)}>
               {t("dcim.cancel")}

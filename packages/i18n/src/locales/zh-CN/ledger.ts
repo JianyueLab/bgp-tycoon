@@ -40,6 +40,7 @@ export const ledger = {
 
 您的远程协助工单 {ticket}（{action}）未能完成：{error}。`,
   "dc.action.install": "把 {model} 作为 {dev} 安装到 {rack} U{u}",
+  "dc.action.uninstall": "把 {dev} 从机柜取下",
   "dc.action.insertOptic": "把 {optic} 插入 {dev} {port}",
   "dc.action.removeOptic": "从 {dev} {port} 拔出光模块",
   "dc.action.cable": "把 {a} 接到 {b}",

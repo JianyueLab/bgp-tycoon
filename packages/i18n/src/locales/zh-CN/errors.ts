@@ -26,6 +26,9 @@ export const errors = {
   "error.dc.noPanelPort": "没有这个配线架端口",
   "error.dc.panelTaken": "该配线架端口已有 cross-connect",
   "error.dc.patchedBoth": "{panel} 端口 {port} 两侧都已接跳线",
+  "error.dc.otherSite": "{dev} 存放在 {dc}",
+  "error.dc.uninstallCabled": "拒绝作业：{dev} {ports} 仍接有线缆",
+  "error.dc.uninstallPowered": "拒绝作业：{dev} 的 PSU {psus} 仍接着电源",
 
   "error.order.noDc": "没有数据中心 {dc}",
   "error.order.lines": "订单明细无效",

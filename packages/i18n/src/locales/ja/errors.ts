@@ -28,6 +28,9 @@ export const errors: { readonly [K in keyof typeof en]: string } = {
   "error.dc.noPanelPort": "該当するパネルポートがありません",
   "error.dc.panelTaken": "そのパネルポートには cross-connect が接続されています",
   "error.dc.patchedBoth": "{panel} のポート {port} は両側ともパッチ済みです",
+  "error.dc.otherSite": "{dev} は {dc} に保管されています",
+  "error.dc.uninstallCabled": "作業不可: {dev} {ports} にケーブルが接続されたままです",
+  "error.dc.uninstallPowered": "作業不可: {dev} の PSU {psus} が電源に接続されたままです",
 
   "error.order.noDc": "データセンター {dc} は存在しません",
   "error.order.lines": "注文明細が不正です",

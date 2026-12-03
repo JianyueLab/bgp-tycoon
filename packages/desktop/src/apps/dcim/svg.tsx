@@ -6,8 +6,8 @@ import { cablesAt, linkText, portLink, type DcLink } from "./model.ts";
 
 export const U_PX = 14;
 
-/** What a drag carries; drop targets carry `data-drop` with a `Drop` as JSON. */
-export type DragPayload = { kind: "device"; model: DcDevice["model"] } | { kind: "end"; end: End };
+/** What a drag carries (`dev`: a device out of its rack, going back in); drop targets carry `data-drop` with a `Drop` as JSON. */
+export type DragPayload = { kind: "device"; model: DcDevice["model"]; dev?: string } | { kind: "end"; end: End };
 export type Drop = { kind: "u"; rack: string; u: number } | { kind: "end"; end: End };
 export type StartDrag = (e: ReactPointerEvent, payload: DragPayload) => void;
 
@@ -193,12 +193,14 @@ export function PortStrip({ dc, links, device, selection, onStartDrag, onSelect 
   );
 }
 
-/** A patch panel: ports in two rows; cross-connect-fed ports are marked `XC`. */
-export function PanelStrip({ dc, panel, selection, onStartDrag, onSelect }: { dc: DcState; panel: Panel; selection: Selection | null; onStartDrag: StartDrag; onSelect: (s: Selection) => void }) {
+/** A patch panel: ports in two rows; cross-connect-fed ports are marked `XC`. `xcNames` names each cross-connect's far side. */
+export function PanelStrip({ dc, panel, xcNames, selection, onStartDrag, onSelect }: { dc: DcState; panel: Panel; xcNames: Record<string, string>; selection: Selection | null; onStartDrag: StartDrag; onSelect: (s: Selection) => void }) {
   const t = useT();
   const size = 18;
   const perRow = Math.ceil(panel.ports / 2);
-  const W = 40 + perRow * (size + 4) + 4;
+  // The ports start right of the panel's name (10 px bold, about 7 px a character).
+  const x0 = Math.max(40, 12 + panel.id.length * 7);
+  const W = x0 + perRow * (size + 4) + 4;
   return (
     <svg className="strip" viewBox={`0 0 ${W} 62`} width={W} height={62} role="group" aria-label={t("dcim.panel", { panel: panel.id })}>
       <rect x={1} y={1} width={W - 2} height={60} className="chassis panel" />
@@ -214,7 +216,7 @@ export function PanelStrip({ dc, panel, selection, onStartDrag, onSelect }: { dc
         return (
           <Port
             key={port}
-            x={40 + (i % perRow) * (size + 4)}
+            x={x0 + (i % perRow) * (size + 4)}
             y={4 + Math.floor(i / perRow) * 29}
             w={size}
             h={16}
@@ -223,7 +225,7 @@ export function PanelStrip({ dc, panel, selection, onStartDrag, onSelect }: { dc
             state={cabled ? "cabled" : "empty"}
             optic={false}
             extra={xc ? "xc" : ""}
-            title={t(xc ? "dcim.panelPortTitleXc" : "dcim.panelPortTitle", { panel: panel.id, port, xc: xc?.id ?? "", to: xc?.to ?? "", n: cabled })}
+            title={t(xc ? "dcim.panelPortTitleXc" : "dcim.panelPortTitle", { panel: panel.id, port, xc: xc?.id ?? "", to: xc ? (xcNames[xc.to] ?? xc.to) : "", n: cabled })}
             end={end}
             selected={sameSelection(selection, sel)}
             onStartDrag={onStartDrag}

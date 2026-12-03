@@ -28,6 +28,9 @@ export const errors: Partial<Messages> = {
   "error.dc.noPanelPort": "沒有這個配線架埠",
   "error.dc.panelTaken": "配線架埠已有 cross-connect",
   "error.dc.patchedBoth": "{panel} 埠 {port} 兩側都已跳線",
+  "error.dc.otherSite": "{dev} 存放在 {dc}",
+  "error.dc.uninstallCabled": "拒絕作業：{dev} {ports} 仍接著線纜",
+  "error.dc.uninstallPowered": "拒絕作業：{dev} 的 PSU {psus} 仍接著電源",
 
   "error.order.noDc": "沒有資料中心 {dc}",
   "error.order.lines": "訂單項目無效",

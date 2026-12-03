@@ -147,13 +147,31 @@ function newPlayerDevice(s: GameState, id: string, model: ModelId): PlayerDevice
   return linuxDevice(id, hostname);
 }
 
-/** A device racked for the first time becomes a player device and a net device. */
-function adoptDevices(s: GameState): void {
+/**
+ * Keeps the player's devices in step with the racks: a device racked for the first time becomes a player device and
+ * a net device; one taken out of its rack moves to `world.stored` with its files and applied config, and comes back
+ * from there when racked again. Its topology entry stays (it has no links and no config while stored), so interface
+ * numbering elsewhere does not shift.
+ */
+function syncDevices(s: GameState): void {
+  const stored = s.world.stored ?? [];
   for (const d of s.dc.devices) {
-    if (d.rack === null || s.world.devices.some((x) => x.id === d.id)) continue;
+    const live = s.world.devices.findIndex((x) => x.id === d.id);
+    const kept = stored.findIndex((x) => x.id === d.id);
+    if (d.rack === null) {
+      if (live >= 0) stored.push(...s.world.devices.splice(live, 1));
+      continue;
+    }
+    if (live >= 0) continue;
+    if (kept >= 0) {
+      s.world.devices.push(...stored.splice(kept, 1));
+      continue;
+    }
     s.world.devices.push(newPlayerDevice(s, d.id, d.model));
     s.world.topology.devices.push({ id: d.id, asn: s.names.asn, ifaces: DEVICE_MODELS[d.model].ports.map((p) => p.name) });
   }
+  if (stored.length) s.world.stored = stored;
+  else delete s.world.stored;
 }
 
 export type DcActResult = { kind: "done" } | { kind: "ticket"; id: string; dueDay: number };
@@ -176,7 +194,7 @@ export function dcAct(s: GameState, action: DcAction): DcActResult {
   const r = applyAction(s.dc, action);
   if (!r.ok) throw new TextError(r.error);
   s.dc = r.dc;
-  adoptDevices(s);
+  syncDevices(s);
   return { kind: "done" };
 }
 
@@ -235,7 +253,7 @@ export function morningPhysical(s: GameState): void {
   const r = completeTickets(s.dc, s.tickets, s.day);
   s.dc = r.dc;
   s.tickets = r.tickets;
-  adoptDevices(s);
+  syncDevices(s);
   for (const c of r.completed) {
     const subject = tx(c.error ? "mail.rh.failedSubject" : "mail.rh.doneSubject", { ticket: c.ticket.id });
     send(s, { thread: `rh-${c.ticket.id}`, subject, ...byCast(s, "dcDuty", tx(c.error ? "mail.rh.failedBody" : "mail.rh.doneBody", { ticket: c.ticket.id, action: describe(c.ticket.action), error: c.error ?? "" })) });
@@ -246,6 +264,8 @@ export function describe(a: DcAction): Text {
   switch (a.kind) {
     case "install":
       return tx("dc.action.install", { model: a.model, dev: a.dev, rack: a.rack, u: a.u });
+    case "uninstall":
+      return tx("dc.action.uninstall", { dev: a.dev });
     case "insertOptic":
       return tx("dc.action.insertOptic", { optic: a.optic, dev: a.dev, port: a.port });
     case "removeOptic":
@@ -282,6 +302,10 @@ export interface DcView {
   orders: Order[];
   /** Planned maintenance from today on; past windows are left out. */
   maintenance: GameState["maintenance"];
+  /** Host name of every player device, racked or stored, by device id. */
+  hostnames: Record<string, string>;
+  /** Display name of each cross-connect's far side (`to`): the upstream's short name, the customer, the IX. */
+  xcNames: Record<string, string>;
 }
 
 export function dcView(s: GameState): DcView {
@@ -294,5 +318,14 @@ export function dcView(s: GameState): DcView {
     tickets: s.tickets.map(({ wrong: _, ...t }) => structuredClone(t)),
     orders: structuredClone(s.orders),
     maintenance: s.maintenance.filter((m) => m.day >= s.day).map((m) => ({ ...m })),
+    hostnames: Object.fromEntries([...s.world.devices, ...(s.world.stored ?? [])].map((d) => [d.id, d.hostname])),
+    xcNames: Object.fromEntries(s.dc.crossConnects.map((x) => [x.to, xcName(s, x.to)])),
   };
+}
+
+function xcName(s: GameState, to: string): string {
+  if (to === IX_XC_TO) return s.names.ix.name;
+  const upstream = providerEnd(s, to);
+  if (upstream) return upstream.short;
+  return s.business.customers.find((c) => `customer:${c.id}` === to)?.name ?? to;
 }

@@ -128,6 +128,27 @@ describe("actions", () => {
     expect(dc.inventory.some((l) => l.item.kind === "device")).toBe(false);
   });
 
+  test("uninstall: refused while cabled or powered; the device keeps its optics and returns to this datacenter's inventory", () => {
+    const off = (dc: DcState) => act(dc, { kind: "power", dev: R2, psu: 0, feed: null }, { kind: "power", dev: R2, psu: 1, feed: null });
+    const cabled = r1r2(world());
+    expect(applyAction(cabled, { kind: "uninstall", dev: R2 })).toEqual({ ok: false, error: tx("error.dc.uninstallCabled", { dev: R2, ports: "eth3" }) });
+    const free = act(cabled, { kind: "uncable", cable: "c3" });
+    expect(applyAction(free, { kind: "uninstall", dev: R2 })).toEqual({ ok: false, error: tx("error.dc.uninstallPowered", { dev: R2, psus: "1, 2" }) });
+    expect(actionSite(free, { kind: "uninstall", dev: R2 })).toBe(N1.site);
+    expect(mistakeFor(free, { kind: "uninstall", dev: R2 }, 0.1)).toBeNull();
+    const out = act(off(free), { kind: "uninstall", dev: R2 });
+    expect(out.devices.find((d) => d.id === R2)).toEqual({ id: R2, model: "r-small", rack: null, u: null, site: N1.site, psus: [null, null], ports: ports(8) });
+    expect(applyAction(out, { kind: "uninstall", dev: R2 })).toEqual({ ok: false, error: tx("error.dc.notRacked", { dev: R2 }) });
+    expect(applyAction(out, { kind: "power", dev: R2, psu: 0, feed: "A" })).toEqual({ ok: false, error: tx("error.dc.notRacked", { dev: R2 }) });
+
+    // Back into a rack: same device, no stock taken; another datacenter cannot take it.
+    const away: DcState = { ...out, datacenters: [...out.datacenters, { id: "far", name: "Far", remote: true }], racks: [...out.racks, { id: "RK9", dc: "far", name: "RK9", units: 42, pdus: pdus() }] };
+    expect(applyAction(away, { kind: "install", dev: R2, model: "r-small", rack: "RK9", u: 1 })).toEqual({ ok: false, error: tx("error.dc.otherSite", { dev: R2, dc: N1.site }) });
+    const back = act(out, { kind: "install", dev: R2, model: "r-small", rack: RK1, u: 20 });
+    expect(back.devices.find((d) => d.id === R2)).toEqual({ id: R2, model: "r-small", rack: RK1, u: 20, psus: [null, null], ports: ports(8) });
+    expect(back.inventory).toEqual(out.inventory);
+  });
+
   test("optics must fit the port and come from inventory", () => {
     const dc = act(world(), { kind: "removeOptic", dev: R1, port: "eth4" });
     expect(applyAction(dc, { kind: "insertOptic", dev: R1, port: "eth4", optic: "QSFP28-100G-SR4" })).toEqual({ ok: false, error: tx("error.dc.opticFit", { optic: "QSFP28-100G-SR4", type: "SFP+" }) });

@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { m2Done } from "../../../game/src/playkit.ts";
 import type { Client, DcView, GameApi } from "../rpc.ts";
-import { directClient, N, R1, R2, testGame, UP } from "../test/util.ts";
+import { directClient, host, N, R1, R2, testGame, UP } from "../test/util.ts";
 
 const [RK1, RK2] = N.racks as [string, string];
 const [P1, P2] = N.panels as [string, string];
@@ -51,7 +51,7 @@ test("floor plan → rack elevation → front panel; a port shows its optic and 
   const details = ui().getByLabelText("Details");
   expect(details.textContent).toContain("Optic: SFP+-10G-LR");
   expect(details.querySelector(".badge.up")!.textContent).toMatch(/^up, -\d+\.\d dBm$/);
-  expect(details.textContent).toContain(`Far end: upstream:A (${UP.xc})`);
+  expect(details.textContent).toContain(`Far end: ${UP.short} (${UP.xc})`);
   await click(within(details).getByRole("button", { name: "?" }));
   expect(help).toEqual(["dc-cabling#link-state"]);
 });
@@ -170,7 +170,7 @@ test("a cross-connect move is a remote hands ticket listed under Remote hands", 
   await click(await waitFor(() => ui().getByRole("button", { name: RK1 })));
   await click(ui().getByRole("button", { name: `${P1} port 1` }));
   const details = ui().getByLabelText("Details");
-  expect(details.textContent).toContain(`Cross-connect ${UP.xc} to upstream:A`);
+  expect(details.textContent).toContain(`Cross-connect ${UP.xc} to ${UP.short}`);
   fireEvent.change(within(details).getByLabelText("Move cross-connect to"), { target: { value: `${P2}:1` } });
   await click(within(details).getByRole("button", { name: "Order move (remote hands)" }));
   expect(status()).toMatch(new RegExp(`^Remote hands ticket RH-\\d{4}-\\d{4} opened: Move cross-connect ${UP.xc} to ${P2} port 1\\. Due day \\d+\\.$`));
@@ -185,20 +185,21 @@ test("a customer's circuit waits in the meet-me room until it is delivered onto 
   game.quote("E-1", { portMbps: 1000, commitMbps: 200, commitRate: 6, burstRate: 7.8, termMonths: 12, deliveryDays: 15 });
   game.endDay();
   game.sendLoa(game.businessView().customers[0]!.contract!);
+  const customer = game.businessView().customers[0]!.name;
   const { refresh } = setup(game);
   await click(await waitFor(() => ui().getByRole("button", { name: RK1 })));
   const cross = within(ui().getByRole("table", { name: "Cross-connects" })).getAllByRole("row").at(-1)!;
   const xc = /^XC-[A-Z0-9]+-\d{6}/.exec(cross.textContent!)![0];
-  expect(cross.textContent).toBe(`${xc}customer:c1not yet: pick a free panel port`);
+  expect(cross.textContent).toBe(`${xc}${customer}not yet: pick a free panel port`);
   await click(ui().getByRole("button", { name: `${P1} port 5` }));
   const details = ui().getByLabelText("Details");
-  expect(details.textContent).toContain(`Cross-connect ${xc} to customer:c1 is in the meet-me room.`);
+  expect(details.textContent).toContain(`Cross-connect ${xc} to ${customer} is in the meet-me room.`);
   await click(within(details).getByRole("button", { name: `Deliver ${xc} here (remote hands)` }));
   expect(status()).toMatch(new RegExp(`^Remote hands ticket RH-\\d{4}-\\d{4} opened: Move cross-connect ${xc} to ${P1} port 5\\. Due day \\d+\\.$`));
   await refresh();
   const rh = /ticket (RH-\d{4}-\d{4})/.exec(status()!)![1];
   expect(within(ui().getByLabelText("Details")).getByText(`Ordered (${rh}).`)).toBeTruthy();
-  expect(within(ui().getByRole("table", { name: "Cross-connects" })).getAllByRole("row").at(-1)!.textContent).toBe(`${xc}customer:c1not yet (${rh} open)`);
+  expect(within(ui().getByRole("table", { name: "Cross-connects" })).getAllByRole("row").at(-1)!.textContent).toBe(`${xc}${customer}not yet (${rh} open)`);
 });
 
 test("a tripped feed shows in the floor plan and can be reset from the rack", async () => {
@@ -219,4 +220,50 @@ test("a tripped feed shows in the floor plan and can be reset from the rack", as
   await click(rack1);
   await click(ui().getByRole("button", { name: "Reset feed A" }));
   expect(status()).toBe(`Reset feed A in ${RK1}: done.`);
+});
+
+test("a panel's name sits clear of its first port", async () => {
+  setup();
+  await click(await waitFor(() => ui().getByRole("button", { name: RK1 })));
+  const first = ui().getByRole("button", { name: `${P1} port 1` }).querySelector("rect")!;
+  // The name is 10 px bold from x=6: about 7 px a character.
+  expect(Number(first.getAttribute("x"))).toBeGreaterThanOrEqual(6 + P1.length * 7);
+});
+
+test("remove from rack: refused while cabled and powered, then the device waits in the inventory by host name and drags back to a U", async () => {
+  const game = testGame();
+  const { refresh } = setup(game);
+  await click(await waitFor(() => ui().getByRole("button", { name: RK1 })));
+  await click(ui().getByRole("button", { name: `${R1} U20` }));
+  await click(ui().getByRole("button", { name: "Remove from rack" }));
+  const confirm = ui().getByRole("dialog", { name: "Remove from rack" });
+  expect(confirm.textContent).toContain(`Remove ${host(R1)} from ${RK1} U20. It goes to the inventory with its optics, files and configuration.`);
+  await click(within(confirm).getByRole("button", { name: "Remove from rack" }));
+  expect(status()).toBe(`Remove ${R1} from its rack: refused: cables still attached to ${R1} ${UP.playerIface}`);
+  await click(within(confirm).getByRole("button", { name: "Cancel" }));
+
+  for (const c of game.dcView().dc.cables) game.dcAct({ kind: "uncable", cable: c.id });
+  await refresh();
+  await click(ui().getByRole("button", { name: "Remove from rack" }));
+  await click(within(ui().getByRole("dialog", { name: "Remove from rack" })).getByRole("button", { name: "Remove from rack" }));
+  expect(status()).toBe(`Remove ${R1} from its rack: refused: ${R1} PSU 1, 2 still plugged in`);
+  await click(ui().getByRole("button", { name: "Cancel" }));
+
+  for (const psu of [0, 1]) game.dcAct({ kind: "power", dev: R1, psu, feed: null });
+  await refresh();
+  await click(ui().getByRole("button", { name: "Remove from rack" }));
+  await click(within(ui().getByRole("dialog", { name: "Remove from rack" })).getByRole("button", { name: "Remove from rack" }));
+  expect(status()).toBe(`Remove ${R1} from its rack: done.`);
+  expect(game.view().devices).toEqual([]);
+  await refresh();
+  const inventory = ui().getByRole("list", { name: "Inventory" });
+  const stored = within(inventory).getByText(`${host(R1)} (r-small)`);
+
+  await dragTo(stored, ui().getByLabelText("U30 free"));
+  const install = ui().getByRole("dialog", { name: "Install device" });
+  expect(install.textContent).toContain(`Install ${host(R1)} (r-small) in ${RK1} U30.`);
+  await click(within(install).getByRole("button", { name: "Install" }));
+  expect(status()).toBe(`Install r-small as ${R1} in ${RK1} U30: done.`);
+  expect(game.view().devices.map((d) => d.hostname)).toEqual([host(R1)]);
+  expect(ui().getByRole("navigation", { name: "Location" }).textContent).toBe(`Floor › ${RK1} › ${R1}`);
 });

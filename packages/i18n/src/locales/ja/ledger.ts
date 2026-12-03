@@ -42,6 +42,7 @@ export const ledger: { readonly [K in keyof typeof en]: string } = {
 
 リモートハンズのチケット {ticket}（{action}）は完了できませんでした：{error}。`,
   "dc.action.install": "{model} を {dev} として {rack} の U{u} に設置",
+  "dc.action.uninstall": "{dev} をラックから取り外し",
   "dc.action.insertOptic": "{optic} を {dev} {port} に挿入",
   "dc.action.removeOptic": "{dev} {port} から光モジュールを取り外し",
   "dc.action.cable": "{a} と {b} を配線",

@@ -60,7 +60,7 @@ export function decodeState(data: string): GameState {
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
-  for (const d of state.world.devices) if (d.vx && d.applied !== null) d.applied = appliedVx({ hostname: d.hostname, state: d.vx });
+  for (const d of [...state.world.devices, ...(state.world.stored ?? [])]) if (d.vx && d.applied !== null) d.applied = appliedVx({ hostname: d.hostname, state: d.vx });
   return state;
 }
 
@@ -152,8 +152,10 @@ function worldProblem(w: unknown): string | null {
   if (!topo.devices.every((d) => isObject(d) && typeof d.id === "string" && isStrings(d.ifaces))) return "a topology device is malformed";
   const end = (e: unknown): boolean => isObject(e) && typeof e.dev === "string" && typeof e.iface === "string";
   if (!topo.links.every((l) => isObject(l) && end(l.a) && end(l.b) && typeof l.up === "boolean")) return "a topology link is malformed";
-  if (!Array.isArray(w.devices) || w.devices.length === 0) return "no player devices";
-  for (const d of w.devices) {
+  if (!Array.isArray(w.devices) || (w.stored !== undefined && !Array.isArray(w.stored))) return "player devices are malformed";
+  const all: unknown[] = [...w.devices, ...((w.stored as unknown[] | undefined) ?? [])];
+  if (all.length === 0) return "no player devices";
+  for (const d of all) {
     if (!isObject(d) || typeof d.id !== "string" || typeof d.hostname !== "string" || (d.persona !== "linux-bird" && d.persona !== "vendor-x")) return "a player device is malformed";
     // M4 Task 3 (vendor-x): the device's stored configurations must read back, and its commits compile. Its running
     // config is rebuilt from the committed one on load (decodeState), so only its presence is checked here.

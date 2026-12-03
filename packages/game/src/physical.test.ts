@@ -141,4 +141,52 @@ describe("DC in the game", () => {
     for (let i = 0; i < 4; i++) g.endDay();
     expect(g.view().mail.some((m) => english(m.subject) === english(tx("mail.rh.doneSubject", { ticket: state(g).tickets.at(-1)!.id })))).toBe(true);
   });
+
+  test("a device out of its rack leaves the network with its host name, files and config; racking it again restores them", () => {
+    const g = withR2();
+    const n = state(g).names;
+    const r2 = n.routers[1]!;
+    edit(g, (s) => (s.world.devices.find((d) => d.id === r2)!.fs["/etc/motd"] = "kept\n"));
+    const before = state(g).world.devices.find((d) => d.id === r2)!;
+    expect(() => g.dcAct({ kind: "uninstall", dev: r2 })).toThrow(english(tx("error.dc.uninstallCabled", { dev: r2, ports: "eth3" })));
+    g.dcAct({ kind: "uncable", cable: "c3" });
+    expect(() => g.dcAct({ kind: "uninstall", dev: r2 })).toThrow(english(tx("error.dc.uninstallPowered", { dev: r2, psus: "1, 2" })));
+    g.dcAct({ kind: "power", dev: r2, psu: 0, feed: null });
+    g.dcAct({ kind: "power", dev: r2, psu: 1, feed: null });
+    expect(g.dcAct({ kind: "uninstall", dev: r2 })).toEqual({ kind: "done" });
+
+    expect(g.view().devices.map((d) => d.id)).toEqual([n.routers[0]!]);
+    expect(state(g).world.stored).toEqual([before]);
+    expect(g.dcView().hostnames[r2]).toBe(host(n, 1));
+    expect(g.dcView().dc.devices.find((d) => d.id === r2)).toMatchObject({ rack: null, site: n.site, ports: expect.arrayContaining([{ name: "eth3", optic: "SFP+-10G-LR" }]) });
+    expect(state(g).world.topology.links.some((l) => l.a.dev === r2 || l.b.dev === r2)).toBe(false);
+    expect(() => g.shell(r2, "t", "hostname")).toThrow();
+    g.endDay();
+
+    expect(g.dcAct({ kind: "install", dev: r2, model: "r-small", rack: n.racks[0]!, u: 30 })).toEqual({ kind: "done" });
+    expect(g.view().devices.map((d) => d.hostname)).toEqual([host(n, 0), host(n, 1)]);
+    expect(state(g).world.devices.find((d) => d.id === r2)).toEqual(before);
+    expect(state(g).world.stored).toBeUndefined();
+  });
+
+  test("in a remote datacenter, taking a device out of its rack is a remote hands ticket", () => {
+    const g = withR2();
+    const n = state(g).names;
+    const r2 = n.routers[1]!;
+    for (const a of [{ kind: "uncable", cable: "c3" }, { kind: "power", dev: r2, psu: 0, feed: null }, { kind: "power", dev: r2, psu: 1, feed: null }] as DcAction[]) g.dcAct(a);
+    edit(g, (s) => (s.dc.datacenters[0]!.remote = true));
+    const r = g.dcAct({ kind: "uninstall", dev: r2 });
+    expect(r.kind).toBe("ticket");
+    expect(g.view().devices).toHaveLength(2);
+    for (let i = 0; i < 4; i++) g.endDay();
+    expect(g.view().devices.map((d) => d.id)).toEqual([n.routers[0]!]);
+    expect(state(g).world.stored?.map((d) => d.id)).toEqual([r2]);
+  });
+
+  test("DCIM names each cross-connect's far side: the upstream's short name", () => {
+    const g = createGame();
+    g.newGame(5);
+    const n = state(g).names;
+    expect(g.dcView().xcNames).toEqual({ "upstream:A": n.upstreams[0]!.short });
+  });
 });

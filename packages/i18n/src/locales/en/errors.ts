@@ -26,6 +26,9 @@ export const errors = {
   "error.dc.noPanelPort": "no such panel port",
   "error.dc.panelTaken": "panel port has a cross-connect",
   "error.dc.patchedBoth": "{panel} port {port} is patched on both sides",
+  "error.dc.otherSite": "{dev} is stored in {dc}",
+  "error.dc.uninstallCabled": "refused: cables still attached to {dev} {ports}",
+  "error.dc.uninstallPowered": "refused: {dev} PSU {psus} still plugged in",
 
   "error.order.noDc": "no datacenter {dc}",
   "error.order.lines": "order lines are invalid",

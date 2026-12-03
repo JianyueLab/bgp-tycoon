@@ -41,6 +41,8 @@ export interface AiDevice {
 export interface World {
   topology: Topology;
   devices: PlayerDevice[];
+  /** Player devices out of their rack (DCIM `uninstall`): not on the network; files and applied config wait for re-install. */
+  stored?: PlayerDevice[];
   ai: AiDevice[];
 }
 
