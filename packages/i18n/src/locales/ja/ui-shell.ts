@@ -1,6 +1,6 @@
 import type { uiShell as en } from "../en/ui-shell.ts";
 
-/** Desktop shell: menu bar, windows, taskbar, tour, saves, game over, notices. App names are translated; DCIM and OKR stay English. */
+/** Desktop shell: Start menu, taskbar, tray, desktop icons, boot screen, windows, tour, saves, game over, notices. App names are translated; DCIM and OKR stay English. */
 export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "app.terminal": "ターミナル",
   "app.mail": "メール",
@@ -18,8 +18,7 @@ export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "app.notAvailable": "{app}：利用できません",
 
   "menu.newGame": "ニューゲーム",
-  "menu.save": "セーブ",
-  "menu.load": "ロード",
+  "menu.saves": "セーブ",
   "menu.apps": "アプリ",
   "menu.help": "ヘルプ",
   "menu.manual": "マニュアル",
@@ -34,6 +33,13 @@ export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "menu.endDay": "一日を終える",
   "menu.skipDays": "数日スキップ",
   "menu.skipDaysTitle": "新着メールか重大なアラートが来るまで日を進める",
+  "start.menu": "スタートメニュー",
+  "taskbar.label": "タスクバー",
+  "tray.label": "タスクトレイ",
+  "tray.guided": "ガイドモード オン",
+  "desktop.icons": "デスクトップ",
+  "boot.label": "NetOS を起動中",
+  "boot.skip": "クリックかキー入力でスキップ",
 
   "window.titlebar": "ドラッグで移動 · ダブルクリックか Enter で最大化 · Alt+W で閉じる",
   "window.close": "閉じる",
@@ -42,24 +48,29 @@ export const uiShell: { readonly [K in keyof typeof en]: string } = {
   "window.helpButton": "? ヘルプ",
   "window.minimise": "最小化",
   "window.maximise": "最大化",
+  "window.restore": "元に戻す",
 
   "tour.label": "デスクトップツアー",
   "tour.skip": "ツアーをスキップ",
   "tour.back": "戻る",
   "tour.next": "次へ",
   "tour.done": "完了",
-  "tour.menubar.title": "メニューバー",
-  "tour.menubar.text": "会社名、今日のゲーム内日付、現金が表示されます。モニターにアラートがあるとランプが赤くなるので、クリックしてください。左側にはニューゲーム、セーブ、ロードがあり、ヘルプからマニュアル、ガイドモード、このツアーを開けます。",
+  "tour.start.title": "NetOS スタートボタン",
+  "tour.start.text": "すべてはここから始まります。アプリ、ニューゲーム、セーブ、設定、ヘルプ（マニュアル、ガイドモード、このツアー）があります。「一日を終える」と「数日スキップ」はメニューの下にあります。",
   "tour.apps.title": "アプリ",
-  "tour.apps.text": "すべてのアプリはここから開きます。数字は未読メールの件数です。",
+  "tour.apps.text": "すべてのアプリは「アプリ」サブメニューから開きます。数字は未読メールの件数です。",
   "tour.mail.title": "メール",
   "tour.mail.text": "CTO、仕入先、データセンター、顧客からのメールが届きます。ストーリーのメールには次にやることが書かれています。ガイドモードでは 3 段階のヒントボタンが付きます。",
   "tour.terminal.title": "ターミナル",
-  "tour.terminal.text": "ssh とルーター名でルーターにログインします（Tab で補完できます）。man でマニュアルページを表示し、vi でファイルをエディタで開けます。",
+  "tour.terminal.text": "ssh とルーター名でルーターにログインします（Tab で補完できます）。man でマニュアルページを表示し、vi でファイルをそのタブの中に全画面で開けます。",
   "tour.dcim.title": "DCIM",
   "tour.dcim.text": "データセンターの管理画面です。ラック、給電系統、光モジュール、ケーブルを扱います。機器をラックへ、ケーブルをポート間へドラッグします。",
   "tour.endDay.title": "一日を終える",
-  "tour.endDay.text": "一日を終えるまで何も起こりません。トラフィックが流れ、請求やメールは翌朝に届きます。「数日スキップ」は新着メールが来るまで複数日を進めます。",
+  "tour.endDay.text": "NetOS メニューで一日を終えるまで何も起こりません。トラフィックが流れ、請求やメールは翌朝に届きます。「数日スキップ」は新着メールが来るまで複数日を進めます。",
+  "tour.icons.title": "デスクトップアイコン",
+  "tour.icons.text": "アプリはデスクトップにも並んでいます。アイコンをダブルクリックするか、矢印キーで選んで Enter を押します。",
+  "tour.tray.title": "タスクトレイ",
+  "tour.tray.text": "今日のゲーム内日付、現金、アラートランプが表示されます。モニターにアラートがあるとランプが赤くなるので、クリックしてください。電球はガイドモードがオンであることを示します。",
 
   "saves.slotName": "スロット名",
   "saves.save": "セーブ",

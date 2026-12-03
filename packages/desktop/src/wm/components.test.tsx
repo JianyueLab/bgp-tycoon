@@ -5,29 +5,40 @@ import { Settings } from "../apps/Settings.tsx";
 import { createClient, type Port } from "../rpc.ts";
 import type { View } from "../rpc.ts";
 import { MemorySaveStore } from "../save.ts";
-import { MenuBar } from "./MenuBar.tsx";
+import { ICONS } from "./icons.tsx";
 import { translator, windowTitle } from "../i18n.tsx";
 import { initialWm, wmReducer } from "./state.ts";
 import { Taskbar } from "./Taskbar.tsx";
 import { isCloseShortcut } from "./Window.tsx";
-import { R1 } from "../test/util.ts";
 
 const view: View = { company: "Acme Net", day: 7, cash: -1234, alert: true, unreadMail: 0, devices: [], mail: [], gameOver: false, guided: true };
 
-test("menu bar shows company, date, cash and alert light", () => {
-  const html = renderToString(<MenuBar view={view} menu={[{ id: "console", label: "Console", onSelect: () => {} }]} onEndDay={() => {}} onSkipDays={() => {}} />);
-  expect(html).toContain("Acme Net");
+test("the tray shows date, cash, the alert light and the guided-mode bulb; the Start button carries the company in its menu", () => {
+  const html = renderToString(<Taskbar windows={[]} focused={null} onWindow={() => {}} menu={[{ id: "console", label: "Console", onSelect: () => {} }]} view={view} />);
   expect(html).toContain("Day 7");
   expect(html).toContain("-$1,234");
-  expect(html).toContain("menubar-alert on");
-  expect(html).toContain("Console");
-  expect(html).toContain("Skip days");
+  expect(html).toContain("tray-alert on");
+  expect(html).toContain('aria-label="Guided mode is on"');
+  expect(html).toMatch(/class="start-btn"[^>]*aria-expanded="false"/);
+  // Closed until pressed (or held open by the tour).
+  expect(html).not.toContain("Console");
+  const open = renderToString(<Taskbar windows={[]} focused={null} onWindow={() => {}} menu={[{ id: "console", label: "Console", onSelect: () => {} }]} view={{ ...view, guided: false, alert: false }} forceOpen={{ sub: null }} />);
+  expect(open).toContain("Acme Net");
+  expect(open).toContain("Console");
+  expect(open).toContain("tray-alert off");
+  expect(open).not.toContain("Guided mode is on");
+});
+
+test("every pixel icon is 16 by 16 and uses palette colours", () => {
+  for (const [name, rows] of Object.entries(ICONS)) {
+    expect([name, rows.length]).toEqual([name, 16]);
+    for (const row of rows) expect([name, row.length, /^[.kwgdbBctyorGLn]+$/.test(row)]).toEqual([name, 16, true]);
+  }
 });
 
 test("windows and the taskbar show launcher apps by name in the current locale, other windows by stored title", () => {
   const t = translator("en");
   expect(windowTitle(t, { app: "dcim", title: "anything" })).toBe("DCIM");
-  expect(windowTitle(t, { app: "editor", title: `bird.conf — ${R1}` })).toBe(`bird.conf — ${R1}`);
   expect(windowTitle(t, { app: "nope", title: "Nope" })).toBe("Nope");
 });
 
@@ -36,10 +47,10 @@ test("taskbar lists windows in open order, marks focus and minimised", () => {
   s = wmReducer(s, { type: "open", app: "b", title: "Beta" });
   s = wmReducer(s, { type: "focus", id: 1 });
   s = wmReducer(s, { type: "minimize", id: 2 });
-  const html = renderToString(<Taskbar windows={s.windows} focused={s.focused} onClick={() => {}} />);
+  const html = renderToString(<Taskbar windows={s.windows} focused={s.focused} onWindow={() => {}} menu={[]} view={null} />);
   expect(html.indexOf("Alpha")).toBeLessThan(html.indexOf("Beta"));
-  expect(html).toMatch(/taskbar-btn active"[^>]*>Alpha/);
-  expect(html).toMatch(/taskbar-btn minimized"[^>]*>Beta/);
+  expect(html).toMatch(/taskbar-btn active"[^>]*aria-pressed="true"[^>]*>.*?Alpha/);
+  expect(html).toMatch(/taskbar-btn minimized"[^>]*aria-pressed="false"[^>]*>.*?Beta/);
 });
 
 test("settings shows current scale, font size and language", () => {
@@ -63,7 +74,6 @@ test("desktop applies settings as CSS variables and renders windows as labelled 
   expect(html).toMatch(/class="titlebar" tabindex="0"/i);
   for (const edge of ["n", "e", "s", "w", "ne", "nw", "se", "sw"]) expect(html).toContain(`resize resize-${edge}"`);
   expect(html).toContain(">Save<");
-  expect(html).toContain(">Load<");
 });
 
 test("Alt+W is the close shortcut", () => {

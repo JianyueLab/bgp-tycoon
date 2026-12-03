@@ -1,9 +1,8 @@
 import "../../test/dom.ts";
 import { expect, test } from "bun:test";
 import { Terminal } from "@xterm/xterm";
-import type { Effect } from "../../rpc.ts";
 import { cursor, directClient, host, R1, screen, short, testGame } from "../../test/util.ts";
-import { LOCAL_PROMPT, TermSession } from "./session.ts";
+import { LOCAL_PROMPT, TermSession, type EditRequest } from "./session.ts";
 
 function setup(cols = 80) {
   const game = testGame();
@@ -11,19 +10,26 @@ function setup(cols = 80) {
   const term = new Terminal({ cols, rows: 24, convertEol: true });
   term.open(document.body.appendChild(document.createElement("div")));
   const titles: string[] = [];
-  const effects: Effect[] = [];
+  /** Files the session asked to edit; `done` quits that editor. `edited` resolves with the first. */
+  const edits: { file: EditRequest; done: () => void }[] = [];
+  const edited = Promise.withResolvers<{ file: EditRequest; done: () => void }>();
   let exited = false;
   const s = new TermSession(client, () => game.view().devices, "t1", { write: (d) => term.write(d), cols: () => term.cols, rows: () => term.rows }, {
     onTitle: (t) => titles.push(t),
     onExit: () => (exited = true),
-    onEffect: (e) => effects.push(e),
+    onEdit: (file) => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      edits.push({ file, done: resolve });
+      edited.resolve({ file, done: resolve });
+      return promise;
+    },
   });
   s.start();
-  return { s, term, client, titles, effects, exited: () => exited };
+  return { s, term, client, titles, edits, edited: edited.promise, exited: () => exited };
 }
 
 test("man opens the pager on the alternate screen; space, b, / and n move; q returns to the prompt", async () => {
-  const { s, term, effects } = setup();
+  const { s, term, edits } = setup();
   await s.input(`ssh ${R1}\r`);
   await s.input("man bird-filters\r");
   let lines = await screen(term);
@@ -57,7 +63,7 @@ test("man opens the pager on the alternate screen; space, b, / and n move; q ret
   lines = await screen(term);
   expect(term.buffer.active.type).toBe("normal");
   expect(lines.slice(-2)).toEqual([`root@${short(R1)}:~# man bird-filters`, `root@${short(R1)}:~# `]);
-  expect(effects).toEqual([]);
+  expect(edits).toEqual([]);
   // Keys go back to the shell.
   await s.input("pwd\r");
   expect((await screen(term)).slice(-2)).toEqual(["/root", `root@${short(R1)}:~# `]);
@@ -133,10 +139,18 @@ test("tab completion of commands and file paths in a device session", async () =
   expect(client.calls.filter((c) => c.method === "complete").at(-1)?.args).toEqual([R1, "t1.1", "cat /etc/bird/"]);
 });
 
-test("vi produces an openEditor effect; clear and Ctrl-C; local exit closes the tab", async () => {
-  const { s, term, effects, exited } = setup();
-  await s.input(`ssh ${host(R1)}\rvi /etc/bird/bird.conf\r`);
-  expect(effects).toEqual([{ kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", readOnly: false }]);
+test("vi hands the file to the editor and the prompt waits until it is quit; clear and Ctrl-C; local exit closes the tab", async () => {
+  const { s, term, edited, exited } = setup();
+  await s.input(`ssh ${host(R1)}\r`);
+  void s.input("vi /etc/bird/bird.conf\r");
+  // Typed while the editor is open, it runs only after the editor is quit.
+  const pwd = s.input("pwd\r");
+  const { file, done } = await edited;
+  expect(file).toEqual({ kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", readOnly: false });
+  expect((await screen(term)).at(-1)).toBe(`root@${short(R1)}:~# vi /etc/bird/bird.conf`);
+  done();
+  await pwd;
+  expect((await screen(term)).slice(-4, -1)).toEqual([`root@${short(R1)}:~# vi /etc/bird/bird.conf`, `root@${short(R1)}:~# pwd`, "/root"]);
   await s.input("clear\r");
   expect(await screen(term)).toEqual([`root@${short(R1)}:~# `]);
   await s.input("half\x03");

@@ -27,7 +27,7 @@ Monitor shows how your network behaved over the last 90 days and raises alerts w
 
 An alert moves through three states:
 
-1. **Firing:** the condition is true. The menu bar light turns red.
+1. **Firing:** the condition is true. The alert light in the taskbar tray turns red.
 2. **Acknowledged:** you acknowledged it to say you know about it. It stays in the list until the condition clears.
 3. **Resolved:** the condition is no longer true.
 

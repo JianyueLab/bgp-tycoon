@@ -1,4 +1,4 @@
-/** Desktop apps: Terminal, Editor, Mail, Catalogue, OKR, Manual, Map (desktop `apps/`). */
+/** Desktop apps: Terminal (with the editor `vi` opens in a tab), Mail, Catalogue, OKR, Manual, Map (desktop `apps/`). */
 export const uiApps = {
   "terminal.closeTab": "Close {title}",
   "terminal.newTab": "New tab",
@@ -7,9 +7,16 @@ export const uiApps = {
   "editor.readOnly": "read-only",
   "editor.modified": "modified",
   "editor.save": "Save",
+  "editor.quit": "Quit",
   "editor.vim": "Vim",
-  "editor.diff": "Diff vs saved",
+  "editor.diff": "Diff",
   "editor.opening": "Opening {path}…",
+  "editor.hintsVim": ":w save · :q quit · :wq or ZZ save and quit · :q! quit without saving · :diff changes",
+  "editor.hintsPlain": "Ctrl+S save · Ctrl+Q quit",
+  "editor.confirmQuit": "Save changes to {path}?",
+  "editor.confirmSave": "y: save and quit",
+  "editor.confirmDiscard": "n: quit without saving",
+  "editor.confirmCancel": "Esc: keep editing",
 
   "mailApp.hint.next1": "Hint: approach",
   "mailApp.hint.next2": "Hint: manual pages",

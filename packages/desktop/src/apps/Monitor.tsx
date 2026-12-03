@@ -167,7 +167,7 @@ export function Monitor({ client, view, device, nav }: { client: Pick<Client, "m
         {TABS.map((t) => (
           <button key={t} type="button" role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
             {tr(TAB_TEXT[t])}
-            {t === "Alerts" && firing > 0 && <span className="menubar-badge">{firing}</span>}
+            {t === "Alerts" && firing > 0 && <span className="count-badge">{firing}</span>}
           </button>
         ))}
         <span className="app-spacer" />

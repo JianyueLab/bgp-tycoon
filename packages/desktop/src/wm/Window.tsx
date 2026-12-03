@@ -1,5 +1,6 @@
 import { useEffect, useRef, type Dispatch, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useT, windowTitle } from "../i18n.tsx";
+import { Icon } from "./icons.tsx";
 import { EDGES, type Bounds, type Win, type WmAction } from "./state.ts";
 
 function track(e: ReactPointerEvent, onMove: (dx: number, dy: number) => void) {
@@ -84,15 +85,23 @@ export function Window({
           track(e, (dx, dy) => dispatch({ type: "move", id, x: win.x + dx / scale, y: win.y + dy / scale, ...(bounds && { bounds }) }));
         }}
       >
-        <button type="button" className="tb-btn close" aria-label={t("window.close")} onPointerDown={(e) => e.stopPropagation()} onClick={() => dispatch({ type: "close", id })} />
+        <Icon name={win.app} className="title-icon" />
         <span className="title">{title}</span>
         {onHelp && (
           <button type="button" className="tb-btn help" aria-label={t("window.help")} title={t("window.helpTitle")} onPointerDown={(e) => e.stopPropagation()} onClick={onHelp}>
             {t("window.helpButton")}
           </button>
         )}
-        <button type="button" className="tb-btn min" aria-label={t("window.minimise")} onPointerDown={(e) => e.stopPropagation()} onClick={() => dispatch({ type: "minimize", id })} />
-        <button type="button" className="tb-btn max" aria-label={t("window.maximise")} onPointerDown={(e) => e.stopPropagation()} onClick={() => dispatch({ type: "maximize", id })} />
+        <button type="button" className="tb-btn min" aria-label={t("window.minimise")} title={t("window.minimise")} onPointerDown={(e) => e.stopPropagation()} onClick={() => dispatch({ type: "minimize", id })} />
+        <button
+          type="button"
+          className={`tb-btn ${win.maximized ? "restore" : "max"}`}
+          aria-label={t(win.maximized ? "window.restore" : "window.maximise")}
+          title={t(win.maximized ? "window.restore" : "window.maximise")}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => dispatch({ type: "maximize", id })}
+        />
+        <button type="button" className="tb-btn close" aria-label={t("window.close")} title={t("window.close")} onPointerDown={(e) => e.stopPropagation()} onClick={() => dispatch({ type: "close", id })} />
       </div>
       <div className="window-body">{children}</div>
       {!win.maximized &&

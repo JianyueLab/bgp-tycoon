@@ -1,4 +1,4 @@
-/** Desktop apps: Terminal, Editor, Mail, Catalogue, OKR, Manual, Map (desktop `apps/`). */
+/** Desktop apps: Terminal (with the editor `vi` opens in a tab), Mail, Catalogue, OKR, Manual, Map (desktop `apps/`). */
 export const uiApps = {
   "terminal.closeTab": "关闭 {title}",
   "terminal.newTab": "新标签页",
@@ -7,9 +7,16 @@ export const uiApps = {
   "editor.readOnly": "只读",
   "editor.modified": "已修改",
   "editor.save": "保存",
+  "editor.quit": "退出",
   "editor.vim": "Vim",
-  "editor.diff": "与已保存版本对比",
+  "editor.diff": "对比",
   "editor.opening": "正在打开 {path}…",
+  "editor.hintsVim": ":w 保存 · :q 退出 · :wq 或 ZZ 保存并退出 · :q! 不保存退出 · :diff 查看改动",
+  "editor.hintsPlain": "Ctrl+S 保存 · Ctrl+Q 退出",
+  "editor.confirmQuit": "保存对 {path} 的修改？",
+  "editor.confirmSave": "y：保存并退出",
+  "editor.confirmDiscard": "n：不保存退出",
+  "editor.confirmCancel": "Esc：继续编辑",
 
   "mailApp.hint.next1": "提示：思路",
   "mailApp.hint.next2": "提示：手册页面",

@@ -1,12 +1,11 @@
 import { DEFAULT_COMPANY } from "@bgp-tycoon/game/names";
 import type { Locale, Text } from "@bgp-tycoon/i18n";
 import { resolveLink } from "@bgp-tycoon/manual";
-import { useEffect, useReducer, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useReducer, useState, type CSSProperties } from "react";
 import { LocaleContext, translator, useT } from "./i18n.tsx";
 import { Browser } from "./apps/Browser.tsx";
 import { Catalogue } from "./apps/Catalogue.tsx";
 import { Dcim } from "./apps/Dcim.tsx";
-import { Editor } from "./apps/Editor.tsx";
 import { Finance } from "./apps/Finance.tsx";
 import { GameOver } from "./apps/GameOver.tsx";
 import { Mail } from "./apps/Mail.tsx";
@@ -18,12 +17,13 @@ import { Settings } from "./apps/Settings.tsx";
 import { Terminal } from "./apps/Terminal.tsx";
 import { Okr } from "./apps/Okr.tsx";
 import { Tickets } from "./apps/Tickets.tsx";
-import type { Client, Effect, MailView, View } from "./rpc.ts";
+import type { Client, MailView, View } from "./rpc.ts";
 import { AUTOSAVE, loadSlot, saveSlot, type SaveStore } from "./save.ts";
 import { DEFAULT_SETTINGS, normalizeSettings, settingsStyle, type Settings as S } from "./settings.ts";
-import { MenuBar, type MenuItem } from "./wm/MenuBar.tsx";
+import { Boot } from "./wm/Boot.tsx";
+import { DesktopIcons } from "./wm/DesktopIcons.tsx";
 import { initialWm, openOrder, wmReducer, type Win, type WmAction, type WmState } from "./wm/state.ts";
-import { Taskbar } from "./wm/Taskbar.tsx";
+import { Taskbar, type MenuItem } from "./wm/Taskbar.tsx";
 import { Tour, TOUR } from "./wm/Tour.tsx";
 import { isCloseShortcut, Window } from "./wm/Window.tsx";
 
@@ -45,11 +45,14 @@ const LAUNCHER = [
   { app: "manual", title: "Manual", rect: { w: 800, h: 560 } },
   { app: "settings", title: "Settings", rect: { w: 340, h: 260 } },
 ] as const;
+type Launched = (typeof LAUNCHER)[number]["app"];
+
+/** Apps with a desktop icon: the ones a player opens daily; the rest are in Start → Apps. One column fits an 800px-high screen. */
+const DESKTOP_APPS: readonly Launched[] = ["terminal", "mail", "browser", "dcim", "monitor", "map", "finance", "tickets", "manual"];
 
 /** The manual page behind each window's Help button. */
 export const HELP_PAGES: Record<string, string> = {
   terminal: "app-terminal",
-  editor: "app-editor",
   mail: "app-mail",
   saves: "app-saves",
   settings: "app-settings",
@@ -100,6 +103,7 @@ export function App({
   autosaveDelayMs = 1000,
   askCompany = (message, fallback) => window.prompt(message, fallback),
   newSeed = randomSeed,
+  boot = false,
 }: {
   client: Client;
   store: SaveStore;
@@ -116,10 +120,14 @@ export function App({
   /** Asks to start over and for the company's name; `null` cancels. */
   askCompany?: (message: string, fallback: string) => string | null;
   newSeed?: () => number;
+  /** Shows the NetOS boot screen first (the real page; tests start on the desktop). */
+  boot?: boolean;
 }) {
   const [wm, dispatch] = useReducer(wmReducer, initialLayout);
-  // Alt+W with the keyboard focus outside every window (after a click on the menu bar or taskbar) closes the focused
-  // window; inside a window, the window's own handler closes it and marks the event handled.
+  const [booting, setBooting] = useState(boot);
+  const endBoot = useCallback(() => setBooting(false), []);
+  // Alt+W with the keyboard focus outside every window (after a click on the taskbar or a desktop icon) closes the
+  // focused window; inside a window, the window's own handler closes it and marks the event handled.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isCloseShortcut(e) || e.defaultPrevented || wm.focused === null) return;
@@ -134,7 +142,7 @@ export function App({
   const [locale, setLocale] = useState(initialLocale);
   const [notice, setNotice] = useState(initialNotice);
   const t = translator(locale);
-  /** Bumped by every load: windows remount, so no editor keeps a buffer or terminal a session from the old game. */
+  /** Bumped by every load: windows remount, so no terminal keeps a session or an open file from the old game. */
   const [loads, setLoads] = useState(0);
   /** The player closed the game-over screen to look around the bankrupt game. */
   const [lookAround, setLookAround] = useState(false);
@@ -187,17 +195,6 @@ export function App({
     const existing = wm.windows.find(match);
     dispatch(existing ? { type: "focus", id: existing.id } : open);
   };
-  const onEffect = (e: Effect) => {
-    if (e.kind !== "openEditor") return;
-    const host = view?.devices.find((d) => d.id === e.devId)?.hostname ?? e.devId;
-    focusOrOpen((w) => w.app === "editor" && w.props.devId === e.devId && w.props.path === e.path, {
-      type: "open",
-      app: "editor",
-      title: `${e.path} — ${host}`,
-      props: { devId: e.devId, path: e.path, readOnly: e.readOnly ? "1" : "" },
-      rect: { w: 640, h: 460 },
-    });
-  };
   const openSaves = () => focusOrOpen((w) => w.app === "saves", { type: "open", app: "saves", title: "Saves", rect: { w: 440, h: 280 } });
   const openManual = (slug: string, anchor?: string) => {
     // A new `nav` makes the Manual navigate even when asked for the page it was opened on.
@@ -210,37 +207,44 @@ export function App({
     const existing = wm.windows.find((w) => w.app === "tickets");
     dispatch(existing ? { type: "show", id: existing.id, props } : { type: "open", app: "tickets", title: "Tickets", props, rect: { w: 820, h: 560 } });
   };
+  /** Opens launcher app `app`: Terminal opens a new window each time, the others focus an open one. */
+  const openApp = (app: Launched) => {
+    const { title, rect } = LAUNCHER.find((l) => l.app === app)!;
+    if (app === "terminal") dispatch({ type: "open", app, title, rect });
+    else focusOrOpen((w) => w.app === app, { type: "open", app, title, rect });
+  };
   const menu: MenuItem[] = [
-    { id: "new", label: t("menu.newGame"), onSelect: () => void newGame() },
-    { id: "save", label: t("menu.save"), onSelect: openSaves },
-    { id: "load", label: t("menu.load"), onSelect: openSaves },
     {
       id: "apps",
       label: t("menu.apps"),
-      tour: "Apps",
+      icon: "window",
+      tour: "start-apps",
       badge: view?.unreadMail ?? 0,
-      items: LAUNCHER.map(({ app, title, rect }) => ({
+      items: LAUNCHER.map(({ app }) => ({
         id: app,
         label: t(`app.${app}`),
+        icon: app,
         tour: `app-${app}`,
         ...(app === "mail" && { badge: view?.unreadMail ?? 0 }),
-        onSelect: () => (app === "terminal" ? dispatch({ type: "open", app, title, rect }) : focusOrOpen((w) => w.app === app, { type: "open", app, title, rect })),
+        onSelect: () => openApp(app),
       })),
     },
+    { id: "new", label: t("menu.newGame"), icon: "newGame", divider: true, onSelect: () => void newGame() },
+    { id: "saves", label: t("menu.saves"), icon: "saves", onSelect: openSaves },
+    { id: "settings", label: t("app.settings"), icon: "settings", onSelect: () => openApp("settings") },
     {
       id: "help",
       label: t("menu.help"),
+      icon: "manual",
       items: [
-        { id: "manual", label: t("menu.manual"), onSelect: () => openManual(MANUAL_HOME) },
+        { id: "manual", label: t("menu.manual"), icon: "manual", onSelect: () => openManual(MANUAL_HOME) },
         { id: "guided", label: t("menu.guided"), checked: view?.guided ?? false, onSelect: () => void (view && client.setGuided(!view.guided)) },
-        { id: "tour", label: t("menu.tour"), onSelect: () => setTour(0) },
+        { id: "tour", label: t("menu.tour"), icon: "tour", onSelect: () => setTour(0) },
       ],
     },
+    { id: "end-day", label: t("menu.endDay"), icon: "endDay", tour: "end-day", divider: true, onSelect: () => void (view && client.endDay()) },
+    { id: "skip-days", label: t("menu.skipDays"), icon: "skipDays", title: t("menu.skipDaysTitle"), onSelect: () => void (view && client.skipDays(SKIP_DAYS)) },
   ];
-  const openMonitor = () => {
-    const m = LAUNCHER.find((l) => l.app === "monitor")!;
-    focusOrOpen((w) => w.app === "monitor", { type: "open", app: m.app, title: m.title, rect: m.rect });
-  };
   /** Shows launcher app `app` with `props` (a fresh `nav` makes it act on them again), opening it when needed. */
   const showApp = (app: "dcim" | "monitor", props: Record<string, string>) => {
     const l = LAUNCHER.find((x) => x.app === app)!;
@@ -258,14 +262,11 @@ export function App({
             client={client}
             devices={view?.devices ?? []}
             fontSize={settings.fontSize}
-            onEffect={onEffect}
             onClose={close}
             ssh={w.props.ssh}
             onSshUsed={() => dispatch({ type: "show", id: w.id, props: {} })}
           />
         );
-      case "editor":
-        return <Editor client={client} devId={w.props.devId ?? ""} path={w.props.path ?? ""} readOnly={w.props.readOnly === "1"} fontSize={settings.fontSize} onClose={close} />;
       case "mail":
         return (
           <Mail
@@ -329,14 +330,7 @@ export function App({
   return (
     <LocaleContext value={locale}>
     <div className="desktop" style={settingsStyle(settings) as CSSProperties}>
-      <MenuBar
-        view={view}
-        menu={menu}
-        onEndDay={() => void client.endDay()}
-        onSkipDays={() => void client.skipDays(SKIP_DAYS)}
-        onAlert={openMonitor}
-        forceOpen={view && tour !== null ? (TOUR[tour]!.menu ?? null) : null}
-      />
+      {booting && <Boot onDone={endBoot} />}
       {notice && (
         <div className="notice" role="alert">
           <span>{t.text(notice)}</span>
@@ -346,6 +340,10 @@ export function App({
         </div>
       )}
       <main className="workspace">
+        <DesktopIcons
+          icons={DESKTOP_APPS.map((app) => ({ app, label: t(`app.${app}`), ...(app === "mail" && { badge: view?.unreadMail ?? 0 }) }))}
+          onOpen={(app) => openApp(app as Launched)}
+        />
         {openOrder(wm.windows).map((w) => (
           <Window
             key={`${loads}:${w.id}`}
@@ -375,8 +373,16 @@ export function App({
           }}
         />
       )}
-      {view && tour !== null && <Tour step={tour} onStep={setTour} onDone={endTour} />}
-      <Taskbar windows={wm.windows} focused={wm.focused} onClick={(id) => dispatch({ type: "taskbar", id })} />
+      {!booting && view && tour !== null && <Tour step={tour} onStep={setTour} onDone={endTour} />}
+      <Taskbar
+        windows={wm.windows}
+        focused={wm.focused}
+        onWindow={(id) => dispatch({ type: "taskbar", id })}
+        menu={menu}
+        view={view}
+        onAlert={() => openApp("monitor")}
+        forceOpen={!booting && view && tour !== null && TOUR[tour]!.menu ? { sub: TOUR[tour]!.menu === "apps" ? "apps" : null } : null}
+      />
     </div>
     </LocaleContext>
   );

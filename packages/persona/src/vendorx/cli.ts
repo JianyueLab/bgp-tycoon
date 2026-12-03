@@ -170,7 +170,7 @@ const HELP_OP = [
   "show version",
   "ping ADDRESS [count N] [source ADDRESS]",
   "traceroute ADDRESS [source ADDRESS]",
-  "file list|show|edit  Files in /var/tmp; file edit FILE opens the Editor",
+  "file list|show|edit  Files in /var/tmp; file edit FILE opens it in the editor",
   "exit                 Log out",
 ];
 const HELP_CONF = [
@@ -266,7 +266,7 @@ function probe(cmd: "ping" | "traceroute", words: string[], ctx: Ctx): string[] 
   return out;
 }
 
-/** `file list`, `file show FILE`, `file edit FILE` (the game's Editor stands in for `start shell` and vi). */
+/** `file list`, `file show FILE`, `file edit FILE` (the game's in-terminal editor stands in for `start shell` and vi). */
 function fileOp(words: string[], ctx: Ctx): string[] {
   const sub = keyword(words[1], ["list", "show", "edit"]);
   const fs = ctx.dev.fs;

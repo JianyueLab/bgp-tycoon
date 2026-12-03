@@ -50,3 +50,7 @@ topics: terminal
 |`/` 单词 Enter|向后搜索该单词，匹配处会高亮。空搜索重复上一次搜索。|
 |`n` / `N`|下一个 / 上一个匹配|
 |`q` 或 Ctrl+C|退出并返回 shell|
+
+## 编辑文件 {#editing-files}
+
+在路由器 shell 中运行 `vi FILE`（或 `vim FILE`），或在 [vendor-x](vx-cli.md) 路由器上运行 `file edit FILE`，会在同一个标签页中全屏打开编辑器。退出编辑器后回到 shell，屏幕内容保持原样。参见[编辑文件](app-editor.md)。

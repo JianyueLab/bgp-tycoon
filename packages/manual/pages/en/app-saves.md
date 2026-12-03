@@ -4,7 +4,7 @@ section: Apps
 order: 4
 topics: saves
 ---
-Open Saves from **Save** or **Load** in the menu.
+Open Saves from **Saves** in the NetOS Start menu.
 
 - **Save** stores the current game under the slot name in the text box. Saving to an existing name overwrites it.
 - **Load** replaces the current game with the saved one.

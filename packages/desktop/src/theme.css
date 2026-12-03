@@ -1,72 +1,136 @@
 :root {
-  --c-desk: #3a6ea5;
-  --c-desk-dot: #2f5d8f;
+  --c-desk: #008080;
   --c-face: #c0c0c0;
+  --c-hilite: #dfdfdf;
   --c-light: #ffffff;
   --c-shadow: #808080;
   --c-dark: #000000;
   --c-title: #000080;
+  --c-title-end: #1084d0;
   --c-title-off: #808080;
+  --c-title-off-end: #b5b5b5;
   --c-ink: #000000;
   --c-ok: #00a000;
   --c-alert: #e00000;
-  --font-pixel: "Monaco", "Lucida Console", "Courier New", ui-monospace, monospace;
+  /* Win95 bevels: two lines each side. Raised (buttons, window frames), sunken (fields, the pressed state), and the 1px tray well. */
+  --bevel-raised: inset -1px -1px var(--c-dark), inset 1px 1px var(--c-light), inset -2px -2px var(--c-shadow), inset 2px 2px var(--c-hilite);
+  --bevel-window: inset -1px -1px var(--c-dark), inset 1px 1px var(--c-hilite), inset -2px -2px var(--c-shadow), inset 2px 2px var(--c-light);
+  --bevel-sunken: inset -1px -1px var(--c-light), inset 1px 1px var(--c-shadow), inset -2px -2px var(--c-hilite), inset 2px 2px var(--c-dark);
+  --bevel-well: inset -1px -1px var(--c-light), inset 1px 1px var(--c-shadow);
+  /* System fonts only: a sans for the UI, a monospace for code, terminals and editors. */
+  --font-ui: "Geneva", "Helvetica Neue", "Liberation Sans", "DejaVu Sans", system-ui, sans-serif;
+  --font-pixel: "Monaco", "Menlo", "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace;
 }
-/* Han characters differ by region; name a regional CJK font after the monospace ones so each locale gets its own glyph forms. */
-:root:lang(zh-CN) { --font-pixel: "Monaco", "Lucida Console", "Courier New", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", ui-monospace, monospace; }
-:root:lang(zh-TW) { --font-pixel: "Monaco", "Lucida Console", "Courier New", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", ui-monospace, monospace; }
-:root:lang(ja) { --font-pixel: "Monaco", "Lucida Console", "Courier New", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Noto Sans CJK JP", ui-monospace, monospace; }
+/* Han characters differ by region; name a regional CJK font after the Latin ones so each locale gets its own glyph forms. */
+:root:lang(zh-CN) { --font-ui: "Geneva", "Helvetica Neue", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif; --font-pixel: "Monaco", "Menlo", "PingFang SC", "Noto Sans CJK SC", ui-monospace, monospace; }
+:root:lang(zh-TW) { --font-ui: "Geneva", "Helvetica Neue", "PingFang TC", "Noto Sans CJK TC", system-ui, sans-serif; --font-pixel: "Monaco", "Menlo", "PingFang TC", "Noto Sans CJK TC", ui-monospace, monospace; }
+:root:lang(ja) { --font-ui: "Geneva", "Helvetica Neue", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", system-ui, sans-serif; --font-pixel: "Monaco", "Menlo", "Hiragino Sans", "Noto Sans CJK JP", ui-monospace, monospace; }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .desktop {
-  height: 100%; display: flex; flex-direction: column;
-  font: var(--ui-font, 14px)/1.3 var(--font-pixel); color: var(--c-ink);
-  -webkit-font-smoothing: none; font-smooth: never; image-rendering: pixelated;
-  background: var(--c-desk) repeating-conic-gradient(var(--c-desk-dot) 0 25%, var(--c-desk) 0 50%) 0 0 / 4px 4px;
+  position: relative; height: 100%; display: flex; flex-direction: column;
+  font: var(--ui-font, 14px)/1.3 var(--font-ui); color: var(--c-ink);
+  -webkit-font-smoothing: none; font-smooth: never;
+  background: var(--c-desk);
 }
-.desktop button, .desktop input, .desktop select { font: inherit; color: inherit; }
-.bevel, .menubar, .taskbar, .window, .taskbar-btn, .tb-btn, .desktop button {
-  border: 2px solid; border-color: var(--c-light) var(--c-dark) var(--c-dark) var(--c-light);
+.desktop button, .desktop input, .desktop select, .desktop textarea { font: inherit; color: inherit; }
+.bevel { border: 2px solid; border-color: var(--c-hilite) var(--c-dark) var(--c-dark) var(--c-hilite); }
+.icon { display: inline-block; flex: none; vertical-align: middle; image-rendering: pixelated; }
+
+/* Controls. */
+.desktop button {
+  border: 0; padding: 2px 10px; min-height: 22px; background: var(--c-face); box-shadow: var(--bevel-raised); cursor: pointer;
 }
-.menubar {
-  display: flex; align-items: center; gap: 2px; padding: 1px 6px; background: var(--c-face);
-  border-width: 0 0 2px; border-bottom-color: var(--c-dark);
+.desktop button:active:not(:disabled), .desktop button[aria-pressed="true"] { box-shadow: var(--bevel-sunken); }
+.desktop button:focus-visible { outline: 1px dotted var(--c-dark); outline-offset: -5px; }
+.desktop button:disabled { color: var(--c-shadow); text-shadow: 1px 1px var(--c-light); cursor: default; }
+.desktop input:not([type="checkbox"], [type="radio"], [type="range"]), .desktop select, .desktop textarea {
+  border: 0; padding: 3px 4px; background-color: var(--c-light); box-shadow: var(--bevel-sunken); border-radius: 0;
 }
-.menubar-item { background: transparent; border-color: transparent !important; padding: 1px 8px; cursor: pointer; }
-.menubar-item:hover { background: var(--c-title); color: var(--c-light); }
-.menubar-logo { padding: 0 6px; }
-.menubar-spacer { flex: 1; }
+.desktop input:disabled, .desktop select:disabled, .desktop textarea:disabled { background-color: var(--c-face); color: var(--c-shadow); }
+.desktop input:focus-visible, .desktop select:focus-visible, .desktop textarea:focus-visible { outline: none; }
+.desktop select {
+  appearance: none; padding-right: 22px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='17' shape-rendering='crispEdges'%3E%3Crect width='16' height='17' fill='%23000'/%3E%3Crect width='15' height='16' fill='%23fff'/%3E%3Crect x='1' y='1' width='14' height='15' fill='%23808080'/%3E%3Crect x='1' y='1' width='13' height='14' fill='%23dfdfdf'/%3E%3Crect x='2' y='2' width='12' height='13' fill='%23c0c0c0'/%3E%3Cpath d='M4 7h7v1H4zM5 8h5v1H5zM6 9h3v1H6zM7 10h1v1H7z' fill='%23000'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 2px center; background-size: 16px 17px;
+}
+.desktop input[type="checkbox"], .desktop input[type="radio"] {
+  appearance: none; width: 13px; height: 13px; margin: 0 4px 0 0; vertical-align: -2px; background: var(--c-light); box-shadow: var(--bevel-sunken); cursor: pointer;
+}
+.desktop input[type="checkbox"]:checked {
+  background: var(--c-light) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' shape-rendering='crispEdges'%3E%3Cpath d='M9 3h1v1H9zM8 4h2v1H8zM3 5h1v1H3zM7 5h2v1H7zM3 6h2v1H3zM6 6h2v1H6zM3 7h4v1H3zM4 8h2v1H4zM4 9h1v1H4z' fill='%23000'/%3E%3C/svg%3E") 0 0 / 13px 13px no-repeat;
+}
+.desktop input[type="radio"] { border-radius: 50%; box-shadow: inset 1px 1px var(--c-shadow), inset -1px -1px var(--c-light), inset 2px 2px var(--c-dark), inset -2px -2px var(--c-hilite); }
+.desktop input[type="radio"]:checked { background: radial-gradient(circle, var(--c-dark) 0 2px, var(--c-light) 2.5px); }
+.desktop input:is([type="checkbox"], [type="radio"]):focus-visible { outline: 1px dotted var(--c-dark); outline-offset: 1px; }
+.desktop fieldset { margin: 6px 0; padding: 6px 10px 10px; border: 1px solid var(--c-shadow); box-shadow: 1px 1px var(--c-light), inset 1px 1px var(--c-light); }
+.desktop legend { padding: 0 3px; }
+/* Win95 scrollbars: chequered track, raised thumb and arrow buttons (WebKit and Blink; Firefox gets the colours). */
+.desktop ::-webkit-scrollbar { width: 16px; height: 16px; }
+.desktop ::-webkit-scrollbar-track { background: repeating-conic-gradient(var(--c-face) 0 25%, var(--c-light) 0 50%) 0 0 / 2px 2px; }
+.desktop ::-webkit-scrollbar-thumb { background: var(--c-face); box-shadow: var(--bevel-raised); }
+.desktop ::-webkit-scrollbar-corner { background: var(--c-face); }
+.desktop ::-webkit-scrollbar-button:single-button { display: block; width: 16px; height: 16px; background-color: var(--c-face); background-repeat: no-repeat; background-position: center; box-shadow: var(--bevel-raised); }
+.desktop ::-webkit-scrollbar-button:single-button:active { box-shadow: var(--bevel-sunken); }
+.desktop ::-webkit-scrollbar-button:single-button:vertical:decrement { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='4'%3E%3Cpath d='M3 0h1v1h1v1h1v1h1v1H0V3h1V2h1V1h1z' fill='%23000'/%3E%3C/svg%3E"); }
+.desktop ::-webkit-scrollbar-button:single-button:vertical:increment { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='4'%3E%3Cpath d='M0 0h7v1H6v1H5v1H4v1H3V3H2V2H1V1H0z' fill='%23000'/%3E%3C/svg%3E"); }
+.desktop ::-webkit-scrollbar-button:single-button:horizontal:decrement { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='8'%3E%3Cpath d='M3 0h1v7H3V6H2V5H1V4H0V3h1V2h1V1h1z' fill='%23000'/%3E%3C/svg%3E"); }
+.desktop ::-webkit-scrollbar-button:single-button:horizontal:increment { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='8'%3E%3Cpath d='M0 0h1v1h1v1h1v1h1v1H3v1H2v1H1v1H0z' fill='%23000'/%3E%3C/svg%3E"); }
+@supports not selector(::-webkit-scrollbar) { .desktop * { scrollbar-color: var(--c-face) var(--c-hilite); } }
+/* Tabs: raised tabs with rounded tops; the selected one stands taller and joins the panel. */
+.desktop .app-tabs { align-items: flex-end; gap: 0; padding: 4px 4px 0; border-bottom: 0; box-shadow: inset 0 -1px var(--c-light); }
+.desktop .app-tabs [role="tab"] {
+  min-height: 0; margin: 2px 0 0; padding: 2px 10px; border-radius: 3px 3px 0 0;
+  box-shadow: inset 1px 1px var(--c-light), inset 2px 2px var(--c-hilite), inset -1px 0 var(--c-dark), inset -2px 0 var(--c-shadow);
+}
+.desktop .app-tabs [role="tab"][aria-selected="true"] { position: relative; z-index: 1; margin: 0 -2px -1px; padding: 3px 12px 4px; font-weight: bold; }
+
+/* The desktop: workspace above the taskbar, icons behind the windows. */
 .notice { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: #ffffe0; border-bottom: 2px solid var(--c-dark); }
 .notice span { flex: 1; }
 .fatal { max-width: 40em; margin: 15vh auto; padding: 16px; background: var(--c-face); }
 .fatal pre { white-space: pre-wrap; font: inherit; }
-.menubar-company, .menubar-date, .menubar-cash { padding: 0 8px; border-left: 2px solid var(--c-shadow); }
-.menubar-alert { width: 12px; height: 12px; margin: 0 8px; border: 2px solid var(--c-dark); }
-.menubar-alert.on { background: var(--c-alert); }
-.menubar-alert.off { background: var(--c-ok); }
 .workspace { position: relative; flex: 1; overflow: hidden; zoom: var(--ui-scale, 1); }
-.window {
-  position: absolute; display: flex; flex-direction: column; background: var(--c-face);
-  box-shadow: 2px 2px 0 var(--c-dark);
+.desktop-icons {
+  position: absolute; inset: 0 auto 0 0; z-index: 0; display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 76px);
+  grid-auto-columns: 84px; align-content: start; justify-content: start; gap: 4px 6px; padding: 8px;
 }
+.desktop-icon { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px; cursor: default; user-select: none; outline: none; }
+.desktop-icon-img { position: relative; display: block; width: 32px; height: 32px; }
+.desktop-icon-badge { position: absolute; top: -4px; right: -10px; }
+.desktop-icon-label { max-width: 80px; padding: 0 2px; color: var(--c-light); text-align: center; line-height: 1.2; overflow-wrap: anywhere; }
+.desktop-icon.selected .desktop-icon-img .icon { filter: brightness(0.55) sepia(1) hue-rotate(190deg) saturate(6); }
+.desktop-icon.selected .desktop-icon-label { background: var(--c-title); outline: 1px dotted var(--c-hilite); }
+.desktop-icon:focus-visible .desktop-icon-label { outline: 1px dotted #ffff00; }
+
+/* Windows: Win95 frame, gradient title bar, raised caption buttons. */
+.window { position: absolute; display: flex; flex-direction: column; padding: 3px; background: var(--c-face); box-shadow: var(--bevel-window); }
 .window.maximized { inset: 0; }
 .window[hidden] { display: none; }
 /* The window itself takes focus only to route keys; the title bar colour already shows which one is focused. */
 .window:focus { outline: none; }
 .titlebar {
-  display: flex; align-items: center; gap: 4px; padding: 2px 3px; user-select: none; cursor: default;
-  background: var(--c-title-off); color: var(--c-face);
+  display: flex; align-items: center; gap: 3px; height: 20px; padding: 1px 2px 1px 3px; user-select: none; cursor: default;
+  font-weight: bold; color: var(--c-face); background: linear-gradient(90deg, var(--c-title-off), var(--c-title-off-end));
 }
-.window.focused .titlebar {
-  color: var(--c-light);
-  background: var(--c-title) repeating-linear-gradient(0deg, transparent 0 2px, #0000a8 2px 3px);
+.window.focused .titlebar { color: var(--c-light); background: linear-gradient(90deg, var(--c-title), var(--c-title-end)); }
+.titlebar .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.titlebar:focus-visible { outline: 1px dotted var(--c-light); outline-offset: -2px; }
+.desktop .tb-btn { position: relative; flex: none; width: 16px; height: 14px; min-height: 0; padding: 0; color: var(--c-ink); }
+.desktop .tb-btn.close { margin-left: 2px; }
+.tb-btn::after { content: ""; position: absolute; background: var(--c-dark); }
+.tb-btn:active::after { transform: translate(1px, 1px); }
+.tb-btn.close::after { left: 4px; top: 3px; width: 8px; height: 7px; clip-path: polygon(0 0, 25% 0, 50% 36%, 75% 0, 100% 0, 64% 50%, 100% 100%, 75% 100%, 50% 64%, 25% 100%, 0 100%, 36% 50%); }
+.tb-btn.min::after { left: 4px; bottom: 3px; width: 6px; height: 2px; }
+.tb-btn.max::after { left: 3px; top: 2px; width: 9px; height: 9px; background: none; border: 1px solid var(--c-dark); border-top-width: 2px; }
+.tb-btn.restore::after { left: 5px; top: 2px; width: 6px; height: 5px; background: none; border: 1px solid var(--c-dark); border-top-width: 2px; box-shadow: -2px 3px 0 -1px var(--c-face), -2px 3px 0 0 var(--c-dark); }
+.desktop .tb-btn.help { width: auto; padding: 0 4px; font-size: 11px; line-height: 12px; white-space: nowrap; }
+.tb-btn.help::after { content: none; }
+.title-icon { margin-right: 1px; }
+.window-body {
+  flex: 1; overflow: auto; margin-top: 2px; padding: 6px; background: var(--c-light);
+  border: 2px solid; border-color: var(--c-shadow) var(--c-light) var(--c-light) var(--c-shadow);
 }
-.titlebar .title { flex: 1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tb-btn { width: 16px; height: 14px; padding: 0; background: var(--c-face); cursor: pointer; position: relative; }
-.tb-btn.close::after { content: ""; position: absolute; inset: 3px; background: var(--c-dark); clip-path: polygon(0 0, 20% 0, 50% 35%, 80% 0, 100% 0, 65% 50%, 100% 100%, 80% 100%, 50% 65%, 20% 100%, 0 100%, 35% 50%); }
-.tb-btn.min::after { content: ""; position: absolute; left: 3px; right: 3px; bottom: 2px; height: 2px; background: var(--c-dark); }
-.tb-btn.max::after { content: ""; position: absolute; inset: 2px 3px; border: 1px solid var(--c-dark); border-top-width: 2px; }
-.window-body { flex: 1; overflow: auto; margin: 2px; padding: 6px; background: var(--c-light); border: 2px solid; border-color: var(--c-shadow) var(--c-light) var(--c-light) var(--c-shadow); }
 .resize { position: absolute; z-index: 1; }
 .resize-n, .resize-s { left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
 .resize-e, .resize-w { top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
@@ -76,40 +140,85 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .resize-ne { top: -3px; right: -3px; cursor: nesw-resize; } .resize-sw { bottom: -3px; left: -3px; cursor: nesw-resize; }
 .resize-nw { top: -3px; left: -3px; cursor: nwse-resize; }
 .resize-se { bottom: 0; right: 0; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--c-shadow) 50% 60%, transparent 60% 70%, var(--c-shadow) 70% 80%, transparent 80%); }
-.titlebar:focus-visible { outline: 2px dotted var(--c-light); outline-offset: -3px; }
 .saves form { display: flex; gap: 6px; margin-bottom: 8px; }
 .saves ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .saves li { display: flex; gap: 6px; align-items: center; }
 .saves li span { flex: 1; }
-.saves button { background: var(--c-face); padding: 1px 8px; cursor: pointer; }
-.taskbar { display: flex; gap: 4px; padding: 3px 4px; background: var(--c-face); border-width: 2px 0 0; border-top-color: var(--c-light); min-height: 32px; }
-.taskbar-btn { background: var(--c-face); padding: 2px 10px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.taskbar-btn.active { border-color: var(--c-dark) var(--c-light) var(--c-light) var(--c-dark); background: repeating-conic-gradient(var(--c-light) 0 25%, var(--c-face) 0 50%) 0 0 / 2px 2px; }
-.taskbar-btn.minimized { color: var(--c-shadow); }
-.menubar-badge { display: inline-block; min-width: 16px; margin-left: 4px; padding: 0 3px; background: var(--c-alert); color: var(--c-light); text-align: center; line-height: 1.2; }
+
+/* Taskbar: Start button and menu, window buttons, system tray. */
+.taskbar { position: relative; z-index: 15000; display: flex; align-items: center; gap: 4px; height: 32px; padding: 3px 2px 2px; background: var(--c-face); box-shadow: inset 0 1px var(--c-hilite), inset 0 2px var(--c-light); }
+.start { position: relative; flex: none; }
+.desktop .start-btn { display: flex; align-items: center; gap: 4px; height: 24px; padding: 2px 6px; font-weight: bold; }
+.desktop .start-btn.pressed { box-shadow: var(--bevel-sunken); }
+.start-menu { position: absolute; left: 0; bottom: calc(100% + 3px); display: flex; background: var(--c-face); border: 0; box-shadow: var(--bevel-window); padding: 3px; }
+.start-banner { display: flex; align-items: flex-end; width: 24px; background: linear-gradient(0deg, var(--c-title), var(--c-shadow)); }
+.start-banner span { writing-mode: vertical-rl; transform: rotate(180deg); padding: 6px 0; color: var(--c-light); font-size: 18px; font-weight: bold; letter-spacing: 1px; }
+.start-items { display: flex; flex-direction: column; min-width: 200px; }
+.start-company { padding: 4px 8px 6px; font-weight: bold; border-bottom: 1px solid var(--c-shadow); box-shadow: 0 1px var(--c-light); margin-bottom: 2px; white-space: nowrap; }
+.start-entry-wrap { position: relative; display: flex; flex-direction: column; }
+.start-divider { height: 2px; margin: 2px 2px; border-top: 1px solid var(--c-shadow); border-bottom: 1px solid var(--c-light); }
+.desktop .start-item { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 22px 2px 6px; background: transparent; box-shadow: none; text-align: left; white-space: nowrap; }
+.desktop .start-item.small { min-height: 24px; gap: 6px; }
+.desktop .start-item:active:not(:disabled) { box-shadow: none; }
+.desktop .start-item:hover, .desktop .start-item:focus-visible, .desktop .start-item.open { background: var(--c-title); color: var(--c-light); outline: none; }
+.start-label { flex: 1; }
+.start-check { display: inline-block; width: 16px; text-align: center; }
+.start-arrow { position: absolute; right: 8px; top: 50%; margin-top: -4px; border: 4px solid transparent; border-left-color: currentColor; border-right: 0; }
+.start-sub { position: absolute; left: calc(100% - 2px); top: -3px; z-index: 1; display: flex; flex-direction: column; min-width: 170px; padding: 3px; background: var(--c-face); border: 0; box-shadow: var(--bevel-window); }
+.taskbar-windows { flex: 1; min-width: 0; display: flex; gap: 3px; overflow: hidden; }
+.desktop .taskbar-btn { display: flex; align-items: center; gap: 4px; flex: 0 1 160px; min-width: 0; height: 24px; padding: 2px 6px; text-align: left; }
+.desktop .taskbar-btn.active { box-shadow: var(--bevel-sunken); font-weight: bold; background: repeating-conic-gradient(var(--c-light) 0 25%, var(--c-face) 0 50%) 0 0 / 2px 2px; }
+.taskbar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taskbar-btn.minimized .taskbar-title { color: var(--c-shadow); }
+.tray { flex: none; display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px 0 4px; box-shadow: var(--bevel-well); white-space: nowrap; }
+.tray-guided { display: flex; }
+.desktop .tray-alert { display: flex; min-height: 0; padding: 0; background: none; box-shadow: none; }
+.desktop .tray-alert:active:not(:disabled) { box-shadow: none; }
+.count-badge { display: inline-block; min-width: 16px; margin-left: 4px; padding: 0 3px; background: var(--c-alert); color: var(--c-light); font-weight: bold; text-align: center; line-height: 1.2; }
+
+/* Boot screen. */
+.boot { position: absolute; inset: 0; z-index: 30000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: var(--c-dark); color: var(--c-face); cursor: default; }
+.boot-logo { width: min(60vw, 464px); height: auto; fill: var(--c-light); filter: drop-shadow(4px 4px 0 var(--c-desk)); }
+.boot-bar { width: min(50vw, 320px); height: 20px; padding: 3px; background: var(--c-face); box-shadow: var(--bevel-sunken); }
+.boot-bar span { display: block; height: 100%; width: 100%; background: repeating-linear-gradient(90deg, var(--c-title) 0 10px, transparent 10px 12px); animation: boot-fill linear forwards; animation-timing-function: steps(16, end); }
+@keyframes boot-fill { from { width: 0; } to { width: 100%; } }
+.boot-hint { margin: 0; font-size: 12px; color: var(--c-shadow); }
+@media (prefers-reduced-motion: reduce) { .boot-bar span { animation: none; } }
 /* Full-bleed apps: cancel the window body padding. */
-.term, .editor, .mail { display: flex; flex-direction: column; height: calc(100% + 12px); margin: -6px; }
-.term-tabs { display: flex; gap: 2px; padding: 2px 2px 0; background: var(--c-face); }
-.term-tab { display: flex; border: 2px solid; border-bottom: 0; border-color: var(--c-light) var(--c-dark) transparent var(--c-light); background: var(--c-face); }
-.term-tab.active { position: relative; top: 2px; padding-bottom: 2px; background: var(--c-face); }
-.desktop .term-tab button { border: 0; background: transparent; padding: 0 6px; cursor: pointer; }
+.term, .mail { display: flex; flex-direction: column; height: calc(100% + 12px); margin: -6px; }
+.term-tabs { display: flex; align-items: flex-end; gap: 0; padding: 3px 4px 0; background: var(--c-face); }
+.term-tab { display: flex; border-radius: 3px 3px 0 0; background: var(--c-face); box-shadow: inset 1px 1px var(--c-light), inset 2px 2px var(--c-hilite), inset -1px 0 var(--c-dark), inset -2px 0 var(--c-shadow); }
+.term-tab.active { position: relative; z-index: 1; margin: -2px -2px 0; padding: 2px 2px 1px; }
+.desktop .term-tab button { min-height: 0; background: transparent; box-shadow: none; padding: 2px 6px; }
 .term-tab.active [role="tab"] { font-weight: bold; }
-.desktop .term-tab-close { padding: 0 4px; }
-.desktop .term-tab-new { padding: 0 6px; background: var(--c-face); cursor: pointer; }
-.term-panes { position: relative; flex: 1; min-height: 0; background: #000; border-top: 2px solid var(--c-dark); }
-.term-pane { position: absolute; inset: 2px 0 0 4px; }
-.term-pane[hidden] { display: none; }
-.editor-toolbar { display: flex; align-items: center; gap: 10px; padding: 2px 4px; background: var(--c-face); border-bottom: 2px solid var(--c-shadow); }
-.desktop .editor-toolbar button { background: var(--c-face); padding: 0 8px; cursor: pointer; }
-.desktop .editor-toolbar button:disabled { color: var(--c-shadow); cursor: default; }
-.editor-toolbar label { display: flex; align-items: center; gap: 3px; }
-.editor-flags { margin-left: auto; color: var(--c-shadow); }
-.editor-host { flex: 1; min-height: 0; overflow: hidden; }
-.editor-host .cm-editor { height: 100%; }
-.editor-host .cm-editor.cm-focused { outline: 0; }
-.editor-host .cm-scroller { font-family: var(--font-pixel); line-height: 1.3; }
-.editor-status { padding: 1px 4px; background: var(--c-face); border-top: 2px solid var(--c-shadow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.editor-status.error { color: var(--c-alert); }
+.desktop .term-tab-close { padding: 2px 4px; }
+.desktop .term-tab-new { min-height: 0; margin: 0 0 2px 4px; padding: 0 6px; }
+/* The Terminal keeps its own content colours inside a sunken frame. */
+.term-panes { position: relative; flex: 1; min-height: 0; margin: 0 2px 2px; background: #000; box-shadow: var(--bevel-sunken); }
+.term-pane { position: absolute; inset: 4px 4px 2px 6px; }
+.term-pane[hidden], .term-screen[hidden] { display: none; }
+.term-screen { position: absolute; inset: 0; }
+/* `vi` in a tab: the editor covers the whole black area, with a reverse-video status line and a message line. */
+.vi { position: absolute; inset: -4px -4px -2px -6px; display: flex; flex-direction: column; background: #000; color: #33ff33; color-scheme: dark; font-family: var(--font-pixel); line-height: 1.3; }
+.vi-host { flex: 1; min-height: 0; overflow: hidden; }
+.vi-host .cm-editor { height: 100%; }
+.vi-host .cm-editor.cm-focused { outline: 0; }
+.vi-host .cm-scroller { font-family: var(--font-pixel); line-height: 1.3; }
+.vi-status { display: flex; align-items: center; gap: 1ch; padding: 0 4px; background: #33ff33; color: #000; white-space: nowrap; overflow: hidden; }
+.vi-file { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vi-mode { font-weight: bold; }
+.vi-hints { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.desktop .vi button { min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; font-family: inherit; }
+.desktop .vi button::before { content: "["; }
+.desktop .vi button::after { content: "]"; }
+.desktop .vi button[aria-pressed="true"] { background: #000; color: #33ff33; box-shadow: none; }
+.desktop .vi button:disabled { color: #1a661a; text-shadow: none; }
+.desktop .vi button:focus-visible { outline: 1px dotted currentColor; outline-offset: 0; }
+/* Vim's `:` command line and `/` search: terminal colours, not the desktop's sunken white field. */
+.desktop .vi input { padding: 0; background-color: #000; color: #33ff33; box-shadow: none; font-family: inherit; }
+.vi-message { min-height: 1.3em; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vi-message.error { color: #ff5555; }
+.vi-message button { margin-left: 1ch; }
 .mail-header { padding: 2px 6px; background: var(--c-face); border-bottom: 2px solid var(--c-shadow); }
 .mail-list { list-style: none; margin: 0; padding: 0; height: 38%; min-height: 60px; overflow: auto; border-bottom: 2px solid var(--c-dark); }
 .mail-row { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) auto; gap: 8px; padding: 1px 6px; cursor: default; }
@@ -122,23 +231,13 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .mail-message-subject { color: var(--c-ink); font-weight: bold; }
 .mail-message pre { margin: 6px 0 0; white-space: pre-wrap; font: inherit; }
 .mail-empty { padding: 6px; color: var(--c-shadow); }
-.settings fieldset { display: grid; gap: 8px; border: 2px groove var(--c-face); }
+.settings fieldset { display: grid; gap: 8px; }
 .settings input { width: 4em; }
-/* Menu bar: Apps launcher and alert light button. */
-.menubar-menu { position: relative; }
-.menubar-item.open { background: var(--c-title); color: var(--c-light); }
-.menubar-dropdown { position: absolute; top: 100%; left: 0; z-index: 10000; display: flex; flex-direction: column; min-width: 160px; padding: 2px; background: var(--c-face); box-shadow: 2px 2px 0 var(--c-dark); }
-.menubar-dropdown .menubar-item { text-align: left; padding: 2px 10px; }
-.desktop button.menubar-alert { padding: 0; cursor: pointer; }
-/* Text on the face colour: the title bar's own colour (white when focused) would vanish on it. */
-.tb-btn.help { width: auto; height: 16px; padding: 0 4px; font-size: 12px; line-height: 12px; font-weight: bold; color: var(--c-ink); white-space: nowrap; }
 /* Shared app chrome. */
 .app-col, .manual { display: flex; flex-direction: column; height: calc(100% + 12px); margin: -6px; }
 .app-toolbar, .app-tabs { display: flex; align-items: center; gap: 8px; padding: 2px 4px; background: var(--c-face); border-bottom: 2px solid var(--c-shadow); }
 .app-tabs > * { white-space: nowrap; flex: none; }
 .desktop .app-toolbar button, .desktop .app-tabs button, .desktop .actions button, .desktop .grid button, .desktop .rack-side button { background: var(--c-face); padding: 0 8px; cursor: pointer; }
-.desktop button:disabled { color: var(--c-shadow); cursor: default; }
-.desktop .app-tabs [role="tab"][aria-selected="true"] { border-color: var(--c-dark) var(--c-light) var(--c-light) var(--c-dark); font-weight: bold; }
 .app-spacer { flex: 1; }
 .app-scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px; }
 .app-status { margin: 0; padding: 2px 6px; background: var(--c-face); border-top: 2px solid var(--c-shadow); }
@@ -351,12 +450,11 @@ svg text.small, svg .small { font-size: 10px; }
 .map-menu p { margin: 2px; max-width: 220px; }
 .desktop .map-menu [role="menuitem"] { background: var(--c-face); text-align: left; padding: 0 8px; cursor: pointer; }
 
-/* M4 Task 5: guided-mode hints in Mail, the Help menu's check marks, the desktop tour, the OKR app. */
+/* M4 Task 5: guided-mode hints in Mail, the desktop tour, the OKR app. */
 .mail-hint { margin-top: 8px; padding: 4px 8px; background: #ffffe0; border: 2px solid var(--c-dark); }
 .mail-hint p { margin: 4px 0; }
 .mail-hint-links { margin: 4px 0; padding-left: 18px; }
 .mail-message pre.mail-hint-snippet { margin: 4px 0; padding: 4px 6px; background: var(--c-light); border: 1px solid var(--c-shadow); white-space: pre; overflow-x: auto; font-family: var(--font-pixel); }
-.menubar-check { display: inline-block; width: 1.2em; }
 .tour { position: fixed; inset: 0; z-index: 20000; pointer-events: none; }
 .tour-ring { position: fixed; border: 3px solid #ffff00; box-shadow: 0 0 0 2px var(--c-dark); pointer-events: none; }
 .tour-bubble { position: fixed; padding: 6px 8px; background: #ffffe0; box-shadow: 3px 3px 0 var(--c-dark); pointer-events: auto; }

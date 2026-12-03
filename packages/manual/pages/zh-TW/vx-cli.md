@@ -40,7 +40,7 @@ noc@cr1#
 |`ping ADDRESS [count N] [source ADDRESS]`|除非以 `count` 指定，否則 ping 五次|
 |`traceroute ADDRESS [source ADDRESS]`|通往某位址的路徑|
 |`file list`、`file show FILE`|`/var/tmp` 中的檔案|
-|`file edit FILE`|在編輯器中開啟 `/var/tmp` 中的檔案（不存在時建立新檔）|
+|`file edit FILE`|在終端機分頁內的編輯器中開啟 `/var/tmp` 中的檔案（不存在時建立新檔）|
 |`help`|簡短的指令清單|
 |`exit`、`quit`|登出|
 
@@ -136,7 +136,7 @@ noc@cr1# set protocols bgp grop bit
 
 每台 vendor-x 路由器都有一個存放設定檔的 `/var/tmp` 目錄。不含 `/` 的檔名就是指該目錄中的檔案；其他位置的檔案會被拒絕。
 
-- `file edit cr1.set` 會在[編輯器](app-editor.md)中開啟檔案，並套用 vendor-x 語法標示。在那裡用 Ctrl+S 儲存。
+- `file edit cr1.set` 會在同一個分頁的[編輯器](app-editor.md)中開啟檔案，並套用 vendor-x 語法標示。用 `:w`（或 Ctrl+S）儲存，再用 `:q` 離開，就會回到 CLI。
 - `load set cr1.set`（設定模式）會逐行讀取檔案。每一行都是從階層頂層開始的 `set` 或 `delete` 指令；空行和以 `#` 開頭的行會略過。只要有任何一行錯誤，就什麼都不載入，錯誤訊息會指出是哪一行。之後用 `show | compare` 查看結果，再 `commit`。
 - `save cr1.set` 把候選設定以 `set` 指令寫入檔案：可作為下次編輯的起點。
 - `file show cr1.set` 印出檔案內容，`file list` 列出所有檔案。

@@ -1,6 +1,6 @@
 import type { Messages } from "../en.ts";
 
-/** Desktop apps: Terminal, Editor, Mail, Catalogue, OKR, Manual, Map, Finance, portals, Tickets, Monitor, DCIM. */
+/** Desktop apps: Terminal (with the editor `vi` opens in a tab), Mail, Catalogue, OKR, Manual, Map, Finance, portals, Tickets, Monitor, DCIM. */
 export const uiApps: Partial<Messages> = {
   "terminal.closeTab": "關閉 {title}",
   "terminal.newTab": "新分頁",
@@ -9,9 +9,16 @@ export const uiApps: Partial<Messages> = {
   "editor.readOnly": "唯讀",
   "editor.modified": "已修改",
   "editor.save": "儲存",
+  "editor.quit": "離開",
   "editor.vim": "Vim",
-  "editor.diff": "與已儲存版本比較",
+  "editor.diff": "比較",
   "editor.opening": "正在打開 {path}…",
+  "editor.hintsVim": ":w 儲存 · :q 離開 · :wq 或 ZZ 儲存並離開 · :q! 不儲存直接離開 · :diff 查看修改",
+  "editor.hintsPlain": "Ctrl+S 儲存 · Ctrl+Q 離開",
+  "editor.confirmQuit": "儲存對 {path} 的修改？",
+  "editor.confirmSave": "y：儲存並離開",
+  "editor.confirmDiscard": "n：不儲存直接離開",
+  "editor.confirmCancel": "Esc：繼續編輯",
 
   "mailApp.hint.next1": "提示：思路",
   "mailApp.hint.next2": "提示：手冊頁面",

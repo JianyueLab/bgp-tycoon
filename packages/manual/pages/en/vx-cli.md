@@ -4,7 +4,7 @@ section: vendor-x reference
 order: 1
 topics: vendor-x, vx, junos, configure, commit-confirmed, rollback
 ---
-`vendor-x` is the second device personality, a command line in the style of Junos. The [vx-edge](ds-vx-edge.md) runs it. You reach it like any router: `ssh cr1` from a [Terminal](app-terminal.md) tab. There is no shell: you change the configuration with commands, and it takes effect when you commit it. Files in `/var/tmp` let you write a configuration in the [Editor](app-editor.md) and load it; see [Files](#files).
+`vendor-x` is the second device personality, a command line in the style of Junos. The [vx-edge](ds-vx-edge.md) runs it. You reach it like any router: `ssh cr1` from a [Terminal](app-terminal.md) tab. There is no shell: you change the configuration with commands, and it takes effect when you commit it. Files in `/var/tmp` let you write a configuration in the [editor](app-editor.md) and load it; see [Files](#files).
 
 ## Modes
 
@@ -40,7 +40,7 @@ noc@cr1#
 |`ping ADDRESS [count N] [source ADDRESS]`|Five pings unless `count` says otherwise|
 |`traceroute ADDRESS [source ADDRESS]`|The path to an address|
 |`file list`, `file show FILE`|Files in `/var/tmp`|
-|`file edit FILE`|Open a file in `/var/tmp` in the Editor (a new file when it does not exist)|
+|`file edit FILE`|Open a file in `/var/tmp` in the editor, inside the Terminal tab (a new file when it does not exist)|
 |`help`|A short list of commands|
 |`exit`, `quit`|Log out|
 
@@ -136,7 +136,7 @@ Real vendor-x statements that the game does not model, such as `protocols isis` 
 
 Each vendor-x router has a `/var/tmp` directory for configuration files. A file name without a `/` means a file there; files elsewhere are refused.
 
-- `file edit cr1.set` opens the file in the [Editor](app-editor.md), with vendor-x highlighting. Save it there with Ctrl+S.
+- `file edit cr1.set` opens the file in the [editor](app-editor.md) in the same tab, with vendor-x highlighting. Save it with `:w` (or Ctrl+S) and quit with `:q` to get back to the CLI.
 - `load set cr1.set` (configuration mode) reads the file line by line. Each line is a `set` or `delete` command, from the top of the hierarchy; blank lines and lines starting with `#` are skipped. If any line is wrong, nothing is loaded and the error names the line. Then look at the result with `show | compare` and `commit` it.
 - `save cr1.set` writes the candidate to the file as `set` commands: a starting point for the next edit.
 - `file show cr1.set` prints a file, and `file list` lists them.

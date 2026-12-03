@@ -8,7 +8,7 @@ New players get two kinds of help: hints on the CTO's project mail, and a short 
 
 ## Guided mode
 
-Guided mode is on when a new game starts. Turn it off or on again from **Help → Guided mode** in the menu bar; the choice is saved with the game.
+Guided mode is on when a new game starts. Turn it off or on again from **NetOS → Help → Guided mode** on the taskbar; the choice is saved with the game. While it is on, a light bulb shows in the tray.
 
 While it is on, every story message (the mails that start a step of the CTO's projects, from the first upstream to the first customer) shows a **Hint** button under its text. Each press reveals one more level:
 
@@ -22,7 +22,7 @@ A reference configuration shows files as `# br1: /etc/systemd/network/30-eth3.ne
 
 ## The desktop tour
 
-The first time you open the game a row of bubbles points at the menu bar, the **Apps** menu, Mail, Terminal, DCIM and **End day**. **Next** and **Back** move through it; **Skip tour** or Escape ends it. It does not come back on its own once you have finished or skipped it (this browser remembers it in its settings). **Help → Desktop tour** shows it again.
+The first time you open the game a row of bubbles points at the **NetOS** Start button, the **Apps** submenu, Mail, Terminal, DCIM, the desktop icons, the tray and **End day**. **Next** and **Back** move through it; **Skip tour** or Escape ends it. It does not come back on its own once you have finished or skipped it (this browser remembers it in its settings). **NetOS → Help → Desktop tour** shows it again.
 
 ## Help menu
 

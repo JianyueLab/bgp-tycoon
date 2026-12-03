@@ -57,7 +57,7 @@ export interface View {
 }
 
 export type Effect =
-  /** Open the editor on `path`; the file may not exist yet. */
+  /** Edit `path` in the editor, full-screen in the terminal tab that ran the command; the file may not exist yet. */
   | { kind: "openEditor"; devId: string; path: string; readOnly: boolean }
   | { kind: "clear" }
   /** The device session ended (`exit`, `logout`). */

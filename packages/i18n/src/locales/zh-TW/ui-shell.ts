@@ -1,6 +1,6 @@
 import type { Messages } from "../en.ts";
 
-/** Desktop shell: menu bar, windows, taskbar, tour, saves, game over, notices. */
+/** Desktop shell: Start menu, taskbar, tray, desktop icons, boot screen, windows, tour, saves, game over, notices. */
 export const uiShell: Partial<Messages> = {
   "app.terminal": "終端機",
   "app.mail": "郵件",
@@ -18,8 +18,7 @@ export const uiShell: Partial<Messages> = {
   "app.notAvailable": "{app}：無法使用",
 
   "menu.newGame": "新遊戲",
-  "menu.save": "存檔",
-  "menu.load": "讀檔",
+  "menu.saves": "存檔",
   "menu.apps": "應用程式",
   "menu.help": "說明",
   "menu.manual": "手冊",
@@ -34,6 +33,13 @@ export const uiShell: Partial<Messages> = {
   "menu.endDay": "結束今天",
   "menu.skipDays": "跳過數天",
   "menu.skipDaysTitle": "連續結束數天，直到有新郵件或嚴重告警",
+  "start.menu": "開始選單",
+  "taskbar.label": "工作列",
+  "tray.label": "系統匣",
+  "tray.guided": "引導模式已開啟",
+  "desktop.icons": "桌面",
+  "boot.label": "正在啟動 NetOS",
+  "boot.skip": "點一下或按任意鍵略過",
 
   "window.titlebar": "拖曳可移動 · 按兩下或 Enter 可放大 · Alt+W 關閉",
   "window.close": "關閉",
@@ -42,24 +48,29 @@ export const uiShell: Partial<Messages> = {
   "window.helpButton": "? 說明",
   "window.minimise": "最小化",
   "window.maximise": "最大化",
+  "window.restore": "還原",
 
   "tour.label": "桌面導覽",
   "tour.skip": "略過導覽",
   "tour.back": "上一步",
   "tour.next": "下一步",
   "tour.done": "完成",
-  "tour.menubar.title": "選單列",
-  "tour.menubar.text": "你的公司、今天的遊戲日和現金。監控有告警時燈號會變紅：點它即可。新遊戲、存檔和讀檔在左側；說明裡有手冊、引導模式和這個導覽。",
+  "tour.start.title": "NetOS 開始按鈕",
+  "tour.start.text": "一切從這裡開始：應用程式、新遊戲、存檔、設定和說明（手冊、引導模式和這個導覽）。結束今天和跳過數天在選單底部。",
   "tour.apps.title": "應用程式",
-  "tour.apps.text": "所有應用程式都從這裡打開。數字是你的未讀郵件數。",
+  "tour.apps.text": "所有應用程式都從「應用程式」子選單打開。數字是你的未讀郵件數。",
   "tour.mail.title": "郵件",
   "tour.mail.text": "技術長、供應商、資料中心和客戶都會寫信到這裡。主線郵件會告訴你下一步做什麼；在引導模式下，郵件有分三級的提示按鈕。",
   "tour.terminal.title": "終端機",
-  "tour.terminal.text": "用 ssh 加路由器名稱登入你的路由器（Tab 可自動補全）。man 顯示手冊頁面，vi 會在編輯器中打開檔案。",
+  "tour.terminal.text": "用 ssh 加路由器名稱登入你的路由器（Tab 可自動補全）。man 顯示手冊頁面，vi 會在目前的分頁中以全螢幕打開檔案。",
   "tour.dcim.title": "DCIM",
   "tour.dcim.text": "資料中心：機櫃、供電路、光模組和線纜。把設備拖進機櫃，在埠之間拖曳線纜。",
   "tour.endDay.title": "結束今天",
-  "tour.endDay.text": "結束今天之前什麼都不會發生：流量運轉、帳單和郵件會在隔天早上到來。跳過數天會連續結束好幾天，遇到新郵件就停下。",
+  "tour.endDay.text": "從 NetOS 選單結束今天之前什麼都不會發生：流量運轉、帳單和郵件會在隔天早上到來。跳過數天會連續結束好幾天，遇到新郵件就停下。",
+  "tour.icons.title": "桌面圖示",
+  "tour.icons.text": "桌面上也有各個應用程式：按兩下圖示，或用方向鍵選取後按 Enter。",
+  "tour.tray.title": "系統匣",
+  "tour.tray.text": "今天的遊戲日、現金和告警燈。監控有告警時燈號會變紅：點它即可。燈泡表示引導模式已開啟。",
 
   "saves.slotName": "存檔名稱",
   "saves.save": "存檔",

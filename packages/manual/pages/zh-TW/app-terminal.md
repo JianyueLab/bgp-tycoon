@@ -50,3 +50,7 @@ topics: terminal
 |`/` 字詞 Enter|往後搜尋該字詞；相符處會醒目標示。空白搜尋會重複上一次的搜尋。|
 |`n` / `N`|下一個／上一個相符處|
 |`q` 或 Ctrl+C|離開並回到 shell|
+
+## 編輯檔案 {#editing-files}
+
+在路由器 shell 中執行 `vi FILE`（或 `vim FILE`），或在 [vendor-x](vx-cli.md) 路由器上執行 `file edit FILE`，會在同一個分頁中以全螢幕開啟編輯器。離開編輯器後會回到 shell，畫面維持原樣。請參閱[編輯檔案](app-editor.md)。
