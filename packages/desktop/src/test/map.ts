@@ -32,10 +32,10 @@ export const VIEW: MapView = {
   asn: N.asn,
   size: { w: 48, h: 30 },
   sites: [
-    { id: N.site, kind: "datacenter", name: N.dc.name, x: 22, y: 14, connected: true },
-    { id: "ix", kind: "ix", name: `${N.ix.name} (${N.ix.short})`, x: 40, y: 13, connected: false },
-    { id: `upstream:${UP.id}`, kind: "upstream", name: UP.name, x: 10, y: 4, connected: true },
-    { id: "customer:c1", kind: "customer", name: CUSTOMER, x: 6, y: 24, connected: false },
+    { id: N.site, kind: "datacenter", name: N.dc.name, x: 22, y: 14, connected: true, city: N.site },
+    { id: "ix", kind: "ix", name: `${N.ix.name} (${N.ix.short})`, x: 40, y: 13, connected: false, city: N.site },
+    { id: `upstream:${UP.id}`, kind: "upstream", name: UP.name, x: 10, y: 4, connected: true, city: N.site },
+    { id: "customer:c1", kind: "customer", name: CUSTOMER, x: 6, y: 24, connected: false, city: N.site },
   ],
   devices: [
     { id: R1, label: host(R1), site: N.site, role: "player", asn: N.asn, model: "r-small" },
@@ -45,8 +45,8 @@ export const VIEW: MapView = {
     { id: RS, label: RS_LABEL, site: "ix", role: "routeserver", asn: N.ix.rsAsn, model: null },
   ],
   links: [
-    { a: { dev: R1, iface: "eth1" }, b: { dev: UP.id, iface: "eth1" }, up: true, capacity: 1000, ab: 160, ba: 380, utilisation: 0.38 },
-    { a: { dev: R1, iface: "eth3" }, b: { dev: R2, iface: "eth3" }, up: false, capacity: 10000, ab: 0, ba: 0, utilisation: 0 },
+    { a: { dev: R1, iface: "eth1" }, b: { dev: UP.id, iface: "eth1" }, up: true, capacity: 1000, ab: 160, ba: 380, utilisation: 0.38, longHaul: null },
+    { a: { dev: R1, iface: "eth3" }, b: { dev: R2, iface: "eth3" }, up: false, capacity: 10000, ab: 0, ba: 0, utilisation: 0, longHaul: null },
   ],
   sessions: [
     session(R1, UP_SESSION, UP.id, "Established", 18, 1),
@@ -59,4 +59,22 @@ export const VIEW: MapView = {
     { asn: N.asn, name: DEFAULT_COMPANY, relation: "self", devices: [R1, R2], sessions: 2, established: 2 },
     { asn: UP.asn, name: UP.name, relation: "upstream", devices: [UP.id], sessions: 2, established: 1 },
   ],
+  cities: [{ id: N.site, name: N.city, km: 0 }],
+};
+
+/** The second city of the two-city fixture: its datacenter's site, its router and a long-haul circuit to the first router. */
+export const CITY2 = { id: N.site === "klm1" ? "vsb1" : "klm1", name: N.city === "Kellmouth" ? "Vossberg" : "Kellmouth", dc: "Remote DC1", km: 455 };
+export const R_REMOTE = `br1.${CITY2.id}`;
+export const CIRCUIT = "GPT/LH/194024";
+
+/** `VIEW` with the second city unlocked: a remote router in its datacenter, linked to the first router over a long-haul circuit. */
+export const VIEW2: MapView = {
+  ...VIEW,
+  sites: [...VIEW.sites, { id: CITY2.id, kind: "datacenter", name: CITY2.dc, x: 22, y: 14, connected: true, city: CITY2.id }],
+  devices: [...VIEW.devices, { id: R_REMOTE, label: host(R_REMOTE), site: CITY2.id, role: "player", asn: N.asn, model: "r-small" }],
+  links: [
+    ...VIEW.links,
+    { a: { dev: R1, iface: "eth4" }, b: { dev: R_REMOTE, iface: "eth3" }, up: true, capacity: 10000, ab: 150, ba: 40, utilisation: 0.015, longHaul: { circuit: CIRCUIT, carrier: "GPT", km: 551, rttMs: 5.5 } },
+  ],
+  cities: [...VIEW.cities, { id: CITY2.id, name: CITY2.name, km: CITY2.km }],
 };

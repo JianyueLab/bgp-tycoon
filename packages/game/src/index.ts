@@ -12,6 +12,7 @@ export { BANKRUPTCY_DAYS } from "./finance/index.ts";
 export type { Bill, BillLine, Contract, ForecastMonth, GameOver, Party, PnlMonth, Quote, SlaCredit } from "./finance/index.ts";
 export { MONTH_DAYS } from "./calendar.ts";
 export type { IxMember, IxPortView, IxRequestView, IxSpeed, IxView } from "./ix/index.ts";
+export { unlockSecondCity } from "./city/index.ts";
 export type { CarrierView, CircuitEndView, CircuitQuote, CircuitSpeed, CircuitView } from "./city/index.ts";
 export type { RegistryFinanceApi, RegistryView, RoaView, RouteObjectView, SupplierView } from "./api-registry-finance.ts";
 export type { Allocation, Application, ApplicationState, AsSet, Holder, Roa, RouteObject, RovStatus } from "./registry/index.ts";

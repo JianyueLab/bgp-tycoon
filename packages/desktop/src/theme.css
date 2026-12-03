@@ -377,6 +377,8 @@ svg text.small, svg .small { font-size: 10px; }
 .site-rir .site-header { background: #6b2d5c; }
 .site-supplier-a .site-header { background: #0b5394; }
 .site-supplier-b .site-header { background: #38761d; }
+.site-supplier-c .site-header { background: #7f6000; }
+.site-carrier .site-header { background: #741b47; }
 .site-ix .site-header { background: #b45f06; }
 .site-home, .site-error { padding: 10px 16px; }
 .bookmarks { list-style: none; padding: 0; display: grid; gap: 6px; }

@@ -1,5 +1,5 @@
 /** Map app layout and classification: pure functions over the engine's `MapView`. */
-import type { MapLink, MapSession, MapSite, MapView } from "../../rpc.ts";
+import type { MapCity, MapLink, MapSession, MapSite, MapView } from "../../rpc.ts";
 
 /** Pixels per city tile. */
 export const TILE = 16;
@@ -205,3 +205,29 @@ export function dots(mbps: number, capacity: number): { n: number; dur: number }
 }
 
 export const rate = (mbps: number): string => (mbps >= 1000 ? `${Math.round(mbps / 100) / 10} Gbps` : `${Math.round(mbps)} Mbps`);
+
+/** The part of the view in city `city` (M6): its sites, the devices at them and the links between those devices. */
+export function cityView(v: MapView, city: string): MapView {
+  const sites = v.sites.filter((s) => s.city === city);
+  const ids = new Set(sites.map((s) => s.id));
+  const devices = v.devices.filter((d) => ids.has(d.site));
+  const on = new Set(devices.map((d) => d.id));
+  return { ...v, sites, devices, links: v.links.filter((l) => on.has(l.a.dev) && on.has(l.b.dev)) };
+}
+
+/**
+ * Backbone view (M6): one box per city side by side, holding that city's player routers in a column. Long-haul links
+ * run between the boxes.
+ */
+export function backboneLayout(v: MapView, w: number, h: number): { boxes: { city: MapCity; box: Box }[]; pos: Map<string, Point> } {
+  const pos = new Map<string, Point>();
+  const slot = w / Math.max(v.cities.length, 1);
+  const cityOf = new Map(v.sites.map((s) => [s.id, s.city]));
+  const boxes = v.cities.map((city, i) => {
+    const routers = v.devices.filter((d) => d.role === "player" && cityOf.get(d.site) === city.id);
+    const cx = slot * (i + 0.5);
+    spread(routers.length, h * 0.3, h * 0.8).forEach((y, j) => pos.set(routers[j]!.id, { x: cx, y }));
+    return { city, box: { x: cx - slot * 0.3, y: h * 0.18, w: slot * 0.6, h: h * 0.7 } };
+  });
+  return { boxes, pos };
+}
