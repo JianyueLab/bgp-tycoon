@@ -89,6 +89,12 @@ const blockOf = (conf: string, head: string): string => conf.slice(...blockAt(co
 
 const bird = (g: GameEngine, dev: string) => g.readFile(dev, "/etc/bird/bird.conf")!;
 
+/** Upstream `id`'s maintenance day is today: its port is shut, as on the morning of a planned window. */
+function shutForMaintenance(s: GameState, id: string): void {
+  s.business.supplierMaintenance.push({ upstream: id, day: s.day });
+  s.world.ai.find((d) => d.id === id)!.config.interfaces.find((i) => i.name === "eth1")!.up = false;
+}
+
 /** Cold potato by MED towards the dual-homed customer: lower on the home leg, higher on the second city's. */
 function coldPotato(g: GameEngine, home: string, router: string): void {
   const text = snippet(g, "city-potato");
@@ -110,7 +116,7 @@ describe("chapter 6: second city", () => {
     const end = previousChapterEnd(state(g))!;
     expect(end).toBe(g.view().day);
 
-    // A few mornings later: the city opens, the finance lead sets a budget, sales brings a customer for both cities.
+    // Four months of open play later: the city opens, the finance lead sets a budget, sales brings a customer for both cities.
     days(g, START_DELAY + 1, () => step(g) === 1);
     expect(g.view().day).toBe(end + START_DELAY);
     let s = state(g);
@@ -253,6 +259,12 @@ describe("chapter 6: second city", () => {
     edit(g, (x) => void addFault(x, "upstream-filter", { upstream: n.upstreams[0]!.id, victim: dual.id }));
     expect(dualReachable(state(g), netOf(g))).toBe(true);
     g.load(beforeFilter);
+    // Nor is a home upstream's maintenance day: its port is shut, so nobody reaches the customer through it.
+    for (const up of n.upstreams) {
+      edit(g, (x) => shutForMaintenance(x, up.id));
+      expect(dualReachable(state(g), netOf(g))).toBe(true);
+      g.load(beforeFilter);
+    }
     expect(g.supplierParties().map((p) => p.id)).toEqual(expect.arrayContaining([u.id, carrier.short]));
     const st = g.raiseSupplierTicket(carrier.short, null, `Circuit ${circuit.id} down, loss of light at both ends`);
     expect(st.id).toMatch(new RegExp(`^${carrier.short}-\\d{4}$`));
@@ -290,6 +302,18 @@ describe("chapter 6: second city", () => {
     expect(step(g)).toBe(7);
     expect(state(g).ch6.potato).toBe("hot");
     expect(g.shell(r2, "t", `birdc show route for ${n.probe4} all`).output.split("\n").slice(0, 8).join("\n")).toContain(`BGP.as_path: ${u.asn}`);
+
+    // Branch: cold potato configured on a home upstream's maintenance day. Routes go around the shut upstream whatever
+    // the policy, so nothing is judged until the next morning, when the port is back.
+    for (const up of n.upstreams) {
+      g.load(atPotato);
+      edit(g, (x) => shutForMaintenance(x, up.id));
+      coldPotato(g, legHome, r2);
+      expect(step(g)).toBe(6);
+      endDay(g);
+      expect(step(g)).toBe(7);
+      expect(state(g).ch6.potato).toBe("cold");
+    }
 
     // Branch: two diverse circuits keep the backbone up through the cut.
     g.load(atPotato);

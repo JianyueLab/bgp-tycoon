@@ -19,8 +19,8 @@ import type { GameState } from "../state.ts";
 import { backboneJoined, customersDown, customersMoved, gradeOf, interconnected, prefixGaps, retired } from "./checks.ts";
 import { ACQ_LH_PORT } from "./conf.ts";
 
-/** Mornings after the previous chapter closed before the CEO's proposal: seven months of open play (M7 balance). */
-export const START_DELAY = 196;
+/** Mornings after the previous chapter closed before the CEO's proposal: three months of open play (M7 balance). */
+export const START_DELAY = 84;
 /**
  * Subject key of the mail that closes the chapter before this one. Chapter 7 follows chapter 6 today; to move it
  * after another chapter, change this key (and nothing else).

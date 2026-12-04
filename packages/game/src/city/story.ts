@@ -1,5 +1,5 @@
 /**
- * Chapter 6, second city (spec §12): a few mornings after the previous chapter, the CTO plans a second city, the
+ * Chapter 6, second city (spec §12): four months after the previous chapter, the CTO plans a second city, the
  * finance lead sets a budget and sales brings a customer that wants circuits in both cities. The player racks a
  * router there through remote hands, orders a long-haul circuit (two carriers for diversity, optionally), runs OSPF
  * and iBGP across the cities, turns up the second city's upstream, delivers the customer on both legs and chooses
@@ -23,8 +23,8 @@ import { allUpstreams, unlockSecondCity } from "./index.ts";
 import { upCircuits } from "./longhaul.ts";
 import type { CityState, Potato } from "./types.ts";
 
-/** Mornings after the previous chapter ends before chapter 6 starts. */
-export const START_DELAY = 3;
+/** Mornings after the previous chapter ends before chapter 6 starts: four months of open play (M7 balance). */
+export const START_DELAY = 112;
 /** Working days from the potato step to the long-haul cut, and from a failed cut to the next one. */
 export const DRILL_DELAY = 2;
 export const RETRY_DELAY = 3;
@@ -123,6 +123,10 @@ function customerEntry(net: NetState, c: Customer, dst: IpAddr): "home" | "city"
   return best.proto === "transit4b" ? "city" : best.proto === "transit4" ? "home" : null;
 }
 
+/** Whether upstream `id` is out today for reasons of its own: its maintenance day, or an active fault (not the cut). */
+const upstreamOut = (s: GameState, id: string): boolean =>
+  s.business.supplierMaintenance.some((m) => m.upstream === id && m.day === s.day) || s.faults.faults.some((f) => f.state === "active" && f.upstream === id && f.kind !== "longhaul-cut");
+
 /**
  * Step 6, the traffic engineering in force, by real path selection towards the probe address (reachable through
  * every upstream):
@@ -130,8 +134,10 @@ function customerEntry(net: NetState, c: Customer, dst: IpAddr): "home" | "city"
  *   city's traffic home);
  * - cold potato: every router leaves through the same city's upstreams, hauling the other city's traffic over the
  *   backbone, and the dual-homed customer is steered by MED into the leg in that city.
+ * Not judged while an upstream is out: path selection around it is not the player's choice.
  */
 export function potatoOf(s: GameState, net: NetState): Potato | null {
+  if (cabledUpstreams(s).some((u) => upstreamOut(s, u.id))) return null;
   const probe = parseIp(s.names.probe4)!;
   const rows = [...homeRouters(s).map((d) => ({ at: "home" as const, exit: exitOf(s, net, d, probe) })), ...cityRouters(s).map((d) => ({ at: "city" as const, exit: exitOf(s, net, d, probe) }))].filter((r) => r.exit !== null);
   if (!rows.some((r) => r.at === "home") || !rows.some((r) => r.at === "city")) return null;
@@ -144,12 +150,12 @@ export function potatoOf(s: GameState, net: NetState): Potato | null {
 
 /**
  * During the cut: the dual-homed customer reaches, and is reached from, the Internet of every upstream that is
- * working today: its link up and no fault of its own (a maintenance day or a random outage is not the drill's).
+ * working today: its link up and not out (a maintenance day or a random outage is not the drill's).
  */
 export function dualReachable(s: GameState, net: NetState): boolean {
   const c = dualCustomer(s);
   const linkUp = (id: string) => s.world.topology.links.some((l) => l.up && l.b.dev === id && s.world.devices.some((d) => d.id === l.a.dev));
-  const ups = cabledUpstreams(s).filter((u) => linkUp(u.id) && !s.faults.faults.some((f) => f.state === "active" && f.upstream === u.id && f.kind !== "longhaul-cut"));
+  const ups = cabledUpstreams(s).filter((u) => linkUp(u.id) && !upstreamOut(s, u.id));
   if (!c?.device || ups.length === 0) return false;
   return ups.every((u) => reaches(net, u.remote, firstHost(c.prefix4)) && reaches(net, c.device!, parseIp(u.target4)!));
 }

@@ -99,7 +99,7 @@ With routers in two cities, you decide where traffic leaves your network:
 |Hot potato|Each city hands traffic to its own upstreams as soon as it can. The circuit carries little.|Give the second city's upstream the same local-pref as your preferred upstream at home.|
 |Cold potato|All traffic leaves through one city's upstreams; the other city's traffic is hauled over the backbone.|Keep the far upstream at a lower local-pref, and send the dual-homed customer a lower MED on the leg in the exit city.|
 
-Local-pref decides which way your routers leave ([best path selection](bgp.md#best-path-selection)). MED is the customer's side of it: both legs come from the same AS, so the customer's router compares their MEDs and sends its traffic into the leg with the lower one. Check the result with `birdc show route for <address> all` on each router.
+Local-pref decides which way your routers leave ([best path selection](bgp.md#best-path-selection)). MED is the customer's side of it: both legs come from the same AS, so the customer's router compares their MEDs and sends its traffic into the leg with the lower one. Check the result with `birdc show route for <address> all` on each router. Your choice counts only while every upstream is working: on an upstream's maintenance day, or while it has a fault, routes go around it whatever you chose, so the choice is read once it is back.
 
 ```bird
 filter med_near { bgp_med = 10; accept; }
@@ -121,4 +121,4 @@ Sooner or later a digger finds the fibre. Both ends of the circuit lose light, O
 - With a second, diverse circuit, OSPF moves to it and nothing else changes: traffic stays on your backbone.
 - With one circuit, each city is on its own. A dual-homed customer stays reachable, because each city's upstream still hears its prefix from the leg in that city. A customer connected in one city only loses the Internet behind the other city's upstream.
 
-Raise a [supplier ticket](app-tickets.md#supplier-tickets) with the carrier at once: it splices the fibre within its SLA once it knows, and much later if nobody tells it. The chapter is done when the customer stays reachable from every upstream for the whole cut.
+Raise a [supplier ticket](app-tickets.md#supplier-tickets) with the carrier at once: it splices the fibre within its SLA once it knows, and much later if nobody tells it. The chapter is done when the customer stays reachable from every upstream for the whole cut. An upstream down for its own maintenance or fault does not count against you.
