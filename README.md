@@ -296,6 +296,21 @@ customers.
   extortion mail; upstreams accept BLACKHOLE (RFC 7999) and sell scrubbing.
 - **Editors.** Native `vim` and `nano` in the Terminal, with an Exit editor button.
 
+## What M7 contains
+
+- **Chapter 7: the acquisition.** Three mornings after chapter 6 closes, the CEO proposes buying a regional ISP
+  in a third city: its data room in the Browser, read-only SSH into its vendor-x routers, a graded due-diligence
+  report, offers and counters, cash and a bank loan, and the board's approval when the price is above its capex
+  limit. The closing makes its routers, site, customers, contracts and address space yours.
+- **The migration.** A circuit to the bought site and BGP between the two ASNs; your AS on its routers with
+  `local-as` towards its customers; OSPF and iBGP into the backbone; its prefixes from your AS with ROAs and route
+  objects fixed and the old AS withdrawn; the old AS returned and notice on its upstream contract. Every step is
+  checked on the network; customers cut off during the migration lower its grade. Walkthrough in the manual
+  (`acquisition-migration`).
+- **Board reviews and endings.** Yearly board meetings set the capex limit and may warn; a final review after
+  chapter 7 picks one of four endings, after which the game goes on in free play.
+- **vendor-x `local-as`** and `show bgp neighbor`; BIRD `local as` per protocol.
+
 ## Languages
 
 The game is in English, Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`) and Japanese (`ja`).

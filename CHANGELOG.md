@@ -1,5 +1,30 @@
 # Changelog
 
+## v27.3.0 — 2026-12-04
+
+Saves from 27.2.x are refused (save format version 8).
+
+- **Chapter 7: the acquisition.** Three mornings after chapter 6 closes, the CEO (a new cast member) proposes
+  buying a regional ISP in a third city. Due diligence in its data room and on its routers with a read-only login,
+  a graded report, offers against a seller that accepts, counters or walks away, financing with cash and a bank
+  loan, then the closing hands over its routers, site, customers, contracts and address space.
+- **The migration, checked on the network.** A circuit to the bought site and BGP between the two ASNs; the target's
+  routers on our AS with `local-as` towards their customers, who change nothing; OSPF and iBGP into the backbone;
+  their prefixes and their customers' announced from our AS with ROAs and route objects to match and nothing left on
+  the old AS; the old AS returned to the RIR and notice on the redundant upstream contract. Customers cut off on any
+  morning of the migration lower its grade. Guided-mode hints in three levels, with BIRD and vendor-x references in
+  the world's names.
+- **Board reviews and endings.** A board meeting every four quarters rates growth, margin, uptime, security, OKRs and
+  reputation; its mood sets the capex limit, larger orders and the acquisition price need an approved capex request,
+  and a hostile board warns. After chapter 7 a final review picks the ending: IPO, acquired, independent, or CEO
+  replaced, on a full-screen dialog with the player's record, then free play.
+- **vendor-x and BIRD.** vendor-x `local-as` (private, alias, no-prepend-global-as), `show bgp neighbor`, and
+  read-only logins; BIRD `local as` per protocol.
+- **Carriers and Map.** Carrier portals sell circuits from home and from the second city to the bought site, priced
+  by distance; Map draws the bought city with its routers, upstream and customers.
+- **Finance.** A Loans tab with early repayment; notice on bought supplier contracts; bought customer contracts renew
+  on their old terms.
+
 ## v27.2.0 — 2026-12-03
 
 Saves from 27.1.x are refused (save format version 7).
