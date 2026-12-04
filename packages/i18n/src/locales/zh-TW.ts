@@ -22,6 +22,10 @@ import { city } from "./zh-TW/city.ts";
 import { ch6 } from "./zh-TW/ch6.ts";
 import { sideM6 } from "./zh-TW/side-m6.ts";
 import { ch5 } from "./zh-TW/ch5.ts";
+import { acq } from "./zh-TW/acq.ts";
+import { deal } from "./zh-TW/deal.ts";
+import { board } from "./zh-TW/board.ts";
+import { ch7 } from "./zh-TW/ch7.ts";
 
 const common: Partial<Messages> = {
   "common.day": "第 {day} 天",
@@ -148,6 +152,7 @@ A 供電路維護已完成，供電已恢復。`,
 
 /** The cast (game `cast.ts`): roles, signatures and team mailboxes. Person and company names stay as they are. */
 const cast: Partial<Messages> = {
+  "cast.role.ceo": "CEO",
   "cast.role.cto": "CTO",
   "cast.role.finance": "財務主管",
   "cast.role.sales": "業務總監",
@@ -199,4 +204,8 @@ export const messages: Partial<Messages> = {
   ...ch6,
   ...sideM6,
   ...ch5,
+  ...acq,
+  ...deal,
+  ...board,
+  ...ch7,
 };

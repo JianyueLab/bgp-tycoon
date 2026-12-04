@@ -1,6 +1,7 @@
 /** The engine method behind the Map app (M4 Task 4): sites, devices, links with load, BGP sessions and AS relations. */
 import { formatIp, routeFlows, type LinkEnd, type NetState, type RunningConfig, type SessionInfo, type SessionStateName } from "@bgp-tycoon/net";
 import { customerFlows } from "./business/index.ts";
+import { acqDistances, acqFlows } from "./acq/index.ts";
 import { allUpstreams, circuitPorts, cityFlows } from "./city/index.ts";
 import { ixFlows } from "./ix/index.ts";
 import { demand } from "./monitor/monitor.ts";
@@ -46,7 +47,7 @@ export interface MapLink {
   ba: number;
   /** The busier direction's share of capacity, 0–1. */
   utilisation: number;
-  /** M6: the long-haul circuit this link runs over, between the two cities; null for a link inside a city. */
+  /** M6: the long-haul circuit this link runs over, between two cities; null for a link inside a city. */
   longHaul: { circuit: string; carrier: string; km: number; rttMs: number } | null;
 }
 
@@ -80,7 +81,7 @@ export interface MapAs {
   established: number;
 }
 
-/** M6: a city on the map: the home city first, then the second city once unlocked. */
+/** M6: a city on the map: the home city first, then the second city once unlocked, then (M7) the acquired company's once bought. */
 export interface MapCity {
   /** Its datacenter's site id. */
   id: string;
@@ -125,20 +126,36 @@ export function mapView(s: GameState, net: NetState): MapView {
 
   const home = s.names.site;
   const city2 = s.city2?.names.site ?? null;
-  const cities: MapCity[] = [{ id: home, name: s.names.city, km: 0 }, ...(s.city2 ? [{ id: s.city2.names.site, name: s.city2.names.city, km: s.city2.names.distanceKm }] : [])];
+  // The acquired company's city is on the map from the closing: its site, upstream and customers are the player's.
+  const acq = s.acq && s.acq.owned !== null ? s.acq : null;
+  const acqSite = acq?.names.site ?? null;
+  const cities: MapCity[] = [
+    { id: home, name: s.names.city, km: 0 },
+    ...(s.city2 ? [{ id: s.city2.names.site, name: s.city2.names.city, km: s.city2.names.distanceKm }] : []),
+    ...(acq ? [{ id: acq.names.site, name: acq.names.city, km: acqDistances(s.seed, s.names).home }] : []),
+  ];
   // Each datacenter of a city sits in that city's centre; others line up along the top.
-  s.dc.datacenters.forEach((dc, i) => sites.push({ id: dc.id, kind: "datacenter", name: dc.name, ...(dc.id === home || dc.id === city2 ? HOME_PLACE : extraDc(i)), connected: false, city: dc.id === city2 ? dc.id : home }));
+  const cityDc = (id: string) => id === home || id === city2 || id === acqSite;
+  s.dc.datacenters.forEach((dc, i) => sites.push({ id: dc.id, kind: "datacenter", name: dc.name, ...(cityDc(dc.id) ? HOME_PLACE : extraDc(i)), connected: false, city: cityDc(dc.id) ? dc.id : home }));
   sites.push({ id: "ix", kind: "ix", name: `${s.names.ix.name} (${s.names.ix.short})`, ...IX_PLACE, connected: false, city: home });
   allUpstreams(s).forEach((u, i) => sites.push({ id: `upstream:${u.id}`, kind: "upstream", name: u.name, ...UPSTREAM_PLACES[u.label === "C" ? 0 : i % UPSTREAM_PLACES.length]!, connected: false, city: u.label === "C" ? city2! : home }));
+  if (acq) sites.push({ id: `upstream:${acq.upstream.spec.id}`, kind: "upstream", name: acq.upstream.spec.name, ...UPSTREAM_PLACES[0]!, connected: false, city: acq.names.site });
   const customers = s.business.customers.filter((c) => c.device !== null && c.state !== "churned" && s.world.ai.some((d) => d.id === c.device));
   const customerSite = new Map(customers.map((c) => [c.device!, `customer:${c.id}`]));
   const lotsUsed = new Map<string, number>();
-  for (const c of customers) {
-    const city = c.site ?? home;
+  const lotIn = (city: string): { x: number; y: number } => {
     const i = lotsUsed.get(city) ?? 0;
     lotsUsed.set(city, i + 1);
     const lot = CUSTOMER_LOTS[i % CUSTOMER_LOTS.length]!;
-    sites.push({ id: `customer:${c.id}`, kind: "customer", name: c.name, x: lot.x, y: (lot.y + 2 * Math.floor(i / CUSTOMER_LOTS.length)) % CITY.h, connected: false, city });
+    return { x: lot.x, y: (lot.y + 2 * Math.floor(i / CUSTOMER_LOTS.length)) % CITY.h };
+  };
+  for (const c of customers) {
+    const city = c.site ?? home;
+    sites.push({ id: `customer:${c.id}`, kind: "customer", name: c.name, ...lotIn(city), connected: false, city });
+  }
+  for (const c of acq?.customers ?? []) {
+    customerSite.set(c.device!, `customer:${c.id}`);
+    sites.push({ id: `customer:${c.id}`, kind: "customer", name: c.name, ...lotIn(acq!.names.site), connected: false, city: acq!.names.site });
   }
 
   for (const d of s.world.devices) {
@@ -153,14 +170,16 @@ export function mapView(s: GameState, net: NetState): MapView {
     let site: string | null = null;
     if (d.role === "upstream") site = `upstream:${d.id}`;
     else if (d.role === "customer") site = customerSite.get(d.id) ?? null;
+    else if (d.role === "acquired" && acq) site = d.id === acq.upstream.spec.id ? `upstream:${d.id}` : (customerSite.get(d.id) ?? null);
     else if (d.role === "routeserver" || d.role === "member" || d.role === "fabric") site = "ix";
     if (site === null) continue;
-    devices.push({ id: d.id, label: d.config.hostname, site, role: d.role as MapDeviceRole, asn, model: null });
+    const role: MapDeviceRole = d.role === "acquired" ? (site.startsWith("upstream:") ? "upstream" : "customer") : (d.role as MapDeviceRole);
+    devices.push({ id: d.id, label: d.config.hostname, site, role, asn, model: null });
     configs.set(d.id, d.config);
   }
 
   const onMap = new Set(devices.map((d) => d.id));
-  const traffic = routeFlows(net, [...demand(s.names), ...ixFlows(s, net, customerFlows(s)), ...cityFlows(s, net)]);
+  const traffic = routeFlows(net, [...demand(s.names), ...ixFlows(s, net, customerFlows(s)), ...cityFlows(s, net), ...(acq ? acqFlows(s, net) : [])]);
   const key = (e: { dev: string; iface: string } | null) => (e ? `${e.dev}:${e.iface}` : "");
   const circuits = (s.city2?.circuits ?? []).map((c) => {
     const p = circuitPorts(s, c);
@@ -201,7 +220,9 @@ export function mapView(s: GameState, net: NetState): MapView {
   };
   addAs(s.registry.asn, s.company, "self");
   for (const u of allUpstreams(s)) addAs(u.asn, u.name, "upstream");
+  if (acq) addAs(acq.upstream.spec.asn, acq.upstream.spec.name, "upstream");
   for (const c of customers) addAs(c.asn, c.name, "customer");
+  for (const c of acq?.customers ?? []) addAs(c.asn, c.name, "customer");
   for (const asn of new Set(devices.filter((d) => d.role === "routeserver").map((d) => d.asn))) addAs(asn, `${s.names.ix.short} route servers`, "peer");
   for (const m of s.names.ix.members) addAs(m.asn, m.name, "peer");
 

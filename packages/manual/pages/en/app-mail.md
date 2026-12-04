@@ -33,6 +33,7 @@ Some messages carry an action below their text:
 |A renewal request|**Renew** extends the contract for another term.|
 |An upstream's or customer's answer to a supplier ticket, or their reason-for-outage mail|A **supplier ticket form** for the same party: the fault ticket it is for and a note on what you see on their side. **Raise ticket** asks them to look again. See [Supplier tickets](app-tickets.md#supplier-tickets).|
 |A side story's first mail|**Decline** leaves the problem to someone else. See [Getting started](getting-started.md#faults-and-side-stories).|
+|A mail about buying a company|The **acquisition form**: the company's valuation, the due-diligence report, then offers until the deal closes. See [Buying a company](acquisitions.md).|
 
 When an action no longer applies, the message shows where things stand instead, for example that the quote was sent.
 

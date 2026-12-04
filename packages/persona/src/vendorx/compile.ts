@@ -394,6 +394,10 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
       const local = leafOf(n, "local-address") ?? leafOf(g, "local-address");
       const source = local === null ? null : parseIp(local)!;
       if (source !== null && afOf(source) !== afOf(peer)) errors.push({ path: npath, message: `'local-address ${local}' is not in the address family of the neighbor` });
+      // `local-as` at the neighbor replaces the group's.
+      const laNode = kid(n, "local-as") ?? kid(g, "local-as");
+      const laAs = leafOf(laNode, "autonomous-system");
+      if (laNode && laAs === null) errors.push({ path: [...(kid(n, "local-as") ? npath : gpath), "local-as"], message: "'autonomous-system' is required" });
       // Neighbor-level policies replace the group's.
       const imp = listOf(n, "import").length ? listOf(n, "import") : listOf(g, "import");
       const exp = listOf(n, "export").length ? listOf(n, "export") : listOf(g, "export");
@@ -413,6 +417,7 @@ export function compileTree(root: TNode, ctx: VxContext): VxResult {
         rrClient: internal && kid(g, "cluster") !== undefined,
         // Junos keeps rejected routes as hidden ones; they count towards the prefix limit.
         families: families.length && !families.includes(af) ? [] : [{ af, import: importPolicy, export: exportPolicy, nextHopSelf: internal && ec.nextHopSelf, ...(limits.has(af) && { limits: limits.get(af)!, keepFiltered: true as const }) }],
+        ...(laAs !== null && { localAs: { asn: Number(laAs), private: flagOf(laNode, "private"), alias: flagOf(laNode, "alias"), noPrependGlobal: flagOf(laNode, "no-prepend-global-as") } }),
       });
     });
   }

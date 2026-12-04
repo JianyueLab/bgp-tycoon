@@ -6,13 +6,16 @@ import type {
   SupplierTicketView, SideStory, ScrubbingView, ScrubOrder,
   OkrView,
   MapCity, MapDevice, MapLink, MapSession, MapSite, MapView,
-  CarrierView, CircuitEndView, CircuitQuote, CircuitSpeed, CircuitView,
+  CarrierRouteView, CarrierView, CircuitEndView, CircuitQuote, CircuitRoute, CircuitSpeed, CircuitView,
   HintLevel, HintView,
   Note,
   SystemTodo, Todo, TodoLink, TodoView,
   IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
   CalendarEvent, CalendarView, Reminder,
   ReviewInput, ReviewOption, ReviewResult, ReviewView,
+  AsnView, DataRoomView,
+  DealView, Financing, FindingKind, FindingOption, Loan, ReportInput, ReportResult, Round,
+  BoardMeeting, BoardView, CapexPurpose, CapexRequest, Ending, EndingKind, EndingStats, MetricId, Mood, Rating,
 } from "@bgp-tycoon/game";
 
 export type {
@@ -21,13 +24,16 @@ export type {
   SupplierTicketView, SideStory, ScrubbingView, ScrubOrder,
   OkrView,
   MapCity, MapDevice, MapLink, MapSession, MapSite, MapView,
-  CarrierView, CircuitEndView, CircuitQuote, CircuitSpeed, CircuitView,
+  CarrierRouteView, CarrierView, CircuitEndView, CircuitQuote, CircuitRoute, CircuitSpeed, CircuitView,
   HintLevel, HintView,
   Note,
   SystemTodo, Todo, TodoLink, TodoView,
   IpamEntry, IpamInput, IpamIssue, IpamIssueKind, IpamPurpose, IpamStatus, IpamView,
   CalendarEvent, CalendarView, Reminder,
   ReviewInput, ReviewOption, ReviewResult, ReviewView,
+  AsnView, DataRoomView,
+  DealView, Financing, FindingKind, FindingOption, Loan, ReportInput, ReportResult, Round,
+  BoardMeeting, BoardView, CapexPurpose, CapexRequest, Ending, EndingKind, EndingStats, MetricId, Mood, Rating,
 };
 
 export interface DeviceView {
@@ -70,6 +76,8 @@ export interface View {
   openTodos: number;
   /** The player's reminders for today: shown as a tray notice. */
   remindersDue: Reminder[];
+  /** The ending screen while it is up (the board's ending, until the player continues in free play). */
+  ending: Ending | null;
 }
 
 export type Effect =
@@ -214,14 +222,36 @@ export interface GameApi {
   /** Adds a reminder for `day` (today or later). Throws on a past day or an empty or too long note. */
   addReminder(day: number, note: string): Reminder;
   deleteReminder(id: string): void;
-  /** Long-haul carrier portals: price lists between the two datacenters and the player's circuits; empty before the second city. */
+  /** Long-haul carrier portals: routes between the player's datacenters, their price lists and the player's circuits; empty before the second city. */
   carrierView(): CarrierView[];
-  /** Orders a long-haul circuit from carrier `carrier` (its short name); throws when refused. */
-  carrierOrder(carrier: string, speed: CircuitSpeed): CarrierView[];
+  /** Orders a long-haul circuit from carrier `carrier` (its short name) on `route` (default home to the second city); throws when refused. */
+  carrierOrder(carrier: string, speed: CircuitSpeed, route?: CircuitRoute): CarrierView[];
   /** Chapter 5: the post-incident review form (options, timeline days) and its graded result once sent. */
   reviewView(): ReviewView;
   /** Sends the post-incident review; graded at once, answered by mail. Throws when not due or incomplete. */
   submitReview(input: ReviewInput): ReviewResult;
+  /** M7: the acquisition target's data room; null before chapter 7. */
+  dataRoomView(): DataRoomView | null;
+  /** M7 (RIR portal): the ASNs the player holds. */
+  rirAsns(): AsnView[];
+  /** M7 (RIR portal): returns an acquired ASN; throws while it is in use. */
+  asnReturn(asn: number): AsnView[];
+  /** M7: the acquisition form (target, valuation, report, offers); null before chapter 7 opens a deal. */
+  dealView(): DealView | null;
+  /** Files the due-diligence report; graded at once. Throws when filed already. */
+  submitReport(input: ReportInput): ReportResult;
+  /** Offers a price paid with cash and a bank loan; the seller answers at once, an accepted offer closes. Throws when refused. */
+  makeOffer(price: number, financing: Financing): Round;
+  /** Repays part or all of a bank loan early, with the interest owed so far. Throws when not possible. */
+  repayLoan(id: string, amount: number): Loan;
+  /** M7: gives notice on a supplier contract that came with the acquisition; it ends on its last day. Throws for any other. */
+  giveNotice(contractId: string): Contract;
+  /** Board app: mood, capex limit, meetings, capex requests, the ending and the player's record. */
+  boardView(): BoardView;
+  /** Asks the board to approve a purchase above the capex limit; it answers by mail. Throws when not needed or not allowed. */
+  requestCapex(amount: number, reason: string, purpose?: CapexPurpose): CapexRequest;
+  /** Closes the ending screen and goes on in free play. */
+  continueFreePlay(): View;
 }
 
 export type Method = keyof GameApi;
@@ -238,6 +268,9 @@ export const MUTATING: readonly Method[] = [
   "addReminder", "deleteReminder",
   "carrierOrder",
   "submitReview",
+  "asnReturn",
+  "submitReport", "makeOffer", "repayLoan", "giveNotice",
+  "requestCapex", "continueFreePlay",
 ];
 
 type Impl = { [K in Method]: (...args: Parameters<GameApi[K]>) => ReturnType<GameApi[K]> | Promise<ReturnType<GameApi[K]>> };
@@ -275,6 +308,9 @@ const METHODS: readonly Method[] = [
   "calendarView", "addReminder", "deleteReminder",
   "carrierView", "carrierOrder",
   "reviewView", "submitReview",
+  "dataRoomView", "rirAsns", "asnReturn",
+  "dealView", "submitReport", "makeOffer", "repayLoan", "giveNotice",
+  "boardView", "requestCapex", "continueFreePlay",
 ];
 
 export function createClient(port: Port): Client {

@@ -1,5 +1,7 @@
 // Generated from pages/<locale>/*.md by `bun run gen`; do not edit.
 export const SLUGS: readonly string[] = [
+  "acquisition-migration",
+  "acquisitions",
   "app-browser",
   "app-calendar",
   "app-catalogue",
@@ -27,6 +29,7 @@ export const SLUGS: readonly string[] = [
   "bird-rpki",
   "bird-unsupported",
   "blackholing",
+  "board",
   "carrier-portal",
   "cmd-birdc",
   "cmd-files",
@@ -50,6 +53,7 @@ export const SLUGS: readonly string[] = [
   "ds-r-medium",
   "ds-r-small",
   "ds-vx-edge",
+  "due-diligence",
   "first-upstream",
   "getting-started",
   "guided-mode",
@@ -73,6 +77,7 @@ export const SLUGS: readonly string[] = [
   "vx-cli",
   "vx-differences",
   "vx-hierarchy",
+  "vx-local-as",
   "vx-policy",
   "vx-rpki",
   "vx-show",

@@ -620,7 +620,8 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
   const statics: StaticRoute[] = [];
   const ospf: OspfInstance[] = [];
   const sessions: BgpSession[] = [];
-  let localAs: { as: number; pos: Pos } | null = null;
+  /** Each BGP protocol's `local as`, in order. */
+  const sessionAses: number[] = [];
   const originate = new Map<string, Prefix>();
   const protocols: ProtocolInfo[] = [];
   const rpki: RpkiCache[] = [];
@@ -747,8 +748,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
           }
           case "bgp": {
             const session = bgpSession(c, s, name, items, channels);
-            if (localAs && localAs.as !== session.localAs) unsupported(s.namePos, `local AS ${session.localAs} differing from AS ${localAs.as} set earlier`);
-            localAs ??= { as: session.localAs, pos: s.namePos };
+            sessionAses.push(session.localAs);
             sessions.push(session.session);
             const keep = [...channels].filter(([, ch]) => ch.keepFiltered).map(([af]) => af);
             if (keep.length > 0) protocols.at(-1)!.keepFiltered = keep;
@@ -772,12 +772,20 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
     else if (ctx.runningRouterId !== undefined) routerId = ctx.runningRouterId;
     else routerId = fail({ line: 1, col: 1 }, "Cannot determine router ID, please configure it manually");
   }
+  // BIRD has no router-wide AS: each protocol speaks as its own `local as`. The network core takes the AS most of
+  // them use as the router's; a protocol with another one is a separate speaker of that AS (M7: AS migrations).
+  const counts = new Map<number, number>();
+  for (const a of sessionAses) counts.set(a, (counts.get(a) ?? 0) + 1);
+  const routerAs = sessionAses.reduce<number | null>((best, a) => (best === null || counts.get(a)! > counts.get(best)! ? a : best), null);
+  sessions.forEach((x, i) => {
+    if (sessionAses[i] !== routerAs) x.localAs = { asn: sessionAses[i]!, private: true, alias: false, noPrependGlobal: true, separate: true };
+  });
   return {
     config: {
       routerId,
       statics,
       ospf,
-      bgp: localAs ? { localAs: localAs.as, sessions } : null,
+      bgp: routerAs === null ? null : { localAs: routerAs, sessions },
       originate: [...originate.values()].sort(comparePrefix),
       // OSPF routes are in BIRD's table, so BGP export filters see them.
       originateOspf: ospf.length > 0,
@@ -792,6 +800,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
 /** `protocol rpki`: one cache, its timers and the ROA tables of its channels (defaults: port 323, BIRD's timers). */
 function rpkiCache(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[]): { cache: RpkiCache; info: NonNullable<ProtocolInfo["rpki"]> } {
   let remote: IpAddr | null = null;
+  let local: IpAddr | null = null;
   let port = 323;
   const timers = { retry: 600, refresh: 3600, expire: 7200 };
   const tables = new Map<4 | 6, string>();
@@ -801,6 +810,7 @@ function rpkiCache(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[]):
       remote = c.ip(it.addr);
       if (it.port !== null) port = it.port;
     } else if (it.k === "port") port = it.port;
+    else if (it.k === "localAddress") local = c.ip(it.addr);
     else if (it.k === "timer") timers[it.which] = it.value;
     else if (it.k === "roaChannel") {
       let t: RoaTable | undefined;
@@ -816,7 +826,7 @@ function rpkiCache(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[]):
   if (remote === null) return fail(s.namePos, "IP address or hostname of cache server must be set");
   if (tables.size === 0) return fail(s.namePos, "Channel not specified");
   const list = [...tables].sort((a, b) => a[0] - b[0]).map(([af, table]) => ({ af, table }));
-  return { cache: { name, remote, port, tables: list, expire: timers.expire }, info: { remote, port, ...timers, tables: list } };
+  return { cache: { name, remote, port, tables: list, expire: timers.expire, ...(local === null ? {} : { local }) }, info: { remote, port, ...timers, tables: list } };
 }
 
 function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[], channels: Map<4 | 6, ChannelSettings>): { localAs: number; session: BgpSession } {

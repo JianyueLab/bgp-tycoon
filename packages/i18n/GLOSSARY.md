@@ -8,7 +8,7 @@ Keep these exactly as in English, in every locale, in running text as well as in
 
 - Protocols and routing: BGP, iBGP, eBGP, OSPF, IPv4, IPv6, ASN, AS (as in `AS64500`), as-set, prefix length
   notation (`/24`), next hop, local-pref, `bgp_local_pref`, MED, community, blackhole community, route server,
-  full table, default route, hot potato, cold potato, dual-homed.
+  full table, default route, hot potato, cold potato, dual-homed, local-as, route reflector `cluster`.
 - Business-of-networking terms: transit, peering, IX, commit, burst, 95th (percentile billing), cross-connect, LOA,
   meet-me room, SLA.
 - Registries and security: RIR, ROA, IRR, RPKI, route object, max length.
@@ -72,6 +72,21 @@ word in brackets on its first use in each manual page or mail, e.g. zh-CN `光�
 | submenu | 子菜单 | 子選單 | サブメニュー |
 | carrier (long-haul) | 运营商 | 電信業者 | キャリア |
 | long-haul circuit | 长途电路 | 長途電路 | 長距離回線 |
+| acquisition | 收购 | 收購 | 買収 |
+| due diligence | 尽职调查 | 盡職調查 | デューデリジェンス |
+| data room | 数据室 | 資料室 | データルーム |
+| valuation | 估值 | 估值 | 企業価値 |
+| offer (price, to a seller) | 出价 | 出價 | 価格の提示 |
+| asking price | 要价 | 開價 | 希望価格 |
+| seller | 卖方 | 賣方 | 売り手 |
+| bank loan | 贷款 | 貸款 | 融資 |
+| interest | 利息 | 利息 | 利息 |
+| closing (of a deal) | 交割 | 交割 | クロージング |
+| migration (of a network) | 迁移 | 遷移 | 移行 |
+| interconnect (between two networks) | 互联 | 互聯 | 相互接続 |
+| notice (on a contract) | 解约通知 | 解約通知 | 解約通知 |
+| backbone | 骨干网 | 骨幹網 | バックボーン |
+| loopback | 环回地址 | 迴環位址 | ループバック |
 
 ## Style
 

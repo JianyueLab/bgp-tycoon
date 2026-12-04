@@ -1,6 +1,6 @@
 import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
-import { decodeState, encodeState, unlockSecondCity } from "@bgp-tycoon/game";
+import { decodeState, encodeState, transferOwnership, unlockAcquisition, unlockSecondCity } from "@bgp-tycoon/game";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { directClient, N, testGame, UP, UP_B } from "../test/util.ts";
 import { Browser, normalizeAddress } from "./Browser.tsx";
@@ -215,11 +215,11 @@ test("carrier portals appear with the second city: price list, an order and the 
   await waitFor(() => expect(within(ui().getByRole("article", { name: "Bookmarks" })).getAllByRole("listitem").map((li) => li.querySelector("button")!.textContent).slice(-3)).toEqual(carriers));
   const carrier = city.carriers[0]!;
   await visit(carriers[0]!);
-  const prices = await waitFor(() => rows(`${carrier.name} price list`));
+  const prices = await waitFor(() => rows(`${carrier.name} price list, ${s.names.dc.name} – ${city.names.dc.name}`));
   expect(prices.map((row) => row.firstElementChild!.textContent)).toEqual(["10G", "100G"]);
   expect(ui().getByText(`${s.names.dc.name} – ${city.names.dc.name}, ${city.names.distanceKm} km apart`)).toBeTruthy();
   await act(async () => fireEvent.click(within(prices[0]!).getByRole("button", { name: "Order 10G" })));
-  expect(client.calls.find((c) => c.method === "carrierOrder")!.args).toEqual([carrier.short, "10G"]);
+  expect(client.calls.find((c) => c.method === "carrierOrder")!.args).toEqual([carrier.short, "10G", "city"]);
   const circuit = decodeState(game.save()).city2!.circuits[0]!;
   expect(ui().getByRole("status").textContent).toBe(`Ordered ${circuit.id}: ready for service on day ${circuit.dueDay}.`);
   r.rerender(<Browser client={client} view={game.view()} url={carriers[0]} />);
@@ -228,4 +228,46 @@ test("carrier portals appear with the second city: price list, an order and the 
   expect(row.textContent).toContain(circuit.id);
   expect(row.textContent).toContain(`ordered, due day ${circuit.dueDay}`);
   expect(row.textContent).toContain(`${circuit.xcB} on ${city.names.panels[0]} port 24`);
+});
+
+test("the acquisition target's data room appears with chapter 7: financials, customers, contract, diagram", async () => {
+  const game = testGame();
+  const s = decodeState(game.save());
+  const a = unlockAcquisition(s);
+  game.load(encodeState(s));
+  const client = directClient(game);
+  render(<Browser client={client} view={game.view()} />);
+  const site = `dataroom.${a.names.domain}`;
+  await waitFor(() => expect(within(ui().getByRole("article", { name: "Bookmarks" })).getAllByRole("listitem").map((li) => li.querySelector("button")!.textContent).at(-1)).toBe(site));
+  await visit(site);
+  await waitFor(() => expect(ui().getByRole("article", { name: a.names.name }).textContent).toContain(`AS${a.names.asn}`));
+  await section("Financials");
+  expect(rows("Financials")).toHaveLength(12);
+  expect(rows("Financials").at(-1)!.firstElementChild!.textContent).toBe("last month");
+  await section("Customers");
+  expect(rows("Customers").map((r) => r.firstElementChild!.textContent)).toEqual(a.customers.map((c) => c.name));
+  await section("Contracts");
+  expect(ui().getByText(a.upstream.contract)).toBeTruthy();
+  await section("Network");
+  expect(ui().getByLabelText("Network diagram").textContent).toContain(a.upstream.spec.name);
+  expect(rows("Router access").map((r) => r.textContent)).toEqual(a.routers.map((r) => `${r.hostname}dd-audit`));
+});
+
+test("RIR portal lists the acquired ASN after the transfer and refuses its return while it is in use", async () => {
+  const game = testGame();
+  const s = decodeState(game.save());
+  const a = unlockAcquisition(s);
+  transferOwnership(s);
+  game.load(encodeState(s));
+  const client = directClient(game);
+  render(<Browser client={client} view={game.view()} url="portal.rir.example" />);
+  const asns = await waitFor(() => {
+    const r = rows("Autonomous system numbers");
+    expect(r).toHaveLength(2);
+    return r;
+  });
+  expect(asns[0]!.textContent).toContain("your primary ASN");
+  expect(asns[1]!.textContent).toContain(a.names.name);
+  await act(async () => fireEvent.click(within(asns[1]!).getByRole("button", { name: "Return to registry" })));
+  expect(ui().getByRole("status").textContent).toContain(`AS${a.names.asn} is still named by`);
 });

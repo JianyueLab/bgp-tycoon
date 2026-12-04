@@ -11,13 +11,14 @@ const hinted = (g: GameEngine) => g.view().mail.filter((m) => m.hint).map((m) =>
 const mailWith = (g: GameEngine, id: string) => g.view().mail.findLast((m) => m.hint?.id === id)!;
 
 describe("story hints", () => {
-  test("every M1–M3, chapter 4, chapter 5 and chapter 6 step has three levels with manual links and a reference", () => {
+  test("every M1–M3 and chapter 4 to 7 step has three levels with manual links and a reference", () => {
     const s = newState(1);
     expect(HINT_IDS).toEqual([
       ...["upstream-a", "traceroute", "prefer-b", "r2-order", "r2-core", "move-b", "maintenance", "m3-quote", "m3-deliver", "m3-visible"],
       ...["ix-apply", "ix-patch", "ix-rs", "ix-bilateral", "ix-localpref", "ix-share"],
       ...["city-gear", "city-circuit", "city-core", "city-upstream", "city-dual", "city-potato", "city-drill"],
       ...["ch5-confirm", "ch5-roa", "ch5-rov", "ch5-ticket", "ch5-limits", "ch5-compete", "ch5-review"],
+      ...["ch7-diligence", "ch7-offer", "ch7-interconnect", "ch7-local-as", "ch7-backbone", "ch7-prefixes", "ch7-retire"],
     ]);
     for (const id of HINT_IDS) {
       const h = storyHint(s, id);
@@ -128,6 +129,6 @@ describe("story hints", () => {
     delete u.guided;
     expect(() => decodeState(encodeState(u as never))).toThrow("save is incomplete");
     const v3 = { ...newState(1), version: 3 };
-    expect(() => decodeState(encodeState(v3))).toThrow("save version 3 is not supported (expected 7)");
+    expect(() => decodeState(encodeState(v3))).toThrow("save version 3 is not supported (expected 8)");
   });
 });

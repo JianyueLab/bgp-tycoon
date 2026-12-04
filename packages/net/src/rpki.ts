@@ -114,7 +114,7 @@ export function computeRpki(l2: L2, fibs: ReadonlyMap<string, Fib>, carry?: read
     const end = there.hops.at(-1)!;
     if (there.outcome !== "delivered") return { info: there.hops.length === 1 ? "noRoute" : "timeout", server: null };
     if (end.dev === dev) return { info: "refused", server: null };
-    const src = sourceOf(dev, there.hops[0]!.outIface, afOf(c.remote));
+    const src = c.local ?? sourceOf(dev, there.hops[0]!.outIface, afOf(c.remote));
     if (src === null) return { info: "noRoute", server: null };
     const back = traceFrom(l2, fibs, end.dev, src);
     if (back.outcome !== "delivered" || back.hops.at(-1)!.dev !== dev) return { info: "timeout", server: null };

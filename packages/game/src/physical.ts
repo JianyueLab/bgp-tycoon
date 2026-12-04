@@ -32,6 +32,7 @@ import { fqdn, linuxDevice, playerOf } from "./world.ts";
 import { rhId, type UpstreamSpec, type WorldNames } from "./world/names.ts";
 import { allUpstreams, circuitOf, dcSender, isLongHaulTo, longHaulLinks, longHaulLit } from "./city/index.ts";
 import { fabricId, IX_PORTS, IX_XC_TO, PLAYER_FABRIC_PORT } from "./ix/index.ts";
+import { approveCapex } from "./board/index.ts";
 
 const SUPPLIER = tx("sender.supplier");
 /** Working days from order to delivery at the datacenter. */
@@ -236,12 +237,14 @@ export function catalogue(): CatalogueEntry[] {
   return items.map((item) => ({ item, name: itemName(item), priceUsd: itemPrice(item) }));
 }
 
-/** Charges the order now; it arrives in the datacenter inventory after `DELIVERY_DAYS` working days. */
+/** Charges the order now; it arrives in the datacenter inventory after `DELIVERY_DAYS` working days. Above the board's capex limit it needs an approved request (M7). */
 export function placeOrder(s: GameState, dcId: string, lines: OrderLine[]): Order {
   if (!s.dc.datacenters.some((d) => d.id === dcId)) throw new TextError(tx("error.order.noDc", { dc: dcId }));
   if (lines.length === 0 || lines.some((l) => !Number.isInteger(l.qty) || l.qty < 1 || !Number.isFinite(itemPrice(l.item)))) throw new TextError(tx("error.order.lines"));
   const total = lines.reduce((sum, l) => sum + itemPrice(l.item) * l.qty, 0);
+  const approval = approveCapex(s, total);
   const order: Order = { id: `o${s.orders.length + 1}`, dc: dcId, lines: lines.map((l) => ({ item: { ...l.item }, qty: l.qty })), total, dueDay: addWorkingDays(s.day, DELIVERY_DAYS), delivered: false };
+  if (approval) approval.used = order.id;
   s.orders.push(order);
   s.cash -= total;
   s.ledger.push({ day: s.day, label: tx("ledger.order", { order: order.id }), amount: -total, capex: true });

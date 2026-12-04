@@ -5,10 +5,11 @@ import type { BusinessView, Client, Contract, Enquiry, MailAction, Quote } from 
 import { errorText, useLoad } from "./useLoad.ts";
 import { SupplierTicketForm } from "./SupplierTickets.tsx";
 import { ReviewForm } from "./ReviewForm.tsx";
+import { DealForm } from "./DealForm.tsx";
 
 export type ActionClient = Pick<
   Client,
-  "quote" | "acceptCounter" | "sendLoa" | "renew" | "raiseSupplierTicket" | "supplierParties" | "ticketsView" | "supplierTickets" | "sideStories" | "declineSideStory" | "chooseSideStory" | "reviewView" | "submitReview"
+  "quote" | "acceptCounter" | "sendLoa" | "renew" | "raiseSupplierTicket" | "supplierParties" | "ticketsView" | "supplierTickets" | "sideStories" | "declineSideStory" | "chooseSideStory" | "reviewView" | "submitReview" | "dealView" | "submitReport" | "makeOffer" | "requestCapex"
 >;
 
 /**
@@ -230,6 +231,9 @@ export function MailActions({
       break;
     case "review":
       body = <ReviewForm client={client} stamp={biz} />;
+      break;
+    case "deal":
+      body = <DealForm client={client} stamp={biz} />;
       break;
     case "sideStory":
       body = <SideStoryAction client={client} story={action.story} stamp={biz} run={run} />;

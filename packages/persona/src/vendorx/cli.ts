@@ -7,7 +7,7 @@ import type { Effect, ShellResult } from "../linux/host.ts";
 import type { NetView } from "../linux/netview.ts";
 import { compileTree, formatCommitError } from "./compile.ts";
 import type { SNode } from "./schema.ts";
-import { bgpSummary, interfacesTerse, ospfNeighbors, routeQuery, showRoute, validationDatabase, validationSession } from "./show.ts";
+import { bgpNeighbor, bgpSummary, interfacesTerse, ospfNeighbors, routeQuery, showRoute, validationDatabase, validationSession } from "./show.ts";
 import { compare, deletePath, formatCliError, nodeAt, parseConfig, renderKids, serialize, setLines, setPath, stepText, tokenize, walk, type TNode } from "./tree.ts";
 
 /** Saved per device (M4 plan decision 2). */
@@ -37,6 +37,13 @@ export interface VxDevice {
   applied: RunningConfig | null;
   /** Device files: `file edit`, `save` and `load set` use `/var/tmp/` (M4 Task 5). */
   fs: Record<string, string>;
+  /** M7: the login (default `noc`). */
+  user?: string;
+  /**
+   * M7: a login class with `view view-configuration network` only (an acquisition's due diligence): show commands,
+   * ping and traceroute work; anything that changes the device is refused with `error: permission denied`.
+   */
+  readOnly?: true;
 }
 
 /** Where `file edit`, `save` and `load set` keep files; a bare file name lives here. */
@@ -62,7 +69,7 @@ export const newVxSession = (): VxSession => ({ mode: "operational", path: [], h
 /** Prompt: `noc@r3> ` in operational mode, `noc@r3# ` in configuration mode. */
 export function vxPrompt(dev: VxDevice, session: VxSession): string {
   const short = (dev.applied?.hostname ?? dev.hostname).split(".")[0];
-  return `${VX_USER}@${short}${session.mode === "operational" ? ">" : "#"} `;
+  return `${dev.user ?? VX_USER}@${short}${session.mode === "operational" ? ">" : "#"} `;
 }
 
 /** Compiles the committed configuration (used when a device is created or loaded). */
@@ -162,6 +169,7 @@ const CONF_UNSUPPORTED = new Set("activate deactivate annotate copy rename inser
 const HELP_OP = [
   "configure            Enter configuration mode",
   "show bgp summary     BGP sessions and route counts",
+  "show bgp neighbor [ADDRESS]  BGP neighbors in detail (local AS, policies, prefixes)",
   "show route [x]       Routing table (prefix, address, protocol, table, exact, hidden)",
   "show validation session|database  RPKI cache sessions and records",
   "show ospf neighbor   OSPF (and ospf3) neighbors",
@@ -195,7 +203,12 @@ function showOp(words: string[], pipes: string[][], ctx: Ctx): string[] {
   switch (sub) {
     case "bgp":
       if (arg(2, ["summary"]) === "summary") return bgpSummary(net, dev.applied);
-      if (words[2] !== undefined && keyword(words[2], ["neighbor", "group"]) !== null) return [`'show bgp ${words[2]}' is not supported by the game; use show bgp summary`];
+      if (arg(2, ["neighbor"]) === "neighbor") {
+        const peer = words[3] === undefined ? null : parseIp(words[3]);
+        if (words[3] !== undefined && peer === null) return marker(ctx, words, 3, "syntax error.");
+        return bgpNeighbor(net, dev.applied, parseConfig(dev.state.committed), peer);
+      }
+      if (words[2] !== undefined && keyword(words[2], ["group"]) !== null) return [`'show bgp ${words[2]}' is not supported by the game; use show bgp summary or show bgp neighbor`];
       return marker(ctx, words, 2, "syntax error, expecting <command>.");
     case "route": {
       const q = routeQuery(words.slice(2));
@@ -337,6 +350,8 @@ function loadSet(words: string[], ctx: Ctx, edited: (t: TNode) => void): string[
 
 function operational(words: string[], pipes: string[][], ctx: Ctx): string[] {
   const cmd = keyword(words[0], OP_COMMANDS);
+  // A read-only login class: commands that change the device are refused before they run.
+  if (ctx.dev.readOnly && (cmd === "configure" || cmd === "clear" || (cmd === "file" && keyword(words[1], ["list", "show", "edit"]) === "edit"))) return ["error: permission denied"];
   switch (cmd) {
     case "configure": {
       if (words.length > 1) return [`'configure ${words.slice(1).join(" ")}' is not supported by the game; use configure`];

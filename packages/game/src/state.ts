@@ -19,13 +19,18 @@ import type { AgendaState } from "./agenda/index.ts";
 import type { Ch6State, CityState } from "./city/types.ts";
 import type { DdosState } from "./ddos/types.ts";
 import type { Ch5State } from "./ch5/types.ts";
+import type { AcqState } from "./acq/types.ts";
+import type { DealState, Loan } from "./deal/types.ts";
+import type { BoardState } from "./board/types.ts";
+import type { Ch7State } from "./ch7/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
  * 6: seeded world names (`names`), real-style identifiers, the cast. 7: v27.2.0 (RPKI caches, route limits, chapters 5
- * and 6, the second city, scrubbing).
+ * and 6, the second city, scrubbing). 8: v27.3.0 (the acquisition target, the deal and loans, the board, chapter 7,
+ * contract notice).
  */
-export const STATE_VERSION = 7;
+export const STATE_VERSION = 8;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
@@ -42,7 +47,8 @@ export interface PlayerDevice {
 /** A device the game configures and the player never sees: an upstream, its remote Internet, an IX route server, member or fabric. */
 export interface AiDevice {
   id: string;
-  role: "upstream" | "remote" | "routeserver" | "customer" | "member" | "fabric";
+  /** `acquired`: M7, a device of the acquisition target (its routers until the transfer, its customers and upstream). */
+  role: "upstream" | "remote" | "routeserver" | "customer" | "member" | "fabric" | "acquired";
   config: RunningConfig;
 }
 
@@ -84,7 +90,9 @@ export type MailAction =
   /** M5 Task 5: decline a running side story (`declineSideStory`). */
   | { kind: "sideStory"; story: string }
   /** M6 chapter 5: the post-incident review form (`submitReview`). */
-  | { kind: "review" };
+  | { kind: "review" }
+  /** M7 Task 2: the acquisition's due-diligence report and offer form (`submitReport`, `makeOffer`). */
+  | { kind: "deal" };
 
 /** One cash movement; costs are negative. */
 export interface LedgerEntry {
@@ -174,6 +182,16 @@ export interface GameState {
   rpkiCarry: RpkiHeld[];
   /** M6: what route limits did to the player's BGP sessions: flap counts, and the sessions they keep down. */
   bgpLimits: BgpLimitHeld[];
+  /** M7 Task 1: the acquisition target (routers, customers, upstream, data room, flaws); null until chapter 7 unlocks it. */
+  acq: AcqState | null;
+  /** M7 Task 2: the acquisition (target, due-diligence report, offers, closing); null until chapter 7 opens it. */
+  deal: DealState | null;
+  /** M7 Task 2: bank loans, repaid or not. */
+  loans: Loan[];
+  /** M7 Task 4: board meetings, capex requests, the final review and the ending. */
+  board: BoardState;
+  /** M7 Task 3: chapter 7, the acquisition and its migration. */
+  ch7: Ch7State;
 }
 
 export interface BgpLimitHeld {

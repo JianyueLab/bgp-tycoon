@@ -41,6 +41,7 @@ protocol rpki rpki1 {
 |---|---|
 |`remote ADDRESS [port N];`|缓存服务器。每个 protocol 一台；要用两台缓存服务器，就写两个 protocol 填同一组表。请写地址：不支持主机名。|
 |`port N;`|TCP 端口，不写时为 323。|
+|`local address ADDRESS;`|连接的源地址；不写时用连接出去的那个接口的地址。缓存服务器必须能把应答路由回来：没有自己上游的路由器写它的 loopback，loopback 在我们宣告的地址块里。|
 |`roa4 { table T; };`、`roa6 { table T; };`|这台缓存服务器填充的表。至少需要一个 channel。|
 |`refresh [keep] N;`|两次检查更新之间的秒数，1–86400（默认 3600）。|
 |`retry [keep] N;`|失败后重试前等待的秒数，1–7200（默认 600）。|

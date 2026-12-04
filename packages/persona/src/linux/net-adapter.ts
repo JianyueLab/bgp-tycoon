@@ -112,6 +112,8 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
           ...(s.info.code === "limit" && s.info.side === "local" && { limit: { dir: s.info.dir, action: s.info.action, trips: s.info.trips, fresh: s.info.fresh } }),
           ...(s.flaps > 0 && { flaps: s.flaps }),
           neighborId: s.peerRouterId,
+          localAs: s.localAs,
+          localAddr: s.localAddr,
           routes: s.families.map((f) => ({ af: f.af, imported: f.imported, filtered: f.filtered, exported: f.exported, preferred: f.preferred, limitHit: f.limitHit })),
         })),
     ospfNeighbors: () =>

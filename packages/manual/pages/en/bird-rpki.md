@@ -41,6 +41,7 @@ protocol rpki rpki1 {
 |---|---|
 |`remote ADDRESS [port N];`|The cache. One per protocol; for two caches write two protocols filling the same tables. Give the address: host names are not supported.|
 |`port N;`|TCP port, 323 if not given.|
+|`local address ADDRESS;`|The source address of the connection; without it, the address of the interface the connection leaves by. The cache must route its answer back: a router without its own upstream gives its loopback, which is inside your announced block.|
 |`roa4 { table T; };`, `roa6 { table T; };`|The tables this cache fills. At least one channel is needed.|
 |`refresh [keep] N;`|Seconds between update checks, 1–86400 (default 3600).|
 |`retry [keep] N;`|Seconds before a new attempt after a failure, 1–7200 (default 600).|

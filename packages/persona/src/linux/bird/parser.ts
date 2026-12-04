@@ -93,6 +93,8 @@ export type ProtoItem =
   | { k: "roaChannel"; af: 4 | 6; pos: Pos; table: { name: string; pos: Pos } | null }
   | { k: "remote"; pos: Pos; addr: IpExpr; port: number | null }
   | { k: "port"; pos: Pos; port: number }
+  /** RPKI: `local address IP`, the source of the RTR connection. */
+  | { k: "localAddress"; pos: Pos; addr: IpExpr }
   | { k: "timer"; pos: Pos; which: "retry" | "refresh" | "expire"; keep: boolean; value: number };
 
 export type ProtoType = "device" | "direct" | "kernel" | "static" | "ospf" | "bgp" | "rpki";
@@ -581,7 +583,13 @@ class Parser {
         this.punct(";");
         return null;
       }
-      case "local":
+      case "local": {
+        this.next();
+        this.word("address");
+        const addr = this.ip();
+        this.punct(";");
+        return { k: "localAddress", pos: t, addr };
+      }
       case "min":
       case "max":
         this.skipOption();

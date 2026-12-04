@@ -20,6 +20,10 @@ Each carrier quotes the same route between your two datacenters, but over its ow
 
 A carrier with a direct route costs more and gives a shorter delay; one that goes the long way round is cheaper and slower. A circuit is a 12-month contract.
 
+## Routes to an acquired site {#routes-to-an-acquired-site}
+
+Once you own a company bought in chapter 7, its site is one of your datacenters too. Each carrier's price list then has two more routes: from home to that site, and from the second city to it, each priced and timed by its own distance. The order works the same way; the far end's cross-connect lands on the bought site's panel, where every patch is a remote hands job ([walkthrough](acquisition-migration.md#1-interconnect-the-networks)).
+
 ## Ordering
 
 Click **Order** next to the speed you want. The carrier mails an order confirmation, then one LOA-CFA for each end. Each LOA names the cross-connect and the patch panel port it is delivered on: the carrier takes a free panel port in each datacenter, from the top of the panel down.

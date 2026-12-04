@@ -125,3 +125,20 @@ protocol bgp m1 { local as 64900; neighbor ${neighbor}; rs client; ipv4 { import
     expect(res.ok ? "" : res.error.message).toBe("Only external neighbor can be RS client");
   });
 });
+
+describe("BIRD local as per protocol (M7: AS migrations)", () => {
+  test("protocols with another local AS become separate speakers of it; the router's AS is the one most use", () => {
+    const conf = `router id 203.0.113.1;
+protocol device {}
+protocol bgp old_customer { local as 64499; neighbor 198.51.100.0 as 64510; ipv4 { import all; export all; }; }
+protocol bgp upstream { local as 64512; neighbor 198.51.100.2 as 64600; ipv4 { import all; export all; }; }
+protocol bgp peer { local as 64512; neighbor 10.0.0.2 as 64700; ipv4 { import all; export all; }; }
+`;
+    const res = compileBird(conf, CTX);
+    if (!res.ok) throw new Error(res.error.message);
+    expect(res.config.bgp!.localAs).toBe(64512);
+    const [old, up] = res.config.bgp!.sessions;
+    expect(old!.localAs).toEqual({ asn: 64499, private: true, alias: false, noPrependGlobal: true, separate: true });
+    expect(up!.localAs).toBeUndefined();
+  });
+});

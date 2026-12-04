@@ -66,13 +66,21 @@ function applyEdits(text: string, edits: Edit[]): string {
 /** The validation line of a family: the first statement of an import filter. */
 export const rovLine = (af: 4 | 6): string => `if roa_check(r${af}, net, bgp_path.last) = ROA_INVALID then reject;`;
 
+/** A cache as the references configure it; `local`: the source address (a router without its own upstream). */
+export interface CacheRef {
+  name: string;
+  addr: string;
+  port: number;
+  local?: string;
+}
+
 /** ROA tables and one `protocol rpki` per cache. */
-export function rpkiHeader(caches: { name: string; addr: string; port: number }[]): string {
+export function rpkiHeader(caches: CacheRef[]): string {
   const protos = caches.map(
     (c) => `protocol rpki ${c.name} {
   roa4 { table r4; };
   roa6 { table r6; };
-  remote ${c.addr} port ${c.port};
+  remote ${c.addr} port ${c.port};${c.local ? `\n  local address ${c.local};` : ""}
   retry keep 90;
   refresh keep 900;
   expire keep 7200;
@@ -94,7 +102,7 @@ const uncommented = (conf: string): string =>
  * every eBGP channel: `import all` and `import where` become a validating `where`, inline and named import
  * filters get the validation line first. Null when a channel's import has a shape this does not handle.
  */
-export function withRov(conf: string, caches: { name: string; addr: string; port: number }[]): string | null {
+export function withRov(conf: string, caches: CacheRef[]): string | null {
   const blocks = bgpBlocks(conf);
   if (!blocks) return null;
   const edits: Edit[] = [];

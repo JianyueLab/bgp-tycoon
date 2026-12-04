@@ -15,9 +15,13 @@ import { newDdos } from "./ddos/types.ts";
 import { newFaults } from "./faults/index.ts";
 import { newSide } from "./side/index.ts";
 import { emptyIx, memberId } from "./ix/index.ts";
-import { emptyCh6 } from "./city/types.ts";
+import { CIRCUIT_ROUTES, emptyCh6 } from "./city/types.ts";
 import { allUpstreams } from "./city/index.ts";
 import { ch5Problem, emptyCh5 } from "./ch5/index.ts";
+import { acqProblem } from "./acq/problem.ts";
+import { dealProblem, loansProblem } from "./deal/index.ts";
+import { boardProblem, emptyBoard } from "./board/index.ts";
+import { ch7Problem, emptyCh7 } from "./ch7/index.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -61,6 +65,11 @@ export function decodeState(data: string): GameState {
   if (s.rpkiCarry === undefined) s.rpkiCarry = [];
   if (s.bgpLimits === undefined) s.bgpLimits = [];
   if (s.ch5 === undefined) s.ch5 = emptyCh5();
+  if (s.acq === undefined) s.acq = null;
+  if (s.deal === undefined) s.deal = null;
+  if (s.loans === undefined) s.loans = [];
+  if (s.board === undefined) s.board = emptyBoard();
+  if (s.ch7 === undefined) s.ch7 = emptyCh7();
   if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
   if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =
@@ -77,7 +86,7 @@ export function decodeState(data: string): GameState {
     monitorProblem(s.monitor) ??
     financeProblem(s.finance) ??
     registryProblem(s.registry) ??
-    businessProblem(s.business, s.finance) ??
+    businessProblem(s.business, s.finance, isObject(s.deal) && isStrings(s.deal.contracts) ? s.deal.contracts : []) ??
     okrProblem(s.okr) ??
     guidedProblem(s.guided) ??
     ixProblem(s.ix) ??
@@ -92,7 +101,12 @@ export function decodeState(data: string): GameState {
     ddosProblem(s.ddos, s) ??
     (Array.isArray(s.rpkiCarry) && s.rpkiCarry.every((h: unknown) => isObject(h) && typeof h.dev === "string" && typeof h.name === "string" && Array.isArray(h.roas)) ? null : "an RPKI cache record is malformed") ??
     (Array.isArray(s.bgpLimits) && s.bgpLimits.every((h: unknown) => isObject(h) && typeof h.dev === "string" && typeof h.name === "string" && typeof h.flaps === "number" && (h.down === null || isObject(h.down))) ? null : "a BGP route limit record is malformed") ??
-    ch5Problem(s.ch5);
+    ch5Problem(s.ch5) ??
+    acqProblem(s.acq) ??
+    dealProblem(s.deal) ??
+    loansProblem(s.loans) ??
+    boardProblem(s.board) ??
+    ch7Problem(s.ch7, s);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
@@ -148,7 +162,7 @@ function cityProblem(c: unknown): string | null {
   if (!c.carriers.every(carrier)) return "a carrier is malformed";
   const int = (v: unknown) => Number.isInteger(v);
   const circuit = (x: unknown) =>
-    isObject(x) && ["id", "carrier", "xcA", "xcB", "contract"].every((k) => typeof x[k] === "string") && (x.speed === "10G" || x.speed === "100G") && [x.km, x.latencyUs, x.ordered, x.dueDay].every(int) && (x.delivered === null || int(x.delivered)) && typeof x.cut === "boolean";
+    isObject(x) && ["id", "carrier", "xcA", "xcB", "contract"].every((k) => typeof x[k] === "string") && (CIRCUIT_ROUTES as readonly unknown[]).includes(x.route) && (x.speed === "10G" || x.speed === "100G") && [x.km, x.latencyUs, x.ordered, x.dueDay].every(int) && (x.delivered === null || int(x.delivered)) && typeof x.cut === "boolean";
   return c.circuits.every(circuit) ? null : "a long-haul circuit is malformed";
 }
 /** M6 Task 4: chapter 6's step, customer and long-haul cut, against the second city and the customers they name. */
@@ -174,7 +188,7 @@ function ixProblem(ix: unknown): string | null {
 }
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
-const MAIL_ACTIONS: Record<string, string | null> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract", supplierTicket: "party", sideStory: "story", review: null };
+const MAIL_ACTIONS: Record<string, string | null> = { quote: "enquiry", acceptCounter: "enquiry", sendLoa: "contract", ticket: "ticket", renew: "contract", supplierTicket: "party", sideStory: "story", review: null, deal: null };
 
 function isMail(m: unknown): boolean {
   if (!isObject(m) || !["id", "thread", "to"].every((k) => typeof m[k] === "string") || !isText(m.from) || !isText(m.subject) || !isText(m.body) || typeof m.day !== "number" || typeof m.read !== "boolean") return false;
@@ -262,7 +276,8 @@ const isContract = (c: unknown): boolean =>
   Array.isArray(c.credits) &&
   c.credits.every((x) => isObject(x) && typeof x.day === "number" && typeof x.amount === "number" && isText(x.reason)) &&
   Array.isArray(c.outageDays) &&
-  c.outageDays.every((d) => typeof d === "number");
+  c.outageDays.every((d) => typeof d === "number") &&
+  (c.notice === null || typeof c.notice === "number");
 
 const isBill = (b: unknown): boolean =>
   isObject(b) &&
@@ -365,8 +380,11 @@ const isServiceTicket = (t: unknown): boolean =>
   orNull(t.waitUntil, isNum) &&
   listOf(t.log, (l) => isObject(l) && isNum(l.day) && isText(l.text));
 
-/** Business state, including its references to customers and finance contracts (the engine follows them unchecked). */
-function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>): string | null {
+/**
+ * Business state, including its references to customers and finance contracts (the engine follows them unchecked).
+ * `bought`: contracts that came with an acquired company (M7), which have no customer of the player's until moved.
+ */
+function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>, bought: readonly string[]): string | null {
   if (!isObject(b.rng) || !isStream(b.rng.business) || !isStream(b.rng.faults) || !isNum(b.reputation) || !isNum(b.securityMarks)) return "the business state is malformed";
   if (!Number.isInteger(b.story) || (b.story as number) < 0 || (b.story as number) > 5 || !orNull(b.storyCustomer, isStr)) return "the M3 story step is malformed";
   if (!listOf(b.customers, isCustomer)) return "a customer is malformed";
@@ -377,9 +395,9 @@ function businessProblem(b: Record<string, unknown>, f: Record<string, unknown>)
   const contracts = new Set((f.contracts as { id: string }[]).map((c) => c.id));
   const owners = (b.customers as { contract: string | null }[]).flatMap((c) => (c.contract === null ? [] : [c.contract]));
   if (owners.some((k) => !contracts.has(k))) return "a customer's contract is missing";
-  // Each customer contract belongs to exactly one customer.
+  // Each customer contract belongs to exactly one customer; one bought with a company may have none.
   const customerContracts = (f.contracts as { id: string; party: string }[]).filter((k) => k.party === "customer").map((k) => k.id);
-  if (new Set(owners).size !== owners.length || customerContracts.some((k) => !owners.includes(k)) || owners.some((k) => !customerContracts.includes(k))) return "a customer contract has no single customer";
+  if (new Set(owners).size !== owners.length || customerContracts.some((k) => !owners.includes(k) && !bought.includes(k)) || owners.some((k) => !customerContracts.includes(k))) return "a customer contract has no single customer";
   if ((b.enquiries as { customer: string }[]).some((e) => !customers.has(e.customer))) return "an enquiry's customer is missing";
   if ((b.tickets as { customer: string | null }[]).some((t) => t.customer !== null && !customers.has(t.customer))) return "a ticket's customer is missing";
   if (b.storyCustomer !== null && !customers.has(b.storyCustomer as string)) return "the M3 story's customer is missing";

@@ -41,9 +41,9 @@ describe("netView", () => {
   test("sessions carry BIRD-style reasons and route counts", () => {
     const v = labNetwork().view();
     expect(v.sessions()).toEqual([
-      { name: "upstream_a", state: "Established", info: "", neighborId: ip("198.51.100.64") as number, routes: [{ af: 4, imported: 4, filtered: 0, exported: [expect.anything()], preferred: 4, limitHit: [] }] },
-      { name: "upstream_a6", state: "Established", info: "", neighborId: ip("198.51.100.64") as number, routes: [{ af: 6, imported: 3, filtered: 0, exported: [expect.anything()], preferred: 3, limitHit: [] }] },
-      { name: "upstream_b", state: "Active", info: "Received: Bad peer AS", neighborId: null, routes: [] },
+      { name: "upstream_a", state: "Established", info: "", neighborId: ip("198.51.100.64") as number, localAs: 64512, localAddr: ip("198.51.100.1"), routes: [{ af: 4, imported: 4, filtered: 0, exported: [expect.anything()], preferred: 4, limitHit: [] }] },
+      { name: "upstream_a6", state: "Established", info: "", neighborId: ip("198.51.100.64") as number, localAs: 64512, localAddr: ip("2001:db8:ffff::1"), routes: [{ af: 6, imported: 3, filtered: 0, exported: [expect.anything()], preferred: 3, limitHit: [] }] },
+      { name: "upstream_b", state: "Active", info: "Received: Bad peer AS", neighborId: null, localAs: 64512, localAddr: ip("198.51.100.3"), routes: [] },
     ]);
     expect(sessionInfo({ code: "badPeerAs", side: "local", as: 64999 })).toBe("Error: Bad peer AS: 64999");
     expect(sessionInfo({ code: "noRoute" })).toBe("Socket: No route to host");

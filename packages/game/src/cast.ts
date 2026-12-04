@@ -8,6 +8,7 @@ import type { GameState } from "./state.ts";
 import type { UpstreamSpec } from "./world/names.ts";
 
 export type CastId =
+  | "ceo"
   | "cto"
   | "finance"
   | "sales"
@@ -33,6 +34,7 @@ export interface Character {
 }
 
 export const CAST: Readonly<Record<CastId, Character>> = {
+  ceo: { id: "ceo", name: "Eleanor Whitfield", org: "company", mailbox: "eleanor", voice: "Big-picture and decisive; frames everything as strategy, asks for a clear recommendation and a number." },
   cto: { id: "cto", name: "Dana Okafor", org: "company", mailbox: "dana", voice: "Informal but polite; short paragraphs, numbered steps, trusts the player." },
   finance: { id: "finance", name: "Priya Raman", org: "company", mailbox: "priya", voice: "Precise and dry; leads with the number, then what it means." },
   sales: { id: "sales", name: "Tomás Reyes", org: "company", mailbox: "tomas", voice: "Upbeat, a little pushy; talks in deals and deadlines." },

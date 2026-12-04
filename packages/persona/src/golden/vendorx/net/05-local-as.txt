@@ -1,0 +1,141 @@
+$ show bgp neighbor 198.51.100.2
+# noc@r1> show bgp neighbor 198.51.100.2
+Peer: 198.51.100.2 AS 64700    Local: 198.51.100.3 AS 64512
+  Group: upstream-b            Routing-Instance: master
+  Forwarding routing-instance: master
+  Type: External    State: Active    Flags: <>
+  Last State: Idle    Last Event: ConnectRetry
+  Last Error: Open Message Error
+  Options: <Preference PeerAS Refresh>
+  Holdtime: 90 Preference: 170
+  Number of flaps: 0
+$ configure
+# noc@r1> configure
+Entering configuration mode
+
+[edit]
+$ set protocols bgp group upstream-b local-as 64513 private no-prepend-global-as
+# noc@r1# set protocols bgp group upstream-b local-as 64513 private no-prepend-global-as
+
+[edit]
+$ set protocols bgp group upstream-b local-as alias
+# noc@r1# set protocols bgp group upstream-b local-as alias
+
+[edit]
+$ show protocols bgp group upstream-b
+# noc@r1# show protocols bgp group upstream-b
+type external;
+peer-as 64700;
+local-as 64513 alias no-prepend-global-as;
+neighbor 198.51.100.2;
+
+[edit]
+$ set protocols bgp group upstream-b local-as private
+# noc@r1# set protocols bgp group upstream-b local-as private
+
+[edit]
+$ set protocols bgp group upstream-b local-as loops 2
+# noc@r1# set protocols bgp group upstream-b local-as loops 2
+[edit protocols bgp group upstream-b local-as]
+  'loops'
+    not supported by the game
+
+[edit]
+$ set protocols bgp group upstream-b import accept-all
+# noc@r1# set protocols bgp group upstream-b import accept-all
+
+[edit]
+$ set protocols bgp group upstream-b export to-upstream
+# noc@r1# set protocols bgp group upstream-b export to-upstream
+
+[edit]
+$ show protocols bgp group upstream-b
+# noc@r1# show protocols bgp group upstream-b
+type external;
+peer-as 64700;
+local-as 64513 private no-prepend-global-as;
+import accept-all;
+export to-upstream;
+neighbor 198.51.100.2;
+
+[edit]
+$ commit
+# noc@r1# commit
+commit complete
+
+[edit]
+@ {"kind":"applied","what":"vendor-x"}
+$ run show bgp summary
+# noc@r1# run show bgp summary
+Groups: 2 Peers: 3 Down peers: 0
+Table          Tot Paths  Act Paths Suppressed    History Damp State    Pending
+inet.0
+                       4          4          0          0          0          0
+inet6.0
+                       3          3          0          0          0          0
+Peer                     AS      InPkt     OutPkt    OutQ   Flaps Last Up/Dwn State|#Active/Received/Accepted/Damped...
+198.51.100.0          64600          7          4       0       0        0:00 Establ
+  inet.0: 4/4/4/0
+2001:db8:ffff::       64600          6          4       0       0        0:00 Establ
+  inet6.0: 3/3/3/0
+198.51.100.2          64700          3          4       0       0        0:00 Establ
+  inet.0: 0/0/0/0
+
+[edit]
+$ run show bgp neighbor 198.51.100.2
+# noc@r1# run show bgp neighbor 198.51.100.2
+Peer: 198.51.100.2+179 AS 64700 Local: 198.51.100.3+58370 AS 64513
+  Group: upstream-b            Routing-Instance: master
+  Forwarding routing-instance: master
+  Type: External    State: Established    Flags: <Sync>
+  Last State: OpenConfirm   Last Event: RecvKeepAlive
+  Last Error: None
+  Export: [ to-upstream ] Import: [ accept-all ]
+  Options: <Preference PeerAS LocalAS Refresh>
+  Holdtime: 90 Preference: 170 Local AS: 64513 Local System AS: 64512
+  Number of flaps: 0
+  Peer ID: 198.51.100.66   Local ID: 203.0.113.1       Active Holdtime: 90
+  Keepalive Interval: 30         Group index: 1    Peer index: 0
+  NLRI for this session: inet-unicast
+  Peer supports Refresh capability (2)
+  Peer supports 4 byte AS extension (peer-as 64700)
+  Table inet.0 Bit: 10000
+    RIB State: BGP restart is complete
+    Send state: in sync
+    Active prefixes:              0
+    Received prefixes:            0
+    Accepted prefixes:            0
+    Suppressed due to damping:    0
+    Advertised prefixes:          1
+
+[edit]
+$ show protocols bgp group upstream-b | display set
+# noc@r1# show protocols bgp group upstream-b | display set
+set protocols bgp group upstream-b type external
+set protocols bgp group upstream-b peer-as 64700
+set protocols bgp group upstream-b local-as 64513
+set protocols bgp group upstream-b local-as private
+set protocols bgp group upstream-b local-as no-prepend-global-as
+set protocols bgp group upstream-b import accept-all
+set protocols bgp group upstream-b export to-upstream
+set protocols bgp group upstream-b neighbor 198.51.100.2
+
+[edit]
+$ delete protocols bgp group upstream-b local-as 64513
+# noc@r1# delete protocols bgp group upstream-b local-as 64513
+
+[edit]
+$ commit check
+# noc@r1# commit check
+[edit protocols bgp group upstream-b local-as] 'autonomous-system' is required
+error: configuration check-out failed
+
+[edit]
+$ rollback
+# noc@r1# rollback
+load complete
+
+[edit]
+$ exit
+# noc@r1# exit
+Exiting configuration mode

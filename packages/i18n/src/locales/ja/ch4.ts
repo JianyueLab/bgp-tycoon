@@ -21,7 +21,7 @@ export const ch4: { readonly [K in keyof typeof en]: string } = {
 
 計画は次のとおりです。
 
-1. {short} の会員ポータル（ブラウザで {site}）で {speed} ポートを申し込みます。{dev} {iface} が空いています。初期費用は
+1. {short} の会員ポータル（ブラウザで {site}）で {speed} ポートを申し込みます。{free, select, none {空いている SFP+ ポートのあるルーターがありません。先にルーターをもう 1 台ラックに設置してください。} other {{dev} {iface} が空いています。}}初期費用は
    {setup, money}、ポートが開通した日から月額 {monthly, money} です。
 2. {ix} が手配する cross-connect（構内配線）をパッチします。
 3. 両方の route server（経路を集約して配布するサーバー）と IPv4・IPv6 で BGP を張り、きちんとしたインポートフィルターを付けます。

@@ -21,6 +21,10 @@ import { city } from "./zh-CN/city.ts";
 import { ch6 } from "./zh-CN/ch6.ts";
 import { sideM6 } from "./zh-CN/side-m6.ts";
 import { ch5 } from "./zh-CN/ch5.ts";
+import { acq } from "./zh-CN/acq.ts";
+import { deal } from "./zh-CN/deal.ts";
+import { board } from "./zh-CN/board.ts";
+import { ch7 } from "./zh-CN/ch7.ts";
 
 const common = {
   "common.day": "第 {day} 天",
@@ -153,6 +157,7 @@ full table（完整路由表）。`,
 
 /** The cast (game `cast.ts`): roles, signatures and team mailboxes. Person and company names stay as they are. */
 const cast = {
+  "cast.role.ceo": "CEO",
   "cast.role.cto": "CTO",
   "cast.role.finance": "财务主管",
   "cast.role.sales": "销售总监",
@@ -205,4 +210,8 @@ export const messages: Partial<Messages> = {
   ...ch6,
   ...sideM6,
   ...ch5,
+  ...acq,
+  ...deal,
+  ...board,
+  ...ch7,
 };

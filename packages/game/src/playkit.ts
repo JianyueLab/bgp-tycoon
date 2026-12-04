@@ -78,27 +78,28 @@ function wrong(dc: DcState, acts: readonly DcAction[]): DcAction[] {
   });
 }
 
-/** Ends days until every remote hands ticket is done (at most 6). */
-export function waitTickets(g: GameEngine): void {
-  for (let i = 0; i < 6 && decodeState(g.save()).tickets.some((t) => !t.done); i++) g.endDay();
+/** Ends days (with `day`, End day by default) until every remote hands ticket is done (at most 6). */
+export function waitTickets(g: GameEngine, day: () => void = () => g.endDay()): void {
+  for (let i = 0; i < 6 && decodeState(g.save()).tickets.some((t) => !t.done); i++) day();
 }
 
 /**
  * Has remote hands do `acts` on router `dev`, then checks the work as a player would and has every mistake undone
  * (stray optics in ports that were empty removed, wrong patches pulled) and the job ordered again until it is right.
+ * Days pass with `day` (End day by default; the balance players work theirs).
  */
-export function remoteHands(g: GameEngine, dev: string, acts: readonly DcAction[]): void {
+export function remoteHands(g: GameEngine, dev: string, acts: readonly DcAction[], day: () => void = () => g.endDay()): void {
   const fitted = new Set(decodeState(g.save()).dc.devices.find((d) => d.id === dev)?.ports.flatMap((p) => (p.optic ? [p.name] : [])) ?? []);
   const ports = new Set([...fitted, ...acts.flatMap((a) => (a.kind === "insertOptic" ? [a.port] : []))]);
   for (let round = 0; round < 8; round++) {
     const todo = wrong(decodeState(g.save()).dc, acts);
     if (todo.length === 0) break;
     for (const a of todo) check(g.dcAct(a).kind === "ticket", `${a.kind} on ${dev} is not a remote hands job`);
-    waitTickets(g);
+    waitTickets(g, day);
     const dc = decodeState(g.save()).dc;
     for (const p of dc.devices.find((d) => d.id === dev)!.ports) if (p.optic && !ports.has(p.name)) g.dcAct({ kind: "removeOptic", dev, port: p.name });
     for (const a of wrong(dc, acts)) if (a.kind === "cable" && dc.cables.some((c) => c.id === a.id)) g.dcAct({ kind: "uncable", cable: a.id });
-    waitTickets(g);
+    waitTickets(g, day);
   }
   check(wrong(decodeState(g.save()).dc, acts).length === 0, `remote hands on ${dev} still wrong`);
 }

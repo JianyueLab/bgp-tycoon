@@ -96,6 +96,7 @@ Possible completions:
   description          Text description
   peer-as              Autonomous system number of the peer
   local-address        Address of the local end of the session
+  local-as             Local autonomous system number
   import               Import policy chain
   export               Export policy chain
   multihop             eBGP peer is not directly connected

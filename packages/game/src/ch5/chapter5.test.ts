@@ -152,7 +152,7 @@ describe("chapter 5: the big incident", () => {
 
   test("a careless review loses points: wrong causes, times and claimed actions are listed back", () => {
     const { g } = ch4Done();
-    until(g, 1);
+    until(g, 1, START_DELAY + 3);
     edit(g, (s) => {
       // Straight to the review: the upstream fixed both, the RFO went out.
       for (const f of s.faults.faults) if (f.id === s.ch5.hijack || f.id === s.ch5.leak) Object.assign(f, { state: "fixed", endDay: s.day });
@@ -184,7 +184,7 @@ describe("chapter 5: the big incident", () => {
 
   test("a hijack fixed before any traceroute (an early ticket) still moves step 1 on", () => {
     const { g } = ch4Done();
-    until(g, 1);
+    until(g, 1, START_DELAY + 3);
     const p = cast5(state(g))!;
     g.raiseSupplierTicket(p.u.id, null, `AS${p.hijacker.asn} announces ${halvesText(p.c.prefix4).join(", ")}`);
     for (let i = 0; i < 6 && state(g).faults.faults.find((f) => f.id === state(g).ch5.hijack)!.state === "active"; i++) g.endDay();
@@ -195,7 +195,7 @@ describe("chapter 5: the big incident", () => {
 
   test("a save with malformed nested chapter 5 state is refused", () => {
     const { g } = ch4Done();
-    until(g, 1);
+    until(g, 1, START_DELAY + 3);
     const bad = (f: (s: GameState) => void) => {
       const s = state(g);
       f(s);

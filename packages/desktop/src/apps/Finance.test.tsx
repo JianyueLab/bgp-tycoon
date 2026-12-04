@@ -40,8 +40,8 @@ test("with the real game: P&L, the first month's supplier bills with their lines
 });
 
 test("below zero: a warning with the mornings left; no bills yet", async () => {
-  const view: FinanceView = { contracts: [], bills: [], ledger: [], pnl: [{ month: 1, revenue: 0, costs: 900, net: -900 }], forecast: [], belowZeroDays: 5, gameOver: null };
-  render(<Finance client={{ financeView: async () => view }} view={{ day: 9, cash: -400 }} />);
+  const view: FinanceView = { contracts: [], bills: [], ledger: [], pnl: [{ month: 1, revenue: 0, costs: 900, net: -900 }], forecast: [], belowZeroDays: 5, gameOver: null, loans: [], noticeable: [] };
+  render(<Finance client={{ financeView: async () => view, repayLoan: async () => ({}) as never, giveNotice: async () => ({}) as never }} view={{ day: 9, cash: -400 }} />);
   const warning = await waitFor(() => ui().getByRole("alert"));
   expect(warning.textContent).toBe("Days below zero: 5 / 30 — after 25 more mornings below zero the company is bankrupt.");
   expect(ui().getByText("-$400").classList.contains("negative")).toBe(true);

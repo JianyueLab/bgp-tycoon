@@ -67,6 +67,7 @@ cross-connect はすでに設置済みですが、{due} 日目の引き渡しま
   "ledger.circuitSetup": "回線初期費用 {circuit}、{carrier}",
 
   "error.carrier.noCity": "接続する 2 つ目のデータセンターはまだありません",
+  "error.carrier.route": "そのデータセンターへのルートはまだご用意していません",
   "error.carrier.unknown": "{carrier} はキャリアではありません",
   "error.carrier.speed": "{speed} は回線速度ではありません",
   "error.carrier.noPort": "{dc} に cross-connect 用の空きパッチパネルポートがありません",
@@ -77,7 +78,7 @@ cross-connect はすでに設置済みですが、{due} 日目の引き渡しま
   "carrier.circuits": "回線",
   "carrier.route": "ルート",
   "carrier.routeRow": "{a} – {b}、直線距離 {km} km",
-  "carrier.quoteLabel": "{name} 料金表",
+  "carrier.quoteLabel": "{name} 料金表：{a} – {b}",
   "carrier.speed": "速度",
   "carrier.handoff": "引き渡しポート",
   "carrier.routeKm": "ルート長",

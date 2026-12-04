@@ -29,9 +29,14 @@ import { emptyOkr, okrMorning, okrView, type OkrView } from "./okr/index.ts";
 import { hintView, newGuided, revealHint, type HintLevel, type HintView } from "./hints.ts";
 import { addIx, applyPort, emptyIx, ixFlows, ixMorning, ixView, requestPeering, type IxSpeed, type IxView } from "./ix/index.ts";
 import { createNote, deleteNote, newNotes, notesView, updateNote, type Note } from "./notes/index.ts";
-import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitSpeed } from "./city/index.ts";
+import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, emptyCh6, orderCircuit, type CarrierView, type CircuitRoute, type CircuitSpeed } from "./city/index.ts";
 import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
 import { ch5Morning, ch5Trace, emptyCh5, reviewView, submitReview, type ReviewInput, type ReviewResult, type ReviewView } from "./ch5/index.ts";
+import { acqFlows, acqShellDevices, acqSynthetic, dataRoomView, returnAsn, rirAsns, type AsnView, type DataRoomView } from "./acq/index.ts";
+import { ch7Morning, ch7Sla, emptyCh7 } from "./ch7/index.ts";
+import { dealMorning, dealView, giveNotice, makeOffer, noticeable, repayLoan, submitReport, type DealView, type Financing, type Loan, type ReportInput, type ReportResult, type Round } from "./deal/index.ts";
+import { acqStaffMorning } from "./acq/staff.ts";
+import { boardHalted, boardMorning, boardView, continueFreePlay, emptyBoard, pendingEnding, requestCapex, type BoardView, type CapexPurpose, type CapexRequest, type Ending } from "./board/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
 export type MailItem = Omit<Mail, "hint"> & { hint?: HintView };
@@ -54,6 +59,8 @@ export interface GameView {
   openTodos: number;
   /** M5 Calendar: the player's reminders for today (the tray notice). */
   remindersDue: Reminder[];
+  /** M7 Task 4: the ending screen while it is up (until the player continues in free play); null otherwise. */
+  ending: Ending | null;
 }
 
 export type GameEffect =
@@ -176,12 +183,34 @@ export interface GameEngine extends RegistryFinanceApi {
   deleteReminder(id: string): void;
   /** M6 Task 3: the long-haul carriers' portals (empty until the second city is unlocked). */
   carrierView(): CarrierView[];
-  /** Orders a long-haul circuit between the two datacenters from carrier `short`; throws when refused. */
-  carrierOrder(carrier: string, speed: CircuitSpeed): CarrierView[];
+  /** Orders a long-haul circuit from carrier `short` on `route` (default home to the second city); throws when refused. */
+  carrierOrder(carrier: string, speed: CircuitSpeed, route?: CircuitRoute): CarrierView[];
   /** M6 chapter 5: the post-incident review form: options, the timeline's days, and the graded review once sent. */
   reviewView(): ReviewView;
   /** Sends the post-incident review: graded at once, with the CTO's and the finance lead's answers by mail. */
   submitReview(input: ReviewInput): ReviewResult;
+  /** M7 Task 1: the acquisition target's data room (financials, customers, contracts, diagram); null before chapter 7. */
+  dataRoomView(): DataRoomView | null;
+  /** M7 Task 1 (RIR portal): the ASNs the player holds. */
+  rirAsns(): AsnView[];
+  /** M7 Task 1 (RIR portal): returns an acquired ASN; throws while it is in use. */
+  asnReturn(asn: number): AsnView[];
+  /** M7 Task 2: the acquisition form (target, valuation, report, offers); null before chapter 7 opens a deal. */
+  dealView(): DealView | null;
+  /** Files the due-diligence report: graded at once against the target's real flaws. */
+  submitReport(input: ReportInput): ReportResult;
+  /** Offers `price` paid with `financing` (cash plus a bank loan); the seller answers at once and an accepted offer closes. */
+  makeOffer(price: number, financing: Financing): Round;
+  /** Repays `amount` dollars of a bank loan early, with the interest owed so far. */
+  repayLoan(id: string, amount: number): Loan;
+  /** M7 Task 3: gives notice on a supplier contract that came with the acquisition (Finance, Contracts). */
+  giveNotice(contractId: string): Contract;
+  /** M7 Task 4: the board's mood, capex limit, meetings, capex requests, the ending and the player's record. */
+  boardView(): BoardView;
+  /** Asks the board to approve a purchase above the capex limit; it answers by mail. Throws when not needed or not allowed. */
+  requestCapex(amount: number, reason: string, purpose?: CapexPurpose): CapexRequest;
+  /** Closes the ending screen and goes on in free play; throws before an ending. */
+  continueFreePlay(): GameView;
 }
 
 /** What the Finance app shows. */
@@ -194,6 +223,10 @@ export interface FinanceView {
   /** Consecutive mornings below zero so far, out of `BANKRUPTCY_DAYS`. */
   belowZeroDays: number;
   gameOver: GameOver | null;
+  /** M7 Task 2: bank loans, repaid or not. */
+  loans: Loan[];
+  /** M7 Task 3: contract ids the player may give notice on (supplier contracts bought with the acquisition). */
+  noticeable: string[];
 }
 
 /** What the Monitor app shows: up to 90 daily samples (oldest first) and current and recent alerts. */
@@ -243,6 +276,11 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     rpkiCarry: [],
     bgpLimits: [],
     ch5: emptyCh5(),
+    acq: null,
+    deal: null,
+    loans: [],
+    board: emptyBoard(),
+    ch7: emptyCh7(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -264,13 +302,15 @@ function viewOf(s: GameState): GameView {
     guided: s.guided.on,
     openTodos: openTodos(s),
     unreadMail: s.mail.filter((m) => !m.read).length,
-    devices: s.world.devices.map((d) => ({ id: d.id, hostname: d.hostname })),
+    // M7: the acquisition target's routers can be logged into (read-only) before the transfer.
+    devices: [...s.world.devices, ...acqShellDevices(s)].map((d) => ({ id: d.id, hostname: d.hostname })),
     mail: s.mail.map((m) => {
       const { hint: _, ...rest } = m;
       const hint = s.guided.on ? hintView(s, m) : undefined;
       return hint ? { ...rest, hint } : rest;
     }),
     remindersDue: remindersDue(s),
+    ending: pendingEnding(s),
   };
 }
 
@@ -287,7 +327,7 @@ export function createGame(): GameEngine {
     return state;
   };
   const deviceOf = (devId: string): PlayerDevice => {
-    const d = current().world.devices.find((x) => x.id === devId);
+    const d = current().world.devices.find((x) => x.id === devId) ?? acqShellDevices(current()).find((x) => x.id === devId);
     if (!d) throw new TextError(tx("error.noDevice", { dev: devId }));
     return d;
   };
@@ -364,7 +404,7 @@ export function createGame(): GameEngine {
   /** Ends the day; returns whether a critical alert fired the next morning. Does nothing once the game is over. */
   function closeAndMonitor(): boolean {
     const s = current();
-    if (s.finance.gameOver) return false;
+    if (s.finance.gameOver || boardHalted(s)) return false;
     closeDay(s);
     morningPhysical(s);
     morning(s);
@@ -382,10 +422,22 @@ export function createGame(): GameEngine {
     ixMorning(s);
     // M6 chapter 5: the incident may start (its faults change the network), the upstream's RFO follows its fixes.
     ch5Morning(s);
+    // M7 chapter 7: the CEO's proposal puts the acquisition target on the network.
+    ch7Morning(s);
     net = null;
     checkScenario(s, network());
     businessCheck(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...ixFlows(s, network(), customerFlows(s)), ...cityFlows(s, network())] });
+    // M7 chapter 7: during the migration, the target's customers cut off this morning count against the grade.
+    ch7Sla(s, network());
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...ixFlows(s, network(), customerFlows(s)), ...cityFlows(s, network()), ...acqFlows(s, network())] });
+    // M7: loan interest is paid, a supplier given notice ceases its cross-connects, and a seller that walked away
+    // writes again, before the bankruptcy count.
+    if (dealMorning(s)) {
+      settlePhysical(s);
+      net = null;
+    }
+    // M7 balance: a bought company's staff are paid on the month's first day, with the bills.
+    acqStaffMorning(s);
     financeMorning(s);
     // M5 Task 2: faults strike during the working day, after the morning sample; the check below opens their tickets.
     if (faultsStrike(s)) {
@@ -395,6 +447,8 @@ export function createGame(): GameEngine {
     // Bills are issued after Monitor's sample; progress that waits for a bill (the story's first invoice) sees it today.
     businessCheck(s, network());
     okrMorning(s, network());
+    // M7 Task 4: after the quarter's grade, the board pack, the meeting, capex answers.
+    boardMorning(s);
     return fired.some((a) => a.severity === "critical");
   }
 
@@ -410,7 +464,7 @@ export function createGame(): GameEngine {
     shell(devId, sessionId, line) {
       const s = current();
       const device = deviceOf(devId);
-      const view = netView(network(), devId, { synthetic: faultSynthetic(s, { ...synthetic(s.names), ...citySynthetic(s) }), marginal: marginalPorts(s, devId) });
+      const view = netView(network(), devId, { synthetic: faultSynthetic(s, { ...synthetic(s.names), ...citySynthetic(s), ...acqSynthetic(s) }), marginal: marginalPorts(s, devId) });
       let res: ShellResult;
       let promptText: () => string;
       // The device's personality (M4 plan decision 4) decides who reads the line.
@@ -483,7 +537,7 @@ export function createGame(): GameEngine {
     endDay,
     skipDays(max) {
       const s = current();
-      for (let i = 0; i < max && !s.finance.gameOver; i++) {
+      for (let i = 0; i < max && !s.finance.gameOver && !boardHalted(s); i++) {
         const before = s.mail.length;
         const critical = closeAndMonitor();
         // A morning with mail, a critical alert or a reminder for the player stops the skip.
@@ -514,7 +568,7 @@ export function createGame(): GameEngine {
     financeView() {
       const s = current();
       const { contracts, bills, belowZeroDays, gameOver } = s.finance;
-      return structuredClone({ contracts, bills, ledger: s.ledger, pnl: profitAndLoss(s), forecast: forecast(s), belowZeroDays, gameOver });
+      return structuredClone({ contracts, bills, ledger: s.ledger, pnl: profitAndLoss(s), forecast: forecast(s), belowZeroDays, gameOver, loans: s.loans, noticeable: noticeable(s) });
     },
     order: (dc, lines) => structuredClone(placeOrder(current(), dc, lines)),
     ...registryFinanceApi(current, () => {
@@ -595,9 +649,9 @@ export function createGame(): GameEngine {
     addReminder: (day, note) => addReminder(current(), day, note),
     deleteReminder: (id) => deleteReminder(current(), id),
     carrierView: () => carrierViews(current()),
-    carrierOrder(carrier, speed) {
+    carrierOrder(carrier, speed, route) {
       const s = current();
-      orderCircuit(s, carrier, speed);
+      orderCircuit(s, carrier, speed, route);
       net = null;
       // A new order moves chapter 6 on at once (its step waits for an ordered circuit).
       businessCheck(s, network());
@@ -605,5 +659,46 @@ export function createGame(): GameEngine {
     },
     reviewView: () => reviewView(current()),
     submitReview: (input) => submitReview(current(), input),
+    dataRoomView: () => dataRoomView(current()),
+    rirAsns: () => rirAsns(current()),
+    asnReturn(asn) {
+      const s = current();
+      returnAsn(s, network(), asn);
+      // Returning the old AS can be chapter 7's last step.
+      businessCheck(s, network());
+      return rirAsns(s);
+    },
+    dealView: () => dealView(current()),
+    submitReport(input) {
+      const s = current();
+      const r = submitReport(s, input);
+      // Filing the report moves chapter 7 on to the offer.
+      businessCheck(s, network());
+      return r;
+    },
+    makeOffer(price, financing) {
+      const s = current();
+      const round = makeOffer(s, price, financing);
+      // Closing runs the chapter's hooks, which may change the network.
+      if (round.answer === "accept") {
+        net = null;
+        businessCheck(s, network());
+      }
+      return round;
+    },
+    repayLoan: (id, amount) => structuredClone(repayLoan(current(), id, amount)),
+    giveNotice(contractId) {
+      const s = current();
+      const k = structuredClone(giveNotice(s, contractId));
+      // Notice can be chapter 7's last step.
+      businessCheck(s, network());
+      return k;
+    },
+    boardView: () => boardView(current()),
+    requestCapex: (amount, reason, purpose) => requestCapex(current(), amount, reason, purpose),
+    continueFreePlay() {
+      continueFreePlay(current());
+      return view();
+    },
   };
 }

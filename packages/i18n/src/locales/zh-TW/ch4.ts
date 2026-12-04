@@ -20,7 +20,7 @@ export const ch4: { readonly [K in keyof typeof en]: string } = {
 
 計畫如下：
 
-1. 在 {short} 的會員入口網站（瀏覽器開啟 {site}）申請一個 {speed} 埠。{dev} {iface} 是空的。開通費
+1. 在 {short} 的會員入口網站（瀏覽器開啟 {site}）申請一個 {speed} 埠。{free, select, none {沒有哪台路由器還有空的 SFP+ 埠：先再上架一台路由器。} other {{dev} {iface} 是空的。}}開通費
    {setup, money}，埠開通當天起每月 {monthly, money}。
 2. 跳接 {ix} 為我們訂購的 cross-connect（交叉連接）。
 3. 與兩台 route server（路由伺服器）建立 IPv4 和 IPv6 的 BGP 會話，並設好像樣的匯入過濾器。

@@ -10,7 +10,7 @@ import { apply, m2Done, namesOf, snippetFiles, subjects } from "../playkit.ts";
 import type { GameState } from "../state.ts";
 import { peeringShare, SHARE_DAYS, SHARE_TARGET } from "./index.ts";
 import { ixFilters } from "./hints.ts";
-import { selectiveMember, suggestedPeers, transitPreferred } from "./story.ts";
+import { selectiveMember, START_DELAY, suggestedPeers, transitPreferred } from "./story.ts";
 
 const SEED = 11;
 const state = (g: GameEngine): GameState => decodeState(g.save());
@@ -36,8 +36,8 @@ describe("chapter 4: join the IX", () => {
     const n = namesOf(g);
     const short = n.ix.short;
 
-    // The finance lead worries about transit, the CTO proposes the IX, a couple of mornings after the first invoice.
-    for (let i = 0; i < 5 && chapter(g) === 0; i++) day();
+    // The finance lead worries about transit, the CTO proposes the IX, a month of open play after the first invoice.
+    for (let i = 0; i < START_DELAY + 3 && chapter(g) === 0; i++) day();
     expect(chapter(g)).toBe(1);
     const bills = g.view().mail.find((m) => english(m.subject).startsWith("Our transit bills: "))!;
     expect(english(bills.from)).toContain(CAST.finance.name);
@@ -115,7 +115,7 @@ describe("chapter 4: join the IX", () => {
     apply(g, port.dev, { "/etc/bird/bird.conf": conf });
     expect(chapter(g)).toBe(6);
     expect(transitPreferred(state(g), netOf(g))).toBeNull();
-    expect(english(lastMail(g, `Re: Peering at ${short} — watch the share`).body)).toContain(`at least ${SHARE_TARGET * 100}%`);
+    expect(english(lastMail(g, `Re: Peering at ${short} — watch the share`).body)).toContain(`at least ${Math.round(SHARE_TARGET * 100)}%`);
 
     // 6. The share holds for five days: the finance lead mails the savings, the CTO closes the chapter.
     const share = state(g).monitor.samples.at(-1)!.day;

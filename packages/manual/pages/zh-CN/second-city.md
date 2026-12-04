@@ -99,7 +99,7 @@ protocol bgp cust_c6_b {
 |Hot potato（热土豆）|每座城市尽快把流量交给本地上游。电路承载很少。|给第二座城市的上游设置与本地首选上游相同的 local-pref。|
 |Cold potato（冷土豆）|所有流量从一座城市的上游离开；另一座城市的流量经骨干网拉过去。|把远端上游的 local-pref 设得更低，并在出口城市的线路上给 dual-homed 客户发送更低的 MED。|
 
-local-pref 决定你的路由器从哪里出去（[最佳路径选择](bgp.md#best-path-selection)）。MED 是客户那一侧：两条线路来自同一个 AS，所以客户的路由器会比较它们的 MED，把流量送进 MED 更低的那条线路。在每台路由器上用 `birdc show route for <address> all` 检查结果。
+local-pref 决定你的路由器从哪里出去（[最佳路径选择](bgp.md#best-path-selection)）。MED 是客户那一侧：两条线路来自同一个 AS，所以客户的路由器会比较它们的 MED，把流量送进 MED 更低的那条线路。在每台路由器上用 `birdc show route for <address> all` 检查结果。只有在每个上游都正常时，你的选择才算数：在某个上游的维护日或它出故障时，不管你怎么选，路由都会绕开它，所以要等它恢复后才判断。
 
 ```bird
 filter med_near { bgp_med = 10; accept; }
@@ -121,4 +121,4 @@ protocol bgp cust_c6 {
 - 有第二条不同路由的电路时，OSPF 切到它上面，其他一切不变：流量留在你的骨干网上。
 - 只有一条电路时，每座城市各自为政。dual-homed 客户仍然可达，因为每座城市的上游仍能从本城的线路收到它的前缀。只接在一座城市的客户，会失去另一座城市上游背后的互联网。
 
-立刻向运营商提一张[供应商工单](app-tickets.md#supplier-tickets)：他们知道后会在 SLA 内熔接光纤，没人告诉他们就要晚得多。客户在整个中断期间都能从每个上游到达，本章就完成了。
+立刻向运营商提一张[供应商工单](app-tickets.md#supplier-tickets)：他们知道后会在 SLA 内熔接光纤，没人告诉他们就要晚得多。客户在整个中断期间都能从每个上游到达，本章就完成了。因自身维护或故障而中断的上游不计入。

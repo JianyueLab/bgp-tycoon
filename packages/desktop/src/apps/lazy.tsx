@@ -3,6 +3,7 @@ import { useT } from "../i18n.tsx";
 import { errorText } from "./useLoad.ts";
 
 // Each app's code loads with its first window, so the desktop starts on the window manager alone.
+export const Board = lazy(() => import("./Board.tsx").then((m) => ({ default: m.Board })));
 export const Browser = lazy(() => import("./Browser.tsx").then((m) => ({ default: m.Browser })));
 export const Calendar = lazy(() => import("./Calendar.tsx").then((m) => ({ default: m.Calendar })));
 export const Catalogue = lazy(() => import("./Catalogue.tsx").then((m) => ({ default: m.Catalogue })));
