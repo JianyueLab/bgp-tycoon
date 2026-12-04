@@ -2,7 +2,7 @@
 import { tx, type Text } from "@bgp-tycoon/i18n";
 import { customerResources, dualLink, dualXcIdOf, xcIdOf } from "../business/customers.ts";
 import type { StoryHint } from "../hints.ts";
-import { freePort } from "../ix/story.ts";
+import { freeSfpPort, noFreePortHint } from "../ix/story.ts";
 import type { GameState } from "../state.ts";
 import { loopback, playerAddrs } from "../world.ts";
 import type { UpstreamSpec, WorldNames } from "../world/names.ts";
@@ -35,14 +35,18 @@ const lhNets = (k: number) => ({ a4: `10.0.${12 + k}.0/31`, a6: `fd00:${12 + k}:
 
 const network = (iface: string, v4: string, v6: string) => `[Match]\nName=${iface}\n\n[Network]\nAddress=${v4}\nAddress=${v6}`;
 
-/** Where circuit `c` lands at home and in the second city: the patched ports, or the ones the hints suggest. */
+/**
+ * Where circuit `c` lands at home and in the second city: the patched ports, or the ones the hints suggest. Null
+ * while the home end is unpatched and no home router has a free SFP+ port.
+ */
 function ends(s: GameState, city: CityState, c: Circuit | undefined, k: number) {
   const patched = c ? circuitPorts(s, c) : { a: null, b: null };
-  const free = freePort(s);
+  const home = patched.a ?? freeSfpPort(s);
+  if (!home) return null;
   const xc = (id: string | undefined) => s.dc.crossConnects.find((x) => x.id === id)?.panelPort ?? null;
   return {
-    home: patched.a?.dev ?? free.dev,
-    homePort: patched.a?.iface ?? free.iface,
+    home: home.dev,
+    homePort: home.iface,
     city: patched.b?.dev ?? routerOf(s, city),
     cityPort: patched.b?.iface ?? `eth${2 + k}`,
     panelA: xc(c?.xcA),
@@ -153,6 +157,7 @@ export const CITY_HINTS: Record<string, (s: GameState) => StoryHint> = {
   "city-core": (s) => {
     const city = cityOf(s);
     const e = ends(s, city, city.circuits[0], 1);
+    if (!e) return noFreePortHint(s);
     const lo = loopbackOf(s, e.city);
     const nets = lhNets(1);
     const others = homes(s);
@@ -211,7 +216,8 @@ ${others.map((h) => ibgp(s, e.city, h)).join("\n")}`,
     const city = cityOf(s);
     const d = dual(s);
     const router = routerOf(s, city);
-    const home = freePort(s);
+    const home = freeSfpPort(s);
+    if (!home) return noFreePortHint(s);
     return {
       approach: tx("hint.city-dual", { name: d.name, home: home.dev, router, asn: d.asn }),
       manual: ["second-city.md#5-a-customer-in-both-cities", "provisioning.md#1-send-the-loa", "provisioning.md#5-configure-the-sessions", "registry.md#irr-objects"],

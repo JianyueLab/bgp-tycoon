@@ -8,7 +8,7 @@ import { firstHost } from "../business/customers.ts";
 import { decodeState } from "../codec.ts";
 import { createGame, type GameEngine } from "../engine.ts";
 import { lanHost, memberId, playerLan } from "../ix/model.ts";
-import { freePanelPort, freePort, suggestedPeers } from "../ix/story.ts";
+import { freePanelPort, freeSfpPort, suggestedPeers } from "../ix/story.ts";
 import { m2Done } from "../playkit.ts";
 import type { GameState } from "../state.ts";
 import type { IxMemberName } from "../world/names.ts";
@@ -45,7 +45,7 @@ const FIXTURE = (() => {
   const p = new Player(g, ARCHETYPES.cautious);
   for (let i = 0; i < 200 && g.businessView().customers.filter((c) => c.state === "live").length < 2; i++) p.day();
   const s = state(g);
-  const at = freePort(s);
+  const at = freeSfpPort(s)!;
   g.order(s.names.site, [
     { item: { kind: "optic", optic: "SFP+-10G-LR" }, qty: 1 },
     { item: { kind: "cable", fibre: "SMF", lengthM: 3 }, qty: 1 },

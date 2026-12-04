@@ -47,11 +47,6 @@ export function freeSfpPort(s: GameState): { dev: string; iface: string } | null
   return null;
 }
 
-/** `freeSfpPort` with a placeholder when none is free. Chapter 6's references only; they move to `freeSfpPort`. */
-export function freePort(s: GameState): { dev: string; iface: string } {
-  return freeSfpPort(s) ?? { dev: s.names.routers[0]!, iface: "eth8" };
-}
-
 /** The hint while no player router has a free SFP+ port: buy and rack another router first. */
 export function noFreePortHint(s: GameState): { approach: Text; manual: string[]; snippet: Text } {
   return {

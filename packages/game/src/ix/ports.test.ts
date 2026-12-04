@@ -25,7 +25,7 @@ describe("chapter references when every port is taken", () => {
     expect(d.ports.find((p) => p.name === at.iface)!.optic).toBeNull();
   });
 
-  for (const id of ["ix-apply", "ch7-interconnect", "ch7-local-as", "ch7-backbone"]) {
+  for (const id of ["ix-apply", "city-core", "city-dual", "ch7-interconnect", "ch7-local-as", "ch7-backbone"]) {
     test(`${id} says to rack another router instead of naming a port in use`, () => {
       const s = full();
       expect(freeSfpPort(s)).toBeNull();
