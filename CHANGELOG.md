@@ -24,6 +24,15 @@ Saves from 27.2.x are refused (save format version 8).
   by distance; Map draws the bought city with its routers, upstream and customers.
 - **Finance.** A Loans tab with early repayment; notice on bought supplier contracts; bought customer contracts renew
   on their old terms.
+- **Balance.** Chapters arrive at a steadier pace: chapter 4 after a month of open play, chapter 5 two months,
+  chapter 6 four months and chapter 7 three months after the previous one. IX share target 28%; the acquisition is
+  valued at 12 months of margin and the bank lends up to 80%; a hostile board's capex limit is $7,500 and the board
+  turns neutral from score 2. The bought company keeps costing its site rack and staff until two billing months
+  after the migration, in the forecast too.
+- **Fixes.** RPKI sessions accept `local address`, and the chapter 5 reference uses the loopback on routers without
+  an upstream; references pick a free SFP+ port and, when every port is taken, say to rack another router instead
+  of inventing one; chapter 6 judges the potato with every upstream working and an upstream's maintenance day no
+  longer counts as the drill's.
 
 ## v27.2.0 — 2026-12-03
 
