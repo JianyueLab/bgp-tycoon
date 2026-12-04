@@ -1,5 +1,6 @@
 // Generated from pages/<locale>/*.md by `bun run gen`; do not edit.
 export const SLUGS: readonly string[] = [
+  "acquisition-migration",
   "acquisitions",
   "app-browser",
   "app-calendar",

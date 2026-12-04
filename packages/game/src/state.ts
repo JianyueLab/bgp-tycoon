@@ -22,13 +22,15 @@ import type { Ch5State } from "./ch5/types.ts";
 import type { AcqState } from "./acq/types.ts";
 import type { DealState, Loan } from "./deal/types.ts";
 import type { BoardState } from "./board/types.ts";
+import type { Ch7State } from "./ch7/types.ts";
 
 /**
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
  * 6: seeded world names (`names`), real-style identifiers, the cast. 7: v27.2.0 (RPKI caches, route limits, chapters 5
- * and 6, the second city, scrubbing).
+ * and 6, the second city, scrubbing). 8: v27.3.0 (the acquisition target, the deal and loans, the board, chapter 7,
+ * contract notice).
  */
-export const STATE_VERSION = 7;
+export const STATE_VERSION = 8;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
@@ -188,6 +190,8 @@ export interface GameState {
   loans: Loan[];
   /** M7 Task 4: board meetings, capex requests, the final review and the ending. */
   board: BoardState;
+  /** M7 Task 3: chapter 7, the acquisition and its migration. */
+  ch7: Ch7State;
 }
 
 export interface BgpLimitHeld {

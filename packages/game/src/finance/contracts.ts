@@ -51,6 +51,8 @@ export interface Contract {
   outageDays: number[];
   /** Working days delivered late so far. */
   lateDays: number;
+  /** M7: the day the player gave notice on a supplier contract: it is not renewed and ends on `end`. */
+  notice: number | null;
 }
 
 export interface ContractInput {
@@ -93,6 +95,7 @@ export function signContract(s: GameState, input: ContractInput): Contract {
     credits: [],
     outageDays: [],
     lateDays: 0,
+    notice: null,
   };
   s.finance.contracts.push(c);
   return c;

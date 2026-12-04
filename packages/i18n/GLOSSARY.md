@@ -8,7 +8,7 @@ Keep these exactly as in English, in every locale, in running text as well as in
 
 - Protocols and routing: BGP, iBGP, eBGP, OSPF, IPv4, IPv6, ASN, AS (as in `AS64500`), as-set, prefix length
   notation (`/24`), next hop, local-pref, `bgp_local_pref`, MED, community, blackhole community, route server,
-  full table, default route, hot potato, cold potato, dual-homed.
+  full table, default route, hot potato, cold potato, dual-homed, local-as, route reflector `cluster`.
 - Business-of-networking terms: transit, peering, IX, commit, burst, 95th (percentile billing), cross-connect, LOA,
   meet-me room, SLA.
 - Registries and security: RIR, ROA, IRR, RPKI, route object, max length.
@@ -82,6 +82,11 @@ word in brackets on its first use in each manual page or mail, e.g. zh-CN `光�
 | bank loan | 贷款 | 貸款 | 融資 |
 | interest | 利息 | 利息 | 利息 |
 | closing (of a deal) | 交割 | 交割 | クロージング |
+| migration (of a network) | 迁移 | 遷移 | 移行 |
+| interconnect (between two networks) | 互联 | 互聯 | 相互接続 |
+| notice (on a contract) | 解约通知 | 解約通知 | 解約通知 |
+| backbone | 骨干网 | 骨幹網 | バックボーン |
+| loopback | 环回地址 | 迴環位址 | ループバック |
 
 ## Style
 

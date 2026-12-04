@@ -33,7 +33,8 @@ import { carrierViews, chapter6Morning, cityFlows, cityMorning, citySynthetic, e
 import { addTodo, emptyTodos, moveTodo, openTodos, removeTodo, setTodo, todoView, type Todo, type TodoLink, type TodoView } from "./todo/index.ts";
 import { ch5Morning, ch5Trace, emptyCh5, reviewView, submitReview, type ReviewInput, type ReviewResult, type ReviewView } from "./ch5/index.ts";
 import { acqFlows, acqShellDevices, acqSynthetic, dataRoomView, returnAsn, rirAsns, type AsnView, type DataRoomView } from "./acq/index.ts";
-import { dealMorning, dealView, makeOffer, repayLoan, submitReport, type DealView, type Financing, type Loan, type ReportInput, type ReportResult, type Round } from "./deal/index.ts";
+import { ch7Morning, ch7Sla, emptyCh7 } from "./ch7/index.ts";
+import { dealMorning, dealView, giveNotice, makeOffer, noticeable, repayLoan, submitReport, type DealView, type Financing, type Loan, type ReportInput, type ReportResult, type Round } from "./deal/index.ts";
 import { boardHalted, boardMorning, boardView, continueFreePlay, emptyBoard, pendingEnding, requestCapex, type BoardView, type CapexPurpose, type CapexRequest, type Ending } from "./board/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
@@ -201,6 +202,8 @@ export interface GameEngine extends RegistryFinanceApi {
   makeOffer(price: number, financing: Financing): Round;
   /** Repays `amount` dollars of a bank loan early, with the interest owed so far. */
   repayLoan(id: string, amount: number): Loan;
+  /** M7 Task 3: gives notice on a supplier contract that came with the acquisition (Finance, Contracts). */
+  giveNotice(contractId: string): Contract;
   /** M7 Task 4: the board's mood, capex limit, meetings, capex requests, the ending and the player's record. */
   boardView(): BoardView;
   /** Asks the board to approve a purchase above the capex limit; it answers by mail. Throws when not needed or not allowed. */
@@ -221,6 +224,8 @@ export interface FinanceView {
   gameOver: GameOver | null;
   /** M7 Task 2: bank loans, repaid or not. */
   loans: Loan[];
+  /** M7 Task 3: contract ids the player may give notice on (supplier contracts bought with the acquisition). */
+  noticeable: string[];
 }
 
 /** What the Monitor app shows: up to 90 daily samples (oldest first) and current and recent alerts. */
@@ -274,6 +279,7 @@ export function newState(seed: number, company: string = DEFAULT_COMPANY): GameS
     deal: null,
     loans: [],
     board: emptyBoard(),
+    ch7: emptyCh7(),
   };
   addIx(state.world, names);
   regenerateFilters(state.world, state.registry);
@@ -415,12 +421,20 @@ export function createGame(): GameEngine {
     ixMorning(s);
     // M6 chapter 5: the incident may start (its faults change the network), the upstream's RFO follows its fixes.
     ch5Morning(s);
+    // M7 chapter 7: the CEO's proposal puts the acquisition target on the network.
+    ch7Morning(s);
     net = null;
     checkScenario(s, network());
     businessCheck(s, network());
+    // M7 chapter 7: during the migration, the target's customers cut off this morning count against the grade.
+    ch7Sla(s, network());
     const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...ixFlows(s, network(), customerFlows(s)), ...cityFlows(s, network()), ...acqFlows(s)] });
-    // M7: loan interest is paid, and a seller that walked away writes again, before the bankruptcy count.
-    dealMorning(s);
+    // M7: loan interest is paid, a supplier given notice ceases its cross-connects, and a seller that walked away
+    // writes again, before the bankruptcy count.
+    if (dealMorning(s)) {
+      settlePhysical(s);
+      net = null;
+    }
     financeMorning(s);
     // M5 Task 2: faults strike during the working day, after the morning sample; the check below opens their tickets.
     if (faultsStrike(s)) {
@@ -551,7 +565,7 @@ export function createGame(): GameEngine {
     financeView() {
       const s = current();
       const { contracts, bills, belowZeroDays, gameOver } = s.finance;
-      return structuredClone({ contracts, bills, ledger: s.ledger, pnl: profitAndLoss(s), forecast: forecast(s), belowZeroDays, gameOver, loans: s.loans });
+      return structuredClone({ contracts, bills, ledger: s.ledger, pnl: profitAndLoss(s), forecast: forecast(s), belowZeroDays, gameOver, loans: s.loans, noticeable: noticeable(s) });
     },
     order: (dc, lines) => structuredClone(placeOrder(current(), dc, lines)),
     ...registryFinanceApi(current, () => {
@@ -649,7 +663,13 @@ export function createGame(): GameEngine {
       return rirAsns(current());
     },
     dealView: () => dealView(current()),
-    submitReport: (input) => submitReport(current(), input),
+    submitReport(input) {
+      const s = current();
+      const r = submitReport(s, input);
+      // Filing the report moves chapter 7 on to the offer.
+      businessCheck(s, network());
+      return r;
+    },
     makeOffer(price, financing) {
       const s = current();
       const round = makeOffer(s, price, financing);
@@ -661,6 +681,13 @@ export function createGame(): GameEngine {
       return round;
     },
     repayLoan: (id, amount) => structuredClone(repayLoan(current(), id, amount)),
+    giveNotice(contractId) {
+      const s = current();
+      const k = structuredClone(giveNotice(s, contractId));
+      // Notice can be chapter 7's last step.
+      businessCheck(s, network());
+      return k;
+    },
     boardView: () => boardView(current()),
     requestCapex: (amount, reason, purpose) => requestCapex(current(), amount, reason, purpose),
     continueFreePlay() {

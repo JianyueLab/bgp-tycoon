@@ -87,7 +87,13 @@ export function BillsTable({ bills, label }: { bills: Bill[]; label?: string }) 
   );
 }
 
-export function ContractsTable({ contracts, bills, day, label }: { contracts: Contract[]; bills: Bill[]; day: number; label?: string }) {
+/** Contracts the player may give notice on, and what to do when asked (Finance only). */
+interface Notice {
+  ids: string[];
+  give: (id: string) => void;
+}
+
+export function ContractsTable({ contracts, bills, day, label, notice }: { contracts: Contract[]; bills: Bill[]; day: number; label?: string; notice?: Notice }) {
   const t = useT();
   if (contracts.length === 0) return <p className="muted">{t("finance.noContracts")}</p>;
   return (
@@ -104,6 +110,7 @@ export function ContractsTable({ contracts, bills, day, label }: { contracts: Co
           <th className="num">{t("finance.last95")}</th>
           <th>{t("finance.term")}</th>
           <th>{t("finance.status")}</th>
+          {notice && <th>{t("finance.notice")}</th>}
         </tr>
       </thead>
       <tbody>
@@ -122,6 +129,17 @@ export function ContractsTable({ contracts, bills, day, label }: { contracts: Co
               <td className="num">{p === null ? "—" : t("finance.mbps", { n: p })}</td>
               <td>{t("finance.termRow", { months: c.termMonths, start: c.start, end: c.end })}</td>
               <td>{t("finance.statusRow", { status: contractStatus(t, c, day), late: c.lateDays, outages: c.outageDays.length })}</td>
+              {notice && (
+                <td>
+                  {c.notice !== null ? (
+                    t("finance.noticeGiven", { day: c.notice })
+                  ) : notice.ids.includes(c.id) ? (
+                    <button type="button" onClick={() => notice.give(c.id)}>
+                      {t("finance.giveNotice")}
+                    </button>
+                  ) : null}
+                </td>
+              )}
             </tr>
           );
         })}
@@ -233,8 +251,8 @@ function LoansTable({ loans, client }: { loans: Loan[]; client: Pick<Client, "re
 }
 
 /** Finance app: P&L and the bankruptcy count, bills, contracts, the 3-month forecast, loans and the ledger. */
-export function Finance({ client, view }: { client: Pick<Client, "financeView" | "repayLoan">; view: { day: number; cash: number } | null }) {
-  const { data, error } = useLoad(() => client.financeView(), view);
+export function Finance({ client, view }: { client: Pick<Client, "financeView" | "repayLoan" | "giveNotice">; view: { day: number; cash: number } | null }) {
+  const { data, error, reload } = useLoad(() => client.financeView(), view);
   const t = useT();
   const [tab, setTab] = useState<Tab>("Overview");
   return (
@@ -254,7 +272,14 @@ export function Finance({ client, view }: { client: Pick<Client, "financeView" |
       <div className="app-scroll" role="tabpanel" aria-label={t(TAB_TEXT[tab])}>
         {data && tab === "Overview" && <Overview data={data} cash={view?.cash ?? null} />}
         {data && tab === "Bills" && <BillsTable bills={data.bills} />}
-        {data && tab === "Contracts" && <ContractsTable contracts={data.contracts} bills={data.bills} day={view?.day ?? 1} />}
+        {data && tab === "Contracts" && (
+          <ContractsTable
+            contracts={data.contracts}
+            bills={data.bills}
+            day={view?.day ?? 1}
+            notice={{ ids: data.noticeable, give: (id) => void client.giveNotice(id).then(reload) }}
+          />
+        )}
         {data && tab === "Forecast" && (
           <>
             <table className="grid" aria-label={t("finance.tab.forecast")}>

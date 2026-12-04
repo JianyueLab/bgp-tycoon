@@ -24,6 +24,7 @@ import { ch5 } from "./ja/ch5.ts";
 import { acq } from "./ja/acq.ts";
 import { deal } from "./ja/deal.ts";
 import { board } from "./ja/board.ts";
+import { ch7 } from "./ja/ch7.ts";
 
 const common = {
   "common.day": "{day} 日目",
@@ -155,6 +156,7 @@ DCIM で PSU を確認し、両方の給電系統を使うようにしてくだ�
 
 /** The cast (game `cast.ts`): roles, signatures and team mailboxes. Person and company names stay as they are. */
 const cast = {
+  "cast.role.ceo": "CEO",
   "cast.role.cto": "CTO",
   "cast.role.finance": "経理責任者",
   "cast.role.sales": "営業部長",
@@ -178,4 +180,4 @@ const cast = {
 };
 
 /** ja catalogue; a missing key falls back to `en`. */
-export const messages: Messages = { ...common, ...settings, ...manual, ...storyMail, ...cast, ...businessMail, ...m3Mail, ...openPlayMail, ...systemMail, ...faults, ...tickets, ...ledger, ...okr, ...monitor, ...hints, ...uiShell, ...uiApps, ...senders, ...errors, ...ix, ...ch4, ...todo, ...ipam, ...calendar, ...city, ...ch6, ...sideM6, ...ch5, ...acq, ...deal, ...board };
+export const messages: Messages = { ...common, ...settings, ...manual, ...storyMail, ...cast, ...businessMail, ...m3Mail, ...openPlayMail, ...systemMail, ...faults, ...tickets, ...ledger, ...okr, ...monitor, ...hints, ...uiShell, ...uiApps, ...senders, ...errors, ...ix, ...ch4, ...todo, ...ipam, ...calendar, ...city, ...ch6, ...sideM6, ...ch5, ...acq, ...deal, ...board, ...ch7 };

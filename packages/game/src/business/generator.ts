@@ -59,7 +59,7 @@ const askedToRenew = (s: GameState, k: Contract): boolean => s.mail.some((m) => 
 /** Transit contracts renew automatically: they run from day 1, before open play starts. */
 function supplierRenewals(s: GameState): void {
   for (const k of s.finance.contracts) {
-    if (k.party !== "supplier" || k.live === null || s.day !== renewalDay(k)) continue;
+    if (k.party !== "supplier" || k.live === null || k.notice !== null || s.day !== renewalDay(k)) continue;
     k.end += k.termMonths * MONTH_DAYS;
     send(s, {
       thread: `renewal-${k.id}`,
@@ -70,9 +70,18 @@ function supplierRenewals(s: GameState): void {
   }
 }
 
+/** Months a customer contract bought with a company (M7) runs on for each time it comes up for renewal. */
+export const BOUGHT_RENEWAL_MONTHS = 12;
+
 function customerRenewals(s: GameState): void {
+  const bought = new Set(s.deal?.contracts ?? []);
   for (const k of s.finance.contracts) {
     if (k.party !== "customer" || k.live === null) continue;
+    // A customer bought with a company renews on its old terms, as their contracts with the seller said.
+    if (bought.has(k.id)) {
+      if (s.day >= renewalDay(k) && s.day <= k.end) k.end += BOUGHT_RENEWAL_MONTHS * MONTH_DAYS;
+      continue;
+    }
     const c = customerByContract(s, k.id);
     if (c.state === "churned") continue;
     // M6 side story 4: a customer the player let go to a competitor (or did not answer) does not ask to renew.

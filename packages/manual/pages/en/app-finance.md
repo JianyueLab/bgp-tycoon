@@ -17,6 +17,8 @@ Finance shows where your money goes and where it comes from. Its figures update 
 
 A month in the game is 28 days, so it always starts on a Monday: month 1 is days 1 to 28, month 2 days 29 to 56, and so on. Bills for a month are issued on the first day of the next one.
 
+Supplier contracts that came with an acquisition have a **Give notice** button under Contracts. Notice stops the automatic renewal: the contract runs to its last day, and the day after, the supplier ceases its cross-connect.
+
 ## Bankruptcy
 
 When cash is below zero the Overview shows a red warning with the number of days left. After 30 consecutive mornings below zero the company is bankrupt. See [Billing and bankruptcy](billing.md#bankruptcy).

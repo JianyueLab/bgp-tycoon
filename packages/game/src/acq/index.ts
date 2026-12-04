@@ -28,7 +28,7 @@ const ALL: Policy = { kind: "all" };
 const OWN_ROUTES: Policy = { kind: "rules", rules: [{ match: [{ kind: "source", source: "static" }], actions: [], terminal: "accept" }], default: "reject" };
 
 /** The data room's Browser address. */
-export const dataRoomSite = (a: AcqState): string => `dataroom.${a.names.domain}`;
+export const dataRoomSite = (a: Pick<AcqState, "names">): string => `dataroom.${a.names.domain}`;
 
 /** A target customer's router: its prefixes, one session per family to the target's router. */
 function customerRouterConfig(c: AcqCustomer, asn: number): RunningConfig {
@@ -147,7 +147,8 @@ export function acqShellDevices(s: GameState): PlayerDevice[] {
 /**
  * Closing (M7 Task 2 runs it): the player owns the target. Its routers become the player's vendor-x devices with full
  * access, racked in its site, now a remote datacenter in DCIM whose cross-connects carry the customer and upstream
- * links; its address space, ROAs and route objects move into the player's RIR account. Idempotent.
+ * links; its address space, ROAs and route objects move into the player's RIR account, and its customers' route
+ * objects join the player's customers'. Idempotent.
  */
 export function transferOwnership(s: GameState): void {
   const a = s.acq;
@@ -195,6 +196,8 @@ export function transferOwnership(s: GameState): void {
   for (const prefix of [n.prefix4, n.prefix6]) s.registry.allocations.push({ prefix, day: s.day });
   for (const r of a.registry.roas) addRoa(s.registry, r);
   for (const r of a.registry.routes) addRoute(s.registry, r);
+  // The customers' own route objects, maintained by them as the player's customers now.
+  for (const c of a.customers) for (const prefix of [c.prefix4, c.prefix6]) addRoute(s.registry, { prefix, origin: c.asn, holder: c.id });
   regenerateFilters(s.world, s.registry);
   a.owned = s.day;
 }
@@ -216,12 +219,13 @@ export function rirAsns(s: GameState): AsnView[] {
 }
 
 /** The router-wide AS of device `dev` on the network, or null. */
-const routerAs = (s: GameState, dev: string): number | null => (s.world.devices.find((d) => d.id === dev)?.applied ?? s.world.ai.find((d) => d.id === dev)?.config)?.bgp?.localAs ?? null;
+export const routerAs = (s: GameState, dev: string): number | null => (s.world.devices.find((d) => d.id === dev)?.applied ?? s.world.ai.find((d) => d.id === dev)?.config)?.bgp?.localAs ?? null;
 
 /**
  * Returns the target's ASN to the RIR. Refused while it is not the player's to return, while route objects or ROAs
  * name it, while a router running as that AS has a BGP session up, or while any router on the network holds a route
- * originated by it. (A `local-as` on a session is not the router's AS: customers may keep peering with it.)
+ * originated by it. (A `local-as` on a session is not the router's AS: customers may keep peering with it, and the
+ * routes they receive over it carry the old AS by design, so their routers do not count.)
  */
 export function returnAsn(s: GameState, net: NetState, asn: number): void {
   const a = s.acq;
@@ -230,7 +234,9 @@ export function returnAsn(s: GameState, net: NetState, asn: number): void {
   if (objects > 0) throw new TextError(tx("error.rir.asnObjects", { asn, n: objects }));
   const session = net.sessions.find((x) => x.state === "Established" && routerAs(s, x.dev) === asn);
   if (session) throw new TextError(tx("error.rir.asnSessions", { asn, host: s.world.devices.find((d) => d.id === session.dev)?.hostname ?? session.dev }));
-  for (const routes of net.rib.values()) {
+  const behindLocalAs = new Set(a.customers.map((c) => c.device));
+  for (const [dev, routes] of net.rib) {
+    if (behindLocalAs.has(dev)) continue;
     const r = routes.find((x) => x.bgp?.asPath.at(-1) === asn);
     if (r) throw new TextError(tx("error.rir.asnAnnounced", { asn, prefix: formatPrefix(r.prefix) }));
   }

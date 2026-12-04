@@ -21,6 +21,7 @@ import { ch5Problem, emptyCh5 } from "./ch5/index.ts";
 import { acqProblem } from "./acq/problem.ts";
 import { dealProblem, loansProblem } from "./deal/index.ts";
 import { boardProblem, emptyBoard } from "./board/index.ts";
+import { ch7Problem, emptyCh7 } from "./ch7/index.ts";
 
 /**
  * Save format: JSON with each `bigint` (IPv6 addresses) written as `{"$bigint": "<decimal>"}`. A plain string
@@ -68,6 +69,7 @@ export function decodeState(data: string): GameState {
   if (s.deal === undefined) s.deal = null;
   if (s.loans === undefined) s.loans = [];
   if (s.board === undefined) s.board = emptyBoard();
+  if (s.ch7 === undefined) s.ch7 = emptyCh7();
   if (!isObject(s.okr) || !isObject(s.guided) || typeof s.company !== "string" || !isObject(s.names) || !isObject(s.ix) || !isObject(s.faults) || !isObject(s.side)) throw new TextError(tx("error.save.incomplete"));
   if (!isObject(s.notes)) throw new TextError(tx("error.save.incomplete"));
   const problem =
@@ -103,7 +105,8 @@ export function decodeState(data: string): GameState {
     acqProblem(s.acq) ??
     dealProblem(s.deal) ??
     loansProblem(s.loans) ??
-    boardProblem(s.board);
+    boardProblem(s.board) ??
+    ch7Problem(s.ch7, s);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
@@ -273,7 +276,8 @@ const isContract = (c: unknown): boolean =>
   Array.isArray(c.credits) &&
   c.credits.every((x) => isObject(x) && typeof x.day === "number" && typeof x.amount === "number" && isText(x.reason)) &&
   Array.isArray(c.outageDays) &&
-  c.outageDays.every((d) => typeof d === "number");
+  c.outageDays.every((d) => typeof d === "number") &&
+  (c.notice === null || typeof c.notice === "number");
 
 const isBill = (b: unknown): boolean =>
   isObject(b) &&

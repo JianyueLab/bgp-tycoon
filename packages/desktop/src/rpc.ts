@@ -244,6 +244,8 @@ export interface GameApi {
   makeOffer(price: number, financing: Financing): Round;
   /** Repays part or all of a bank loan early, with the interest owed so far. Throws when not possible. */
   repayLoan(id: string, amount: number): Loan;
+  /** M7: gives notice on a supplier contract that came with the acquisition; it ends on its last day. Throws for any other. */
+  giveNotice(contractId: string): Contract;
   /** Board app: mood, capex limit, meetings, capex requests, the ending and the player's record. */
   boardView(): BoardView;
   /** Asks the board to approve a purchase above the capex limit; it answers by mail. Throws when not needed or not allowed. */
@@ -267,7 +269,7 @@ export const MUTATING: readonly Method[] = [
   "carrierOrder",
   "submitReview",
   "asnReturn",
-  "submitReport", "makeOffer", "repayLoan",
+  "submitReport", "makeOffer", "repayLoan", "giveNotice",
   "requestCapex", "continueFreePlay",
 ];
 
@@ -307,7 +309,7 @@ const METHODS: readonly Method[] = [
   "carrierView", "carrierOrder",
   "reviewView", "submitReview",
   "dataRoomView", "rirAsns", "asnReturn",
-  "dealView", "submitReport", "makeOffer", "repayLoan",
+  "dealView", "submitReport", "makeOffer", "repayLoan", "giveNotice",
   "boardView", "requestCapex", "continueFreePlay",
 ];
 

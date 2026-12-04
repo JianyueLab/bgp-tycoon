@@ -1,7 +1,7 @@
 ---
 title: The board
 section: Business
-order: 10
+order: 11
 topics: board, capex, endings, free-play
 ---
 The board of directors owns the company. It meets once a year to review how the company is doing, and its mood decides how much you may spend on equipment without asking. After the last chapter it holds a final review that decides how the game ends. The **Board** app (Start → Apps) shows the board's mood, the capex limit, past meetings, your capex requests and your record.

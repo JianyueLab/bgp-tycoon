@@ -85,7 +85,7 @@ export function registryFinanceApi(current: () => GameState, changed: () => void
     registryView() {
       const s = current();
       const reg = s.registry;
-      const maintainer = (h: Holder) => (h === "self" ? "you" : (s.business.customers.find((c) => c.id === h)?.name ?? h));
+      const maintainer = (h: Holder) => (h === "self" ? "you" : (s.business.customers.find((c) => c.id === h)?.name ?? s.acq?.customers.find((c) => c.id === h)?.name ?? h));
       return structuredClone({
         asn: reg.asn,
         allocations: reg.allocations,

@@ -68,4 +68,4 @@ After the first [board](board.md) meeting, the price is capex like any other pur
 
 ## Closing {#closing}
 
-An accepted offer closes the same day. The loan is drawn and the price paid. Every customer contract of the company becomes yours, with the months it has left, and is billed from that day like any other (see [Billing and bankruptcy](billing.md)); its supplier contracts, such as its transit, move to you as well. They are in Finance under **Contracts**. What happens to their network next is the rest of the chapter.
+An accepted offer closes the same day. The loan is drawn and the price paid. Every customer contract of the company becomes yours, with the months it has left, and is billed from that day like any other (see [Billing and bankruptcy](billing.md)); its supplier contracts, such as its transit, move to you as well. They are in Finance under **Contracts**. What happens to their network next is the rest of the chapter: see [Walkthrough - the acquisition](acquisition-migration.md). A customer contract bought this way renews on its old terms for another 12 months when it comes up.

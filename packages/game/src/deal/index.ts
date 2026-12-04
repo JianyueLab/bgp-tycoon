@@ -9,7 +9,7 @@ import { TextError, tx, type MessageKey, type Text } from "@bgp-tycoon/i18n";
 import { approveCapex, capexLimit } from "../board/index.ts";
 import { streamRand } from "../calendar.ts";
 import { byCast, byTeam, domainFor } from "../cast.ts";
-import { signContract, startBilling } from "../finance/contracts.ts";
+import { contractOf, signContract, startBilling, type Contract } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
 import type { GameState } from "../state.ts";
 import { LOAN_MONTHS, LOAN_RATE, LOAN_SHARE, loanMorning, takeLoan } from "./loan.ts";
@@ -232,16 +232,60 @@ function closeDeal(s: GameState, d: DealState, price: number, f: Financing): voi
   for (const hook of hooks) hook(s);
 }
 
-/** Morning: loan interest and repayments; a seller that walked away writes again once its pause is over. */
-export function dealMorning(s: GameState): void {
+// ---------------------------------------------------------------- bought supplier contracts
+
+/** The bought supplier contracts the player may give notice on: the closing's, live, no notice yet, not ended. */
+export function noticeable(s: GameState): string[] {
+  const ids = new Set(s.deal?.contracts ?? []);
+  return s.finance.contracts.filter((k) => ids.has(k.id) && k.party === "supplier" && k.notice === null && s.day <= k.end).map((k) => k.id);
+}
+
+const supplierOf = (k: Contract) => ({ name: k.counterparty, domain: domainFor(k.counterparty) });
+
+/**
+ * Gives notice on a supplier contract that came with the acquisition: it is not renewed, and on the day after its
+ * last day the supplier ceases its cross-connect. The supplier confirms by mail. Throws for any other contract.
+ */
+export function giveNotice(s: GameState, id: string): Contract {
+  const k = contractOf(s, id);
+  if (!noticeable(s).includes(id)) throw new TextError(tx("error.deal.notice", { contract: id }));
+  k.notice = s.day;
+  send(s, { thread: `notice-${k.id}`, subject: tx("mail.deal.notice.subject", { contract: k.id }), ...byTeam(supplierOf(k), "billing", tx("mail.deal.notice.body", { contract: k.id, name: k.counterparty, end: k.end })) });
+  return k;
+}
+
+/**
+ * Ceases what a supplier delivered once a contract with notice has ended: its cross-connects (those whose far end is
+ * the contract's device) leave DCIM. Returns whether any did, so the caller settles the physical state.
+ */
+function ceaseEnded(s: GameState): boolean {
+  let ceased = false;
+  for (const k of s.finance.contracts) {
+    if (k.notice === null || s.day <= k.end || k.device === null) continue;
+    const gone = s.dc.crossConnects.filter((x) => x.to === k.device || x.to.startsWith(`${k.device}:`));
+    if (gone.length === 0) continue;
+    s.dc.crossConnects = s.dc.crossConnects.filter((x) => !gone.includes(x));
+    ceased = true;
+    send(s, { thread: `notice-${k.id}`, subject: tx("mail.deal.ceased.subject", { contract: k.id }), ...byTeam(supplierOf(k), "billing", tx("mail.deal.ceased.body", { contract: k.id, name: k.counterparty, xcs: gone.map((x) => x.id) })) });
+  }
+  return ceased;
+}
+
+/**
+ * Morning: loan interest and repayments; a supplier given notice ceases its cross-connects after the last day; a
+ * seller that walked away writes again once its pause is over. Returns whether the physical state changed.
+ */
+export function dealMorning(s: GameState): boolean {
   loanMorning(s);
+  const ceased = ceaseEnded(s);
   const d = s.deal;
-  if (!d || d.phase !== "walked" || s.day < d.reopenDay!) return;
+  if (!d || d.phase !== "walked" || s.day < d.reopenDay!) return ceased;
   d.phase = "negotiating";
   d.rounds = [];
   d.reopenDay = null;
   d.floor = Math.min(d.ask, round1000(d.floor! * (1 + REAPPROACH_SHARE)));
   send(s, { thread: "deal", subject: tx("mail.deal.reopen.subject", { name: d.target.name }), action: DEAL, ...seller(s, d, tx("mail.deal.reopen.body", { name: d.target.name, ask: d.ask, rounds: MAX_ROUNDS })) });
+  return ceased;
 }
 
 // ---------------------------------------------------------------- view
