@@ -41,6 +41,7 @@ protocol rpki rpki1 {
 |---|---|
 |`remote ADDRESS [port N];`|快取伺服器。每個 protocol 一台；要用兩台快取伺服器，就寫兩個 protocol 填同一組表。請寫位址：不支援主機名稱。|
 |`port N;`|TCP 連接埠，沒寫時為 323。|
+|`local address ADDRESS;`|連線的來源位址；不寫時用連線出去的那個介面的位址。快取伺服器必須能把回應路由回來：沒有自己上游的路由器寫它的 loopback，loopback 在我們宣告的位址區塊裡。|
 |`roa4 { table T; };`、`roa6 { table T; };`|這台快取伺服器填充的表。至少需要一個 channel。|
 |`refresh [keep] N;`|兩次檢查更新之間的秒數，1–86400（預設 3600）。|
 |`retry [keep] N;`|失敗後重試前等待的秒數，1–7200（預設 600）。|

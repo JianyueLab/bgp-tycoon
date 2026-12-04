@@ -38,7 +38,7 @@ test("report, offer at the asking price with a loan, then the loan in Finance, r
   const client = directClient(g);
   const r = render(<DealForm client={client} stamp={0} />);
   const valuation = await waitFor(() => ui().getByRole("table", { name: "Valuation" }));
-  expect(within(valuation).getAllByRole("row").map((x) => x.textContent)).toEqual(["Margin a month$5,000", "Valuation (36 months of margin)$180,000", `Their asking price$${g.dealView()!.ask.toLocaleString("en-US")}`]);
+  expect(within(valuation).getAllByRole("row").map((x) => x.textContent)).toEqual(["Margin a month$5,000", "Valuation (12 months of margin)$60,000", `Their asking price$${g.dealView()!.ask.toLocaleString("en-US")}`]);
   const report = ui().getByRole("form", { name: "Due-diligence report" });
   fireEvent.click(within(report).getByLabelText("Prefixes without a ROA"));
   fireEvent.click(within(report).getByLabelText("Stale static routes"));
@@ -48,13 +48,13 @@ test("report, offer at the asking price with a loan, then the loan in Finance, r
   expect(client.calls.find((c) => c.method === "submitReport")!.args).toEqual([{ findings: ["missing-roa", "stale-static"], notes: { "missing-roa": "no ROA for 198.18.10.0/24" } }]);
   await waitFor(() => ui().getByRole("form", { name: "Offer" }));
   expect(ui().getByText(/Report filed: 1 findings hold up, 1 do not/)).toBeTruthy();
-  expect(within(ui().getByRole("table", { name: "Valuation" })).getByText("Fair price for us").nextElementSibling!.textContent).toBe("$172,000");
+  expect(within(ui().getByRole("table", { name: "Valuation" })).getByText("Fair price for us").nextElementSibling!.textContent).toBe("$52,000");
 
   const ask = g.dealView()!.ask;
   const offer = ui().getByRole("form", { name: "Offer" });
-  fireEvent.change(within(offer).getByLabelText("Bank loan"), { target: { value: "100000" } });
+  fireEvent.change(within(offer).getByLabelText("Bank loan"), { target: { value: "50000" } });
   await act(async () => fireEvent.click(within(offer).getByRole("button", { name: `Offer their price, $${ask.toLocaleString("en-US")}` })));
-  expect(client.calls.find((c) => c.method === "makeOffer")!.args).toEqual([ask, { cash: ask - 100_000, loan: 100_000 }]);
+  expect(client.calls.find((c) => c.method === "makeOffer")!.args).toEqual([ask, { cash: ask - 50_000, loan: 50_000 }]);
   await waitFor(() => ui().getByText(`Bought on day 30 for $${ask.toLocaleString("en-US")}.`));
   r.unmount();
 
@@ -62,10 +62,10 @@ test("report, offer at the asking price with a loan, then the loan in Finance, r
   await waitFor(() => ui().getByRole("tab", { name: "Loans" }));
   fireEvent.click(ui().getByRole("tab", { name: "Loans" }));
   const row = within(ui().getByRole("table", { name: "Loans" })).getAllByRole("row")[1]!;
-  expect(row.textContent).toContain("L-1$100,000$100,0009% a yearday 1038$0");
+  expect(row.textContent).toContain("L-1$50,000$50,0009% a yearday 1038$0");
   fireEvent.change(within(row).getByLabelText("Amount to repay on L-1"), { target: { value: "40000" } });
   await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Repay" })));
-  expect(g.financeView().loans[0]!.balance).toBe(60_000);
+  expect(g.financeView().loans[0]!.balance).toBe(10_000);
   expect(ui().getByText(/Repaid \$40,000 of L-1/)).toBeTruthy();
 });
 

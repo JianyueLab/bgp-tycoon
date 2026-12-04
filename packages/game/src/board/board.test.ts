@@ -10,7 +10,7 @@ import { signContract } from "../finance/contracts.ts";
 import type { Grade } from "../okr/types.ts";
 import { placeOrder } from "../physical.ts";
 import type { GameState, OrderLine } from "../state.ts";
-import { approveCapex, BOARD_TARGETS, boardMorning, boardProblem, boardView, capexLimit, endingOf, finalBoardReview, FINAL_DELAY, nextMeetingDay, PREP_DAYS, requestCapex, type BoardMeeting, type BoardReview } from "./index.ts";
+import { approveCapex, BOARD_TARGETS, boardMorning, CAPEX_LIMITS, boardProblem, boardView, capexLimit, endingOf, finalBoardReview, FINAL_DELAY, nextMeetingDay, PREP_DAYS, requestCapex, type BoardMeeting, type BoardReview } from "./index.ts";
 
 /** Day of the first regular meeting: the Wednesday after quarter 4 is graded. */
 const FIRST = 339;
@@ -139,7 +139,7 @@ describe("review and mood", () => {
   test("a bad year: hostile and a formal warning; a second one in a row replaces the CEO", () => {
     const s = yearOf(BAD);
     boardMorning(s);
-    expect([s.board.meetings[0]!.mood, s.board.meetings[0]!.warning, capexLimit(s), s.board.ending]).toEqual(["hostile", true, 5_000, null]);
+    expect([s.board.meetings[0]!.mood, s.board.meetings[0]!.warning, capexLimit(s), s.board.ending]).toEqual(["hostile", true, CAPEX_LIMITS.hostile, null]);
     expect(bodyOf(s, `Minutes: board meeting, day ${FIRST}`)).toContain("A second warning at the next meeting will lead the board to replace the CEO.");
     // Another year of leaks and outages, and no revenue.
     s.day = FIRST + 336;
@@ -209,11 +209,11 @@ describe("capex requests", () => {
     const h = yearOf(BAD);
     h.cash = 100_000;
     boardMorning(h);
-    requestCapex(h, 6_000, "one router");
+    requestCapex(h, 8_000, "one router");
     h.day = addWorkingDays(FIRST, 3);
     boardMorning(h);
     expect(h.board.requests[0]!.state).toBe("denied");
-    expect(english(h.mail.at(-1)!.body)).toContain("approves no purchases above the capex limit of $5,000");
+    expect(english(h.mail.at(-1)!.body)).toContain("approves no purchases above the capex limit of $7,500");
     const a = yearOf(WEAK);
     a.cash = 100_000;
     boardMorning(a);

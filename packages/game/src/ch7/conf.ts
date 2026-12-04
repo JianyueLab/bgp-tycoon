@@ -76,6 +76,27 @@ export function ibgpTo(s: GameState, a: AcqLike, me: string, k: number): string 
 }`;
 }
 
+/**
+ * `conf` with `rr client;` in every iBGP session to one of `peers` (our other routers' loopbacks): a router on the
+ * interconnect without an upstream of its own reflects the acquired routes to the routers that have one.
+ */
+export function withRrClients(conf: string, asn: number, peers: readonly string[]): string {
+  let out = conf;
+  for (const m of [...conf.matchAll(/\bprotocol\s+bgp\s+\w+\s*\{/g)].reverse()) {
+    let depth = 0;
+    let close = m.index + m[0].length - 1;
+    for (; close < conf.length; close++) {
+      if (conf[close] === "{") depth++;
+      else if (conf[close] === "}" && --depth === 0) break;
+    }
+    const body = conf.slice(m.index, close);
+    const nb = /\bneighbor\s+(\S+)\s+as\s+(\d+)/.exec(body);
+    if (!nb || Number(nb[2]) !== asn || !peers.includes(nb[1]!) || /\brr\s+client\b/.test(body)) continue;
+    out = `${out.slice(0, close)}${body.endsWith("\n") ? "  " : " "}rr client;${body.endsWith("\n") ? "\n" : " "}${out.slice(close)}`;
+  }
+  return out;
+}
+
 /** The first acquired router's interconnect port, policy and BGP group towards us (step 3). */
 export function vxInterconnect(s: GameState, a: AcqLike): string[] {
   const term = (t: string, from: string[]) => [...from.map((f) => `set policy-options policy-statement to-player term ${t} from ${f}`), `set policy-options policy-statement to-player term ${t} then next-hop self`, `set policy-options policy-statement to-player term ${t} then accept`];

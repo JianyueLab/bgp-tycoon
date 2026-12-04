@@ -35,6 +35,7 @@ import { ch5Morning, ch5Trace, emptyCh5, reviewView, submitReview, type ReviewIn
 import { acqFlows, acqShellDevices, acqSynthetic, dataRoomView, returnAsn, rirAsns, type AsnView, type DataRoomView } from "./acq/index.ts";
 import { ch7Morning, ch7Sla, emptyCh7 } from "./ch7/index.ts";
 import { dealMorning, dealView, giveNotice, makeOffer, noticeable, repayLoan, submitReport, type DealView, type Financing, type Loan, type ReportInput, type ReportResult, type Round } from "./deal/index.ts";
+import { acqStaffMorning } from "./acq/staff.ts";
 import { boardHalted, boardMorning, boardView, continueFreePlay, emptyBoard, pendingEnding, requestCapex, type BoardView, type CapexPurpose, type CapexRequest, type Ending } from "./board/index.ts";
 
 /** A message as the desktop sees it: the story hint's revealed levels instead of its id (M4 Task 5). */
@@ -435,6 +436,8 @@ export function createGame(): GameEngine {
       settlePhysical(s);
       net = null;
     }
+    // M7 balance: a bought company's staff are paid on the month's first day, with the bills.
+    acqStaffMorning(s);
     financeMorning(s);
     // M5 Task 2: faults strike during the working day, after the morning sample; the check below opens their tickets.
     if (faultsStrike(s)) {

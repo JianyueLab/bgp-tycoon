@@ -32,9 +32,9 @@ Each good rating counts +1 and each poor one −1. The total sets the board's mo
 |Score|Mood|Capex limit|
 |---|---|---|
 |3 or more|confident|none|
-|0 to 2|neutral|$30,000|
-|−1 or −2|concerned|$15,000|
-|−3 or less|hostile|$5,000, and a formal warning|
+|2|neutral|$30,000|
+|−2 to 1|concerned|$15,000|
+|−3 or less|hostile|$7,500, and a formal warning|
 
 There is no limit before the first meeting. The limit applies to one equipment order in the [Catalogue](app-catalogue.md): an order above it is refused until the board approves it.
 

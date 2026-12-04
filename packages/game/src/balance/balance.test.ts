@@ -1,49 +1,52 @@
 /**
- * Balance (spec §9, M4 plan decision 9): scripted cautious, aggressive and idle players over one game year
- * (336 days) on three seeds. Targets: cautious grows cash; aggressive may earn more but meets capacity and burst
- * risk; idle nears bankruptcy within one to two years.
+ * Balance (spec §13, M7 Task 5): scripted cautious, aggressive and careless players play chapters 1 to 7 from a new
+ * game to an ending. The full pass (12 seeds each) is in the M7 balance report; this runs one seed per archetype and
+ * asserts the targets as bounds: the cautious player affords the acquisition with a loan and ends independent or
+ * public, the aggressive one survives to an ending (public, sold or, often, independent), the careless one is
+ * replaced or goes bankrupt; nobody goes bankrupt before chapter 4.
  */
 import { describe, expect, test } from "bun:test";
-import { play, type ArchetypeName, type BalanceRun } from "./player.ts";
+import type { ArchetypeName } from "./player.ts";
+import { play, type BalanceRun } from "./run.ts";
 
-const SEEDS = [1, 2, 3];
-const runs = new Map<string, BalanceRun>();
-const run = (a: ArchetypeName, seed: number) => {
-  const key = `${a}:${seed}`;
-  if (!runs.has(key)) runs.set(key, play(a, seed));
-  return runs.get(key)!;
+const SEEDS: Record<ArchetypeName, number> = { cautious: 2, aggressive: 2, careless: 1 };
+const runs = new Map<ArchetypeName, BalanceRun>();
+const run = (a: ArchetypeName) => {
+  if (!runs.has(a)) runs.set(a, play(a, SEEDS[a]));
+  return runs.get(a)!;
 };
-/** Average monthly change over the last six months. */
-const trend = (r: BalanceRun) => (r.monthly.at(-1)! - r.monthly.at(-7)!) / 6;
+/** Chapter `n` (3 to 7): the days it started and finished. */
+const chapter = (r: BalanceRun, n: number) => r.chapters[n - 3]!;
 
-describe("balance over one game year", () => {
-  for (const seed of SEEDS) {
-    test(`seed ${seed}: cautious grows cash`, () => {
-      const r = run("cautious", seed);
-      expect(r.gameOver).toBe(false);
-      // Above where open play started (month 3, after the second router and the first customer) and still rising.
-      expect(r.cash).toBeGreaterThan(r.monthly[2]! + 25_000);
-      expect(trend(r)).toBeGreaterThan(0);
-    }, 60_000);
+describe("balance from a new game to an ending", () => {
+  test("cautious: every chapter, the acquisition bought with a loan, independent or public", () => {
+    const r = run("cautious");
+    expect(r.errors).toEqual([]);
+    expect(["independent", "ipo"]).toContain(r.outcome);
+    for (let n = 3; n <= 7; n++) expect(chapter(r, n).end).not.toBeNull();
+    expect(r.price).toBeGreaterThan(0);
+    expect(r.loan).toBeGreaterThan(0);
+    expect(r.minCash).toBeGreaterThan(0);
+    // The chapters are spread over open play: the final review comes after the first board meeting.
+    expect(r.moods.length).toBeGreaterThanOrEqual(2);
+    expect(r.uptimePct).toBeGreaterThanOrEqual(99.5);
+  }, 600_000);
 
-    test(`seed ${seed}: aggressive signs more and meets capacity and burst risk`, () => {
-      const a = run("aggressive", seed);
-      const c = run("cautious", seed);
-      expect(a.gameOver).toBe(false);
-      expect(a.signed).toBeGreaterThan(2 * c.signed);
-      // Transit above the commits is paid at burst rates, links run hot, and late deliveries cost reputation.
-      expect(a.burst).toBeGreaterThan(5 * Math.max(1, c.burst));
-      expect(a.hotDays).toBeGreaterThan(0);
-      expect(a.reputation).toBeLessThan(c.reputation);
-    }, 60_000);
+  test("aggressive: every chapter, more customers, burst and breaches than the cautious, and an ending", () => {
+    const r = run("aggressive");
+    expect(r.errors).toEqual([]);
+    expect(["ipo", "acquired", "independent"]).toContain(r.outcome);
+    expect(chapter(r, 7).end).not.toBeNull();
+    expect(r.signed).toBeGreaterThan(run("cautious").signed);
+    expect(r.burst).toBeGreaterThan(run("cautious").burst);
+    expect(r.breaches).toBeGreaterThan(run("cautious").breaches);
+  }, 600_000);
 
-    test(`seed ${seed}: idle nears bankruptcy within one to two years`, () => {
-      const r = run("idle", seed);
-      expect(r.gameOver).toBe(false);
-      expect(r.cash).toBeLessThan(50_000);
-      // At its last six months' pace the cash is gone before the end of year two.
-      expect(trend(r)).toBeLessThan(0);
-      expect(r.cash + 12 * trend(r)).toBeLessThan(0);
-    }, 60_000);
-  }
+  test("careless: replaced or bankrupt, and not before chapter 4", () => {
+    const r = run("careless");
+    expect(["replaced", "bankrupt"]).toContain(r.outcome);
+    expect(chapter(r, 4).start).not.toBeNull();
+    expect(r.day).toBeGreaterThan(chapter(r, 4).start!);
+    expect(r.breaches).toBeGreaterThan(run("cautious").breaches);
+  }, 600_000);
 });

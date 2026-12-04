@@ -20,7 +20,7 @@ export * from "./types.ts";
 export { interestDue, interestIn, LOAN_MONTHS, LOAN_RATE, LOAN_SHARE, loanMorning, repayLoan, takeLoan, YEAR_DAYS } from "./loan.ts";
 
 /** A fair price is this many months of the target's monthly margin (revenue less costs). */
-export const VALUATION_MONTHS = 36;
+export const VALUATION_MONTHS = 12;
 /** Offers the seller answers in one approach; it walks away rather than counter the last one. */
 export const MAX_ROUNDS = 3;
 /** Days after walking away that the seller talks again. */

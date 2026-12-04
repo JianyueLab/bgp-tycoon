@@ -800,6 +800,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
 /** `protocol rpki`: one cache, its timers and the ROA tables of its channels (defaults: port 323, BIRD's timers). */
 function rpkiCache(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[]): { cache: RpkiCache; info: NonNullable<ProtocolInfo["rpki"]> } {
   let remote: IpAddr | null = null;
+  let local: IpAddr | null = null;
   let port = 323;
   const timers = { retry: 600, refresh: 3600, expire: 7200 };
   const tables = new Map<4 | 6, string>();
@@ -809,6 +810,7 @@ function rpkiCache(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[]):
       remote = c.ip(it.addr);
       if (it.port !== null) port = it.port;
     } else if (it.k === "port") port = it.port;
+    else if (it.k === "localAddress") local = c.ip(it.addr);
     else if (it.k === "timer") timers[it.which] = it.value;
     else if (it.k === "roaChannel") {
       let t: RoaTable | undefined;
@@ -824,7 +826,7 @@ function rpkiCache(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[]):
   if (remote === null) return fail(s.namePos, "IP address or hostname of cache server must be set");
   if (tables.size === 0) return fail(s.namePos, "Channel not specified");
   const list = [...tables].sort((a, b) => a[0] - b[0]).map(([af, table]) => ({ af, table }));
-  return { cache: { name, remote, port, tables: list, expire: timers.expire }, info: { remote, port, ...timers, tables: list } };
+  return { cache: { name, remote, port, tables: list, expire: timers.expire, ...(local === null ? {} : { local }) }, info: { remote, port, ...timers, tables: list } };
 }
 
 function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[], channels: Map<4 | 6, ChannelSettings>): { localAs: number; session: BgpSession } {

@@ -7,6 +7,7 @@ import { halvesText, worldNet } from "../faults/overlay.ts";
 import type { StoryHint } from "../hints.ts";
 import { rtrAddress, RTR_PORT } from "../rpki/index.ts";
 import type { GameState } from "../state.ts";
+import { ownLoopback } from "../ch7/conf.ts";
 import type { UpstreamSpec } from "../world/names.ts";
 import { customerOrPeer, ebgpSessions, fullTable, roasMissing } from "./checks.ts";
 import { rovLine, withLimits, withRov } from "./conf.ts";
@@ -35,11 +36,14 @@ const cacheOf = (u: UpstreamSpec) => ({ name: `rpki_${u.id}`, addr: rtrAddress(u
 const caches = (s: GameState) => (cabledUpstreams(s).length > 0 ? cabledUpstreams(s) : s.names.upstreams).map(cacheOf);
 /**
  * The caches a router uses: those of the upstreams it has a session with. Another router's upstream would see our
- * internal link address as the source and could not answer; a router without an upstream uses them all.
+ * internal link address as the source and could not answer, so a router without an upstream uses them all from its
+ * loopback, which is inside our announced block.
  */
 function cachesOf(s: GameState, dev: string) {
   const mine = s.names.upstreams.filter((u) => ebgpSessions(s, dev).some((x) => x.peerAs === u.asn));
-  return mine.length > 0 ? mine.map(cacheOf) : caches(s);
+  if (mine.length > 0) return mine.map(cacheOf);
+  const local = ownLoopback(s, dev).v4;
+  return caches(s).map((c) => ({ ...c, local }));
 }
 
 /** Player routers running BIRD with eBGP sessions. */

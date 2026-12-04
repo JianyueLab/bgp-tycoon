@@ -22,8 +22,8 @@ import { isExcludedAsn } from "../world/exclusions.ts";
 import { competing, limitGap, roasMissing, rovGap } from "./checks.ts";
 import type { Ch5Actor, Ch5State, Ch5Time } from "./types.ts";
 
-/** Mornings after the previous chapter closed before the incident. */
-export const START_DELAY = 3;
+/** Mornings after the previous chapter closed before the incident: two months of open play (M7 balance). */
+export const START_DELAY = 56;
 /**
  * Subject key of the mail that closes the chapter before this one. Chapter 5 follows chapter 4 today; to move it
  * after another chapter, change this key (and nothing else).

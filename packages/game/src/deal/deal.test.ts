@@ -28,6 +28,7 @@ import {
   submitReport,
   takeLoan,
   valuation,
+  VALUATION_MONTHS,
   YEAR_DAYS,
   type Target,
 } from "./index.ts";
@@ -73,17 +74,18 @@ afterEach(() => {
 });
 
 describe("opening the deal", () => {
-  test("valuation is 36 months of margin; the seller asks a premium above it; one mail with the form; idempotent", () => {
-    expect(valuation(TARGET)).toEqual({ margin: 5000, base: 180_000 });
+  test("valuation is VALUATION_MONTHS months of margin; the seller asks a premium above it; one mail with the form; idempotent", () => {
+    const base = 5000 * VALUATION_MONTHS;
+    expect(valuation(TARGET)).toEqual({ margin: 5000, base });
     const s = opened();
     const d = s.deal!;
     expect(d.phase).toBe("diligence");
-    expect(d.ask).toBeGreaterThanOrEqual(180_000 * (1 + ASK_PREMIUM.min) - 500);
-    expect(d.ask).toBeLessThanOrEqual(180_000 * (1 + ASK_PREMIUM.max) + 500);
+    expect(d.ask).toBeGreaterThanOrEqual(base * (1 + ASK_PREMIUM.min) - 500);
+    expect(d.ask).toBeLessThanOrEqual(base * (1 + ASK_PREMIUM.max) + 500);
     expect(d.ask % 1000).toBe(0);
     const mail = s.mail.at(-1)!;
     expect(mail.action).toEqual({ kind: "deal" });
-    expect(english(mail.body)).toContain("$180,000");
+    expect(english(mail.body)).toContain(`$${base.toLocaleString("en-US")}`);
     // The deal keeps its own copy of the target.
     expect(d.target).toEqual(TARGET);
     expect(d.target).not.toBe(TARGET);
@@ -134,7 +136,7 @@ describe("due-diligence report", () => {
     submitReport(wrong, { findings: [...REAL, "stale-static", "stale-irr"], notes: {} });
     // Same seed, same draw: the floors differ by the discount and the false-positive surcharge alone (to rounding).
     expect(none.deal!.floor! - all.deal!.floor!).toBeGreaterThan(25_000);
-    expect(wrong.deal!.floor! - all.deal!.floor!).toBeCloseTo(2 * FALSE_POSITIVE_SHARE * 180_000, -3);
+    expect(wrong.deal!.floor! - all.deal!.floor!).toBeCloseTo(2 * FALSE_POSITIVE_SHARE * 5000 * VALUATION_MONTHS, -3);
   });
 });
 
@@ -144,7 +146,7 @@ describe("offers", () => {
     expect(() => makeOffer(s, 100_000, { cash: 100_000, loan: 0 })).toThrow("report first");
     submitReport(s, { findings: [], notes: {} });
     expect(() => makeOffer(s, 100_000, { cash: 50_000, loan: 40_000 })).toThrow("add up");
-    expect(() => makeOffer(s, 100_000, { cash: 20_000, loan: 80_000 })).toThrow(`${LOAN_SHARE * 100}%`);
+    expect(() => makeOffer(s, 100_000, { cash: 10_000, loan: 90_000 })).toThrow(`${LOAN_SHARE * 100}%`);
     expect(() => makeOffer(s, 0, { cash: 0, loan: 0 })).toThrow("above zero");
     expect(() => makeOffer(s, 100_000.5, { cash: 100_000.5, loan: 0 })).toThrow();
     s.cash = 10_000;
@@ -422,9 +424,9 @@ describe("saves and the engine", () => {
     expect(g.dealView()!.phase).toBe("diligence");
     expect(g.submitReport({ findings: [...REAL], notes: {} }).score).toBe(100);
     const ask = g.dealView()!.ask;
-    expect(g.makeOffer(ask, { cash: ask - 60_000, loan: 60_000 }).answer).toBe("accept");
-    expect(g.financeView().loans).toEqual([expect.objectContaining({ id: "L-1", balance: 60_000 })]);
-    expect(g.repayLoan("L-1", 60_000).repaid).toBe(30);
+    expect(g.makeOffer(ask, { cash: ask - 40_000, loan: 40_000 }).answer).toBe("accept");
+    expect(g.financeView().loans).toEqual([expect.objectContaining({ id: "L-1", balance: 40_000 })]);
+    expect(g.repayLoan("L-1", 40_000).repaid).toBe(30);
     expect(g.view().mail.at(-1)!.subject.key).toBe("mail.deal.missed.subject");
   });
 });

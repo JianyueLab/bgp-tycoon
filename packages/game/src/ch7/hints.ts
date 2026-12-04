@@ -2,11 +2,14 @@
 import { tx } from "@bgp-tycoon/i18n";
 import { ACQ_USER, dataRoomSite } from "../acq/index.ts";
 import { capexLimit } from "../board/index.ts";
+import { ebgpSessions } from "../ch5/checks.ts";
 import { quotesOf } from "../city/carrier.ts";
+import { allUpstreams } from "../city/index.ts";
 import { LOAN_SHARE } from "../deal/index.ts";
 import type { StoryHint } from "../hints.ts";
 import type { GameState } from "../state.ts";
-import { ACQ_LH_PORT, acqOf, announceWithAcq, homeEnd, homeNetwork, homeOspf, ibgpTo, linkProto, linkSessions, vxBackbone, vxBlock, vxInterconnect, vxLocalAs, type AcqLike } from "./conf.ts";
+import { loopback } from "../world.ts";
+import { ACQ_LH_PORT, acqOf, announceWithAcq, homeEnd, homeNetwork, homeOspf, ibgpTo, linkProto, linkSessions, ownLoopback, vxBackbone, vxBlock, vxInterconnect, vxLocalAs, withRrClients, type AcqLike } from "./conf.ts";
 
 /** The acquired routers' ids, first and second. */
 const routers = (a: AcqLike): [string, string] => [a.routers[0]!.id, a.routers[1]!.id];
@@ -19,6 +22,12 @@ function circuitPanels(s: GameState): { a: string; b: string } {
     return p ? `${p.panel} port ${p.port}` : "?";
   };
   return { a: at(c?.xcA), b: at(c?.xcB) };
+}
+
+/** Our BIRD routers with a session to an upstream (the second city's too). */
+function upstreamRouters(s: GameState): string[] {
+  const ups = new Set(allUpstreams(s).map((u) => u.asn));
+  return s.world.devices.filter((d) => d.persona === "linux-bird" && ebgpSessions(s, d.id).some((x) => ups.has(x.peerAs))).map((d) => d.id);
 }
 
 /** The quickest carrier to the acquired site from home, by lead time (the same carriers sell every route). */
@@ -86,13 +95,21 @@ export const CH7_HINTS: Record<string, (s: GameState) => StoryHint> = {
     const a = acqOf(s);
     const [e1, e2] = routers(a);
     const home = homeEnd(s);
+    const ibgp = `${ibgpTo(s, a, home.dev, 0)}\n\n${ibgpTo(s, a, home.dev, 1)}`;
+    // Without an upstream of its own, the router on the interconnect reflects the acquired routes to our other routers.
+    const own = s.world.devices.find((d) => d.id === home.dev)?.fs["/etc/bird/bird.conf"];
+    const peers = [1, 2, 3, 4].map((k) => loopback(s.names, k).v4).filter((x) => x !== ownLoopback(s, home.dev).v4);
+    const homeIbgp =
+      own !== undefined && !upstreamRouters(s).includes(home.dev)
+        ? `# ${home.dev}: /etc/bird/bird.conf\n${withRrClients(own, s.registry.asn, peers).trimEnd()}\n\n${ibgp}`
+        : `# ${home.dev}: add to /etc/bird/bird.conf\n${ibgp}`;
     return {
       approach: tx("hint.ch7-backbone", { edge1: e1, edge2: e2, router: home.dev, port: home.port }),
       manual: ["acquisition-migration.md#3-the-backbone", "ospf.md#costs", "ibgp.md#route-reflectors", "vx-hierarchy.md#ospf"],
       snippet: tx("hint.snippet.ch7-backbone", {
         home: home.dev,
         homeOspf: homeOspf(home.port),
-        homeIbgp: `# ${home.dev}: add to /etc/bird/bird.conf\n${ibgpTo(s, a, home.dev, 0)}\n\n${ibgpTo(s, a, home.dev, 1)}`,
+        homeIbgp,
         vx1: vxBlock(e1, vxBackbone(s, a, 0, home.dev)),
         vx2: vxBlock(e2, vxBackbone(s, a, 1, home.dev)),
       }),
@@ -101,7 +118,9 @@ export const CH7_HINTS: Record<string, (s: GameState) => StoryHint> = {
   "ch7-prefixes": (s) => {
     const a = acqOf(s);
     const [e1] = routers(a);
-    const home = homeEnd(s);
+    // Every router with an upstream announces; the one on the interconnect may have none (a third router).
+    const announcers = upstreamRouters(s);
+    const home = { dev: announcers.length > 0 ? announcers.join(", ") : homeEnd(s).dev };
     const me = s.registry.asn;
     const old = a.names.asn;
     const oldRoas = (s.acq ? s.registry.roas.filter((r) => r.asn === old) : a.registry.roas).map((r) => tx("hint.ch7-prefixes.roa", { prefix: r.prefix, len: r.maxLen, asn: r.asn }));

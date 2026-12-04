@@ -52,6 +52,8 @@ export interface RpkiCache {
   name: string;
   remote: IpAddr;
   port: number;
+  /** Source address of the connection (BIRD `local address`); absent: the egress interface's. */
+  local?: IpAddr;
   /** ROA tables this cache fills, at most one per family. */
   tables: { af: 4 | 6; table: string }[];
   /** Seconds the ROAs of a lost cache stay in the tables after its last update (BIRD `expire`; default 7200). */

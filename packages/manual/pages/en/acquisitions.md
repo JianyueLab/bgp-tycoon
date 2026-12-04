@@ -37,16 +37,16 @@ The score counts each of the eight findings that you ticked when the company has
 
 ## Valuation {#valuation}
 
-A company like this is worth 36 months of its monthly margin (revenue less costs), to the nearest thousand dollars. The fair price for us is that valuation less the cost of the problems the report found. The seller's opening ask is the valuation plus a premium of 5 to 15%; it does not discount its own problems.
+A company like this is worth 12 months of its monthly margin (revenue less costs), to the nearest thousand dollars. The fair price for us is that valuation less the cost of the problems the report found. The seller's opening ask is the valuation plus a premium of 5 to 15%; it does not discount its own problems.
 
 |Example|Amount|
 |---|---|
 |Revenue a month|$12,000|
 |Costs a month|$7,000|
 |Margin a month|$5,000|
-|Valuation (36 months)|$180,000|
-|Problems found (two)|-$18,000|
-|Fair price for us|$162,000|
+|Valuation (12 months)|$60,000|
+|Problems found (two)|-$6,000|
+|Fair price for us|$54,000|
 
 ## Offers {#offers}
 
@@ -60,7 +60,7 @@ After walking away, the seller will not talk for 28 days. Then it writes again w
 
 ## Financing {#financing}
 
-The bank lends up to 70% of the price at 9% a year. Interest is charged on the first day of each billing month for the days the money was owed; the balance is repaid automatically 36 months after the loan was drawn. In [Finance](app-finance.md), the **Loans** tab shows each loan's balance and the interest paid so far, and repays part or all of a loan early at no extra cost; the interest owed up to that day is paid with it.
+The bank lends up to 80% of the price at 9% a year. Interest is charged on the first day of each billing month for the days the money was owed; the balance is repaid automatically 36 months after the loan was drawn. In [Finance](app-finance.md), the **Loans** tab shows each loan's balance and the interest paid so far, and repays part or all of a loan early at no extra cost; the interest owed up to that day is paid with it.
 
 The cash part must be in the bank on the day you offer. The price and the loan are capital: they are not revenue or costs in the profit and loss. The interest is a cost, and the forecast counts it.
 
@@ -69,3 +69,5 @@ After the first [board](board.md) meeting, the price is capex like any other pur
 ## Closing {#closing}
 
 An accepted offer closes the same day. The loan is drawn and the price paid. Every customer contract of the company becomes yours, with the months it has left, and is billed from that day like any other (see [Billing and bankruptcy](billing.md)); its supplier contracts, such as its transit, move to you as well. They are in Finance under **Contracts**. What happens to their network next is the rest of the chapter: see [Walkthrough - the acquisition](acquisition-migration.md). A customer contract bought this way renews on its old terms for another 12 months when it comes up.
+
+The company's own costs come with it. Its site rack is rented at its colocation price, and its staff stay on the payroll, paid on the first day of each billing month as "<company> staff", until two billing months after the migration is done.

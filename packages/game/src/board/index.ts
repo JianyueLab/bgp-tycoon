@@ -26,7 +26,7 @@ export const PREP_DAYS = 7;
 /** Working days from chapter 7's end to the final review. */
 export const FINAL_DELAY = 5;
 /** Capex limit for each mood; null: no limit. */
-export const CAPEX_LIMITS: Readonly<Record<Mood, number | null>> = { confident: null, neutral: 30_000, concerned: 15_000, hostile: 5_000 };
+export const CAPEX_LIMITS: Readonly<Record<Mood, number | null>> = { confident: null, neutral: 30_000, concerned: 15_000, hostile: 7_500 };
 /** Working days the board takes to answer a capex request, and days an approval stays usable. */
 export const REQUEST_DAYS = 3;
 export const APPROVAL_DAYS = 28;

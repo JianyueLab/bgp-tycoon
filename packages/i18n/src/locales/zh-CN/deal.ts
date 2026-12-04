@@ -80,6 +80,7 @@ export const deal: { readonly [K in keyof typeof en]: string } = {
   "ledger.deal.purchase": "收购 {name}",
   "ledger.loan.drawn": "提取贷款 {id}",
   "ledger.loan.interest": "贷款 {id} 利息",
+  "ledger.acq.staff": "{name} 员工成本",
   "ledger.loan.repaid": "偿还贷款 {id}",
 
   "error.deal.none": "目前没有进行中的收购",

@@ -83,6 +83,7 @@ That is about {cost, money} we could have kept. Next time, go through every rout
   "ledger.deal.purchase": "Purchase of {name}",
   "ledger.loan.drawn": "Loan {id} drawn",
   "ledger.loan.interest": "Interest on loan {id}",
+  "ledger.acq.staff": "{name} staff",
   "ledger.loan.repaid": "Loan {id} repaid",
 
   "error.deal.none": "no acquisition is under way",

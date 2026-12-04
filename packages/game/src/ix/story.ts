@@ -7,6 +7,7 @@
 import { tx, type Text } from "@bgp-tycoon/i18n";
 import { formatIp, parsePrefix, prefixEq, runPolicy, type Af, type NetState, type PolicyRoute } from "@bgp-tycoon/net";
 import { byCast, CAST } from "../cast.ts";
+import { portSpec } from "../dc/catalogue.ts";
 import { MONTH_DAYS } from "../calendar.ts";
 import { deviceP95, usageLines } from "../finance/billing.ts";
 import type { Contract } from "../finance/contracts.ts";
@@ -18,12 +19,12 @@ import { memberId, playerLan, rsAddrs, rsId, RS_HOSTS } from "./model.ts";
 import { externalTraffic, IX_PORTS, ixSite, peeringShare } from "./portal.ts";
 
 /** The peering share chapter 4 asks for, and for how many consecutive daily samples. */
-export const SHARE_TARGET = 0.38;
+export const SHARE_TARGET = 0.28;
 export const SHARE_DAYS = 5;
 /** Bilateral sessions (both families) chapter 4 asks for. */
 export const BILATERAL_TARGET = 2;
-/** Mornings after the M3 story's first invoice before chapter 4 starts. */
-const START_DELAY = 2;
+/** Mornings after the M3 story's first invoice before chapter 4 starts: a month of open play first (M7 balance). */
+export const START_DELAY = 28;
 
 const THREAD = "ix-join";
 const pct = (share: number) => Math.round(share * 100);
@@ -31,13 +32,16 @@ const memberPrefixes = (m: IxMemberName) => [m.prefix4, m.prefix6];
 /** Day a story mail with this subject key arrived, if it did. */
 const mailDay = (s: GameState, key: string) => s.mail.find((m) => m.subject.key === key)?.day;
 
-/** A free port on a racked player router, from the last port down (customers fill ports from the first one up). */
+/**
+ * A free SFP+ port (the references fit SFP+ optics) on a racked player router, from the last port down (customers
+ * fill ports from the first one up).
+ */
 export function freePort(s: GameState): { dev: string; iface: string } {
   const cabled = new Set(s.dc.cables.flatMap((c) => [c.a, c.b]).flatMap((e) => (e.kind === "port" ? [`${e.dev}:${e.port}`] : [])));
   for (const id of s.names.routers) {
     const d = s.dc.devices.find((x) => x.id === id && x.rack !== null);
     if (!d || !s.world.devices.some((w) => w.id === id && w.persona === "linux-bird")) continue;
-    const free = d.ports.findLast((p) => p.optic === null && !cabled.has(`${id}:${p.name}`));
+    const free = d.ports.findLast((p) => p.optic === null && !cabled.has(`${id}:${p.name}`) && portSpec(d.model, p.name)?.type === "SFP+");
     if (free) return { dev: id, iface: free.name };
   }
   return { dev: s.names.routers[0]!, iface: "eth8" };

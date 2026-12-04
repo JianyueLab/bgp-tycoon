@@ -26,7 +26,7 @@ export const BOARD_TARGETS = {
   reputationPoor: 40,
   /** Lowest score for each mood; below `concerned` the board is hostile. */
   confident: 3,
-  neutral: 0,
+  neutral: 2,
   concerned: -2,
   /** The final review takes a confident board public with this much revenue over a year and this operating margin. */
   ipoRevenue: 150_000,

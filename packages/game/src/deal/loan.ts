@@ -10,7 +10,7 @@ import type { Loan } from "./types.ts";
 /** Yearly interest rate of the bank's acquisition loan. */
 export const LOAN_RATE = 0.09;
 /** The bank lends at most this share of a purchase price. */
-export const LOAN_SHARE = 0.7;
+export const LOAN_SHARE = 0.8;
 /** Billing months until the balance is due. */
 export const LOAN_MONTHS = 36;
 /** Days in the year interest is counted over: thirteen four-week billing months. */

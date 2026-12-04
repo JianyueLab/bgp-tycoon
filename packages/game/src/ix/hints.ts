@@ -29,7 +29,7 @@ ${lp}  accept;
 }
 
 /** One BGP session per family to a peer on the LAN, importing through the IX filters, exporting our announce filter. */
-function ixSessions(n: WorldNames, name: string, peer: { v4: string; v6: string }, asn: number): string {
+export function ixSessions(n: WorldNames, name: string, peer: { v4: string; v6: string }, asn: number): string {
   const one = (suffix: string, addr: string, af: 4 | 6) => `protocol bgp ${name}${suffix} {
   local as ${n.asn};
   neighbor ${addr} as ${asn};
