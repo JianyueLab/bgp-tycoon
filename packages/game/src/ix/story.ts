@@ -34,9 +34,9 @@ const mailDay = (s: GameState, key: string) => s.mail.find((m) => m.subject.key 
 
 /**
  * A free SFP+ port (the references fit SFP+ optics) on a racked player router, from the last port down (customers
- * fill ports from the first one up).
+ * fill ports from the first one up), or null when every one is taken: the player racks another router first.
  */
-export function freePort(s: GameState): { dev: string; iface: string } {
+export function freeSfpPort(s: GameState): { dev: string; iface: string } | null {
   const cabled = new Set(s.dc.cables.flatMap((c) => [c.a, c.b]).flatMap((e) => (e.kind === "port" ? [`${e.dev}:${e.port}`] : [])));
   for (const id of s.names.routers) {
     const d = s.dc.devices.find((x) => x.id === id && x.rack !== null);
@@ -44,7 +44,21 @@ export function freePort(s: GameState): { dev: string; iface: string } {
     const free = d.ports.findLast((p) => p.optic === null && !cabled.has(`${id}:${p.name}`) && portSpec(d.model, p.name)?.type === "SFP+");
     if (free) return { dev: id, iface: free.name };
   }
-  return { dev: s.names.routers[0]!, iface: "eth8" };
+  return null;
+}
+
+/** `freeSfpPort` with a placeholder when none is free. Chapter 6's references only; they move to `freeSfpPort`. */
+export function freePort(s: GameState): { dev: string; iface: string } {
+  return freeSfpPort(s) ?? { dev: s.names.routers[0]!, iface: "eth8" };
+}
+
+/** The hint while no player router has a free SFP+ port: buy and rack another router first. */
+export function noFreePortHint(s: GameState): { approach: Text; manual: string[]; snippet: Text } {
+  return {
+    approach: tx("hint.no-free-port"),
+    manual: ["second-router.md#1-order-the-hardware", "second-router.md#2-rack-power-and-cable-it", "ds-r-small.md", "ds-r-medium.md"],
+    snippet: tx("hint.snippet.no-free-port", { routers: s.names.routers.join(", ") }),
+  };
 }
 
 /** The patch panel in the rack of the port's router, and a free port on it with free neighbours (counted from the top). */
@@ -159,12 +173,12 @@ function billsMail(s: GameState): MailDraft {
 
 function startMail(s: GameState): MailDraft {
   const n = s.names;
-  const port = freePort(s);
+  const port = freeSfpPort(s);
   const price = IX_PORTS[0]!;
   return cto(
     s,
     tx("mail.ch4.start.subject", { short: n.ix.short }),
-    tx("mail.ch4.start.body", { finance: CAST.finance.name, ix: n.ix.name, short: n.ix.short, site: ixSite(n), dev: port.dev, iface: port.iface, speed: price.speed, setup: price.setup, monthly: price.monthly }),
+    tx("mail.ch4.start.body", { finance: CAST.finance.name, ix: n.ix.name, short: n.ix.short, site: ixSite(n), free: port ? "yes" : "none", dev: port?.dev ?? "", iface: port?.iface ?? "", speed: price.speed, setup: price.setup, monthly: price.monthly }),
     "ix-apply",
   );
 }

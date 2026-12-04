@@ -325,6 +325,12 @@ export class Player {
     }
   }
 
+  /** A chapter needs a port and every router port is taken: buy, rack and link the third router whatever the archetype. */
+  rackForPort(reason: string): void {
+    if (this.r3 !== "none") return this.expand();
+    if (this.order(this.names.site, R3_ORDER, reason)) this.r3 = "ordered";
+  }
+
   /** Orders the third router when the ports run out; racks and links it to the second once delivered. */
   private expand(): void {
     if (this.r3 === "none") {

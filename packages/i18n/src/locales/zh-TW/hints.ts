@@ -73,4 +73,10 @@ DCIM：
 
 # {r1}（{second} 則是 {r2}）：/etc/bird/bird.conf
 {filter}`,
+  "hint.no-free-port": `我們路由器上的每個 SFP+ 埠都已插了光模組或接了線，沒有埠可用。在產品目錄中再買一台路由器（r-medium 有
+24 個 SFP+ 埠），上架，從兩路供電接電，並接入網路，然後再回來：參考設定會選它上面的埠。`,
+  "hint.snippet.no-free-port": `{routers} 上沒有空的 SFP+ 埠。
+產品目錄：訂購 1 台 r-medium（或 r-small）和 SFP+-10G-LR 光模組
+DCIM，到貨後：裝入機櫃，PSU 1 接 A 路供電，PSU 2 接 B 路供電
+像第二台路由器那樣把它連到我們的一台路由器，並設定迴環位址、OSPF 和 iBGP`,
 };

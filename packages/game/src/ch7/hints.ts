@@ -7,6 +7,7 @@ import { quotesOf } from "../city/carrier.ts";
 import { allUpstreams } from "../city/index.ts";
 import { LOAN_SHARE } from "../deal/index.ts";
 import type { StoryHint } from "../hints.ts";
+import { noFreePortHint } from "../ix/story.ts";
 import type { GameState } from "../state.ts";
 import { loopback } from "../world.ts";
 import { ACQ_LH_PORT, acqOf, announceWithAcq, homeEnd, homeNetwork, homeOspf, ibgpTo, linkProto, linkSessions, ownLoopback, vxBackbone, vxBlock, vxInterconnect, vxLocalAs, withRrClients, type AcqLike } from "./conf.ts";
@@ -61,6 +62,7 @@ export const CH7_HINTS: Record<string, (s: GameState) => StoryHint> = {
     const a = acqOf(s);
     const [e1] = routers(a);
     const home = homeEnd(s);
+    if (!home) return noFreePortHint(s);
     const panels = circuitPanels(s);
     const k = quickest(s);
     return {
@@ -79,6 +81,7 @@ export const CH7_HINTS: Record<string, (s: GameState) => StoryHint> = {
     const a = acqOf(s);
     const [e1, e2] = routers(a);
     const home = homeEnd(s);
+    if (!home) return noFreePortHint(s);
     return {
       approach: tx("hint.ch7-local-as", { old: a.names.asn, asn: s.registry.asn, edge1: e1, edge2: e2, router: home.dev }),
       manual: ["acquisition-migration.md#2-local-as-for-the-customers", "vx-local-as.md", "bird-bgp.md", "ibgp.md"],
@@ -95,6 +98,7 @@ export const CH7_HINTS: Record<string, (s: GameState) => StoryHint> = {
     const a = acqOf(s);
     const [e1, e2] = routers(a);
     const home = homeEnd(s);
+    if (!home) return noFreePortHint(s);
     const ibgp = `${ibgpTo(s, a, home.dev, 0)}\n\n${ibgpTo(s, a, home.dev, 1)}`;
     // Without an upstream of its own, the router on the interconnect reflects the acquired routes to our other routers.
     const own = s.world.devices.find((d) => d.id === home.dev)?.fs["/etc/bird/bird.conf"];
@@ -120,7 +124,8 @@ export const CH7_HINTS: Record<string, (s: GameState) => StoryHint> = {
     const [e1] = routers(a);
     // Every router with an upstream announces; the one on the interconnect may have none (a third router).
     const announcers = upstreamRouters(s);
-    const home = { dev: announcers.length > 0 ? announcers.join(", ") : homeEnd(s).dev };
+    const home = { dev: announcers.length > 0 ? announcers.join(", ") : homeEnd(s)?.dev };
+    if (!home.dev) return noFreePortHint(s);
     const me = s.registry.asn;
     const old = a.names.asn;
     const oldRoas = (s.acq ? s.registry.roas.filter((r) => r.asn === old) : a.registry.roas).map((r) => tx("hint.ch7-prefixes.roa", { prefix: r.prefix, len: r.maxLen, asn: r.asn }));

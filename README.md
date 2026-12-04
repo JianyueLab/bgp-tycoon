@@ -219,37 +219,29 @@ tour, which walks the menu bar, Apps, Mail, Terminal, DCIM and End day on a firs
 and a window opened from another (a manual link in Mail) takes the keyboard; DCIM lists only
 maintenance still to come.
 
-## Balance (M4)
+## Balance
 
 `packages/game/src/balance/` holds three scripted players that play through the same engine calls as the
-desktop; `balance.test.ts` runs each for one game year (336 days, story included) on seeds 1–3 and asserts
-the spec's targets. **Cautious** answers enquiries that fit free ports and the 1,200 Mbps of upstream commits, at
-the market price. **Aggressive** quotes every enquiry 10% under market and buys an r-medium (r3) when the ports
-run out. **Idle** plays the story to its first customer and then only ends days. The players run OSPF, OSPFv3 and
-iBGP carrying IPv4 and IPv6 between their routers, so every customer's prefixes of both families reach both upstreams.
+desktop, from a new game through chapters 1–7 to an ending. **Cautious** answers enquiries that fit free ports and
+its upstream commits at the market price, keeps a cash reserve and pays what the due-diligence report justifies.
+**Aggressive** quotes every enquiry under market, buys a third router (r-medium) when the ports run out, borrows
+all the bank lends and opens below the fair price. **Careless** sells without checking capacity, skips the careful
+steps and pays the asking price. When a chapter needs a port and every router port is taken, each of them buys and
+racks another router first. `balance.test.ts` plays one seed per archetype and asserts the targets as bounds.
 
-| Seed | Archetype | Cash day 336 | Signed / live | Burst paid | Days links > 90% | OKR grades | Reputation |
-|---|---|---|---|---|---|---|---|
-| 1 | cautious | $125,921 | 6 / 6 | $405 | 0 | C B B | 0.97 |
-| 2 | cautious | $125,167 | 8 / 8 | $980 | 0 | B C B | 1.00 |
-| 3 | cautious | $140,558 | 8 / 8 | $1,593 | 7 | B A B | 1.00 |
-| 1 | aggressive | $171,104 | 34 / 14 | $24,864 | 276 | C B B | 0.05 |
-| 2 | aggressive | $182,915 | 33 / 14 | $22,528 | 244 | B B A | 0.05 |
-| 3 | aggressive | $141,058 | 37 / 14 | $14,133 | 9 | B A A | 0.05 |
-| 1 | idle | $20,992 | 1 / 1 | $0 | 0 | C D D | 0.38 |
-| 2 | idle | $40,992 | 1 / 1 | $0 | 0 | C C C | 0.48 |
-| 3 | idle | $20,799 | 1 / 1 | $0 | 0 | D C D | 0.38 |
+After the M7 tuning, 12 seeds per archetype (medians):
 
-Cautious ends the year $35–55k above where open play started. Aggressive signs four times as many
-customers and usually ends with more cash, but pays burst on transit, runs links hot, delivers late (most of its
-signed customers cancel) and ruins its reputation. Idle loses about $4,200 a month and runs out of cash in its
-second year.
+| Archetype | Endings | Ending day | Cash at end | Min cash | Ch4 / Ch5 / Ch6 / Ch7 start | Faults | SLA breaches | Uptime | Acquisition price / loan |
+|---|---|---|---|---|---|---|---|---|---|
+| cautious | IPO 5, independent 4, none 2, bankrupt 1 | 390 | $44,698 | $32,852 | 57 / 124 / 131 / 365 | 26 | 0 | 99.89% | $116,500 / $37,864 |
+| aggressive | independent 6, acquired 4, IPO 1, none 1 | 397 | $87,618 | $52,127 | 57 / 127 / 133 / 362 | 27 | 20 | 99.91% | $99,000 / $79,200 |
+| careless | bankrupt 11, none 1 | 660 | −$12,186 | −$12,186 | 57 / 127 / 371 / never | 9 | 53 | 90.19% | — |
 
-Changes from the balance pass: rack rent is $50 a day per rack holding one of your routers (Rack 2 is
-rented once r2 is racked); the OKR gross margin leaves out equipment purchases (capex); "End the quarter with at
-least $N" asks to keep today's cash (rounded down to $10,000) instead of half of it; "Both upstreams carry
-traffic" is only set when they do not; "No customer outage days" and "Zero security incidents" need two live
-customers.
+The cautious player's board stays confident; the aggressive player's starts concerned and at best turns neutral;
+the careless player's turns hostile, and its earliest bankruptcy comes on day 451, well after chapter 4 starts.
+Chapter 4 starts 28 mornings after the first invoice, chapter 5 56 mornings after chapter 4 closes and chapter 7
+196 mornings after chapter 6 closes, so the chapters are spread over open play and the final review comes after
+the first board meeting.
 
 ## What M5 contains
 
@@ -286,9 +278,10 @@ customers.
   on the published ROAs too.
 - **Route limits.** BIRD `import limit` / `receive limit` and vendor-x `prefix-limit` stop a session that sends
   far more routes than it should (block, restart or disable).
-- **Chapter 5: the big incident.** Three mornings after chapter 4 closes, a hijack and a full-table leak arrive
-  through a careless upstream: confirm it, sign ROAs, validate with RPKI, ticket the upstream, limit customer and
-  peer sessions, then send a graded post-incident review.
+- **Chapter 5: the big incident.** On the first working day 56 mornings after chapter 4 closes (with two
+  upstreams cabled and a live customer), a hijack and a full-table leak arrive through a careless upstream:
+  confirm it, sign ROAs, validate with RPKI, ticket the upstream, limit customer and peer sessions, then send a
+  graded post-incident review.
 - **Chapter 6: a second city.** Three mornings after the chapter 5 review is graded: a remote datacenter worked
   through remote hands, long-haul circuits from carrier portals, OSPF and iBGP across both cities, a local
   upstream, a dual-homed customer, hot and cold potato, and a fibre cut.
@@ -298,10 +291,11 @@ customers.
 
 ## What M7 contains
 
-- **Chapter 7: the acquisition.** Three mornings after chapter 6 closes, the CEO proposes buying a regional ISP
-  in a third city: its data room in the Browser, read-only SSH into its vendor-x routers, a graded due-diligence
-  report, offers and counters, cash and a bank loan, and the board's approval when the price is above its capex
-  limit. The closing makes its routers, site, customers, contracts and address space yours.
+- **Chapter 7: the acquisition.** On the first working day 196 mornings after chapter 6 closes, the CEO proposes
+  buying a regional ISP in a third city: its data room in the Browser, read-only SSH into its vendor-x routers,
+  a graded due-diligence report, offers and counters, cash and a bank loan, and the board's approval when the
+  price is above its capex limit. The closing makes its routers, site, customers, contracts and address space
+  yours.
 - **The migration.** A circuit to the bought site and BGP between the two ASNs; your AS on its routers with
   `local-as` towards its customers; OSPF and iBGP into the backbone; its prefixes from your AS with ROAs and route
   objects fixed and the old AS withdrawn; the old AS returned and notice on its upstream contract. Every step is
