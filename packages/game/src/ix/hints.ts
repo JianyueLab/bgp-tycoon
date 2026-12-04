@@ -5,7 +5,7 @@ import type { GameState } from "../state.ts";
 import { xcId, type IxMemberName, type WorldNames } from "../world/names.ts";
 import { lanHost, playerHost, playerLan, rsAddrs, RS_HOSTS } from "./model.ts";
 import { IX_PORTS, ixSite } from "./portal.ts";
-import { freePanelPort, freePort, suggestedPeers, selectiveMember } from "./story.ts";
+import { freePanelPort, freeSfpPort, noFreePortHint, suggestedPeers, selectiveMember } from "./story.ts";
 
 /** Session and filter names start with the exchange's short name (`amix_rs1`, `amix_as47050`). */
 const stem = (n: WorldNames) => n.ix.short.toLowerCase();
@@ -38,10 +38,11 @@ export function ixSessions(n: WorldNames, name: string, peer: { v4: string; v6: 
   return `${one("", peer.v4, 4)}\n\n${one("_v6", peer.v6, 6)}`;
 }
 
-/** The player's port, or the one the chapter suggests before the application. */
+/** The player's port, or the one the chapter suggests before the application (null: no router has a free one). */
 function portOf(s: GameState) {
   const p = s.ix.port;
-  const at = p ? { dev: p.dev, iface: p.iface } : freePort(s);
+  const at = p ? { dev: p.dev, iface: p.iface } : freeSfpPort(s);
+  if (!at) return null;
   return { ...at, xc: p?.xc ?? xcId(s.names, 5), lan: playerLan(s.names, p?.host ?? playerHost(s.names)), speed: p?.speed ?? IX_PORTS[0]!.speed };
 }
 
@@ -61,6 +62,7 @@ function memberStatus(s: GameState, m: IxMemberName) {
 export const IX_HINTS: Record<string, (s: GameState) => StoryHint> = {
   "ix-apply": (s) => {
     const p = portOf(s);
+    if (!p) return noFreePortHint(s);
     const site = ixSite(s.names);
     return {
       approach: tx("hint.ix-apply", { site, speed: p.speed, dev: p.dev, iface: p.iface }),
@@ -69,7 +71,7 @@ export const IX_HINTS: Record<string, (s: GameState) => StoryHint> = {
     };
   },
   "ix-patch": (s) => {
-    const p = portOf(s);
+    const p = portOf(s)!; // steps after the application: the port is ours
     const pp = freePanelPort(s, p.dev);
     return {
       approach: tx("hint.ix-patch", { panel: pp.panel, xc: p.xc, dev: p.dev, iface: p.iface }),
@@ -79,7 +81,7 @@ export const IX_HINTS: Record<string, (s: GameState) => StoryHint> = {
   },
   "ix-rs": (s) => {
     const n = s.names;
-    const p = portOf(s);
+    const p = portOf(s)!; // steps after the application: the port is ours
     const [rs1, rs2] = RS_HOSTS.map((k) => rsAddrs(n, k)) as [{ v4: string; v6: string }, { v4: string; v6: string }];
     return {
       approach: tx("hint.ix-rs", { dev: p.dev, iface: p.iface, v4: p.lan.v4, v6: p.lan.v6, prefix4: n.prefix4, prefix6: n.prefix6, rsAsn: n.ix.rsAsn }),
@@ -94,7 +96,7 @@ export const IX_HINTS: Record<string, (s: GameState) => StoryHint> = {
   },
   "ix-bilateral": (s) => {
     const n = s.names;
-    const p = portOf(s);
+    const p = portOf(s)!; // steps after the application: the port is ours
     const peers = suggestedPeers(s);
     const sel = selectiveMember(s);
     return {
@@ -110,7 +112,7 @@ export const IX_HINTS: Record<string, (s: GameState) => StoryHint> = {
   },
   "ix-localpref": (s) => {
     const n = s.names;
-    const p = portOf(s);
+    const p = portOf(s)!; // steps after the application: the port is ours
     const m = n.ix.members.find((x) => x.routeServer) ?? n.ix.members[0]!;
     return {
       approach: tx("hint.ix-localpref", { upstream: n.upstreams[1]!.short, dev: p.dev, prefix: m.prefix4 }),
@@ -120,7 +122,7 @@ export const IX_HINTS: Record<string, (s: GameState) => StoryHint> = {
   },
   "ix-share": (s) => {
     const n = s.names;
-    const p = portOf(s);
+    const p = portOf(s)!; // steps after the application: the port is ours
     return {
       approach: tx("hint.ix-share", { dev: p.dev, iface: p.iface, site: ixSite(n) }),
       manual: ["join-ix.md#6-watch-the-share", "app-monitor.md", "billing.md"],

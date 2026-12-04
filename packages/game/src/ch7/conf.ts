@@ -6,7 +6,7 @@ import { formatIp, parsePrefix } from "@bgp-tycoon/net";
 import { newAcquisition } from "../acq/generate.ts";
 import type { AcqState } from "../acq/types.ts";
 import { circuitPorts } from "../city/longhaul.ts";
-import { freePort } from "../ix/story.ts";
+import { freeSfpPort } from "../ix/story.ts";
 import type { GameState } from "../state.ts";
 import { loopback } from "../world.ts";
 
@@ -28,13 +28,13 @@ function nth(prefix: string, k: number): string {
 /** An acquired router's loopbacks (`k` 0: the first router), from the target's own space as its configuration has them. */
 export const acqLoopback = (a: AcqLike, k: number) => ({ v4: nth(a.names.prefix4, k + 1), v6: nth(a.names.prefix6, k + 1) });
 
-/** Our router and port on the interconnect: where the first circuit to the acquired site lands, or a free home port. */
-export function homeEnd(s: GameState): { dev: string; port: string } {
+/** Our router and port on the interconnect: where the first circuit to the acquired site lands, or a free home port (null: none). */
+export function homeEnd(s: GameState): { dev: string; port: string } | null {
   const c = s.city2?.circuits.find((x) => x.route !== "city");
   const a = c ? circuitPorts(s, c).a : null;
   if (a) return { dev: a.dev, port: a.iface };
-  const free = freePort(s);
-  return { dev: free.dev, port: free.iface };
+  const free = freeSfpPort(s);
+  return free && { dev: free.dev, port: free.iface };
 }
 
 /** Our router `dev`'s loopback: story routers by position, the second city's router the fourth address. */

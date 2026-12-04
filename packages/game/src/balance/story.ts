@@ -95,7 +95,7 @@ export class Story {
 
   /**
    * Puts an optic into a home router port at once, so nobody else takes the port. False while it cannot: no optic in
-   * stock, or the port is cabled already (every port is taken, and the reference falls back to one in use).
+   * stock, or the port is cabled already.
    */
   private claim(dev: string, iface: string): boolean {
     const dc = decodeState(this.g.save()).dc;
@@ -121,7 +121,8 @@ export class Story {
     const port0 = s.ix.port;
     switch (s.ix.story) {
       case 1: {
-        const m = /Router\s+(\S+)\n\s+Port\s+(\S+)\n\s+Speed\s+(\S+)/.exec(this.snippet(s, "ix-apply"))!;
+        const m = /Router\s+(\S+)\n\s+Port\s+(\S+)\n\s+Speed\s+(\S+)/.exec(this.snippet(s, "ix-apply"));
+        if (!m) return this.p.rackForPort(`A third router: no free port for ${n.ix.short}`);
         this.g.ixApplyPort(m[1]!, m[2]!, m[3] as "10G");
         this.claim(m[1]!, m[2]!);
         return;
@@ -503,6 +504,7 @@ export class Story {
     const n = a.names;
     const city = s.city2!;
     const carrier = [...city.carriers].sort((x, y) => x.leadDays - y.leadDays)[0]!;
+    if (!/optic SFP\+-10G-LR in (\S+) (\S+), cable/.test(this.snippet(s, "ch7-interconnect"))) return this.p.rackForPort(`A third router: no free port for the ${n.name} interconnect`);
     const theirs = this.ordered("ch7-acq", n.site, [{ item: LR, qty: 2 }, { item: SMF, qty: 2 }], `Optics at ${n.name}`);
     const ours = this.ordered("ch7-home", s.names.site, [{ item: LR, qty: 2 }, { item: SMF, qty: 2 }], `Optics for the ${n.name} interconnect`);
     if (!theirs || !ours) return;

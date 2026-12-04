@@ -19,7 +19,7 @@ Internet exchange (IX) we can hand it to them directly over one port.
 
 The plan:
 
-1. Apply for a {speed} port in the {short} member portal ({site} in the Browser). {dev} {iface} is free. Setup is
+1. Apply for a {speed} port in the {short} member portal ({site} in the Browser). {free, select, none {No router has a free SFP+ port: rack another router first.} other {{dev} {iface} is free.}} Setup is
    {setup, money}, then {monthly, money} a month from the day the port goes live.
 2. Patch the cross-connect {ix} orders for us.
 3. Bring up BGP with both route servers, IPv4 and IPv6, with proper import filters.

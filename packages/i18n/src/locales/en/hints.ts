@@ -72,4 +72,11 @@ DCIM:
 
 # {r1} (and {r2} for {second}): /etc/bird/bird.conf
 {filter}`,
+  "hint.no-free-port": `Every SFP+ port on our routers already holds an optic or a cable, so there is no port for this. Buy another
+router in the Catalogue (an r-medium has 24 SFP+ ports), rack it, power it from both feeds and link it to the network, then
+come back: the reference picks a port on it.`,
+  "hint.snippet.no-free-port": `No free SFP+ port on {routers}.
+Catalogue: order 1 × r-medium (or r-small) and SFP+-10G-LR optics
+DCIM, once delivered: install it in a rack, power PSU 1 from feed A and PSU 2 from feed B
+Link it to one of our routers and give it a loopback, OSPF and iBGP, as for the second router`,
 } as const;
