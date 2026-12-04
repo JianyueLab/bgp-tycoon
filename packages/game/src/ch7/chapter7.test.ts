@@ -5,7 +5,10 @@ import { edit, netOf } from "../business/testkit.ts";
 import { CAST } from "../cast.ts";
 import { unlockSecondCity } from "../city/index.ts";
 import { decodeState } from "../codec.ts";
-import type { GameEngine } from "../engine.ts";
+import { acqTarget, unlockAcquisition } from "../acq/index.ts";
+import { boardStats } from "../board/review.ts";
+import { makeOffer, startDeal, submitReport } from "../deal/index.ts";
+import { createGame, type GameEngine } from "../engine.ts";
 import { storyHint } from "../hints.ts";
 import { fromCto, send } from "../mail.ts";
 import { apply, cable, m2Done, panel, port, remoteHands, snippetFiles, subjects } from "../playkit.ts";
@@ -245,4 +248,72 @@ describe("chapter 7: the acquisition", () => {
     expect(subjects(g)).toContain(`${n.name}: ${down} customers are down`);
     expect(gradeOf(s.ch7.outages.length)).not.toBe("A");
   }, 240_000);
+});
+
+/**
+ * Chapter 7 at its last step by state edit: the target bought at its asking price, its routers on our AS and the
+ * old AS's registry objects gone, so the old AS can be returned. Returns the game and the old AS.
+ */
+function atRetire(): { g: GameEngine; old: number } {
+  const g = createGame();
+  g.newGame(8);
+  const old = edit(g, (s) => {
+    s.cash = 5_000_000;
+    s.faults.nextDay = 1_000_000;
+    const a = unlockAcquisition(s);
+    startDeal(s, acqTarget(s)!);
+    submitReport(s, { findings: [], notes: {} });
+    s.ch7.step = 2;
+    s.ch7.start = s.day;
+    makeOffer(s, s.deal!.ask, { cash: s.deal!.ask, loan: 0 });
+    expect(s.ch7.step as number).toBe(3);
+    s.ch7.step = 7;
+    s.registry.routes = s.registry.routes.filter((r) => r.origin !== a.names.asn);
+    s.registry.roas = s.registry.roas.filter((r) => r.asn !== a.names.asn);
+    return a.names.asn;
+  });
+  const s = state(g);
+  for (const r of s.acq!.routers) cli(g, r.id, ["configure", `set routing-options autonomous-system ${s.registry.asn}`, "commit", "exit"]);
+  return { g, old };
+}
+const transitOf = (s: GameState) => s.finance.contracts.find((k) => s.deal!.contracts.includes(k.id) && k.device === s.acq!.upstream.spec.id)!;
+
+describe("chapter 7: retiring the old AS", () => {
+  test("returning the old AS after the notice finishes the chapter at once", () => {
+    const { g, old } = atRetire();
+    g.giveNotice(g.financeView().noticeable[0]!);
+    expect(step(g)).toBe(7);
+    g.asnReturn(old);
+    expect(step(g)).toBe(8);
+    expect(state(g).ch7.done.retired).toBe(g.view().day);
+    expect(state(g).board.finalDay).not.toBeNull();
+  });
+
+  test("a bought upstream contract that ended counts as retired; its cross-connect is ceased the next morning", () => {
+    const { g, old } = atRetire();
+    edit(g, (s) => {
+      transitOf(s).end = s.day - 1;
+    });
+    expect(g.financeView().noticeable).toEqual([]);
+    g.asnReturn(old);
+    expect(step(g)).toBe(8);
+    const s = state(g);
+    expect(s.dc.crossConnects.some((x) => x.id === s.acq!.upstream.spec.xc)).toBe(true);
+    endDay(g);
+    expect(state(g).dc.crossConnects.some((x) => x.id === s.acq!.upstream.spec.xc)).toBe(false);
+    expect(subjects(g)).toContain(`Contract ${transitOf(s).id}: service ceased`);
+  });
+
+  test("after an earlier ending the CEO announces no final review", () => {
+    const { g, old } = atRetire();
+    const ending = edit(g, (s) => (s.board.ending = { kind: "replaced", day: s.day - 1, buyer: null, stats: boardStats(s) }));
+    g.giveNotice(g.financeView().noticeable[0]!);
+    g.asnReturn(old);
+    expect(step(g)).toBe(8);
+    const s = state(g);
+    expect(s.board.finalDay).toBeNull();
+    expect(s.board.ending).toEqual(ending);
+    expect(s.mail.map((m) => m.subject.key)).toContain("mail.ch7.done.subject");
+    expect(s.mail.map((m) => m.subject.key)).not.toContain("mail.ch7.ceoDone.subject");
+  });
 });

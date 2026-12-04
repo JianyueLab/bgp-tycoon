@@ -141,7 +141,7 @@ export function Board({ client, view }: { client: Pick<Client, "boardView" | "re
                     <td>{r.id}</td>
                     <td>{r.day}</td>
                     <td className="num">{t("ending.value.money", { amount: r.amount })}</td>
-                    <td>{r.reason}</td>
+                    <td>{typeof r.reason === "string" ? r.reason : t.text(r.reason)}</td>
                     <td>{requestState(t, r, data.stats.day)}</td>
                   </tr>
                 ))}

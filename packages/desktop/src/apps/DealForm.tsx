@@ -136,7 +136,7 @@ function OfferForm({ v, client, onDone }: { v: DealView; client: DealClient; onD
   // The board approves the price as a capex request for the acquisition; it answers by mail.
   const ask = async () => {
     try {
-      const r = await client.requestCapex(price, t("deal.capex.reason", { name: v.name }), "deal");
+      const r = await client.requestCapex(price, "", "deal");
       setStatus({ text: (tr) => tr("deal.capex.sent", { id: r.id, day: r.answerDay }), error: false });
     } catch (err) {
       setStatus({ text: (tr) => errorText(tr, err), error: true });

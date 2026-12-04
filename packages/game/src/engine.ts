@@ -428,7 +428,7 @@ export function createGame(): GameEngine {
     businessCheck(s, network());
     // M7 chapter 7: during the migration, the target's customers cut off this morning count against the grade.
     ch7Sla(s, network());
-    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...ixFlows(s, network(), customerFlows(s)), ...cityFlows(s, network()), ...acqFlows(s)] });
+    const fired = monitorDay(s.monitor, { day: s.day, net: network(), dc: s.dc, power, devices: new Set(s.world.devices.map((d) => d.id)), names: s.names, flows: [...ixFlows(s, network(), customerFlows(s)), ...cityFlows(s, network()), ...acqFlows(s, network())] });
     // M7: loan interest is paid, a supplier given notice ceases its cross-connects, and a seller that walked away
     // writes again, before the bankruptcy count.
     if (dealMorning(s)) {
@@ -659,8 +659,11 @@ export function createGame(): GameEngine {
     dataRoomView: () => dataRoomView(current()),
     rirAsns: () => rirAsns(current()),
     asnReturn(asn) {
-      returnAsn(current(), network(), asn);
-      return rirAsns(current());
+      const s = current();
+      returnAsn(s, network(), asn);
+      // Returning the old AS can be chapter 7's last step.
+      businessCheck(s, network());
+      return rirAsns(s);
     },
     dealView: () => dealView(current()),
     submitReport(input) {

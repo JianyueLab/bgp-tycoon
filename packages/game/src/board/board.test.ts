@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { english, TextError, tx } from "@bgp-tycoon/i18n";
+import { acqTarget, unlockAcquisition } from "../acq/index.ts";
 import { addWorkingDays } from "../calendar.ts";
+import { startDeal } from "../deal/index.ts";
 import { calendarView } from "../agenda/index.ts";
 import { decodeState, encodeState } from "../codec.ts";
 import { createGame, newState } from "../engine.ts";
@@ -8,7 +10,7 @@ import { signContract } from "../finance/contracts.ts";
 import type { Grade } from "../okr/types.ts";
 import { placeOrder } from "../physical.ts";
 import type { GameState, OrderLine } from "../state.ts";
-import { approveCapex, BOARD_TARGETS, boardMorning, boardView, capexLimit, endingOf, finalBoardReview, FINAL_DELAY, nextMeetingDay, PREP_DAYS, requestCapex, type BoardMeeting, type BoardReview } from "./index.ts";
+import { approveCapex, BOARD_TARGETS, boardMorning, boardProblem, boardView, capexLimit, endingOf, finalBoardReview, FINAL_DELAY, nextMeetingDay, PREP_DAYS, requestCapex, type BoardMeeting, type BoardReview } from "./index.ts";
 
 /** Day of the first regular meeting: the Wednesday after quarter 4 is graded. */
 const FIRST = 339;
@@ -181,6 +183,21 @@ describe("capex requests", () => {
     expect(() => placeOrder(s, dc, routers(3))).toThrow(TextError);
   });
 
+  test("the acquisition's request keeps the game's reason as text, valid in a save", () => {
+    const s = yearOf(WEAK);
+    s.cash = 100_000;
+    boardMorning(s);
+    unlockAcquisition(s);
+    startDeal(s, acqTarget(s)!);
+    const name = s.deal!.target.name;
+    const r = requestCapex(s, 20_000, "", "deal");
+    expect(r.reason).toEqual(tx("deal.capex.reason", { name }));
+    expect(boardProblem(JSON.parse(JSON.stringify(s.board)))).toBeNull();
+    s.day = r.answerDay;
+    boardMorning(s);
+    expect(english(s.mail.at(-1)!.body)).toContain(`Acquisition of ${name}`);
+  });
+
   test("an approval expires; a hostile board or an empty till declines", () => {
     const s = yearOf(WEAK);
     s.cash = 10_000;
@@ -233,7 +250,7 @@ describe("final review and endings", () => {
 
   test("chapter 7's end schedules the final review a week out; it picks the ending and stops regular meetings", () => {
     const s = yearOf(STRONG, FIRST - 3);
-    const day = finalBoardReview(s);
+    const day = finalBoardReview(s)!;
     expect(day).toBe(addWorkingDays(FIRST - 3, FINAL_DELAY));
     expect(finalBoardReview(s)).toBe(day);
     expect(subjects(s).at(-1)).toBe(`Board pack: final review on day ${day}`);

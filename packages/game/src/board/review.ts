@@ -133,6 +133,12 @@ export function endingOf(r: BoardReview, prev: BoardMeeting | undefined): Ending
   return (r.marginPct ?? 0) > 0 ? "independent" : "acquired";
 }
 
+/** Customers bought with a company (they have contracts, no customer record) still under contract. */
+const boughtCustomers = (s: GameState): number => {
+  const ids = new Set(s.deal?.contracts ?? []);
+  return s.finance.contracts.filter((k) => ids.has(k.id) && k.party === "customer" && k.live !== null && s.day <= k.end).length;
+};
+
 /** The player's record so far. */
 export function boardStats(s: GameState): EndingStats {
   const months = yearMonths(s);
@@ -146,7 +152,7 @@ export function boardStats(s: GameState): EndingStats {
     uptimePct: uptimePct(s, 1, s.day - 1),
     breaches: marks.breaches,
     securityMarks: marks.securityMarks,
-    customers: s.business.customers.filter((c) => c.state === "live").length,
+    customers: s.business.customers.filter((c) => c.state === "live").length + boughtCustomers(s),
     reputationPct: Math.round(s.business.reputation * 100),
     grades: s.okr.history.map((q) => q.grade),
     meetings: s.board.meetings.length,

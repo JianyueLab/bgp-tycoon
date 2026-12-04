@@ -4,7 +4,7 @@
  * board mails the minutes. The mood sets the capex limit (larger orders need an approved request) and a hostile
  * board warns; two warnings in a row replace the CEO. A final review after chapter 7 picks the ending.
  */
-import { TextError, tx, type Text } from "@bgp-tycoon/i18n";
+import { isText, TextError, tx, type Text } from "@bgp-tycoon/i18n";
 import { addWorkingDays } from "../calendar.ts";
 import { byCast, byTeam, orgOf } from "../cast.ts";
 import { send } from "../mail.ts";
@@ -127,13 +127,13 @@ export function boardMorning(s: GameState): void {
 
 /**
  * Chapter 7 is done: the board holds its final review `FINAL_DELAY` working days from now, which picks the ending;
- * the board pack goes out today and regular meetings stop. Returns the review's day; once asked for (or after an
- * ending), nothing changes.
+ * the board pack goes out today and regular meetings stop. Returns the review's day; once asked for, nothing changes.
+ * After an earlier ending (the game goes on in free play) there is no review: null.
  */
-export function finalBoardReview(s: GameState): number {
+export function finalBoardReview(s: GameState): number | null {
   const b = s.board;
   if (b.finalDay !== null) return b.finalDay;
-  if (b.ending) return b.ending.day;
+  if (b.ending) return null;
   b.finalDay = addWorkingDays(s.day, FINAL_DELAY);
   sendPrep(s, b.finalDay, true);
   return b.finalDay;
@@ -141,19 +141,21 @@ export function finalBoardReview(s: GameState): number {
 
 /**
  * Asks the board to approve a purchase above the capex limit (an equipment order, or the acquisition's price); it
- * answers by mail in `REQUEST_DAYS` working days.
+ * answers by mail in `REQUEST_DAYS` working days. An order says what it is for in the player's words; the
+ * acquisition's reason is the game's own text, so `reason` is not used for it.
  */
 export function requestCapex(s: GameState, amount: number, reason: string, purpose: CapexPurpose = "order"): CapexRequest {
   const b = s.board;
   const limit = capexLimit(s);
+  const deal = purpose === "deal" && s.deal ? tx("deal.capex.reason", { name: s.deal.target.name }) : null;
   const text = reason.trim().replace(/\s+/g, " ");
   if (limit === null) throw new TextError(tx("error.board.noLimit"));
   if (!Number.isInteger(amount) || amount <= 0) throw new TextError(tx("error.board.amount"));
   if (amount <= limit) throw new TextError(tx("error.board.belowLimit", { amount, limit }));
-  if (text === "" || text.length > REASON_MAX) throw new TextError(tx("error.board.reason", { max: REASON_MAX }));
+  if (!deal && (text === "" || text.length > REASON_MAX)) throw new TextError(tx("error.board.reason", { max: REASON_MAX }));
   const pending = b.requests.find((r) => r.state === "pending");
   if (pending) throw new TextError(tx("error.board.pending", { id: pending.id }));
-  const r: CapexRequest = { id: `BR-${b.next++}`, day: s.day, purpose, amount, reason: text, answerDay: addWorkingDays(s.day, REQUEST_DAYS), state: "pending", denied: null, expires: null, used: null };
+  const r: CapexRequest = { id: `BR-${b.next++}`, day: s.day, purpose, amount, reason: deal ?? text, answerDay: addWorkingDays(s.day, REQUEST_DAYS), state: "pending", denied: null, expires: null, used: null };
   b.requests.push(r);
   return { ...r };
 }
@@ -237,7 +239,7 @@ function statsOk(v: unknown): boolean {
 }
 
 function requestOk(r: unknown, next: number): boolean {
-  if (!isObj(r) || typeof r.id !== "string" || !/^BR-\d+$/.test(r.id) || Number(r.id.slice(3)) >= next || typeof r.reason !== "string" || !CAPEX_PURPOSES.includes(r.purpose as CapexPurpose)) return false;
+  if (!isObj(r) || typeof r.id !== "string" || !/^BR-\d+$/.test(r.id) || Number(r.id.slice(3)) >= next || !(typeof r.reason === "string" || isText(r.reason)) || !CAPEX_PURPOSES.includes(r.purpose as CapexPurpose)) return false;
   if (![r.day, r.amount, r.answerDay].every(isInt) || !["pending", "approved", "denied"].includes(r.state as string)) return false;
   return (r.denied === null || r.denied === "mood" || r.denied === "cash") && (r.expires === null || isInt(r.expires)) && (r.used === null || typeof r.used === "string");
 }

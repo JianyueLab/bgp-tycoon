@@ -179,7 +179,7 @@ export function mapView(s: GameState, net: NetState): MapView {
   }
 
   const onMap = new Set(devices.map((d) => d.id));
-  const traffic = routeFlows(net, [...demand(s.names), ...ixFlows(s, net, customerFlows(s)), ...cityFlows(s, net), ...(acq ? acqFlows(s) : [])]);
+  const traffic = routeFlows(net, [...demand(s.names), ...ixFlows(s, net, customerFlows(s)), ...cityFlows(s, net), ...(acq ? acqFlows(s, net) : [])]);
   const key = (e: { dev: string; iface: string } | null) => (e ? `${e.dev}:${e.iface}` : "");
   const circuits = (s.city2?.circuits ?? []).map((c) => {
     const p = circuitPorts(s, c);

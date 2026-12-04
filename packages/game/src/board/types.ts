@@ -1,4 +1,5 @@
 /** Board state stored in `GameState.board` (M7 Task 4). Plain JSON. */
+import type { Text } from "@bgp-tycoon/i18n";
 import type { Grade } from "../okr/types.ts";
 
 /** How the board feels after a meeting; it sets the capex limit. */
@@ -99,7 +100,8 @@ export interface CapexRequest {
   purpose: CapexPurpose;
   /** Dollars: the largest order (or acquisition price) it approves. */
   amount: number;
-  reason: string;
+  /** What it is for: the player's words for an order; the game's text for the acquisition (kept as key and params). */
+  reason: string | Text;
   /** The day the board answers. */
   answerDay: number;
   state: CapexRequestState;

@@ -124,7 +124,8 @@ function finish(s: GameState, a: AcqState): void {
   const hit = new Set(ch.outages.map((o) => o.customer)).size;
   send(s, cto(s, tx("mail.ch7.done.subject", { target: n.name }), tx("mail.ch7.done.body", { target: n.name, grade: ch.grade, outages: ch.outages.length, hit, customers: a.customers.length, days: s.day - (ch.closed ?? s.day) })));
   const day = finalBoardReview(s);
-  send(s, ceo(s, tx("mail.ch7.ceoDone.subject", { target: n.name }), tx("mail.ch7.ceoDone.body", { target: n.name, grade: ch.grade, day, finance: CAST.finance.name })));
+  // After an earlier ending the board holds no final review, and the CEO has none to announce.
+  if (day !== null) send(s, ceo(s, tx("mail.ch7.ceoDone.subject", { target: n.name }), tx("mail.ch7.ceoDone.body", { target: n.name, grade: ch.grade, day, finance: CAST.finance.name })));
 }
 
 /**

@@ -77,11 +77,11 @@ export function prefixGaps(s: GameState, a: AcqState, net: NetState): PrefixGap[
   return gaps;
 }
 
-/** Step 7: the old AS is back with the RIR, and the target's upstream contract is given notice. */
+/** Step 7: the old AS is back with the RIR, and the target's upstream contract is given notice (or has ended). */
 export function retired(s: GameState, a: AcqState): boolean {
   const ids = new Set(s.deal?.contracts ?? []);
   const transit = s.finance.contracts.find((k) => ids.has(k.id) && k.party === "supplier" && k.device === a.upstream.spec.id);
-  return a.asnReturned !== null && transit !== undefined && transit.notice !== null;
+  return a.asnReturned !== null && transit !== undefined && (transit.notice !== null || s.day > transit.end);
 }
 
 /** Target customers cut off from the Internet now. */

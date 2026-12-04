@@ -7,7 +7,8 @@
  */
 import { TextError, tx, type MessageKey, type Text } from "@bgp-tycoon/i18n";
 import { approveCapex, capexLimit } from "../board/index.ts";
-import { streamRand } from "../calendar.ts";
+import { BOUGHT_RENEWAL_MONTHS, RENEWAL_NOTICE } from "../business/generator.ts";
+import { MONTH_DAYS, streamRand } from "../calendar.ts";
 import { byCast, byTeam, domainFor } from "../cast.ts";
 import { contractOf, signContract, startBilling, type Contract } from "../finance/contracts.ts";
 import { send } from "../mail.ts";
@@ -198,6 +199,17 @@ export function makeOffer(s: GameState, price: number, financing: Financing): Ro
   return structuredClone(round);
 }
 
+/**
+ * A bought contract runs on from the data room's date: it ends when the data room said (`monthsLeft` from then).
+ * Each renewal that came up before the closing day was the seller's, and added `renewal` months; the next one
+ * comes up after closing, as any contract's does.
+ */
+function boughtTerm(s: GameState, d: DealState, k: Contract, monthsLeft: number, renewal: number): void {
+  k.start = d.started;
+  k.end = d.started + monthsLeft * MONTH_DAYS - 1;
+  while (k.end - RENEWAL_NOTICE <= s.day) k.end += renewal * MONTH_DAYS;
+}
+
 /** Closing: the loan is drawn, the price paid, the contracts moved, the CTO tells what the report missed, the hooks run. */
 function closeDeal(s: GameState, d: DealState, price: number, f: Financing): void {
   const t = d.target;
@@ -206,11 +218,13 @@ function closeDeal(s: GameState, d: DealState, price: number, f: Financing): voi
   s.ledger.push({ day: s.day, label: tx("ledger.deal.purchase", { name: t.name }), amount: -price, capital: true });
   for (const c of t.customers) {
     const k = signContract(s, { party: "customer", counterparty: c.name, device: c.device, quote: { portMbps: c.portMbps, commitMbps: c.commitMbps, commitRate: c.commitRate, burstRate: c.burstRate, termMonths: c.monthsLeft, deliveryDays: 0 } });
+    boughtTerm(s, d, k, c.monthsLeft, BOUGHT_RENEWAL_MONTHS);
     startBilling(s, k.id);
     d.contracts.push(k.id);
   }
   for (const u of t.suppliers) {
-    const k = signContract(s, { party: "supplier", counterparty: u.name, device: u.device, quote: { ...u.quote, termMonths: u.monthsLeft, deliveryDays: 0 } });
+    const k = signContract(s, { party: "supplier", counterparty: u.name, device: u.device, quote: { ...u.quote, deliveryDays: 0 } });
+    boughtTerm(s, d, k, u.monthsLeft, u.quote.termMonths);
     startBilling(s, k.id);
     d.contracts.push(k.id);
   }
@@ -255,13 +269,15 @@ export function giveNotice(s: GameState, id: string): Contract {
 }
 
 /**
- * Ceases what a supplier delivered once a contract with notice has ended: its cross-connects (those whose far end is
- * the contract's device) leave DCIM. Returns whether any did, so the caller settles the physical state.
+ * Ceases what a supplier delivered once a contract with notice, or any supplier contract bought with the company,
+ * has ended: its cross-connects (those whose far end is the contract's device) leave DCIM. Returns whether any did,
+ * so the caller settles the physical state.
  */
 function ceaseEnded(s: GameState): boolean {
+  const bought = new Set(s.deal?.contracts ?? []);
   let ceased = false;
   for (const k of s.finance.contracts) {
-    if (k.notice === null || s.day <= k.end || k.device === null) continue;
+    if ((k.notice === null && !(k.party === "supplier" && bought.has(k.id))) || s.day <= k.end || k.device === null) continue;
     const gone = s.dc.crossConnects.filter((x) => x.to === k.device || x.to.startsWith(`${k.device}:`));
     if (gone.length === 0) continue;
     s.dc.crossConnects = s.dc.crossConnects.filter((x) => !gone.includes(x));

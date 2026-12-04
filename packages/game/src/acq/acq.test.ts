@@ -9,7 +9,8 @@ import { isExcludedAsn } from "../world/exclusions.ts";
 import { CUSTOMER_BLOCKS, isExcludedPrefix, IX_MEMBER_BLOCKS, PLAYER_V4, PLAYER_V6, UPSTREAM_BLOCKS } from "../world/names.ts";
 import { RIR_POOLS } from "../registry/index.ts";
 import type { GameState } from "../state.ts";
-import { ACQ_V4, ACQ_V6, acqCustomerUp, acqTarget, CORE_PORT, dataRoomView, FINDING_KINDS, newAcquisition, returnAsn, rirAsns, transferOwnership, unlockAcquisition, UPSTREAM_PORT, type AcqState } from "./index.ts";
+import { customerAddrs } from "./generate.ts";
+import { ACQ_V4, ACQ_V6, acqCustomerUp, acqFlows, acqTarget, CORE_PORT, dataRoomView, FINDING_KINDS, newAcquisition, returnAsn, rirAsns, transferOwnership, unlockAcquisition, UPSTREAM_PORT, type AcqState } from "./index.ts";
 
 const pfx = (s: string): Prefix => parsePrefix(s)!;
 const overlaps = (a: string, b: string) => {
@@ -143,6 +144,23 @@ describe("on the network", () => {
       const router = f.id.split(":")[1]!;
       expect((net.fib.get(router)?.get(pfx(f.subject))?.source ?? null)).not.toBe("static");
     }
+  });
+
+  test("a customer with its sessions up is down when nobody announces its prefix; its traffic leaves the target's upstream", () => {
+    const s = newState(21);
+    const a = unlockAcquisition(s);
+    const up = s.world.ai.find((d) => d.id === a.upstream.spec.id)!.config;
+    for (const x of up.bgp!.sessions.filter((x) => x.name.startsWith("customer"))) for (const f of x.families) f.import = { kind: "rules", rules: [], default: "reject" };
+    const net = worldNet(s);
+    const c = a.customers[0]!;
+    expect(net.sessions.filter((x) => x.dev === c.device).map((x) => x.state)).toEqual(["Established", "Established"]);
+    expect(acqCustomerUp(s, net, c.id)).toBe(false);
+    // The target's upstream link is still up, but it carries none of the customer's traffic now.
+    const home = s.names.upstreams[0]!;
+    expect(acqFlows(s, net).filter((f) => f.dst === customerAddrs(c).host4).map((f) => f.src)).toEqual([home.remote]);
+    const intact = newState(21);
+    unlockAcquisition(intact);
+    expect(acqFlows(intact, worldNet(intact))[0]!.src).toBe(a.upstream.spec.remote);
   });
 
   test("the target's routers log in read-only until ownership transfers", () => {

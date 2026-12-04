@@ -6,6 +6,8 @@ import { createGame, newState } from "../engine.ts";
 import { forecast, profitAndLoss } from "../finance/index.ts";
 import type { GameState } from "../state.ts";
 import { boardMorning, CAPEX_LIMITS, requestCapex, type BoardMeeting } from "../board/index.ts";
+import { boardStats } from "../board/review.ts";
+import { BOUGHT_RENEWAL_MONTHS, generatorMorning, RENEWAL_NOTICE } from "../business/generator.ts";
 import {
   ASK_PREMIUM,
   dealMorning,
@@ -18,6 +20,7 @@ import {
   LOAN_SHARE,
   makeOffer,
   MAX_ROUNDS,
+  noticeable,
   onClose,
   REOPEN_DAYS,
   repayLoan,
@@ -168,8 +171,10 @@ describe("offers", () => {
       ["customer", "Ferngate Hosting", "kcust-1", 30, 10],
       ["customer", "Millbrook Schools", "kcust-2", 30, 2],
       ["customer", "Harrow Clinic", null, 30, 20],
-      ["supplier", "Northline Transit", "kup-1", 30, 7],
+      ["supplier", "Northline Transit", "kup-1", 30, 12],
     ]);
+    // The terms run from the data room's date, ending when it said.
+    expect(moved.map((c) => [c.start, c.end])).toEqual([10, 2, 20, 7].map((m) => [30, 30 + m * MONTH_DAYS - 1]));
     expect(s.deal!.contracts).toEqual(moved.map((c) => c.id));
     // The purchase and the loan are capital: not in the P&L.
     expect(s.ledger.slice(-2)).toEqual([
@@ -250,6 +255,50 @@ describe("offers", () => {
     const counter = makeOffer(s, offer, { cash: offer, loan: 0 }).counter!;
     expect(makeOffer(s, counter, { cash: counter, loan: 0 }).answer).toBe("accept");
     expect(s.deal!.price).toBe(counter);
+  });
+});
+
+describe("bought contracts", () => {
+  /** The deal opened on day 30, closed at the asking price on `day`. */
+  const closedOn = (day: number): GameState => {
+    const s = reported();
+    s.day = day;
+    makeOffer(s, s.deal!.ask, { cash: s.deal!.ask, loan: 0 });
+    return s;
+  };
+  const bought = (s: GameState) => s.finance.contracts.filter((k) => s.deal!.contracts.includes(k.id));
+
+  test("terms run from the data room's date; renewals that came up before the closing were the seller's", () => {
+    const s = closedOn(30 + 40);
+    const [k1, k2, k3, up] = bought(s);
+    expect([k1, k3, up].map((k) => [k!.start, k!.end])).toEqual([10, 20, 7].map((m) => [30, 30 + m * MONTH_DAYS - 1]));
+    // Two months from day 30: its renewal came up on day 55, before the closing on day 70.
+    expect(k2!.end).toBe(30 + 2 * MONTH_DAYS - 1 + BOUGHT_RENEWAL_MONTHS * MONTH_DAYS);
+    // The supplier renews for its own term when its renewal comes up after the closing.
+    s.day = up!.end - RENEWAL_NOTICE;
+    const end = up!.end;
+    generatorMorning(s);
+    expect(up!.end).toBe(end + TARGET.suppliers[0]!.quote.termMonths * MONTH_DAYS);
+  });
+
+  test("an ended supplier contract ceases its cross-connect, notice or not", () => {
+    const s = closedOn(30);
+    const up = bought(s).at(-1)!;
+    s.dc.crossConnects.push({ id: "XC-KUP", dc: s.dc.datacenters[0]!.id, to: "kup-1", panelPort: null });
+    s.day = up.end;
+    expect(dealMorning(s)).toBe(false);
+    s.day = up.end + 1;
+    expect(noticeable(s)).toEqual([]);
+    expect(dealMorning(s)).toBe(true);
+    expect(s.dc.crossConnects.some((x) => x.id === "XC-KUP")).toBe(false);
+    expect(s.mail.at(-1)!.subject).toEqual(tx("mail.deal.ceased.subject", { contract: up.id }));
+  });
+
+  test("the board's record counts the customers bought with the company", () => {
+    const s = reported();
+    const before = boardStats(s).customers;
+    makeOffer(s, s.deal!.ask, { cash: s.deal!.ask, loan: 0 });
+    expect(boardStats(s).customers).toBe(before + TARGET.customers.length);
   });
 });
 
@@ -337,7 +386,9 @@ describe("the board's capex limit", () => {
     expect(() => makeOffer(s, ask, { cash: ask, loan: 0 })).toThrow("capex limit");
     // The bank's share of the price is not cash the company must hold.
     s.cash = ask - Math.floor(ask * LOAN_SHARE);
-    const r = requestCapex(s, ask, "Acquisition of Kestrel Online", "deal");
+    const r = requestCapex(s, ask, "", "deal");
+    // The game words the acquisition's reason, kept as text so it follows the language.
+    expect(r.reason).toEqual(tx("deal.capex.reason", { name: TARGET.name }));
     s.day = r.answerDay;
     boardMorning(s);
     expect(s.board.requests.find((x) => x.id === r.id)!.state).toBe("approved");

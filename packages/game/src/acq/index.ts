@@ -5,9 +5,10 @@
  */
 import { TextError, tx } from "@bgp-tycoon/i18n";
 import { appliedVx } from "@bgp-tycoon/persona";
-import { formatPrefix, parseCidr, parseIp, parsePrefix, type Flow, type IpAddr, type NetState, type Policy, type Prefix, type RunningConfig } from "@bgp-tycoon/net";
+import { formatPrefix, forward, parseCidr, parseIp, parsePrefix, type Flow, type IpAddr, type NetState, type Policy, type Prefix, type RunningConfig } from "@bgp-tycoon/net";
 import type { SyntheticHop } from "@bgp-tycoon/persona";
 import { byCast, byTeam } from "../cast.ts";
+import { allUpstreams } from "../city/index.ts";
 import { DEVICE_MODELS, PDU_MAX_W, type Cable, type CrossConnect, type DcDevice } from "../dc/index.ts";
 import { send } from "../mail.ts";
 import { settlePhysical } from "../physical.ts";
@@ -266,17 +267,17 @@ export const monthCosts = (m: AcqMonth): number => m.transit + m.colocation + m.
 export const acqSynthetic = (s: GameState): Record<string, SyntheticHop[]> => (s.acq ? synthetic({ ...s.names, upstreams: [s.acq.upstream.spec] }) : {});
 
 /**
- * The target's customer traffic: the remote Internet sends to each customer and each customer sends back, from the
- * target's upstream while it has an up link, else from the home city's first upstream. Swings daily like the
- * player's own customers; flows without a route are dropped by the network core.
+ * The target's customer traffic: the remote Internet sends to each customer and each customer sends back, through
+ * the target's upstream while it carries the customer's prefix from the target, else through the home city's first
+ * upstream. Swings daily like the player's own customers; flows without a route are dropped by the network core.
  */
-export function acqFlows(s: GameState): Flow[] {
+export function acqFlows(s: GameState, net: NetState): Flow[] {
   const a = s.acq;
   if (!a) return [];
   const u = a.upstream.spec;
-  const live = s.world.topology.links.some((l) => l.up && (l.a.dev === u.id || l.b.dev === u.id) && l.a.dev !== u.remote && l.b.dev !== u.remote);
-  const src = live ? u : s.names.upstreams[0]!;
+  const rib = net.rib.get(u.id) ?? [];
   return a.customers.flatMap((c, i): Flow[] => {
+    const src = rib.some((r) => r.best && r.proto === "customer" && formatPrefix(r.prefix) === c.prefix4) ? u : s.names.upstreams[0]!;
     const mbps = c.demandMbps * (0.85 + (0.3 * ((s.day * 37 + i * 11) % 13)) / 12);
     return [
       { src: src.remote, dst: customerAddrs(c).host4, mbps: mbps * 0.6 },
@@ -285,14 +286,16 @@ export function acqFlows(s: GameState): Flow[] {
   });
 }
 
-/** Whether target customer `id` has a route to the Internet and back today (SLA checks during the migration). */
+/**
+ * Whether target customer `id` is on the Internet today (SLA checks during the migration): packets get from it to
+ * some upstream's Internet and back again, ours or the target's.
+ */
 export function acqCustomerUp(s: GameState, net: NetState, id: string): boolean {
-  const c = s.acq?.customers.find((x) => x.id === id);
-  if (!c || !c.device) return false;
-  const to = parseIp(s.names.upstreams[0]!.target4)!;
-  const there = net.fib.get(c.device)?.lookup(to);
-  const back = net.fib.get(s.names.upstreams[0]!.remote)?.lookup(customerAddrs(c).host4);
-  return !!there && !!back;
+  const a = s.acq;
+  const c = a?.customers.find((x) => x.id === id);
+  if (!a || !c || !c.device) return false;
+  const host = customerAddrs(c).host4;
+  return [...allUpstreams(s), a.upstream.spec].some((u) => forward(net, c.device!, parseIp(u.target4)!).outcome === "delivered" && forward(net, u.remote, host).outcome === "delivered");
 }
 
 // --- Data room ---------------------------------------------------------------------------------------------------
