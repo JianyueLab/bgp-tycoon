@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { appendLog, filesIn, isDir, isFile, isWritable, listDir, makeDir, removeTree, resolvePath, touchesReadOnly } from "./fs.ts";
+import { appendLog, DEV_NULL, filesIn, isDir, isFile, isWritable, listDir, makeDir, readText, removeTree, resolvePath, touchesReadOnly, writeProblem, writeText, type Files } from "./fs.ts";
 
 test("resolvePath handles ~, ., .. and repeated slashes", () => {
   expect(resolvePath("/root", "~/x")).toBe("/root/x");
@@ -64,4 +64,23 @@ test("appendLog keeps the last lines", () => {
   appendLog(fs, "/var/log/x", ["a", "b"], 3);
   appendLog(fs, "/var/log/x", ["c", "d"], 3);
   expect(fs["/var/log/x"]).toBe("b\nc\nd\n");
+});
+
+test("readText, writeProblem and writeText follow the write rules; /dev/null is a sink", () => {
+  const fs: Files = { "/etc/hostname": "r1\n" };
+  expect(readText(fs, "/etc/hostname")).toBe("r1\n");
+  expect(readText(fs, "/nope")).toBeUndefined();
+  expect(readText(fs, "/etc")).toBeUndefined();
+  expect(readText(fs, DEV_NULL)).toBe("");
+  expect(writeProblem(fs, "/root/new")).toBeNull();
+  expect(writeProblem(fs, DEV_NULL)).toBeNull();
+  expect(writeProblem(fs, "/run/x")).toBe("Read-only file system");
+  expect(writeProblem(fs, "/var/log/bird.log")).toBe("Read-only file system");
+  expect(writeProblem(fs, "/nope/x")).toBe("No such file or directory");
+  expect(writeProblem(fs, "/etc")).toBe("Is a directory");
+  expect(writeProblem(fs, "/etc/hostname/x")).toBe("Not a directory");
+  writeText(fs, "/root/a", "x\n", false);
+  writeText(fs, "/root/a", "y\n", true);
+  writeText(fs, DEV_NULL, "gone\n", false);
+  expect(fs).toEqual({ "/etc/hostname": "r1\n", "/root/a": "x\ny\n" });
 });

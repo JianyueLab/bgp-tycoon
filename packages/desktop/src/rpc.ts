@@ -98,6 +98,10 @@ export interface ShellResult {
   effects: Effect[];
   /** The session's prompt after the command, e.g. `root@br1:~# `. */
   prompt: string;
+  /** The output ends without a newline (`echo -n`): the prompt follows on the same line. */
+  noNewline?: boolean;
+  /** The line stopped at the editor or pager it opened (the last effect): call `shellContinue` once it is closed. */
+  more?: true;
 }
 
 /** Methods the worker exposes (decision 14). Implementations may be sync or async. */
@@ -108,6 +112,8 @@ export interface GameApi {
   save(): string;
   /** Runs one line in a device session; `""` opens the session and returns its prompt. */
   shell(devId: string, sessionId: string, line: string): ShellResult;
+  /** Runs the rest of a line that stopped at an editor or pager (`more`), once the player closed it. */
+  shellContinue(devId: string, sessionId: string): ShellResult;
   /**
    * Tab completion for `line` (the text left of the cursor): full replacements for its last word —
    * command names for the first word, file paths after it; directories end in `/`.
@@ -258,7 +264,7 @@ export type Method = keyof GameApi;
 
 /** Methods after which the worker pushes a fresh view. */
 export const MUTATING: readonly Method[] = [
-  "newGame", "load", "shell", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert",
+  "newGame", "load", "shell", "shellContinue", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert",
   "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet", "ixApplyPort", "ixRequestPeering",
   "quote", "acceptCounter", "sendLoa", "raiseSupplierTicket", "declineSideStory", "chooseSideStory", "orderScrubbing", "renew",
   "revealHint", "setGuided",
@@ -295,7 +301,7 @@ export interface Port {
 }
 
 const METHODS: readonly Method[] = [
-  "newGame", "load", "save", "shell", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
+  "newGame", "load", "save", "shell", "shellContinue", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
   "financeView", "suppliersView", "ixView", "ixApplyPort", "ixRequestPeering", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
   "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "supplierTickets", "supplierParties", "raiseSupplierTicket", "sideStories", "declineSideStory", "chooseSideStory", "scrubbingView", "orderScrubbing", "renew",
   "okrView",

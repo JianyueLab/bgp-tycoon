@@ -305,6 +305,18 @@ the first board meeting.
   chapter 7 picks one of four endings, after which the game goes on in free play.
 - **vendor-x `local-as`** and `show bgp neighbor`; BIRD `local as` per protocol.
 
+## The router shell
+
+v27.4.0 makes the `linux-bird` shell a small bash with bash's and GNU's messages: lists (`;`, `&&`, `||`), pipes
+into any command, redirection (`>`, `>>`, `<`, `2>`, `2>&1`, `&>`, `/dev/null`), variables and `export`, `$?`,
+`~`, `$VAR`, `$(…)`, globs over the router's files, and history expansion (`!!`, `!$`, …). Text tools: `grep`
+(basic and extended regular expressions), `head`, `tail`, `cat`, `wc`, `sort`, `uniq`, `tee`, `cut`, `tr`, subsets
+of `awk` and `sed`, `less`/`more`, `find`. `date` and `uptime` follow the game clock (day 1 is Monday 5 January
+2026, 09:00 UTC). Left out on purpose, each with a `not supported by the game` message: background jobs, subshells,
+here-documents, `if`/`for`/`while`/`case`, functions, and (until the terminal can answer) `cp`/`mv`/`rm -i`. The
+shell lives in `packages/persona/src/linux/sh/` (parser, expansion, executor) and `packages/persona/src/linux/text/`
+(text tools).
+
 ## Languages
 
 The game is in English, Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`) and Japanese (`ja`).

@@ -42,7 +42,7 @@ Lists BIRD's routes per table (`master4`, `master6`, then the first ROA table of
 - `export NAME` lists the routes BIRD sends to BGP neighbour NAME, after its export filter: what that neighbour receives from you.
 - `table NAME` lists one table, for example a ROA table: `show route table r4`.
 - `filtered` lists the routes import filters rejected, for channels with `import keep filtered`.
-- `where CONDITION` lists the routes for which a filter condition holds, e.g. `where roa_check(r4, net, bgp_path.last) = ROA_INVALID`. It comes last on the line.
+- `where CONDITION` lists the routes for which a filter condition holds, e.g. `birdc 'show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID'`. It comes last on the line. Quote the whole command: the shell does not accept `(` unquoted, and birdc joins its arguments into one line.
 - `all` adds attributes: `BGP.as_path`, `BGP.next_hop`, `BGP.local_pref`, `BGP.med`, `BGP.community` and the OSPF metric.
 
 ## show ospf neighbors

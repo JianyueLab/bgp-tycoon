@@ -42,7 +42,7 @@ bit BGP        ---        up     00:00:00      Established
 - `export NAME` 列出 BIRD 經過匯出過濾器後送給 BGP 鄰居 NAME 的路由，也就是這個鄰居從你這裡收到的內容。
 - `table NAME` 只列出一個表，例如 ROA 表：`show route table r4`。
 - `filtered` 列出被匯入過濾器拒絕的路由，僅限設定了 `import keep filtered` 的 channel。
-- `where CONDITION` 列出符合某個過濾器條件的路由，例如 `where roa_check(r4, net, bgp_path.last) = ROA_INVALID`。它必須放在行尾。
+- `where CONDITION` 列出符合某個過濾器條件的路由，例如 `birdc 'show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID'`。它必須放在行尾。shell 不接受沒有引號的 `(`，所以要用引號把整條命令括起來；birdc 會把各個參數接成一行命令。
 - `all` 會加上屬性：`BGP.as_path`、`BGP.next_hop`、`BGP.local_pref`、`BGP.med`、`BGP.community` 以及 OSPF metric。
 
 ## show ospf neighbors {#show-ospf-neighbors}

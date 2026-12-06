@@ -177,3 +177,35 @@ test("editing a line that wraps redraws in place", async () => {
   // The line sent is the edited one.
   expect((await screen(term)).at(-2)).toBe("bash: Xecho: command not found");
 });
+
+test("echo -n: the prompt follows on the same line", async () => {
+  const { s, term } = setup();
+  await s.input(`ssh ${host(R1)}\r`);
+  await s.input("echo -n hi\r");
+  expect((await screen(term)).at(-1)).toBe(`hiroot@${short(R1)}:~# `);
+});
+
+test("an editor or pager stops the line; the rest runs once it is closed", async () => {
+  const { s, term, edited } = setup();
+  await s.input(`ssh ${host(R1)}\r`);
+  const line = s.input("vi /etc/hostname && echo after\r");
+  const { done } = await edited;
+  expect((await screen(term)).at(-1)).toBe(`root@${short(R1)}:~# vi /etc/hostname && echo after`);
+  done();
+  await line;
+  expect((await screen(term)).slice(-2)).toEqual(["after", `root@${short(R1)}:~# `]);
+  await s.input("man ls; echo paged\r");
+  await screen(term);
+  expect(term.buffer.active.type).toBe("alternate");
+  await s.input("q");
+  await screen(term);
+  expect(term.buffer.active.type).toBe("normal");
+  expect((await screen(term)).slice(-3)).toEqual([`root@${short(R1)}:~# man ls; echo paged`, "paged", `root@${short(R1)}:~# `]);
+});
+
+test("clear; pwd: the screen is cleared before the output", async () => {
+  const { s, term } = setup();
+  await s.input(`ssh ${host(R1)}\r`);
+  await s.input("clear; pwd\r");
+  expect(await screen(term)).toEqual(["/root", `root@${short(R1)}:~# `]);
+});

@@ -110,3 +110,37 @@ export function appendLog(fs: Files, path: string, lines: string[], keep = 200):
   const old = text ? text.replace(/\n$/, "").split("\n") : [];
   fs[path] = `${[...old, ...lines].slice(-keep).join("\n")}\n`;
 }
+
+/** The bit bucket: writes vanish, reads are empty. It is not a key of the file system. */
+export const DEV_NULL = "/dev/null";
+
+/** Contents of the file at `path` (`/dev/null` reads as empty), or undefined when there is no such file. */
+export function readText(fs: Files, path: string): string | undefined {
+  if (path === DEV_NULL) return "";
+  return isFile(fs, path) ? fs[path] : undefined;
+}
+
+/** Why writing the file at `path` fails, in strerror's words, or null when it can be written. */
+export function writeProblem(fs: Files, path: string): string | null {
+  if (path === DEV_NULL) return null;
+  if (isDir(fs, path)) return "Is a directory";
+  const parent = dirOf(path);
+  if (isFile(fs, parent)) return "Not a directory";
+  if (!isDir(fs, parent)) return "No such file or directory";
+  if (isReadOnly(path)) return "Read-only file system";
+  return null;
+}
+
+/** Writes or appends `text` at `path` (which `writeProblem` allowed); `/dev/null` drops it. */
+export function writeText(fs: Files, path: string, text: string, append: boolean): void {
+  if (path === DEV_NULL) return;
+  fs[path] = append ? (fs[path] ?? "") + text : text;
+}
+
+/** Absolute paths of every file below `dir`, depth-first in name order. */
+export function walkFiles(fs: Files, dir: string): string[] {
+  return listDir(fs, dir).flatMap((e) => {
+    const p = dir === "/" ? `/${e.name}` : `${dir}/${e.name}`;
+    return e.dir ? walkFiles(fs, p) : [p];
+  });
+}

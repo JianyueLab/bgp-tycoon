@@ -83,7 +83,7 @@ Validation is usually one line per eBGP channel: `import where roa_check(r4, net
 BIRD does not mark routes as invalid: a route the import filter rejects is simply not in `show route`. To see what validation does:
 
 - `import keep filtered;` in the channel keeps rejected routes aside. `birdc show route filtered` lists them, and `birdc show protocols all NAME` counts them (`3 imported, 1 filtered, …`).
-- `birdc show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID` lists the invalid routes still in the table, for example before you turn validation on.
+- `birdc 'show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID'` lists the invalid routes still in the table, for example before you turn validation on. The quotes keep the shell from rejecting `(`.
 - `birdc show route table r4` lists the ROAs; plain `birdc show route` lists the ROA tables after `master4` and `master6`. When two caches fill one table, each ROA is listed once per cache; the first cache's route is the primary one (`*`), and `show route protocol rpki2` lists one cache's.
 - `birdc show protocols` shows each cache: `up` and `Established` when it works, `start` with `Connecting` (no answer) or `Transport-Error` (refused, or no route) when it does not. `show protocols all rpki1` adds the cache's serial number, timers and ROA counts.
 

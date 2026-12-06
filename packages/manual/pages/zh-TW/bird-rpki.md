@@ -83,7 +83,7 @@ filter from_upstream6 {
 BIRD 不會把路由標記為無效：被匯入過濾器拒絕的路由只是不出現在 `show route` 中。要看驗證做了什麼：
 
 - 在 channel 中寫 `import keep filtered;`，被拒絕的路由會另外保留下來。`birdc show route filtered` 列出它們，`birdc show protocols all NAME` 統計它們（`3 imported, 1 filtered, …`）。
-- `birdc show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID` 列出仍在表中的無效路由，例如在開啟驗證之前。
+- `birdc 'show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID'` 列出仍在表中的無效路由，例如在開啟驗證之前。加上引號，shell 才不會拒絕 `(`。
 - `birdc show route table r4` 列出 ROA；不帶參數的 `birdc show route` 在 `master4` 和 `master6` 之後列出 ROA 表。兩台快取伺服器填同一張表時，每條 ROA 依快取伺服器各列一次；第一台快取伺服器的那條是首選（`*`），`show route protocol rpki2` 只列出其中一台的。
 - `birdc show protocols` 顯示每台快取伺服器：正常時是 `up` 和 `Established`，不正常時是 `start` 加 `Connecting`（沒有回應）或 `Transport-Error`（被拒絕或沒有路由）。`show protocols all rpki1` 還會顯示快取伺服器的序號、計時器和 ROA 數量。
 

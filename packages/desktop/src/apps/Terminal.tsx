@@ -28,7 +28,7 @@ interface Tab {
 }
 
 /** Shell RPCs, plus the file RPCs of the editors `vi` and `nano` run in a tab. */
-type TermClient = Pick<Client, "shell" | "complete" | "readFile" | "writeFile">;
+type TermClient = Pick<Client, "shell" | "shellContinue" | "complete" | "readFile" | "writeFile">;
 
 /** The editor running in a pane, as the Exit editor button sees it. */
 interface PaneEditor {

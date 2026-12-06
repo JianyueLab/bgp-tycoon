@@ -42,6 +42,8 @@ export interface PlayerDevice {
   applied: RunningConfig | null;
   /** M4 Task 3 (vendor-x): committed and candidate configuration, commit history; only on `vendor-x` devices. */
   vx?: VxState;
+  /** Game day the device was first racked (`uptime`); absent in saves before v27.4.0, read as day 1. */
+  installedDay?: number;
 }
 
 /** A device the game configures and the player never sees: an upstream, its remote Internet, an IX route server, member or fabric. */

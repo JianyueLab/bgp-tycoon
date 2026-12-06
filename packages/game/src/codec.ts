@@ -241,6 +241,7 @@ function worldProblem(w: unknown): string | null {
       if (d.applied === null && isObject(d.vx) && d.vx.committed !== "") return `device ${d.id} has no running config`;
     } else if (d.vx !== undefined) return `device ${d.id} is not a vendor-x device but has vendor-x state`;
     if (!isObject(d.fs) || !Object.values(d.fs).every((t) => typeof t === "string")) return `device ${d.id} has a malformed file system`;
+    if (d.installedDay !== undefined && (typeof d.installedDay !== "number" || !Number.isInteger(d.installedDay) || d.installedDay < 1)) return `device ${d.id} has a malformed install day`;
     if (d.applied !== null && !isObject(d.applied)) return `device ${d.id} has a malformed running config`;
   }
   if (!Array.isArray(w.ai) || !w.ai.every((d) => isObject(d) && typeof d.id === "string" && isObject(d.config))) return "an AI device is malformed";

@@ -157,7 +157,7 @@ export function settlePhysical(s: GameState): PowerReport {
 function newPlayerDevice(s: GameState, id: string, model: ModelId): PlayerDevice {
   const hostname = fqdn(s.names, id);
   if (DEVICE_MODELS[model].persona === "vendor-x") return { id, hostname, persona: "vendor-x", fs: {}, applied: null, vx: newVxState() };
-  return linuxDevice(id, hostname);
+  return linuxDevice(id, hostname, s.day);
 }
 
 /**
