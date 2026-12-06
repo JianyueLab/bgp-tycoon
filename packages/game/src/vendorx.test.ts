@@ -94,7 +94,7 @@ describe("vendor-x in the game", () => {
     expect(s.world.devices.find((d) => d.id === r3)).toMatchObject({ persona: "vendor-x", fs: {}, applied: null });
 
     // The terminal opens a vendor-x CLI.
-    expect(g.shell(r3, "t", "")).toEqual({ output: "", effects: [], prompt: `noc@${r3.split(".")[0]}> ` });
+    expect(g.shell(r3, "t", "")).toEqual({ output: "", effects: [], prompt: `noc@${r3.split(".")[0]}> `, history: [] });
     cli(g, r3, r3Config(n));
     expect(g.shell(r3, "t", "").prompt).toBe(`noc@${r3.split(".")[0]}> `);
 
@@ -188,8 +188,8 @@ describe("vendor-x in the game", () => {
     const g = r3Racked();
     const n = namesOf(g);
     const r3 = n.routers[2]!;
-    expect(g.shell(r3, "t", "file edit r3.set").effects).toEqual([{ kind: "openEditor", devId: r3, path: "/var/tmp/r3.set", name: "r3.set", readOnly: false, editor: "vim" }]);
-    expect(() => g.writeFile(r3, "/etc/bird/bird.conf", "x")).toThrow("read-only or no such directory");
+    expect(g.shell(r3, "t", "file edit r3.set").effects).toEqual([{ kind: "openEditor", devId: r3, path: "/var/tmp/r3.set", name: "r3.set", readOnly: false, editor: "vim", cwd: "/var/tmp" }]);
+    expect(() => g.writeFile(r3, "/etc/bird/bird.conf", "x")).toThrow("Permission denied");
     g.writeFile(r3, "/var/tmp/r3.set", r3Config(n).filter((l) => l.startsWith("set ")).join("\n").replace("set type internal", "set protocols bgp group core type internal").replace("set local-address", "set protocols bgp group core local-address").replaceAll("set neighbor", "set protocols bgp group core neighbor"));
     cli(g, r3, ["configure", "load set r3.set", "commit and-quit"]);
     expect(g.shell(r3, "t", "show bgp summary").output).toContain(loopback(n, 1).v4);

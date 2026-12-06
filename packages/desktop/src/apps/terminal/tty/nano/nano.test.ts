@@ -25,18 +25,31 @@ const MAIN_BARS = [
   "^X Exit      ^R Read File ^\\ Replace   ^U Paste     ^J Justify   ^/ Go To Line",
 ];
 
-function open(over: Partial<EditorFile> = {}, cols = 80, rows = 24, saveResult: string | null = null) {
+function open(over: Partial<EditorFile> = {}, cols = 80, rows = 24, saveResult: string | null = null, files: Record<string, string> = {}) {
   const file: EditorFile = { path: "f/bird.conf", text: BIRD, isNew: false, readOnly: false, syntax: "bird", ...over };
   const saves: string[] = [];
-  let lastSave: Promise<string | null> = Promise.resolve(null);
+  const savedAs: string[] = [];
+  let last: Promise<unknown> = Promise.resolve(null);
   let exited = 0;
   let bells = 0;
+  const settle = <T,>(value: T): Promise<T> => {
+    const p = Promise.resolve(value);
+    last = p;
+    return p;
+  };
   const host = {
     save: (text: string) => {
       saves.push(text);
-      lastSave = Promise.resolve(saveResult);
-      return lastSave;
+      return settle(saveResult);
     },
+    saveAs: (name: string, text: string) => {
+      saves.push(text);
+      savedAs.push(name);
+      if (saveResult === null) files[name] = text;
+      return settle(saveResult);
+    },
+    read: (name: string) => settle(files[name] ?? null),
+    resolve: (name: string) => (name.startsWith("/") ? name : `/root/${name}`),
     exit: () => void exited++,
     bell: () => void bells++,
   };
@@ -44,8 +57,10 @@ function open(over: Partial<EditorFile> = {}, cols = 80, rows = 24, saveResult: 
   return {
     ed,
     saves,
-    /** Settles after the editor has handled the last save's result, which it chained first. */
-    saved: () => lastSave,
+    savedAs,
+    files,
+    /** Settles after the editor has handled the last save's or read's result, which it chained first. */
+    saved: () => last,
     exited: () => exited,
     bells: () => bells,
     screen: () => grid(ed.render(), cols, rows),
@@ -141,6 +156,15 @@ describe("writing and exiting", () => {
     ed.key("\r");
     await saved();
     expect(saves).toEqual(["a\r\nb\r\n"]);
+  });
+
+  test("markSaved: the host wrote the buffer, so the title bar drops Modified", () => {
+    const { ed, lines } = open();
+    ed.key("x");
+    expect(lines()[0]).toEndWith("Modified");
+    ed.markSaved(ed.text());
+    expect(ed.dirty()).toBe(false);
+    expect(lines()[0]).not.toContain("Modified");
   });
 
   test("a different name asks before saving under it; ^C at the name prompt cancels", () => {
@@ -410,5 +434,107 @@ describe("help and odd keys", () => {
     ed.key("\x1bx");
     expect(lines()[23]).toBe("                             [ Help mode disabled ]");
     expect(lines()[22]).toBe("# filler line 22");
+  });
+});
+
+describe("file names and other files", () => {
+  test("an unnamed buffer: New Buffer in the title; ^R inserts a file at the cursor; saving asks File Name to Write and takes the name", async () => {
+    const t = open({ path: "", text: "", isNew: true }, 80, 24, null, { "/root/a": "one\ntwo\n" });
+    expect(t.lines()[0]).toBe(`${"  GNU nano 8.4".padEnd(37)}New Buffer`);
+    t.ed.key("\x12/root/a\r");
+    await t.saved();
+    expect(t.lines().slice(1, 3)).toEqual(["one", "two"]);
+    expect(t.lines()[21]!.trim()).toBe("[ Read 2 lines ]");
+    t.ed.key("\x13");
+    expect(t.lines()[21]).toStartWith("File Name to Write:");
+    t.ed.key("b\r");
+    await t.saved();
+    expect(t.savedAs).toEqual(["b"]);
+    expect(t.files.b).toBe("one\ntwo\n");
+    expect(t.lines()[0]).toMatch(/^ {2}GNU nano 8\.4 +b$/);
+    expect(t.ed.dirty()).toBe(false);
+  });
+
+  test("^O under a different name saves there and nano takes that name", async () => {
+    const t = open();
+    t.ed.key("\x0fx\ry");
+    await t.saved();
+    expect(t.savedAs).toEqual(["f/bird.confx"]);
+    expect(t.lines()[0]).toContain("f/bird.confx");
+  });
+
+  test("+LINE,COLUMN puts the cursor there; a missing file to insert is not found; a file changed on disk asks first", async () => {
+    const t = open({ line: 2, col: 8 });
+    expect(t.screen().cursor).toEqual([2, 7]);
+    t.ed.key("\x12nope\r");
+    await t.saved();
+    expect(t.lines()[21]!.trim()).toBe('[ File "nope" not found ]');
+    t.ed.changedOnDisk();
+    t.ed.key("x\x13");
+    expect(t.lines()[21]).toBe("File was modified since you opened it; continue saving?");
+    t.ed.key("n");
+    expect(t.saves).toEqual([]);
+    t.ed.key("\x13");
+    expect(t.lines()[21]).toBe("File was modified since you opened it; continue saving?");
+    t.ed.key("y");
+    await t.saved();
+    expect(t.saves).toHaveLength(1);
+    t.ed.key("x\x13");
+    await t.saved();
+    expect(t.saves).toHaveLength(2);
+  });
+});
+
+describe("highlighting and toggles", () => {
+  test("an unnamed buffer saved as a shell script is coloured as one from then on", async () => {
+    const t = open({ path: "", text: "# note\n", isNew: true, syntax: "text" });
+    expect(t.screen().cell(1, 0).fg).toBeNull();
+    t.ed.key("\x13x.sh\r");
+    await t.saved();
+    expect(t.screen().cell(1, 0).fg).not.toBeNull();
+  });
+
+  test("a bird file is coloured by default; M-Y turns colouring off and on", () => {
+    const { ed, screen, lines } = open();
+    const g = screen();
+    expect(g.cell(1, 0).fg).toBe(6); // "# bird.conf": comment
+    expect(g.cell(4, 0).fg).toBe(2); // protocol: keyword
+    expect(g.cell(4, 9).fg).toBe(12); // device: type
+    expect(g.cell(2, 10).fg).toBe(3); // 10.0.0.1: constant
+    ed.key("\x1by");
+    expect(lines()[21]!.trim()).toBe("[ Color syntax highlighting disabled ]");
+    expect(screen().cell(4, 0).fg).toBeNull();
+    ed.key("\x1by");
+    expect(screen().cell(4, 0).fg).toBe(2);
+    expect(open({ syntax: "text" }).screen().cell(4, 0).fg).toBeNull();
+  });
+
+  test("M-N and -l show line numbers in a gutter as wide as the last line's number plus one", () => {
+    const { ed, lines } = open();
+    ed.key("\x1bn");
+    expect(lines()[1]).toBe(" 1 # bird.conf");
+    expect(lines()[21]!.trim()).toBe("[ Line numbering enabled ]");
+    expect(open({ lineNumbers: true }).lines()[10]).toBe("10 }");
+  });
+
+  test("M-S continues long lines on the next rows; the cursor moves by buffer line", () => {
+    const { ed, lines, screen } = open({ text: `${"x".repeat(100)}\nend\n` });
+    ed.key("\x1bs");
+    expect(lines().slice(1, 4)).toEqual(["x".repeat(80), "x".repeat(20), "end"]);
+    expect(lines()[21]!.trim()).toBe("[ Soft wrapping of overlong lines enabled ]");
+    ed.key("\x1b[B");
+    expect(screen().cursor).toEqual([3, 0]);
+  });
+
+  test("M-M turns mouse reporting on (once) and off; a left click moves the cursor", () => {
+    const { ed, screen } = open();
+    expect(ed.render()).not.toContain("\x1b[?1000h");
+    ed.key("\x1bm");
+    expect(ed.render()).toStartWith("\x1b[?1000h\x1b[?1006h");
+    expect(ed.render()).not.toContain("\x1b[?1000h");
+    ed.key("\x1b[<0;6;3M\x1b[<0;6;3m");
+    expect(screen().cursor).toEqual([2, 5]);
+    ed.key("\x1bm");
+    expect(ed.render()).toStartWith("\x1b[?1000l\x1b[?1006l");
   });
 });

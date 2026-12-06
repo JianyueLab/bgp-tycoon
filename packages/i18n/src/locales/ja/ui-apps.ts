@@ -10,6 +10,11 @@ export const uiApps: { readonly [K in keyof typeof en]: string } = {
   "editor.saveAndExit": "保存して終了",
   "editor.discard": "保存せずに終了",
   "editor.notSaved": "{file} を保存できませんでした：{error}",
+  "editor.unnamed": "（名前なし）",
+  "unsaved.title": "未保存の変更",
+  "unsaved.question": "次のファイルには保存されていない変更があります：",
+  "unsaved.save": "保存",
+  "unsaved.discard": "破棄",
 
   "mailApp.hint.next1": "ヒント：進め方",
   "mailApp.hint.next2": "ヒント：マニュアルページ",

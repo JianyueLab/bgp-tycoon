@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { grid } from "../testgrid.ts";
 import type { Syntax } from "../types.ts";
+import { keyBytes, parseKeys } from "./keys.ts";
 import { compilePattern, matchesIn } from "./regex.ts";
 import { Vim } from "./vim.ts";
 
@@ -22,21 +23,30 @@ interface Opts {
   syntax?: Syntax;
   path?: string;
   saveError?: string | null;
+  files?: Record<string, string>;
+  line?: number;
 }
 
 /** vim on `text` in a cols x rows terminal; `type` feeds keys as xterm sends them, `screen` renders a frame. */
-function open(text: string, { cols = 60, rows = 12, readOnly = false, isNew = false, syntax = "text", path = "bird.conf", saveError = null }: Opts = {}) {
+function open(text: string, { cols = 60, rows = 12, readOnly = false, isNew = false, syntax = "text", path = "bird.conf", saveError = null, files = {}, line }: Opts = {}) {
   const saves: string[] = [];
   let exited = 0;
   let bells = 0;
   let clock = 1_000_000;
   const vim = new Vim(
-    { path, text, readOnly, isNew, syntax },
+    { path, text, readOnly, isNew, syntax, ...(line !== undefined ? { line } : {}) },
     {
       save: async (t) => {
         saves.push(t);
         return saveError;
       },
+      saveAs: async (name, t) => {
+        saves.push(t);
+        if (saveError === null) files[name] = t;
+        return saveError;
+      },
+      read: async (name) => files[name] ?? null,
+      resolve: (name) => (name.startsWith("/") ? name : `/root/${name}`),
       exit: () => void exited++,
       bell: () => void bells++,
     },
@@ -48,6 +58,7 @@ function open(text: string, { cols = 60, rows = 12, readOnly = false, isNew = fa
   return {
     vim,
     saves,
+    files,
     exited: () => exited,
     bells: () => bells,
     tick: (ms: number) => void (clock += ms),
@@ -63,7 +74,7 @@ function open(text: string, { cols = 60, rows = 12, readOnly = false, isNew = fa
 
 /** Lets the editor handle a settled `save` (it resolves at once; the editor continues in its `then`). */
 async function flush() {
-  for (let i = 0; i < 5; i++) await null;
+  for (let i = 0; i < 10; i++) await null;
 }
 const ESC = "\x1b";
 
@@ -822,5 +833,271 @@ describe("keys", () => {
     expect(v.status()).toContain("2d");
     v.type(ESC);
     expect(v.status()).not.toContain("2d");
+  });
+});
+
+describe("changed on disk", () => {
+  test("markSaved: the host wrote the buffer, so it is no longer modified", () => {
+    const v = open("a\n");
+    v.type("x");
+    expect(v.vim.dirty()).toBe(true);
+    v.vim.markSaved(v.text());
+    expect(v.vim.dirty()).toBe(false);
+    v.type("u");
+    expect(v.vim.dirty()).toBe(true);
+  });
+
+  test("another editor's save makes :w ask first; y writes, any other key does not; :w! does not ask", async () => {
+    const v = open("a\n");
+    v.vim.changedOnDisk();
+    v.type(":w\r");
+    // Two rows, as vim shows it, so the question is never cut off.
+    const rows = v.lines();
+    expect(rows.at(-2)).toBe("WARNING: The file has been changed since reading it!!!");
+    expect(rows.at(-1)).toBe("Do you really want to write to it (y/n)?");
+    v.type("n");
+    await flush();
+    expect(v.saves).toEqual([]);
+    expect(v.lines()[0]).toBe("a");
+    v.type(":w\ry");
+    await flush();
+    expect(v.saves).toEqual(["a\n"]);
+    v.vim.changedOnDisk();
+    v.type(":w!\r");
+    await flush();
+    expect(v.saves).toEqual(["a\n", "a\n"]);
+  });
+});
+
+describe("file names and other files", () => {
+  test(":w with the buffer's own file named another way writes it, as vim does, without E13", async () => {
+    const v = open("a\n", { path: "bird.conf", files: { "/root/bird.conf": "a\n" } });
+    v.type("x:w /root/bird.conf\r");
+    await flush();
+    expect(v.saves).toEqual(["\n"]);
+    expect(v.status()).not.toContain("E13");
+    expect(v.vim.dirty()).toBe(false);
+  });
+
+  test("+N opens on line N and + on the last; :w FILE writes elsewhere and refuses an existing file without !", async () => {
+    // Wide enough that `"other.conf" [New] 8L, 142B written` is not shortened with `<`.
+    const v = open(BIRD, { line: 4, cols: 80 });
+    expect(v.cursor()).toEqual([3, 0]);
+    expect(open(BIRD, { line: Number.MAX_SAFE_INTEGER }).cursor()[0]).toBe(7);
+    v.type(":w other.conf\r");
+    await flush();
+    expect(v.files["other.conf"]).toBe(BIRD);
+    expect(v.status()).toStartWith('"other.conf" [New] 8L, ');
+    v.type(":w other.conf\r");
+    await flush();
+    expect(v.status()).toStartWith("E13: File exists (add ! to override)");
+    v.type(":w! other.conf\r");
+    await flush();
+    expect(v.status()).toStartWith('"other.conf" 8L, ');
+    expect(v.saves).toEqual([BIRD, BIRD]);
+  });
+
+  test("an unnamed buffer: :w is E32, :r FILE reads below the cursor, a missing file is E484, :w FILE names the buffer", async () => {
+    const v = open("", { path: "", isNew: true, files: { "/etc/x": "a\nb\n" } });
+    v.type(":w\r");
+    expect(v.status()).toStartWith("E32: No file name");
+    v.type(":r /etc/x\r");
+    await flush();
+    expect(v.text()).toBe("\na\nb\n");
+    expect(v.cursor()).toEqual([1, 0]);
+    expect(v.status()).toStartWith('"/etc/x" 2L, 4B');
+    v.type(":r /nope\r");
+    await flush();
+    expect(v.status()).toStartWith("E484: Can't open file /nope");
+    v.type(":w new.txt\r");
+    await flush();
+    expect(v.files["new.txt"]).toBe("\na\nb\n");
+    expect(v.vim.dirty()).toBe(false);
+    v.type("\x07");
+    expect(v.status()).toStartWith('"new.txt"');
+    v.type("uu");
+    expect(v.text()).toBe("");
+  });
+});
+
+describe("visual block", () => {
+  test("Ctrl-V selects a block; d and y take it blockwise and P and p put it back as a block", () => {
+    const v = open("abcd\nefgh\nijkl\n");
+    v.type("l\x16jl");
+    expect(v.status()).toStartWith("-- VISUAL BLOCK --");
+    expect(v.screen().cell(0, 1)).toMatchObject({ bg: 8 });
+    expect(v.screen().cell(0, 3)).toMatchObject({ bg: null });
+    v.type("d");
+    expect(v.text()).toBe("ad\neh\nijkl\n");
+    expect(v.cursor()).toEqual([0, 1]);
+    v.type("P");
+    expect(v.text()).toBe("abcd\nefgh\nijkl\n");
+    v.type("gg0\x16jjy$p");
+    expect(v.text()).toBe("abcda\nefghe\nijkli\n");
+    v.type("u");
+    expect(v.text()).toBe("abcd\nefgh\nijkl\n");
+  });
+
+  test("I and A insert on every line of the block; $ appends at each line's end; c changes the block", () => {
+    const v = open("one\ntwo\nthree\n");
+    v.type("\x16jjI# \x1b");
+    expect(v.text()).toBe("# one\n# two\n# three\n");
+    expect(v.cursor()).toEqual([0, 0]);
+    v.type("gg\x16jj$A;\x1b");
+    expect(v.text()).toBe("# one;\n# two;\n# three;\n");
+    v.type("gg\x16jjlc--\x1b");
+    expect(v.text()).toBe("--one;\n--two;\n--three;\n");
+    v.type("u");
+    expect(v.text()).toBe("# one;\n# two;\n# three;\n");
+  });
+
+  test("r replaces every character of the block; A pads short lines; O moves to the other corner on the same line", () => {
+    const v = open("abc\nx\nabc\n");
+    v.type("l\x16jjlrZ");
+    expect(v.text()).toBe("aZZ\nx\naZZ\n");
+    v.type("ggll\x16jjA!\x1b");
+    expect(v.text()).toBe("aZZ!\nx  !\naZZ!\n");
+    v.type("gg$\x16jjA.\x1b");
+    expect(v.text()).toBe("aZZ!.\nx  !.\naZZ!.\n");
+    v.type("gg0\x16jlO");
+    expect(v.cursor()).toEqual([1, 0]);
+    v.type("d");
+    expect(v.text()).toBe("Z!.\n !.\naZZ!.\n");
+  });
+});
+
+describe("macros, numbers and jumps", () => {
+  test("keyBytes turns keys back into what xterm sends", () => {
+    const keys = parseKeys("Ix\x1b\r\t\x7f\x17\x1b[A\x1b[3~");
+    expect(parseKeys(keys.map(keyBytes).join(""))).toEqual(keys);
+    expect(keyBytes({ paste: "a" })).toBe("\x1b[200~a\x1b[201~");
+  });
+
+  test("q records into a register, @ replays it with a count, @@ repeats; the status line says recording", () => {
+    const v = open("a\nb\nc\nd\ne\n");
+    v.type("qq");
+    expect(v.status()).toStartWith("recording @q");
+    v.type("I- ");
+    expect(v.status()).toStartWith("-- INSERT --recording @q");
+    v.type("\x1bjq");
+    expect(v.status()).not.toContain("recording");
+    v.type("2@q");
+    expect(v.text()).toBe("- a\n- b\n- c\nd\ne\n");
+    v.type("@@");
+    expect(v.text()).toBe("- a\n- b\n- c\n- d\ne\n");
+  });
+
+  test("a macro with Esc then O or [ replays those keys, not an escape sequence; a yanked one reads Esc literally", () => {
+    const v = open("a\nb\n");
+    for (const k of ["q", "a", "A", "1", ESC, "O", "z", ESC, "j", "j", "q"]) v.type(k);
+    expect(v.text()).toBe("z\na1\nb\n");
+    v.type("@a");
+    expect(v.text()).toBe("z\na1\nz\nb1\n");
+    const w = open(`ix${ESC}Oy${ESC}\nq\n`);
+    w.type('"ay$j');
+    w.type("@a");
+    expect(w.text()).toBe(`ix${ESC}Oy${ESC}\ny\nxq\n`);
+  });
+
+  test("Ctrl-A and Ctrl-X change the number at or after the cursor: counts, a minus sign, leading zeros; and on each selected line", () => {
+    const v = open("port 8 x\nid -5\nn 007\nab-1\n");
+    v.type("\x01");
+    expect(v.text().split("\n")[0]).toBe("port 9 x");
+    expect(v.cursor()).toEqual([0, 5]);
+    v.type("10\x18");
+    expect(v.text().split("\n")[0]).toBe("port -1 x");
+    expect(v.cursor()).toEqual([0, 6]);
+    v.type("j0\x01j0\x01j0\x01");
+    expect(v.text()).toBe("port -1 x\nid -4\nn 008\nab-2\n");
+    v.type("ggVG\x01");
+    expect(v.text()).toBe("port 0 x\nid -3\nn 009\nab-3\n");
+    v.type("u");
+    expect(v.text()).toBe("port -1 x\nid -4\nn 008\nab-2\n");
+  });
+
+  test("the jump list: G, searches and :N are jumps; Ctrl-O goes back, Tab (Ctrl-I) forward; '' returns", () => {
+    const v = open(`${Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n")}\n`, { rows: 40 });
+    v.type("5G");
+    v.type("/line 20\r");
+    v.type(":25\r");
+    expect(v.cursor()[0]).toBe(24);
+    v.type("\x0f");
+    expect(v.cursor()[0]).toBe(19);
+    v.type("\x0f\x0f");
+    expect(v.cursor()[0]).toBe(0);
+    v.type("\x0f");
+    expect(v.bells()).toBe(1);
+    v.type("\t");
+    expect(v.cursor()[0]).toBe(4);
+    v.type("\t\t");
+    expect(v.cursor()[0]).toBe(24);
+    v.type("gg''");
+    expect(v.cursor()[0]).toBe(24);
+  });
+});
+
+describe("ex: global, move, copy, sort, normal, filetype", () => {
+  test(":g and :v run d, s, m, t and normal on matching lines; each is one undo step", () => {
+    const v = open("b 2\n# x\na 1\n# y\nc 3\n");
+    v.type(":g/^#/d\r");
+    expect(v.text()).toBe("b 2\na 1\nc 3\n");
+    v.type("u");
+    expect(v.text()).toBe("b 2\n# x\na 1\n# y\nc 3\n");
+    // Undo puts the cursor on the first line it restored.
+    expect(v.cursor()).toEqual([1, 0]);
+    v.type(":v/^#/s/ /=/\r");
+    expect(v.text()).toBe("b=2\n# x\na=1\n# y\nc=3\n");
+    v.type(":g/^#/m0\r");
+    expect(v.text()).toBe("# y\n# x\nb=2\na=1\nc=3\n");
+    v.type(":g/=/normal A;\r");
+    expect(v.text()).toBe("# y\n# x\nb=2;\na=1;\nc=3;\n");
+    v.type(":g/x/t$\r");
+    expect(v.text()).toBe("# y\n# x\nb=2;\na=1;\nc=3;\n# x\n");
+    v.type("u");
+    expect(v.text()).toBe("# y\n# x\nb=2;\na=1;\nc=3;\n");
+    v.type(":g/nothing/d\r");
+    expect(v.status()).toStartWith("Pattern not found: nothing");
+    v.type(":g/=/p\r");
+    expect(v.lines().slice(-4)).toEqual(["b=2;", "a=1;", "c=3;", "Press ENTER or type command to continue"]);
+  });
+
+  test(":m, :t and :co move and copy ranges; moving a range into itself is E134", () => {
+    const v = open("1\n2\n3\n4\n");
+    v.type(":1,2m$\r");
+    expect(v.text()).toBe("3\n4\n1\n2\n");
+    v.type(":1t.\r");
+    expect(v.text()).toBe("3\n4\n1\n2\n3\n");
+    v.type(":2,3co0\r");
+    expect(v.text()).toBe("4\n1\n3\n4\n1\n2\n3\n");
+    v.type(":1,3m2\r");
+    expect(v.status()).toStartWith("E134: Cannot move a range of lines into itself");
+  });
+
+  test(":sort sorts the file or a range; n numerically, u drops duplicates, ! reverses", () => {
+    const v = open("b10\na2\nb10\nc\na1\n");
+    v.type(":sort\r");
+    expect(v.text()).toBe("a1\na2\nb10\nb10\nc\n");
+    v.type(":sort n\r");
+    expect(v.text()).toBe("c\na1\na2\nb10\nb10\n");
+    v.type(":sort! nu\r");
+    expect(v.text()).toBe("b10\na2\na1\nc\n");
+    v.type(":2,3sort\r");
+    expect(v.text()).toBe("b10\na1\na2\nc\n");
+  });
+
+  test(":normal runs keys on each line of a range; :set ft switches the highlighting and :set ft? reports it", () => {
+    const v = open("a\nb\nc\n");
+    v.type(":%norm Ax\r");
+    expect(v.text()).toBe("ax\nbx\ncx\n");
+    v.type("u");
+    expect(v.text()).toBe("a\nb\nc\n");
+    const s = open("protocol bgp x {\n}\n", { syntax: "text" });
+    expect(s.screen().cell(0, 0)).toMatchObject({ fg: null });
+    s.type(":set ft=bird\r");
+    expect(s.screen().cell(0, 0)).toMatchObject({ fg: 11 });
+    s.type(":set ft?\r");
+    expect(s.status()).toStartWith("  filetype=bird");
+    s.type(":set ft=cobol\r");
+    expect(s.status()).toStartWith("E474: Invalid argument: ft=cobol");
   });
 });

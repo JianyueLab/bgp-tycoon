@@ -413,6 +413,19 @@ test("Cancel, Escape and the close button keep the day; unsaved vi files are lis
   expect(ui().queryByRole("alertdialog")).toBeNull();
 });
 
+test("End day lists an unnamed vi buffer as (no name)", async () => {
+  const layout = wmReducer(initialWm, { type: "open", app: "terminal", title: "Terminal" });
+  await show(<App client={directClient(testGame())} store={new MemorySaveStore()} initialLayout={layout} initialSettings={TOURED} />);
+  const term = () => ui().getByRole("dialog", { name: "Terminal" });
+  await shell(term())(`ssh ${host(R1)}`);
+  await shell(term())("vi");
+  await waitFor(() => expect(editing(term())).toBe(true));
+  await keys(term(), "ix\x1b");
+  await pick("End day");
+  const box = await confirmBox();
+  expect([...box.querySelectorAll("li")].map((li) => li.textContent)).toContain(`Unsaved in an editor: ${host(R1)}:(no name)`);
+});
+
 test("loading a slot reopens its windows on the loaded game, even where window ids match", async () => {
   const game = testGame();
   const client = directClient(game);
@@ -679,4 +692,48 @@ test("Calendar opens from Start → Apps; a reminder due today shows in the tray
   await act(async () => fireEvent.click(within(tray).getByRole("button", { name: "1 reminder for today" })));
   const reopened = await waitFor(() => ui().getByRole("dialog", { name: "Calendar" }));
   await waitFor(() => expect(within(reopened).getByRole("region", { name: "Day 2" }).textContent).toContain("renew the transit contract"));
+});
+
+test("unsaved editor files: closing the Terminal window, Load and New game ask first; leaving the page is held back", async () => {
+  const game = testGame();
+  const client = directClient(game);
+  const store = new MemorySaveStore();
+  const layout = wmReducer(initialWm, { type: "open", app: "terminal", title: "Terminal" });
+  await saveSlot(client, store, "old", layout, DEFAULT_SETTINGS);
+  let asked = 0;
+  await show(<App client={client} store={store} initialLayout={layout} initialSettings={TOURED} askCompany={() => (asked++, null)} />);
+  const term = () => ui().getByRole("dialog", { name: "Terminal" });
+  const unload = () => {
+    const e = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const unsaved = () => waitFor(() => ui().getByRole("alertdialog", { name: "Unsaved changes" }));
+  const cancel = async () => {
+    const box = await unsaved();
+    await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Cancel" })));
+  };
+  await shell(term())(`ssh ${host(R1)}`);
+  await shell(term())("vi /etc/hostname");
+  await waitFor(() => expect(editing(term())).toBe(true));
+  expect(unload()).toBe(false);
+  await keys(term(), "Oedit\x1b");
+  expect(unload()).toBe(true);
+  await act(async () => fireEvent.click(within(term()).getByRole("button", { name: "Close" })));
+  expect([...(await unsaved()).querySelectorAll("li")].map((li) => li.textContent)).toEqual([`${host(R1)}:/etc/hostname`]);
+  await cancel();
+  expect(editing(term())).toBe(true);
+  await pick("New game");
+  await cancel();
+  expect(asked).toBe(0);
+  await pick("Saves");
+  const saves = ui().getByRole("dialog", { name: "Saves" });
+  await act(async () => fireEvent.click(await waitFor(() => within(saves).getByRole("button", { name: "Load" }))));
+  await cancel();
+  expect(editing(term())).toBe(true);
+  await act(async () => fireEvent.click(within(term()).getByRole("button", { name: "Close" })));
+  const box = await unsaved();
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Discard" })));
+  await waitFor(() => expect(ui().queryByRole("dialog", { name: "Terminal" })).toBeNull());
+  expect(unload()).toBe(false);
 });

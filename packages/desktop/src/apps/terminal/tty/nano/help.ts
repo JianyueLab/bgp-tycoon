@@ -27,7 +27,7 @@ const ENTRIES: readonly Entry[] = [
   ["^X", "F2", "Close the current buffer / Exit from nano", T],
   ["^O", "F3", "Write the current buffer (or the marked region) to disk", T],
   ["^R", "Ins", "Insert another file into current buffer (or into new buffer)", B],
-  ["^F", "^W", "Search forward for a string or a regular expression", T],
+  ["^F", "F6", "Search forward for a string or a regular expression", T],
   ["^\\", "M-R", "Replace a string or a regular expression", T],
   ["^K", "F9", "Cut current line (or marked region) and store it in cutbuffer", T],
   ["^U", "F10", "Paste the contents of cutbuffer at current cursor position", B],

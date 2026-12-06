@@ -26,6 +26,14 @@ describe("less and more", () => {
     expect(run("more /nope")).toBe("more: cannot open /nope: No such file or directory");
     expect(run("less /etc")).toBe("/etc is a directory");
   });
+
+  test("-i and -I set the pager's case rule; man takes them too", () => {
+    const { res } = sh();
+    expect(res("less -i notes.txt").effects).toEqual([{ kind: "pager", title: "notes.txt", text: NOTES, caseless: "smart" }]);
+    expect(res("less -NI notes.txt").effects[0]).toMatchObject({ caseless: "always" });
+    expect(res("man -i ls").effects[0]).toMatchObject({ kind: "pager", caseless: "smart" });
+    expect(res("man ls").effects[0]).not.toHaveProperty("caseless");
+  });
 });
 
 describe("find", () => {

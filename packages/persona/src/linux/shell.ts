@@ -4,8 +4,9 @@ import { birdc } from "./birdc.ts";
 import { cd, exportCmd, set, unset } from "./builtins.ts";
 import { DEFAULT_CLOCK, type ShellClock } from "./clock.ts";
 import { diff } from "./diff.ts";
+import { edit } from "./edit.ts";
 import { FILE_COMMANDS } from "./files.ts";
-import { HOME, isDir, isFile, isWritable, resolvePath } from "./fs.ts";
+import { HOME } from "./fs.ts";
 import { fail, hostnameOf, ok, splitOptions, type Command, type CommandCtx, type CommandOut, type LinuxHost, type PromptResume, type Refresh, type ShellResult, type ShellSession, type Stdin } from "./host.ts";
 import { date, env, falseCmd, id, printenv, trueCmd, uname, uptime, whoami } from "./info.ts";
 import { ip } from "./iproute.ts";
@@ -20,14 +21,14 @@ import { cat } from "./text/cat.ts";
 import { find } from "./text/find.ts";
 import { grep } from "./text/grep.ts";
 import { headTail } from "./text/headtail.ts";
-import { pager } from "./text/pager.ts";
+import { caseless, pager } from "./text/pager.ts";
 import { sed } from "./text/sed.ts";
 import { cut, sort, tee, tr, uniq, wc } from "./text/tools.ts";
 import { mtr, ping, traceroute } from "./trace.ts";
 
 /** Real commands the game deliberately leaves out. */
 const NOT_SUPPORTED = new Set(
-  "chmod chown ln su apt apt-get dnf yum emacs ssh scp curl wget tcpdump ifconfig route netstat ss dig nslookup host whois reboot shutdown top ps kill journalctl vtysh".split(" "),
+  "chmod chown ln su apt apt-get dnf yum emacs scp curl wget tcpdump ifconfig route netstat ss dig nslookup host whois reboot shutdown top ps kill journalctl vtysh".split(" "),
 );
 
 const HELP = [
@@ -37,8 +38,8 @@ const HELP = [
   "  cat [-n] [file]        print files or standard input",
   "  less, more [file]      page through a file or standard input",
   "  diff [-u] <a> <b>      compare two files",
-  "  vi <file>              edit a file (vim)",
-  "  nano <file>            edit a file (nano; also: editor)",
+  "  vi [+N] [file]         edit a file (vim)",
+  "  nano [-l] [+N] [file]  edit a file (nano; also: editor)",
   "  echo [-neE] <text>     print text",
   "  cp, mv, rm [-r] <path> copy, move or remove files",
   "  touch, mkdir, rmdir    create a file or directory, remove an empty directory",
@@ -49,6 +50,7 @@ const HELP = [
   "  ping <address>         send ICMP echo requests",
   "  traceroute <address>   show the forwarding path",
   "  mtr <address>          path report with loss and latency",
+  "  ssh [user@]host        log in to another device; exit comes back",
   "  networkctl [status|reload]   systemd-networkd links; reload applies /etc/systemd/network",
   "  systemctl reload|status bird|systemd-networkd",
   "  birdc <command>        BIRD control: configure, show protocols, show route, show ospf neighbors",
@@ -57,42 +59,51 @@ const HELP = [
   "  history, clear, exit",
   "  man <topic>            manual page, e.g. man birdc, man bird-bgp, man ospf",
   "Syntax: a; b   a && b   a || b   a | b   > >> < 2> 2>&1 &>   $VAR $(cmd) ~ *.conf   !! !$",
+  "Keys: Tab completes, Up/Down and Ctrl+R search history, Ctrl+Y pastes, Alt+Backspace deletes a word (the browser keeps Ctrl+W)",
   "Short help: <command> --help",
 ];
 
-/** `man TOPIC`: the manual page goes to the terminal pager, or as text into a pipe or file. */
+/** `man [-i|-I] TOPIC`: the manual page goes to the terminal pager, or as text into a pipe or file. */
 function man(args: string[], ctx: CommandCtx): CommandOut {
-  if (args.length === 0) return fail(["What manual page do you want?", "For example, try 'man man'."]);
-  if (args.length > 1) return fail(["man: give one topic, e.g. man birdc"]);
-  const page = manPage(args[0]!, ctx.session.locale);
-  if (!page) return { out: [], err: [`No manual entry for ${args[0]}`], code: 16 };
+  const topics = args.filter((a) => !/^-[iI]+$/.test(a));
+  if (topics.length === 0) return fail(["What manual page do you want?", "For example, try 'man man'."]);
+  if (topics.length > 1) return fail(["man: give one topic, e.g. man birdc"]);
+  const page = manPage(topics[0]!, ctx.session.locale);
+  if (!page) return { out: [], err: [`No manual entry for ${topics[0]}`], code: 16 };
   if (!ctx.tty) return ok(plainText(page).split("\n"));
-  ctx.effects.push({ kind: "pager", title: page.title, text: plainText(page) });
+  ctx.effects.push({ kind: "pager", title: page.title, text: plainText(page), ...caseless(args) });
   return ok();
 }
-
-/** `vi`/`vim` open vim, `nano` and `editor` (Debian's default editor) open nano, full-screen in the terminal. */
-const edit =
-  (cmd: string, editor: "vim" | "nano"): Command =>
-  (args, ctx) => {
-    const files = args.filter((a) => !a.startsWith("-"));
-    if (files.length !== 1) return fail([`${cmd}: give exactly one file to edit`]);
-    const path = resolvePath(ctx.session.cwd, files[0]!);
-    const fs = ctx.host.fs;
-    if (isDir(fs, path)) return fail([`${cmd}: ${files[0]}: is a directory`]);
-    const parent = path.slice(0, path.lastIndexOf("/")) || "/";
-    if (!isFile(fs, path) && !isDir(fs, parent)) return fail([`${cmd}: ${files[0]}: No such file or directory`]);
-    ctx.effects.push({ kind: "openEditor", path, name: files[0]!, readOnly: !isWritable(fs, path), editor });
-    return ok();
-  };
 
 function history(args: string[], ctx: CommandCtx): CommandOut {
   if (args[0] === "-c") {
     ctx.session.history.length = 0;
+    ctx.effects.push({ kind: "historyClear" });
     return ok();
   }
   return ok(ctx.session.history.map((l, i) => `${String(i + 1).padStart(5)}  ${l}`));
 }
+
+const SSH_USAGE = [
+  "usage: ssh [-46AaCfGgKkMNnqsTtVvXxYy] [-B bind_interface] [-b bind_address]",
+  "           [-c cipher_spec] [-D [bind_address:]port] [-E log_file]",
+  "           [-e escape_char] [-F configfile] [-I pkcs11] [-i identity_file]",
+  "           [-J destination] [-L address] [-l login_name] [-m mac_spec]",
+  "           [-O ctl_cmd] [-o option] [-p port] [-Q query_option] [-R address]",
+  "           [-S ctl_path] [-W host:port] [-w local_tun[:remote_tun]]",
+  "           destination [command [argument ...]]",
+];
+
+/** `ssh [user@]host`: the terminal logs in to another device and comes back here when that session exits. */
+const ssh: Command = (args, ctx) => {
+  const refuse = (message: string): CommandOut => ({ out: [], err: [message], code: 255 });
+  if (args.length === 0) return { out: [], err: SSH_USAGE, code: 255 };
+  if (args.some((a) => a.startsWith("-"))) return refuse("ssh: options are not supported by the game");
+  if (args.length > 1) return refuse("ssh: running a remote command is not supported by the game");
+  if (ctx.subst || !ctx.tty) return refuse("ssh: logging in from a pipe or $(…) is not supported by the game");
+  ctx.effects.push({ kind: "ssh", target: args[0]! });
+  return ok();
+};
 
 /** Commands bash runs itself (`type` says "shell builtin"). */
 const BUILTINS = new Set(["cd", "pwd", "echo", "export", "unset", "set", "history", "help", "exit", "logout", "true", "false", "type"]);
@@ -235,6 +246,7 @@ const COMMANDS = new Map<string, Command>(Object.entries({
   find,
   history,
   man,
+  ssh,
   which,
   type,
   sudo,

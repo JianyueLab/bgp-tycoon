@@ -8,6 +8,11 @@ export const uiApps = {
   "editor.saveAndExit": "保存并退出",
   "editor.discard": "不保存退出",
   "editor.notSaved": "{file} 未保存：{error}",
+  "editor.unnamed": "（未命名）",
+  "unsaved.title": "未保存的修改",
+  "unsaved.question": "以下文件有未保存的修改：",
+  "unsaved.save": "保存",
+  "unsaved.discard": "放弃",
 
   "mailApp.hint.next1": "提示：思路",
   "mailApp.hint.next2": "提示：手册页面",

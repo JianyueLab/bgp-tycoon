@@ -63,9 +63,8 @@ real router:
 - The menu bar shows the company, day and cash, and has New game, End day and Skip days. Skip days
   ends up to 30 days and stops at new mail or a critical alert. From M2 the **Apps** menu opens
   every app, and the alert light (green or red) opens Monitor.
-- Apps: Terminal (tabs, history, Tab completion), Editor (BIRD and networkd highlighting, vim
-  mode, diff against the saved file), Mail, Saves and Settings (UI scale 100–200%, font size
-  11–20 px). M2 adds DCIM, Monitor, Catalogue and Manual; M3 adds Browser, Finance and Tickets.
+- Apps: Terminal (tabs, history, Tab completion, vim and nano), Mail, Saves and Settings (UI scale 100–200%,
+  font size 11–20 px). M2 adds DCIM, Monitor, Catalogue and Manual; M3 adds Browser, Finance and Tickets.
 
 **Money:** every day costs $50 per rack in use (since M4; one rack in M1). Since M3, transit from A and B is billed monthly
 instead of daily (see [What M3 contains](#what-m3-contains)).
@@ -200,10 +199,11 @@ it and you land in operational mode (`noc@r3>`); `configure` enters configuratio
 `delete`, `edit`, `up` and `top` build a candidate configuration. `show | compare`, `commit check`,
 `commit`, `commit confirmed N` (rolled back the next morning unless confirmed within N working days),
 `rollback N` and `commit and-quit` work as on the real thing; `show interfaces terse`, `show ospf
-neighbor`, `show route` and `show bgp summary` read the live network. `file edit`, `load set` and
-`save` move set-format files through the Editor. A vx-edge joins linux-bird routers over OSPF/OSPFv3
-and iBGP; the manual's vendor-x section covers the hierarchy, policies, show commands and where the
-game differs. One generated customer, `enterprise-vx`, runs vendor-x and mails a Junos-style snippet.
+neighbor`, `show route` and `show bgp summary` read the live network. `file edit` opens a
+set-format file in vim, and `load set` and `save` move it in and out of the configuration.
+A vx-edge joins linux-bird routers over OSPF/OSPFv3 and iBGP; the manual's vendor-x section covers the hierarchy,
+policies, show commands and where the game differs. One generated customer, `enterprise-vx`, runs vendor-x and
+mails a Junos-style snippet.
 
 **Map.** A new app with two views: **City** places the datacenter, upstreams, IX and customers on a
 city map with every link coloured by utilisation and traffic dots; **Logical** draws BGP sessions
@@ -313,9 +313,20 @@ into any command, redirection (`>`, `>>`, `<`, `2>`, `2>&1`, `&>`, `/dev/null`),
 (basic and extended regular expressions), `head`, `tail`, `cat`, `wc`, `sort`, `uniq`, `tee`, `cut`, `tr`, subsets
 of `awk` and `sed`, `less`/`more`, `find`. `date` and `uptime` follow the game clock (day 1 is Monday 5 January
 2026, 09:00 UTC). Left out on purpose, each with a `not supported by the game` message: background jobs, subshells,
-here-documents, `if`/`for`/`while`/`case`, functions, and (until the terminal can answer) `cp`/`mv`/`rm -i`. The
+here-documents, `if`/`for`/`while`/`case` and functions; `cp`/`mv`/`rm -i` ask on the terminal line. The
 shell lives in `packages/persona/src/linux/sh/` (parser, expansion, executor) and `packages/persona/src/linux/text/`
 (text tools).
+
+## The terminal
+
+v27.5.0 makes the Terminal behave like a session on a real server: history per host with Ctrl+R, readline's kill
+buffer (Ctrl+U, Ctrl+K, Alt+Backspace, Alt+D, Ctrl+Y) and Alt+., completion of `birdc`, `systemctl`, `ip` and
+`networkctl` subcommands, `ssh` from one device to another (`exit` comes back one level), `-i` questions answered on
+the terminal line, and a less-like pager with regular-expression search. nano gains syntax colouring, line numbers,
+soft wrap and mouse support; vim gains blockwise Visual mode, macros, Ctrl+A/Ctrl+X, the jump list and `:g`, `:m`,
+`:t`, `:sort`, `:normal`. Both save under another name and read other files in. Closing a tab or a window, Load and
+New game ask before unsaved editor changes are lost. The engine keeps the terminal's sessions
+(`packages/game/src/engine.ts`); the terminal lives in `packages/desktop/src/apps/terminal/`.
 
 ## Languages
 
@@ -354,20 +365,25 @@ resolve. A page with no translation is shown in English.
 | Key | Action |
 |---|---|
 | Tab | Complete commands and file paths; lists the choices when there is more than one |
-| Up / Down, Ctrl+P / Ctrl+N | History |
+| Up / Down, Ctrl+P / Ctrl+N | History of the host you are on |
 | Left / Right, Ctrl+B / Ctrl+F, Alt+B / Alt+F | Move by character or by word |
 | Ctrl+A / Ctrl+E | Start / end of line |
-| Ctrl+U / Ctrl+K / Ctrl+W | Delete to start of line, to end of line, the previous word |
+| Ctrl+U / Ctrl+K | Cut to the start / end of the line |
+| Alt+Backspace / Alt+D | Cut the word before / after the cursor (the browser keeps Ctrl+W) |
+| Ctrl+Y | Paste what was cut last |
+| Ctrl+R | Search the history backwards |
+| Alt+. | Insert the last word of the previous command |
 | Ctrl+C | Abandon the line |
 | Ctrl+D | Log out of the device |
 | Ctrl+L | Clear the screen |
 
-**Editor** (opened by `vi FILE` in a device session)
+**Editors** (`vi FILE` or `nano FILE` in a device session, `file edit FILE` on vendor-x)
 
 | Key | Action |
 |---|---|
-| Ctrl+S / Cmd+S | Save the file to the device |
-| `:w`, `:wq`, `:x`, `:q`, `:q!` | Vim mode: save, save and close, close (`:q` refuses with unsaved changes), discard |
+| `:w`, `:wq`, `:x`, `:q`, `:q!` | vim: save, save and quit, quit (`:q` refuses with unsaved changes), discard |
+| Ctrl+O, Ctrl+S, Ctrl+X | nano: write out (asks for the name), save, exit (asks about unsaved changes) |
+| Exit editor button | Ends the editor for the keys the browser keeps (Ctrl+W, Ctrl+T, Ctrl+N) |
 
 Saving only writes the file. Run `networkctl reload` or `birdc configure` in the terminal to
 apply it.

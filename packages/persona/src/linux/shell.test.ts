@@ -79,10 +79,10 @@ describe("shell", () => {
     host.fs["/run/bird/bird.conf"] = "x";
     const s = newSession();
     expect(runShell(host, s, "vi /run/bird/bird.conf", stubNet()).effects).toEqual([
-      { kind: "openEditor", path: "/run/bird/bird.conf", name: "/run/bird/bird.conf", readOnly: true, editor: "vim" },
+      { kind: "openEditor", path: "/run/bird/bird.conf", name: "/run/bird/bird.conf", readOnly: true, editor: "vim", cwd: "/root" },
     ]);
     expect(runShell(host, s, "vi /etc/systemd/network/20-eth2.network", stubNet()).effects).toEqual([
-      { kind: "openEditor", path: "/etc/systemd/network/20-eth2.network", name: "/etc/systemd/network/20-eth2.network", readOnly: false, editor: "vim" },
+      { kind: "openEditor", path: "/etc/systemd/network/20-eth2.network", name: "/etc/systemd/network/20-eth2.network", readOnly: false, editor: "vim", cwd: "/root" },
     ]);
   });
 
@@ -91,7 +91,7 @@ describe("shell", () => {
     const s = newSession();
     runShell(host, s, "cd /etc/bird", stubNet());
     for (const cmd of ["nano", "editor"]) {
-      expect(runShell(host, s, `${cmd} bird.conf`, stubNet()).effects).toEqual([{ kind: "openEditor", path: "/etc/bird/bird.conf", name: "bird.conf", readOnly: false, editor: "nano" }]);
+      expect(runShell(host, s, `${cmd} bird.conf`, stubNet()).effects).toEqual([{ kind: "openEditor", path: "/etc/bird/bird.conf", name: "bird.conf", readOnly: false, editor: "nano", cwd: "/etc/bird" }]);
     }
     expect(runShell(host, s, "nano /nope/x", stubNet()).output).toBe("nano: /nope/x: No such file or directory");
   });
@@ -248,7 +248,7 @@ describe("several commands on one line", () => {
     if (last.kind !== "pager") return;
     expect(continueShell(host, s, last.rest!, stubNet()).output).toBe("after");
     // At the end of the line, or inside $(…), nothing is carried.
-    expect(res("echo x; vi /root/f").effects).toEqual([{ kind: "openEditor", path: "/root/f", name: "/root/f", readOnly: false, editor: "vim" }]);
+    expect(res("echo x; vi /root/f").effects).toEqual([{ kind: "openEditor", path: "/root/f", name: "/root/f", readOnly: false, editor: "vim", cwd: "/root" }]);
     expect(res("echo $(vi /root/f); echo y").output).toBe("\ny");
   });
 
@@ -327,5 +327,49 @@ describe("help", () => {
     const { run } = sh();
     expect(run("awk --help")).toStartWith("Usage: awk");
     expect(run("wc --help")).toStartWith("Usage: wc");
+  });
+});
+
+describe("history -c", () => {
+  test("clears the session's history and tells the terminal", () => {
+    const { res, s } = sh();
+    res("echo one");
+    expect(res("history -c")).toEqual({ output: "", effects: [{ kind: "historyClear" }] });
+    expect(s.history).toEqual([]);
+  });
+});
+
+describe("ssh", () => {
+  test("logs in through an ssh effect that stops the line; errors as OpenSSH and the game say them", () => {
+    const { res, run } = sh();
+    const r = res("ssh root@r2; echo back");
+    expect(r.output).toBe("");
+    expect(r.effects).toHaveLength(1);
+    expect(r.effects[0]).toMatchObject({ kind: "ssh", target: "root@r2" });
+    expect(r.effects[0]).toHaveProperty("rest");
+    expect(res("ssh r2").effects).toEqual([{ kind: "ssh", target: "r2" }]);
+    expect(run("ssh")).toStartWith("usage: ssh [-46AaCfGgKkMNnqsTtVvXxYy] [-B bind_interface] [-b bind_address]\n");
+    expect(run("ssh -p 22 r2; echo $?")).toBe("ssh: options are not supported by the game\n255");
+    expect(run("ssh r2 uptime")).toBe("ssh: running a remote command is not supported by the game");
+    expect(run("echo $(ssh r2)")).toStartWith("ssh: logging in from a pipe or $(…) is not supported by the game");
+    expect(run("type ssh")).toBe("ssh is /usr/bin/ssh");
+  });
+});
+
+describe("editor arguments", () => {
+  test("nano -l and +LINE,COLUMN, vim +N and +, an unnamed buffer, and the editors' own option errors", () => {
+    const { res, run } = sh();
+    expect(res("nano -l +3,2 notes.txt").effects).toEqual([
+      { kind: "openEditor", path: "/root/notes.txt", name: "notes.txt", readOnly: false, editor: "nano", cwd: "/root", line: 3, col: 2, lineNumbers: true },
+    ]);
+    expect(res("vim + notes.txt").effects).toEqual([{ kind: "openEditor", path: "/root/notes.txt", name: "notes.txt", readOnly: false, editor: "vim", cwd: "/root", line: Number.MAX_SAFE_INTEGER }]);
+    expect(res("vi +2 notes.txt").effects[0]).toMatchObject({ line: 2 });
+    expect(res("nano --linenumbers notes.txt").effects[0]).toMatchObject({ lineNumbers: true });
+    expect(res("nano").effects).toEqual([{ kind: "openEditor", path: "", name: "", readOnly: false, editor: "nano", cwd: "/root" }]);
+    expect(res("vi").effects).toEqual([{ kind: "openEditor", path: "", name: "", readOnly: false, editor: "vim", cwd: "/root" }]);
+    expect(run("nano -lx f; echo $?")).toBe("nano: invalid option -- 'x'\nType 'nano -h' for a list of available options.\n1");
+    expect(run("editor --bogus f")).toBe("editor: unrecognized option '--bogus'\nType 'editor -h' for a list of available options.");
+    expect(run("vim -l f")).toBe('VIM - Vi IMproved 9.1 (2024 Jan 02)\nUnknown option argument: "-l"\nMore info with: "vim -h"');
+    expect(run("vi a b")).toBe("vi: editing several files is not supported by the game");
   });
 });

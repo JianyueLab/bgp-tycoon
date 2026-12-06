@@ -24,17 +24,17 @@ test("RPC round trip with an in-process worker running the game; view pushed aft
   client.onView((v) => views.push(v));
   const v = await client.newGame(1);
   expect(v.devices).toEqual([{ id: R1, hostname: host(R1) }]);
-  expect(await client.shell(R1, "s1", "")).toEqual({ output: "", effects: [], prompt: `root@${short(R1)}:~# ` });
-  expect(await client.shell(R1, "s1", "echo hello")).toEqual({ output: "hello", effects: [], prompt: `root@${short(R1)}:~# ` });
+  expect(await client.shell(R1, "s1", "")).toEqual({ output: "", effects: [], prompt: `root@${short(R1)}:~# `, history: [] });
+  expect(await client.shell(R1, "s1", "echo hello")).toEqual({ output: "hello", effects: [], prompt: `root@${short(R1)}:~# `, history: ["echo hello"] });
   expect((await client.shell(R1, "s1", "vi /etc/bird/bird.conf")).effects).toEqual([
-    { kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", name: "/etc/bird/bird.conf", readOnly: false, editor: "vim" },
+    { kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", name: "/etc/bird/bird.conf", readOnly: false, editor: "vim", cwd: "/root" },
   ]);
   expect(await client.complete(R1, "s1", "cat /etc/b")).toEqual(["/etc/bird/"]);
   expect(await client.complete(R1, "s1", "bir")).toEqual(["birdc"]);
   await client.writeFile(R1, "/etc/systemd/network/10-eth1.network", "[Match]\nName=eth1\n");
   expect(await client.readFile(R1, "/etc/systemd/network/10-eth1.network")).toBe("[Match]\nName=eth1\n");
   expect(await client.readFile(R1, "/nope")).toBeNull();
-  expect(await rejection(client.writeFile(R1, "/run/bird/bird.conf", "x"))).toContain("read-only");
+  expect(await rejection(client.writeFile(R1, "/var/log/bird.log", "x"))).toContain("Read-only file system");
   const saved = await client.save();
   const next = await client.endDay();
   expect(next.day).toBe(2);

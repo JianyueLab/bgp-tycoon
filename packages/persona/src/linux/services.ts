@@ -91,6 +91,9 @@ const UNITS = new Map<string, { name: string; description: string; log: string |
   ["systemd-networkd", { name: "systemd-networkd.service", description: "Network Configuration", log: null }],
 ]);
 
+/** Unit names as systemctl completes them. */
+export const UNIT_NAMES: readonly string[] = [...UNITS.values()].map((u) => u.name);
+
 function unitStatus(fs: Files, unit: string): string[] {
   const u = UNITS.get(unit)!;
   const log = u.log ? (fs[u.log] ?? "").replace(/\n$/, "").split("\n").filter(Boolean).slice(-5) : [];

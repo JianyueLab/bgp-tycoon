@@ -70,7 +70,9 @@ test("search moves to the match and highlights it; n repeats; an empty search re
   p.key({ kind: "enter" });
   expect(p.top).toBe(20);
   expect(p.key(text_("n")).out).toContain("Pattern not found");
-  p.key(text_("/"));
+  // Any key clears the message, Page Down too.
+  expect(p.key({ kind: "pageDown" }).out).not.toContain("Pattern not found");
+  p.key(text_("g/"));
   p.key({ kind: "enter" });
   expect(p.top).toBe(20);
 });
@@ -88,4 +90,48 @@ test("q and Ctrl+C leave the alternate screen; Ctrl+C while typing a search only
   expect(p.key({ kind: "ctrl", char: "c" }).done).toBe(false);
   expect(p.key(text_("q"))).toEqual({ out: "\x1b[?1049l", done: true });
   expect(new Pager("T", text, 40, 6).key({ kind: "ctrl", char: "c" }).done).toBe(true);
+});
+
+test("PgUp and PgDn page; a resize re-wraps and keeps the top line's place", () => {
+  const p = new Pager("T", text, 40, 6);
+  p.key({ kind: "pageDown" });
+  expect(p.top).toBe(5);
+  p.key({ kind: "pageUp" });
+  expect(p.top).toBe(0);
+  const long = Array.from({ length: 10 }, (_, i) => `${i} ${"word ".repeat(6).trimEnd()}`).join("\n");
+  const q = new Pager("T", long, 40, 4);
+  q.key(text_("jjjj"));
+  expect(q.top).toBe(4);
+  const out = q.resize(16, 4);
+  expect(q.top).toBe(8);
+  expect(out).toContain("4 word word word");
+});
+
+test("search: POSIX ERE, case-sensitive by default; ? searches backwards; a bad pattern shows the regex error", () => {
+  const body = "Alpha\nbeta\nalpha 2\nBETA";
+  const p = new Pager("T", body, 40, 3);
+  p.key(text_("/al.ha"));
+  p.key({ kind: "enter" });
+  expect(p.top).toBe(2);
+  p.key(text_("g?Alpha"));
+  p.key({ kind: "enter" });
+  expect(p.top).toBe(0);
+  p.key(text_("/["));
+  expect(p.key({ kind: "enter" }).out).toContain("Unmatched [, [^, [:, [., or [=");
+});
+
+test("-i ignores case unless the pattern has a capital; -I always; n follows the last match while it is on screen", () => {
+  const body = "Alpha\nbeta\nalpha 2\nBETA";
+  const i = new Pager("T", body, 40, 3, "smart");
+  i.key(text_("/beta"));
+  i.key({ kind: "enter" });
+  expect(i.top).toBe(1);
+  i.key(text_("n"));
+  expect(i.top).toBe(2);
+  i.key(text_("g/Beta"));
+  expect(i.key({ kind: "enter" }).out).toContain("Pattern not found");
+  const always = new Pager("T", body, 40, 3, "always");
+  always.key(text_("/BETA"));
+  always.key({ kind: "enter" });
+  expect(always.top).toBe(1);
 });

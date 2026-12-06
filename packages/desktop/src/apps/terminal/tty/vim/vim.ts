@@ -1,5 +1,5 @@
-import type { EditorFile, EditorHost, TtyEditor } from "../types.ts";
-import { isChar, parseKeys, type Key } from "./keys.ts";
+import type { EditorFile, EditorHost, Syntax, TtyEditor } from "../types.ts";
+import { isChar, keyBytes, parseKeys, type Key } from "./keys.ts";
 import { compilePattern, matchesIn, PatternError, searchLines, type Match } from "./regex.ts";
 import { highlight, type Group } from "./syntax.ts";
 import { charCells, charClass, charLen, prevCol, utf8Length } from "./text.ts";
@@ -46,7 +46,8 @@ const HL = {
   MatchParen: { bg: 6 },
 } satisfies Record<Group | string, Attr>;
 
-type Mode = "normal" | "insert" | "replace" | "visual" | "vline" | "cmdline" | "hitenter" | "confirm";
+type Mode = "normal" | "insert" | "replace" | "visual" | "vline" | "vblock" | "cmdline" | "hitenter" | "confirm";
+type VisualMode = "visual" | "vline" | "vblock";
 
 /** A running `:s`, resumable while `:s///c` waits for an answer. */
 interface SubJob {
@@ -85,6 +86,10 @@ interface Msg {
 interface Register {
   text: string;
   linewise: boolean;
+  /** A block from Ctrl-V: one line of `text` per line of the block. */
+  blockwise?: boolean;
+  /** A recorded macro's keys, replayed as they were pressed. */
+  keys?: Key[];
 }
 
 interface Snapshot {
@@ -201,7 +206,19 @@ const EX_COMMANDS: [string, number][] = [
   ["syntax", 2],
   ["join", 1],
   ["update", 2],
+  ["read", 1],
+  ["global", 1],
+  ["vglobal", 1],
+  ["move", 1],
+  ["copy", 2],
+  ["t", 1],
+  ["sort", 3],
+  ["normal", 4],
+  ["print", 1],
 ];
+
+/** `:set ft=` values: the game's highlighters. */
+const SYNTAXES = new Set<Syntax>(["bird", "networkd", "vx", "sh", "text"]);
 
 const MAXCOL = Number.MAX_SAFE_INTEGER;
 const OPERATORS = new Set(["d", "c", "y", "<", ">", "g~", "gu", "gU"]);
@@ -214,14 +231,20 @@ const MOTIONS_WITH_ARG = new Set(["f", "F", "t", "T", "'", "`"]);
 const G_MOTIONS = new Set(["gg", "ge", "gE", "g_", "g0", "g$", "gj", "gk", "g<Down>", "g<Up>"]);
 const SIMPLE = new Set([
   "x", "X", "D", "C", "s", "S", "Y", "p", "P", "J", "gJ", "o", "O", "a", "A", "i", "I", "gI", "u", "<C-r>", ".", "~", "R",
-  "v", "V", "gv", ":", "/", "?", "ZZ", "ZQ", "zz", "zt", "zb", "z<CR>", "z.", "z-", "<C-g>", "<C-l>", "<C-c>", "<Esc>",
+  "v", "V", "<C-v>", "gv", ":", "/", "?", "ZZ", "ZQ", "zz", "zt", "zb", "z<CR>", "z.", "z-", "<C-g>", "<C-l>", "<C-c>", "<Esc>",
   "<C-e>", "<C-y>", "<C-d>", "<C-u>", "<C-f>", "<C-b>", "<PageUp>", "<PageDown>", "&", "<Del>", "<Insert>",
+  "<C-a>", "<C-x>", "<C-o>", "<Tab>",
 ]);
-const SIMPLE_WITH_ARG = new Set(["r", "m"]);
+const SIMPLE_WITH_ARG = new Set(["r", "m", "q", "@"]);
+/** Operators a block selection takes, and the other keys it allows. */
+const BLOCK_OPS = new Set(["d", "x", "<Del>", "y", "c", "s", "I", "A", "~", "u", "U"]);
+const BLOCK_KEYS = new Set(["<Esc>", "<C-c>", "v", "V", "<C-v>", "o", ":", "<C-g>", "<C-a>", "<C-x>"]);
 /** Commands that change the buffer without entering Insert mode; `.` repeats them. */
-const REPEATABLE = new Set(["x", "X", "D", "p", "P", "J", "gJ", "~", "r", "&", "<Del>"]);
+const REPEATABLE = new Set(["x", "X", "D", "p", "P", "J", "gJ", "~", "r", "&", "<Del>", "<C-a>", "<C-x>"]);
 /** Commands that enter Insert or Replace mode; `.` repeats them with the text typed. */
 const INSERTING = new Set(["C", "s", "S", "o", "O", "a", "A", "i", "I", "gI", "R", "<Insert>"]);
+/** Motions that are jumps: the position before them goes into the jump list. */
+const JUMPS = new Set(["G", "gg", "n", "N", "%", "'", "`", "*", "#"]);
 const OBJECTS = new Set(["w", "W", "s", "p", '"', "'", "`", "(", ")", "b", "{", "}", "B", "[", "]", "<", ">"]);
 const BRACKETS: Record<string, [string, string]> = {
   "(": ["(", ")"],
@@ -272,10 +295,11 @@ export class Vim implements TtyEditor {
   #mode: Mode = "normal";
   #pending: Key[] = [];
   #msg: Msg | null = null;
-  #hitEnter: { lines: Msg[]; echo: string } | null = null;
+  /** `prompt` replaces "Press ENTER…": the changed-on-disk question waits on it. */
+  #hitEnter: { lines: Msg[]; echo: string; prompt?: string } | null = null;
 
   #anchor: Pos = { line: 0, col: 0 };
-  #lastVisual: { anchor: Pos; cur: Pos; mode: "visual" | "vline" } | null = null;
+  #lastVisual: { anchor: Pos; cur: Pos; mode: VisualMode } | null = null;
   #marks = new Map<string, Pos>();
 
   #cmdType: ":" | "/" | "?" = ":";
@@ -304,16 +328,46 @@ export class Vim implements TtyEditor {
   #before: Snapshot | null = null;
   #changed = false;
 
-  #ins: { count: number; kind: string; start: Pos; typed: Key[]; replaced: (string | null)[]; ctrlR: boolean } | null = null;
+  #ins: {
+    count: number;
+    kind: string;
+    start: Pos;
+    typed: Key[];
+    replaced: (string | null)[];
+    ctrlR: boolean;
+    /** `I`, `A` or `c` on a block: what is typed on its first line goes into lines `top + 1`..`bot` at column `left`. */
+    block?: { top: number; bot: number; left: number; append: boolean };
+  } | null = null;
   #lastChange: { keys: Key[]; count: number } | null = null;
   #rec: { keys: Key[]; count: number } | null = null;
   #replaying = false;
+  /** `q{a-z}` is recording keys into a register. */
+  #recording: { reg: string; keys: Key[] } | null = null;
+  /** The register `@@` runs again. */
+  #lastMacro: string | null = null;
+  /** Macros running inside each other; their keys are not recorded. */
+  #macroDepth = 0;
+  /** Positions before jumps, oldest first; `#jumpIdx` is where Ctrl-O and Ctrl-I stand (length: past the newest). */
+  #jumps: Pos[] = [];
+  #jumpIdx = 0;
 
   #name: string;
   #savedText: string;
   #isNew: boolean;
   #warned = false;
+  /** Another editor wrote the file since vim read or wrote it. */
+  #diskChanged = false;
+  /** A write waiting for `y` after the changed-on-disk warning. */
+  #confirmWrite: (() => void) | null = null;
   #syntaxOn = true;
+  /** The highlighter (`:set ft`). */
+  #syntax: Syntax;
+  /** Open undo groups: changes inside one become a single undo step. */
+  #group = 0;
+  /** Errors shown so far, so `:g` stops at the first. */
+  #errors = 0;
+  /** Lines `:p` collects while `:g` runs; null outside `:g`. */
+  #printing: string[] | null = null;
   #opts: Options;
   #busy = false;
   #queue: Key[] = [];
@@ -333,6 +387,7 @@ export class Vim implements TtyEditor {
     this.#name = file.path;
     this.#savedText = file.text;
     this.#isNew = file.isNew;
+    this.#syntax = file.syntax;
     this.#opts = {
       number: false,
       relativenumber: false,
@@ -358,9 +413,12 @@ export class Vim implements TtyEditor {
     const { lines, empty } = Vim.#split(file.text);
     this.#lines = lines;
     this.#empty = empty;
-    this.#cur.col = this.#firstNonBlank(0);
+    // `vim +N`: line N (past the end: the last line), at its first non-blank.
+    if (file.line !== undefined) this.#cur.line = Math.min(Math.max(0, file.line - 1), this.#last);
+    this.#cur.col = this.#firstNonBlank(this.#cur.line);
     this.#setWant();
-    this.#msg = { text: this.#truncate(this.#fileMessage(file.text, file.isNew)), attr: null };
+    // A new unnamed buffer starts without a file message.
+    this.#msg = file.path === "" ? null : { text: this.#truncate(this.#fileMessage(file.text, file.isNew)), attr: null };
   }
 
   static #split(text: string): { lines: string[]; empty: boolean } {
@@ -395,6 +453,18 @@ export class Vim implements TtyEditor {
     return this.#empty ? "" : `${this.#lines.join("\n")}\n`;
   }
 
+  changedOnDisk(): void {
+    this.#diskChanged = true;
+  }
+
+  markSaved(text: string): void {
+    if (text !== this.text()) return;
+    this.#savedText = text;
+    this.#savedSeq = this.#curSeq();
+    this.#isNew = false;
+    this.#diskChanged = false;
+  }
+
   // ---------------------------------------------------------------- input
 
   #handle(k: Key): void {
@@ -403,6 +473,16 @@ export class Vim implements TtyEditor {
       this.#queue.push(k);
       return;
     }
+    if (this.#confirmWrite) {
+      const go = this.#confirmWrite;
+      this.#confirmWrite = null;
+      this.#msg = null;
+      this.#hitEnter = null;
+      this.#mode = "normal";
+      if (k === "y") go();
+      return;
+    }
+    if (this.#recording && this.#macroDepth === 0 && !this.#replaying) this.#recording.keys.push(k);
     switch (this.#mode) {
       case "hitenter":
         return this.#hitEnterKey(k);
@@ -416,6 +496,7 @@ export class Vim implements TtyEditor {
         return this.#insertKey(k);
       case "visual":
       case "vline":
+      case "vblock":
         return this.#visualKey(k);
       case "cmdline":
         return this.#cmdKey(k);
@@ -488,6 +569,7 @@ export class Vim implements TtyEditor {
   }
 
   #end(): void {
+    if (this.#group > 0) return;
     if (this.#before && this.#changed) {
       this.#undo.length = this.#undoPos;
       this.#undo.push({ before: this.#before, after: this.#snap(), seq: ++this.#seqLast, time: this.#now() });
@@ -495,6 +577,18 @@ export class Vim implements TtyEditor {
     }
     this.#before = null;
     this.#changed = false;
+  }
+
+  /** Runs `fn` as one undo step. */
+  #grouped(fn: () => void): void {
+    this.#begin();
+    this.#group++;
+    try {
+      fn();
+    } finally {
+      this.#group--;
+      this.#end();
+    }
   }
 
   #curSeq(): number {
@@ -546,6 +640,14 @@ export class Vim implements TtyEditor {
   #normalKey(k: Key): void {
     if (typeof k !== "string") {
       this.#pastePut(k.paste);
+      return;
+    }
+    if (k === "q" && this.#recording && this.#pending.length === 0) {
+      const { reg, keys } = this.#recording;
+      // The q that stops the recording is not part of it.
+      keys.pop();
+      this.#recording = null;
+      this.#regs.set(reg, { text: keys.map(keyBytes).join(""), linewise: false, keys });
       return;
     }
     this.#pending.push(k);
@@ -649,8 +751,10 @@ export class Vim implements TtyEditor {
     const countLen = keys.findIndex((k) => !isDigit(k) || k === "0");
     const body = countLen < 0 ? keys : keys.slice(countLen);
     if (p.t === "motion") {
+      const from = { ...this.#cur };
       const t = this.#motion(p.m, count1, p.count > 0, false);
       if (!t) return this.#bell();
+      if (JUMPS.has(p.m.key)) this.#pushJump(from);
       this.#cur = t.pos;
       this.#clamp();
       if (t.want !== undefined) this.#want = t.want;
@@ -745,9 +849,9 @@ export class Vim implements TtyEditor {
     this.#cur = { ...r.s };
   }
 
-  #setReg(reg: string, text: string, linewise: boolean, yank: boolean): void {
+  #setReg(reg: string, text: string, linewise: boolean, yank: boolean, blockwise = false): void {
     if (reg === "_") return;
-    const value = { text, linewise };
+    const value: Register = blockwise ? { text, linewise: false, blockwise: true } : { text, linewise };
     if (/^[A-Z]$/.test(reg)) {
       const old = this.#regs.get(reg.toLowerCase());
       const merged = old ? { text: old.linewise || linewise ? `${old.text}\n${text}` : old.text + text, linewise: old.linewise || linewise } : value;
@@ -968,9 +1072,46 @@ export class Vim implements TtyEditor {
         if (!/^[a-z]$/.test(p.arg!)) return this.#bell();
         this.#marks.set(p.arg!, { ...this.#cur });
         return;
+      case "q":
+        if (!/^[a-z]$/.test(p.arg!)) return this.#bell();
+        this.#recording = { reg: p.arg!, keys: [] };
+        this.#msg = null;
+        return;
+      case "@": {
+        const name = p.arg === "@" ? this.#lastMacro : p.arg!;
+        if (name === null) return this.#error("E748: No previously used register");
+        if (!/^[a-z]$/.test(name) || this.#macroDepth >= 100) return this.#bell();
+        const r = this.#regs.get(name);
+        if (!r) return;
+        this.#lastMacro = name;
+        const keys = r.keys ?? parseKeys(r.linewise ? `${r.text}\n` : r.text, true);
+        this.#macroDepth++;
+        try {
+          for (let n = 0; n < count1; n++) this.#feed(keys);
+        } finally {
+          this.#macroDepth--;
+        }
+        return;
+      }
+      case "<C-a>":
+      case "<C-x>": {
+        this.#begin();
+        const col = this.#addToNumber(this.#cur.line, this.#cur.col, k === "<C-a>" ? count1 : -count1);
+        this.#end();
+        if (col === null) return this.#bell();
+        this.#cur.col = col;
+        this.#setWant();
+        break;
+      }
+      case "<C-o>":
+        return this.#jump(-count1);
+      case "<Tab>":
+        return this.#jump(count1);
       case "v":
       case "V":
         return this.#enterVisual(k === "v" ? "visual" : "vline");
+      case "<C-v>":
+        return this.#enterVisual("vblock");
       case "gv": {
         const lv = this.#lastVisual;
         if (!lv) return this.#bell();
@@ -1053,6 +1194,7 @@ export class Vim implements TtyEditor {
   }
 
   #putText(r: Register, after: boolean, count: number): void {
+    if (r.blockwise) return this.#putBlock(r, after, count);
     const before = this.#lineCount();
     this.#begin();
     if (r.linewise) {
@@ -1131,6 +1273,69 @@ export class Vim implements TtyEditor {
     }
   }
 
+  /**
+   * Ctrl-A/Ctrl-X: adds `delta` to the first decimal number at or after column `from` of line `i`. A `-` is a sign
+   * unless a letter, digit or `_` precedes it; leading zeros keep the width. Returns the column of the last digit.
+   */
+  #addToNumber(i: number, from: number, delta: number): number | null {
+    const s = this.#line(i);
+    const re = /\d+/g;
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+      const end = m.index + m[0].length;
+      if (end <= from) continue;
+      const neg = m.index > 0 && s[m.index - 1] === "-" && !/\w/.test(s[m.index - 2] ?? "");
+      const value = BigInt(`${neg ? "-" : ""}${m[0]}`) + BigInt(delta);
+      const abs = (value < 0n ? -value : value).toString();
+      const digits = m[0].length > 1 && m[0].startsWith("0") ? abs.padStart(m[0].length, "0") : abs;
+      const text = `${value < 0n ? "-" : ""}${digits}`;
+      const start = neg ? m.index - 1 : m.index;
+      this.#setLine(i, s.slice(0, start) + text + s.slice(end));
+      return start + text.length - 1;
+    }
+    return null;
+  }
+
+  /** Ctrl-A/Ctrl-X in Visual mode: the first number of each selected line at or after the selection's start. */
+  #visualAdd(delta: number): void {
+    const block = this.#mode === "vblock" ? this.#block() : null;
+    const r = this.#visualRange();
+    const top = block ? block.top : r.s.line;
+    const bot = block ? block.bot : r.e.line;
+    const startCol = (i: number) => (block ? this.#blockCols(i, block.left, block.right).from : !r.linewise && i === r.s.line ? r.s.col : 0);
+    this.#leaveVisual();
+    this.#begin();
+    for (let i = top; i <= bot; i++) this.#addToNumber(i, startCol(i), delta);
+    this.#end();
+    this.#cur = { line: top, col: startCol(top) };
+    this.#clamp();
+    this.#setWant();
+  }
+
+  /** Remembers `p` before a jump (an older entry on its line goes; the newest 100 stay) and sets the `'` mark. */
+  #pushJump(p: Pos): void {
+    this.#jumps = this.#jumps.filter((j) => j.line !== p.line);
+    this.#jumps.push({ ...p });
+    if (this.#jumps.length > 100) this.#jumps.shift();
+    this.#jumpIdx = this.#jumps.length;
+    this.#marks.set("'", { ...p });
+  }
+
+  /** Ctrl-O (`n` < 0) and Ctrl-I / Tab (`n` > 0) through the jump list. */
+  #jump(n: number): void {
+    if (n < 0 && this.#jumpIdx === this.#jumps.length) {
+      // Leaving the newest position: remember it so Ctrl-I comes back.
+      this.#pushJump(this.#cur);
+      this.#jumpIdx = this.#jumps.length - 1;
+    }
+    const to = this.#jumpIdx + n;
+    if (to < 0 || to >= this.#jumps.length) return this.#bell();
+    this.#jumpIdx = to;
+    const p = this.#jumps[to]!;
+    this.#cur = { line: Math.min(p.line, this.#last), col: p.col };
+    this.#clamp();
+    this.#setWant();
+  }
+
   #undoRedo(count: number, undo: boolean): void {
     this.#end();
     let from: Snapshot | null = null;
@@ -1189,7 +1394,7 @@ export class Vim implements TtyEditor {
     const n = this.#lineCount();
     const flags = `${mod ? " [Modified]" : " "}${this.#isNew ? "[New]" : ""}${ro ? "[readonly]" : ""}${mod || ro || this.#isNew ? " " : ""}`;
     const rest = n === 0 ? "--No lines in buffer--" : `${plural(n, "line")} --${Math.floor(((this.#cur.line + 1) * 100) / n)}%--`;
-    return `"${this.#name}"${flags}${rest}`;
+    return `"${this.#name || "[No Name]"}"${flags}${rest}`;
   }
 
   // ---------------------------------------------------------------- motions
@@ -2000,7 +2205,9 @@ export class Vim implements TtyEditor {
 
   #leaveInsert(ctrlC: boolean): void {
     const ins = this.#ins!;
-    if (!ctrlC && ins.count > 1) {
+    const block = ins.block !== undefined && !ctrlC;
+    if (block) this.#replicate(ins.start, ins.block!);
+    else if (!ctrlC && ins.count > 1) {
       const typed = [...ins.typed];
       const wasReplaying = this.#replaying;
       this.#replaying = true;
@@ -2012,7 +2219,9 @@ export class Vim implements TtyEditor {
     }
     this.#ins = null;
     this.#mode = "normal";
-    if (this.#cur.col > 0) this.#cur.col = prevCol(this.#line(), this.#cur.col);
+    // A block insert leaves the cursor at the block's start.
+    if (block) this.#cur = { ...ins.start };
+    else if (this.#cur.col > 0) this.#cur.col = prevCol(this.#line(), this.#cur.col);
     this.#end();
     this.#clamp();
     this.#setWant();
@@ -2023,16 +2232,35 @@ export class Vim implements TtyEditor {
     }
   }
 
+  /** After `I`, `A` or `c` on a block: the text typed on its first line goes into the other lines (`A` pads short ones). */
+  #replicate(start: Pos, b: { top: number; bot: number; left: number; append: boolean }): void {
+    if (this.#cur.line !== start.line || this.#cur.col <= start.col) return;
+    const text = this.#line(start.line).slice(start.col, this.#cur.col);
+    for (let i = b.top + 1; i <= b.bot; i++) {
+      if (b.left === MAXCOL) {
+        this.#setLine(i, this.#line(i) + text);
+        continue;
+      }
+      if (this.#vcol(i, this.#line(i).length) < b.left) {
+        if (!b.append) continue;
+        this.#padTo(i, b.left);
+      }
+      const at = this.#colFor(i, b.left, true);
+      const s = this.#line(i);
+      this.#setLine(i, s.slice(0, at) + text + s.slice(at));
+    }
+  }
+
   // ---------------------------------------------------------------- visual mode
 
-  #enterVisual(mode: "visual" | "vline"): void {
+  #enterVisual(mode: VisualMode): void {
     this.#mode = mode;
     this.#anchor = { ...this.#cur };
     this.#msg = null;
   }
 
   #leaveVisual(): void {
-    this.#lastVisual = { anchor: { ...this.#anchor }, cur: { ...this.#cur }, mode: this.#mode as "visual" | "vline" };
+    this.#lastVisual = { anchor: { ...this.#anchor }, cur: { ...this.#cur }, mode: this.#mode as VisualMode };
     this.#mode = "normal";
     this.#msg = null;
     this.#clamp();
@@ -2089,7 +2317,7 @@ export class Vim implements TtyEditor {
         done();
         const lv = this.#lastVisual;
         if (!lv) return this.#bell();
-        const now = { anchor: { ...this.#anchor }, cur: { ...this.#cur }, mode: this.#mode as "visual" | "vline" };
+        const now = { anchor: { ...this.#anchor }, cur: { ...this.#cur }, mode: this.#mode as VisualMode };
         this.#anchor = { ...lv.anchor };
         this.#cur = { ...lv.cur };
         this.#mode = lv.mode;
@@ -2116,13 +2344,19 @@ export class Vim implements TtyEditor {
       return;
     }
     done();
+    if (this.#mode === "vblock") {
+      if (c === "O") return this.#blockCorner();
+      if (BLOCK_OPS.has(c)) return this.#blockOp(c, reg);
+      if (!BLOCK_KEYS.has(c)) return this.#bell();
+    }
     switch (c) {
       case "<Esc>":
       case "<C-c>":
         return this.#leaveVisual();
       case "v":
-      case "V": {
-        const mode = c === "v" ? "visual" : "vline";
+      case "V":
+      case "<C-v>": {
+        const mode = c === "v" ? "visual" : c === "V" ? "vline" : "vblock";
         if (this.#mode === mode) return this.#leaveVisual();
         this.#mode = mode;
         return;
@@ -2162,6 +2396,9 @@ export class Vim implements TtyEditor {
       case "<C-g>":
         this.#msg = { text: this.#fileInfo(), attr: null };
         return;
+      case "<C-a>":
+      case "<C-x>":
+        return this.#visualAdd(c === "<C-a>" ? n : -n);
       default:
         return this.#bell();
     }
@@ -2244,6 +2481,7 @@ export class Vim implements TtyEditor {
   }
 
   #visualReplace(ch: string): void {
+    if (this.#mode === "vblock") return this.#blockReplace(ch);
     const r = this.#visualRange();
     this.#leaveVisual();
     this.#begin();
@@ -2257,6 +2495,172 @@ export class Vim implements TtyEditor {
     this.#end();
     this.#cur = { ...r.s, col: r.linewise ? 0 : r.s.col };
     this.#clamp();
+  }
+
+  /** The block a blockwise selection covers: lines `top`..`bot`, virtual columns `left`..`right` (MAXCOL after `$`). */
+  #block(): { top: number; bot: number; left: number; right: number } {
+    const a = this.#anchor;
+    const c = this.#cur;
+    const start = (p: Pos) => this.#vcol(p.line, p.col);
+    const end = (p: Pos) => {
+      const s = this.#line(p.line);
+      return p.col < s.length ? this.#vcol(p.line, p.col + charLen(s, p.col)) - 1 : start(p);
+    };
+    return {
+      top: Math.min(a.line, c.line),
+      bot: Math.max(a.line, c.line),
+      left: Math.min(start(a), start(c)),
+      right: this.#want === MAXCOL ? MAXCOL : Math.max(end(a), end(c)),
+    };
+  }
+
+  /** Character columns of line `i` inside virtual columns `left`..`right`: [from, to). */
+  #blockCols(i: number, left: number, right: number): { from: number; to: number } {
+    const from = this.#colFor(i, left, true);
+    const to = right === MAXCOL ? this.#line(i).length : this.#colFor(i, right + 1, true);
+    return { from, to: Math.max(from, to) };
+  }
+
+  /** Cells `s` takes from column 0. */
+  #width(s: string): number {
+    let v = 0;
+    for (let c = 0; c < s.length; ) {
+      const len = charLen(s, c);
+      v += charCells(s.slice(c, c + len), v, this.#opts.tabstop, false);
+      c += len;
+    }
+    return v;
+  }
+
+  /** Pads line `i` with spaces up to virtual column `v`. */
+  #padTo(i: number, v: number): void {
+    const width = this.#vcol(i, this.#line(i).length);
+    if (width < v) this.#setLine(i, this.#line(i) + " ".repeat(v - width));
+  }
+
+  #cutBlock(b: { top: number; bot: number; left: number; right: number }): void {
+    for (let i = b.top; i <= b.bot; i++) {
+      const { from, to } = this.#blockCols(i, b.left, b.right);
+      const s = this.#line(i);
+      if (to > from) this.#setLine(i, s.slice(0, from) + s.slice(to));
+    }
+  }
+
+  /** An operator on a block selection. */
+  #blockOp(c: string, reg: string): void {
+    const b = this.#block();
+    const cols = (i: number) => this.#blockCols(i, b.left, b.right);
+    const pieces = (): string => {
+      const out: string[] = [];
+      for (let i = b.top; i <= b.bot; i++) {
+        const { from, to } = cols(i);
+        out.push(this.#line(i).slice(from, to));
+      }
+      return out.join("\n");
+    };
+    this.#leaveVisual();
+    const topLeft = { line: b.top, col: cols(b.top).from };
+    switch (c) {
+      case "y":
+        this.#setReg(reg, pieces(), false, true, true);
+        this.#cur = topLeft;
+        break;
+      case "d":
+      case "x":
+      case "<Del>":
+        this.#begin();
+        this.#setReg(reg, pieces(), false, false, true);
+        this.#cutBlock(b);
+        this.#end();
+        this.#cur = topLeft;
+        break;
+      case "c":
+      case "s":
+        this.#begin();
+        this.#setReg(reg, pieces(), false, false, true);
+        this.#cutBlock(b);
+        this.#cur = topLeft;
+        this.#startInsert("c", 1, false);
+        this.#ins!.block = { top: b.top, bot: b.bot, left: b.left, append: false };
+        return;
+      case "I":
+        this.#cur = topLeft;
+        this.#startInsert("I", 1, false);
+        this.#ins!.block = { top: b.top, bot: b.bot, left: b.left, append: false };
+        return;
+      case "A": {
+        this.#begin();
+        if (b.right !== MAXCOL) this.#padTo(b.top, b.right + 1);
+        this.#cur = { line: b.top, col: b.right === MAXCOL ? this.#line(b.top).length : cols(b.top).to };
+        this.#startInsert("A", 1, false);
+        this.#ins!.block = { top: b.top, bot: b.bot, left: b.right === MAXCOL ? MAXCOL : b.right + 1, append: true };
+        return;
+      }
+      default: {
+        const f = c === "u" ? (s: string) => s.toLowerCase() : c === "U" ? (s: string) => s.toUpperCase() : swapCase;
+        this.#begin();
+        for (let i = b.top; i <= b.bot; i++) {
+          const { from, to } = cols(i);
+          const s = this.#line(i);
+          const next = s.slice(0, from) + f(s.slice(from, to)) + s.slice(to);
+          if (next !== s) this.#setLine(i, next);
+        }
+        this.#end();
+        this.#cur = topLeft;
+      }
+    }
+    this.#clamp();
+    this.#setWant();
+  }
+
+  /** `r` on a block: every character in it becomes `ch`. */
+  #blockReplace(ch: string): void {
+    const b = this.#block();
+    this.#leaveVisual();
+    if (ch === "\n") return this.#bell();
+    this.#begin();
+    for (let i = b.top; i <= b.bot; i++) {
+      const { from, to } = this.#blockCols(i, b.left, b.right);
+      const s = this.#line(i);
+      if (to > from) this.#setLine(i, s.slice(0, from) + [...s.slice(from, to)].map(() => ch).join("") + s.slice(to));
+    }
+    this.#end();
+    this.#cur = { line: b.top, col: this.#blockCols(b.top, b.left, b.right).from };
+    this.#clamp();
+    this.#setWant();
+  }
+
+  /** `O` in a block: the cursor goes to the other corner on its own line. */
+  #blockCorner(): void {
+    const av = this.#vcol(this.#anchor.line, this.#anchor.col);
+    const cv = this.#vcol(this.#cur.line, this.#cur.col);
+    this.#anchor = { line: this.#anchor.line, col: this.#colFor(this.#anchor.line, cv, false) };
+    this.#cur = { line: this.#cur.line, col: this.#colFor(this.#cur.line, av, false) };
+    this.#setWant();
+  }
+
+  /** Puts a block register: line k of the block into line cursor+k at the cursor's column, padding short lines. */
+  #putBlock(r: Register, after: boolean, count: number): void {
+    const pieces = r.text.split("\n");
+    const width = Math.max(...pieces.map((p) => this.#width(p)));
+    const line = this.#line();
+    const col = after && line !== "" ? this.#cur.col + charLen(line, this.#cur.col) : this.#cur.col;
+    const v = this.#vcol(this.#cur.line, col);
+    this.#begin();
+    pieces.forEach((p, k) => {
+      const i = this.#cur.line + k;
+      if (i > this.#last) this.#splice(this.#lines.length, 0, "");
+      this.#padTo(i, v);
+      const at = this.#colFor(i, v, true);
+      const s = this.#line(i);
+      const padded = (p + " ".repeat(width - this.#width(p))).repeat(count);
+      // No padding where the piece ends the line.
+      this.#setLine(i, s.slice(0, at) + (at < s.length ? padded : padded.replace(/ +$/, "")) + s.slice(at));
+    });
+    this.#end();
+    this.#cur = { line: this.#cur.line, col };
+    this.#clamp();
+    this.#setWant();
   }
 
   // ---------------------------------------------------------------- command line
@@ -2456,6 +2860,7 @@ export class Vim implements TtyEditor {
       if (op.op !== "y") this.#recordChange([...op.keys, ...text.split(""), "<CR>"], op.count, op.op === "c");
       return;
     }
+    this.#pushJump(this.#cur);
     this.#cur = p;
     this.#clamp();
     this.#setWant();
@@ -2517,6 +2922,7 @@ export class Vim implements TtyEditor {
   // ---------------------------------------------------------------- ex commands
 
   #error(text: string): void {
+    this.#errors++;
     this.#setMsg({ text, attr: HL.ErrorMsg });
   }
 
@@ -2542,6 +2948,20 @@ export class Vim implements TtyEditor {
   /** `:w` and friends: true when written (or nothing to write). Asynchronous; `then` runs after the write. */
   #write(force: boolean, then?: () => void): void {
     if (this.#opts.readonly && !force) return this.#error("E45: 'readonly' option is set (add ! to override)");
+    if (this.#diskChanged && !force) {
+      this.#confirmWrite = () => {
+        this.#diskChanged = false;
+        this.#write(force, then);
+      };
+      this.#hitEnter = {
+        lines: [{ text: "WARNING: The file has been changed since reading it!!!", attr: HL.WarningMsg }],
+        echo: this.#msg?.text ?? "",
+        prompt: "Do you really want to write to it (y/n)?",
+      };
+      this.#mode = "hitenter";
+      this.#msg = null;
+      return;
+    }
     const text = this.text();
     const wasNew = this.#isNew;
     const seq = this.#curSeq();
@@ -2560,13 +2980,72 @@ export class Vim implements TtyEditor {
       this.#savedText = text;
       this.#savedSeq = seq;
       this.#isNew = false;
+      this.#diskChanged = false;
       const lines = this.#lineCount();
       this.#msg = { text: this.#truncate(`"${name}" ${wasNew ? "[New] " : ""}${lines}L, ${utf8Length(text)}B written`), attr: null };
       then?.();
     }
+    this.#drain();
+  }
+
+  /** Feeds the keys typed while a write or read was pending. */
+  #drain(): void {
     const queued = this.#queue;
     this.#queue = [];
     this.#feed(queued);
+  }
+
+  /**
+   * `:w FILE`: writes the buffer to another file. An existing one needs `!` (E13). An unnamed buffer takes the name;
+   * a named one keeps its own.
+   */
+  #writeAs(name: string, force: boolean, then?: () => void): void {
+    const text = this.text();
+    const lines = this.#lineCount();
+    const adopt = this.#name === "";
+    const seq = this.#curSeq();
+    this.#busy = true;
+    void (async (): Promise<{ existed: boolean; error: string | null } | null> => {
+      const existed = (await this.host.read(name)) !== null;
+      if (existed && !force) return null;
+      return { existed, error: await this.host.saveAs(name, text, adopt) };
+    })().then((r) => {
+      this.#busy = false;
+      if (r === null) this.#error("E13: File exists (add ! to override)");
+      else if (r.error !== null) this.#error(`"${name}" E212: Can't open file for writing: ${r.error}`);
+      else {
+        if (adopt) {
+          this.#name = name;
+          this.#savedText = text;
+          this.#savedSeq = seq;
+          this.#isNew = false;
+        }
+        this.#msg = { text: this.#truncate(`"${name}" ${r.existed ? "" : "[New] "}${lines}L, ${utf8Length(text)}B written`), attr: null };
+        then?.();
+      }
+      this.#drain();
+    });
+  }
+
+  /** `:r FILE`: the file's lines below line `after` (-1: above the first), the cursor on the first of them. */
+  #readInto(name: string, after: number): void {
+    this.#busy = true;
+    void this.host.read(name).then((text) => {
+      this.#busy = false;
+      if (text === null) this.#error(`E484: Can't open file ${name}`);
+      else {
+        const lines = text === "" ? [] : (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
+        if (lines.length > 0) {
+          this.#begin();
+          this.#splice(after + 1, 0, ...lines);
+          this.#end();
+          this.#cur = { line: after + 1, col: this.#firstNonBlank(after + 1) };
+          this.#setWant();
+        }
+        this.#msg = { text: this.#truncate(`"${name}" ${lines.length}L, ${utf8Length(text)}B`), attr: null };
+      }
+      this.#drain();
+    });
   }
 
   /** shortmess `t`: a file message too long for the command line loses its start, marked with `<`. */
@@ -2621,6 +3100,7 @@ export class Vim implements TtyEditor {
       if (addrs.length === 0) return;
       const target = addrs.at(-1)!;
       if (target < 0) return this.#error("E16: Invalid range");
+      this.#pushJump(this.#cur);
       this.#cur = { line: Math.min(this.#last, target), col: 0 };
       this.#cur.col = this.#firstNonBlank(this.#cur.line);
       this.#setWant();
@@ -2638,27 +3118,33 @@ export class Vim implements TtyEditor {
     const name = rawName === "&" || rawName === "&&" ? "&" : this.#resolve(rawName);
     if (!name) return this.#error(`E492: Not an editor command: ${input.replace(/^[\s:]+/, "")}`);
     const arg = rest.trim();
-    for (const a of addrs) if (a < 0 || a > this.#last) return this.#error("E16: Invalid range");
+    // `:0r FILE` reads above the first line.
+    for (const a of addrs) if (a < (name === "read" ? -1 : 0) || a > this.#last) return this.#error("E16: Invalid range");
     let [l1, l2] = addrs.length === 0 ? [this.#cur.line, this.#cur.line] : addrs.length === 1 ? [addrs[0]!, addrs[0]!] : [addrs.at(-2)!, addrs.at(-1)!];
     if (l1 > l2) [l1, l2] = [l2, l1];
-    const otherFile = arg !== "" && arg !== this.#name;
+    // The buffer's own file typed another way (`/root/x` for `x`) is not another file.
+    const otherFile = arg !== "" && (this.#name === "" || this.host.resolve(arg) !== this.host.resolve(this.#name));
     switch (name) {
       case "write":
       case "update":
-        if (otherFile) return this.#error(`"${arg}" E212: Can't open file for writing`);
+        if (otherFile) return this.#writeAs(arg, bang);
+        if (this.#name === "") return this.#error("E32: No file name");
         if (name === "update" && !this.dirty()) return;
         return this.#write(bang);
       case "wall":
-        if (this.dirty()) this.#write(bang);
+        if (this.dirty() && this.#name !== "") this.#write(bang);
         return;
       case "wq":
       case "wqall":
-        if (otherFile) return this.#error(`"${arg}" E212: Can't open file for writing`);
+        if (otherFile) return this.#writeAs(arg, bang, () => this.#quit());
+        if (this.#name === "") return this.#error("E32: No file name");
         return this.#write(bang, () => this.#quit());
       case "xit":
       case "exit":
       case "xall":
         if (!this.dirty()) return this.#quit();
+        if (otherFile) return this.#writeAs(arg, bang, () => this.#quit());
+        if (this.#name === "") return this.#error("E32: No file name");
         return this.#write(bang, () => this.#quit());
       case "quit":
       case "qall":
@@ -2667,6 +3153,11 @@ export class Vim implements TtyEditor {
           return this.#error(name === "quit" ? "E37: No write since last change (add ! to override)" : `E162: No write since last change for buffer "${this.#name}"`);
         }
         return this.#quit();
+      case "read": {
+        const file = arg || this.#name;
+        if (file === "") return this.#error("E32: No file name");
+        return this.#readInto(file, addrs.length === 0 ? this.#cur.line : l2);
+      }
       case "edit":
         if (otherFile) return this.#error(`E492: Not an editor command: ${input.replace(/^[\s:]+/, "")}`);
         if (!bang && this.dirty()) return this.#error("E37: No write since last change (add ! to override)");
@@ -2708,6 +3199,41 @@ export class Vim implements TtyEditor {
         const to = addrs.length >= 2 ? l2 : l1 + 1;
         if (to > this.#last) return this.#bell();
         this.#join(l1, to - l1 + 1, !bang);
+        return;
+      }
+      case "global":
+      case "vglobal":
+        return this.#global(addrs.length === 0 ? 0 : l1, addrs.length === 0 ? this.#last : l2, rest, name === "vglobal" || bang, input);
+      case "move":
+      case "copy":
+      case "t": {
+        const a = this.#parseAddress(arg, this.#cur.line);
+        if (a === null) return;
+        if (a === undefined || a.rest.trim() !== "") return this.#error("E14: Invalid address");
+        if (a.line < -1 || a.line > this.#last) return this.#error("E16: Invalid range");
+        if (name === "move" && a.line >= l1 && a.line < l2) return this.#error("E134: Cannot move a range of lines into itself");
+        return this.#grouped(() => (name === "move" ? this.#moveLines(l1, l2, a.line) : this.#copyLines(l1, l2, a.line)));
+      }
+      case "sort":
+        if (!/^[nu\s]*$/.test(arg)) return this.#error(`E474: Invalid argument: ${arg}`);
+        return this.#grouped(() => this.#sort(addrs.length === 0 ? 0 : l1, addrs.length === 0 ? this.#last : l2, arg.includes("n"), arg.includes("u"), bang));
+      case "normal": {
+        const keys = parseKeys(rest.replace(/^\s+/, ""));
+        if (keys.length === 0) return this.#error("E471: Argument required");
+        return this.#grouped(() => {
+          if (addrs.length === 0) return this.#normalRun(keys);
+          for (let k = l1; k <= l2 && k <= this.#last; k++) {
+            this.#cur = { line: k, col: 0 };
+            this.#normalRun(keys);
+          }
+        });
+      }
+      case "print": {
+        const out: string[] = [];
+        for (let k = l1; k <= l2; k++) out.push(this.#line(k));
+        this.#cur = { line: l2, col: this.#firstNonBlank(l2) };
+        if (this.#printing) this.#printing.push(...out);
+        else this.#show(out, input);
         return;
       }
     }
@@ -2985,10 +3511,162 @@ export class Vim implements TtyEditor {
     }
   }
 
+  /** `:g/pat/cmd` (`:v`, `:g!`: lines that do not match): runs the Ex command `cmd` on each such line, as one undo step. */
+  #global(l1: number, l2: number, rest: string, invert: boolean, input: string): void {
+    if (this.#printing) return this.#error("E147: Cannot do :global recursive");
+    const d = rest[0];
+    if (d === undefined || /[\sA-Za-z0-9\\"|]/.test(d)) return this.#error("E146: Regular expressions can't be delimited by letters");
+    let i = 1;
+    let pat = "";
+    while (i < rest.length && rest[i] !== d) {
+      if (rest[i] === "\\" && i + 1 < rest.length) pat += rest[i++];
+      pat += rest[i++];
+    }
+    const cmd = rest.slice(i + 1).trim() || "p";
+    if (pat === "") {
+      if (this.#lastPattern === null) return this.#error("E35: No previous regular expression");
+      pat = this.#lastPattern;
+    }
+    let re: RegExp;
+    try {
+      re = this.#compile(pat);
+    } catch (e) {
+      return this.#error(e instanceof PatternError ? e.message : String(e));
+    }
+    this.#lastPattern = pat;
+    const targets: number[] = [];
+    for (let k = l1; k <= l2; k++) {
+      re.lastIndex = 0;
+      if (re.test(this.#line(k)) !== invert) targets.push(k);
+    }
+    if (targets.length === 0) {
+      this.#msg = { text: invert ? `Pattern found in every line: ${pat}` : `Pattern not found: ${pat}`, attr: null };
+      return;
+    }
+    const printed: string[] = [];
+    this.#printing = printed;
+    // The undo step starts on the first matching line, so undoing it returns there.
+    this.#cur = { line: targets[0]!, col: 0 };
+    try {
+      this.#grouped(() => {
+        for (let t = 0; t < targets.length; t++) {
+          const line = targets[t]!;
+          if (line > this.#last) break;
+          this.#cur = { line, col: 0 };
+          const shift = this.#shiftAfter(cmd, line);
+          const before = this.#lines.length;
+          const errors = this.#errors;
+          this.#ex(cmd);
+          if (this.#errors !== errors) break;
+          for (let u = t + 1; u < targets.length; u++) targets[u] = shift(targets[u]!, this.#lines.length - before);
+        }
+      });
+    } finally {
+      this.#printing = null;
+    }
+    this.#show(printed, input);
+  }
+
+  /**
+   * Where `cmd` run on `line` moves a later line `t`: `:m` and `:t` move or copy to their address; anything else changes
+   * lines at `line`, shifting the later ones by the change in the line count (`delta`).
+   */
+  #shiftAfter(cmd: string, line: number): (t: number, delta: number) => number {
+    const m = /^(?:move|mov|mo|m|copy|cop|co|t)\s*(.*)$/.exec(cmd);
+    const a = m ? this.#parseAddress(m[1]!, line) : undefined;
+    if (!m || !a) return (t, delta) => t + delta;
+    const dest = a.line;
+    if (/^(?:t|co)/.test(cmd)) return (t) => (t > dest ? t + 1 : t);
+    const destAfter = dest > line ? dest - 1 : dest;
+    return (t) => {
+      const u = t > line ? t - 1 : t;
+      return u > destAfter ? u + 1 : u;
+    };
+  }
+
+  /** Lines an Ex command prints: one on the command line, more above the press-ENTER prompt. */
+  #show(lines: string[], input: string): void {
+    if (lines.length === 1) this.#msg = { text: lines[0]!, attr: null };
+    else if (lines.length > 1) {
+      this.#hitEnter = { lines: lines.map((text) => ({ text, attr: null })), echo: `:${input.replace(/^[\s:]+/, "")}` };
+      this.#mode = "hitenter";
+    }
+  }
+
+  /** `:m`: lines `l1`..`l2` go below line `dest` (-1: to the top); the cursor ends on the last of them. */
+  #moveLines(l1: number, l2: number, dest: number): void {
+    const n = l2 - l1 + 1;
+    if (dest >= l1 - 1 && dest <= l2) {
+      this.#cur = { line: l2, col: this.#firstNonBlank(l2) };
+      return;
+    }
+    const block = this.#lines.slice(l1, l2 + 1);
+    this.#splice(l1, n);
+    const at = dest > l2 ? dest - n + 1 : dest + 1;
+    this.#splice(at, 0, ...block);
+    this.#cur = { line: at + n - 1, col: this.#firstNonBlank(at + n - 1) };
+    if (n > 2) this.#msg = { text: `${n} lines moved`, attr: null };
+  }
+
+  /** `:t`/`:co`: a copy of lines `l1`..`l2` below line `dest`; the cursor ends on the last copied line. */
+  #copyLines(l1: number, l2: number, dest: number): void {
+    const block = this.#lines.slice(l1, l2 + 1);
+    this.#splice(dest + 1, 0, ...block);
+    const last = dest + block.length;
+    this.#cur = { line: last, col: this.#firstNonBlank(last) };
+    if (block.length > 2) this.#msg = { text: `${block.length} more lines`, attr: null };
+  }
+
+  /** `:sort [n][u][!]`: byte order, or by each line's first number (lines without one first); `u` drops equal lines, `!` reverses. */
+  #sort(l1: number, l2: number, numeric: boolean, unique: boolean, reverse: boolean): void {
+    const lines = this.#lines.slice(l1, l2 + 1);
+    const num = (s: string): number | null => {
+      const m = /-?\d+/.exec(s);
+      return m ? Number(m[0]) : null;
+    };
+    const compare = (a: string, b: string): number => {
+      if (!numeric) return a < b ? -1 : a > b ? 1 : 0;
+      const x = num(a);
+      const y = num(b);
+      if (x === null || y === null) return (x === null ? 0 : 1) - (y === null ? 0 : 1);
+      return x - y;
+    };
+    const sorted = lines.map((s, i) => ({ s, i })).sort((a, b) => compare(a.s, b.s) || a.i - b.i).map((x) => x.s);
+    if (reverse) sorted.reverse();
+    const out = unique ? sorted.filter((s, k) => k === 0 || compare(s, sorted[k - 1]!) !== 0) : sorted;
+    this.#cur = { line: l1, col: 0 };
+    if (out.length === lines.length && out.every((s, k) => s === lines[k])) return;
+    this.#splice(l1, lines.length, ...out);
+    const fewer = lines.length - out.length;
+    if (fewer > 2) this.#msg = { text: `${fewer} fewer lines`, attr: null };
+  }
+
+  /** `:normal`: runs `keys` in Normal mode; an unfinished command ends as with Esc. */
+  #normalRun(keys: Key[]): void {
+    this.#mode = "normal";
+    this.#feed(keys);
+    // `#feed` changes the mode; TypeScript still narrows it to "normal".
+    const mode = this.#mode as Mode;
+    if (mode === "insert" || mode === "replace") this.#leaveInsert(false);
+    else if (mode === "visual" || mode === "vline" || mode === "vblock") this.#leaveVisual();
+    else if (mode === "cmdline") this.#cmdCancel();
+    this.#pending = [];
+  }
+
   #set(arg: string): void {
     if (arg === "" || arg === "all") return;
     const shown: string[] = [];
     for (const tok of arg.split(/\s+/)) {
+      const ft = /^(?:filetype|ft)(\?|=(.*))?$/.exec(tok);
+      if (ft) {
+        if (ft[2] === undefined) {
+          shown.push(`  filetype=${this.#syntax}`);
+          continue;
+        }
+        if (!SYNTAXES.has(ft[2] as Syntax)) return this.#error(`E474: Invalid argument: ${tok}`);
+        this.#syntax = ft[2] as Syntax;
+        continue;
+      }
       const m = /^(no|inv)?([a-z]+)(\?|!|&|([+^-]?=)(.*))?$/.exec(tok);
       const find = (n: string) => OPTION_NAMES.find(([full, short]) => full === n || short === n)?.[0];
       let name = m ? find(m[2]!) : undefined;
@@ -3216,7 +3894,13 @@ export class Vim implements TtyEditor {
     if (hls) for (const m of matchesIn(hls, s)) paint(m.col, m.col + Math.max(1, m.len), HL.Search);
     const inc = this.#incMatch;
     if (inc && inc.line === i) paint(inc.col, inc.col + Math.max(1, inc.len), HL.IncSearch);
-    if (this.#mode === "visual" || this.#mode === "vline") {
+    if (this.#mode === "vblock") {
+      const b = this.#block();
+      if (i >= b.top && i <= b.bot) {
+        const { from, to } = this.#blockCols(i, b.left, b.right);
+        paint(from, to, HL.Visual);
+      }
+    } else if (this.#mode === "visual" || this.#mode === "vline") {
       const r = this.#visualRange();
       if (i >= r.s.line && i <= r.e.line) {
         if (r.linewise) paint(0, Math.max(1, s.length), HL.Visual);
@@ -3252,7 +3936,7 @@ export class Vim implements TtyEditor {
     const h = this.#rows - 1;
     const nuw = this.#numberWidth();
     const W = this.#textWidth();
-    const spans = this.#syntaxOn ? highlight(this.#lines, this.file.syntax) : null;
+    const spans = this.#syntaxOn ? highlight(this.#lines, this.#syntax) : null;
     let hls: RegExp | null = null;
     if (this.#opts.hlsearch && !this.#nohl && this.#lastPattern) {
       try {
@@ -3264,7 +3948,7 @@ export class Vim implements TtyEditor {
     const parens = this.#parens();
     const screen: Cell[][] = [];
     let cursor: [number, number] = [0, 0];
-    const normalCursor = this.#mode === "normal" || this.#mode === "visual" || this.#mode === "vline";
+    const normalCursor = this.#mode === "normal" || this.#mode === "visual" || this.#mode === "vline" || this.#mode === "vblock";
     for (let i = this.#top; i <= this.#last && screen.length < h; i++) {
       const attrs = this.#attrsOf(i, spans?.[i] ?? [], hls, parens);
       const cells = this.#cellsOf(i, attrs);
@@ -3343,7 +4027,7 @@ export class Vim implements TtyEditor {
       for (let k = 0; k < cells.length; k += cols) rows.push(cells.slice(k, k + cols));
     };
     for (const m of he.lines) wrapped(textCells(m.text, m.attr));
-    const prompt = textCells("Press ENTER or type command to continue", HL.MoreMsg);
+    const prompt = he.prompt !== undefined ? textCells(he.prompt, null) : textCells("Press ENTER or type command to continue", HL.MoreMsg);
     wrapped(prompt);
     const shown = rows.slice(-this.#rows);
     let out = "\x1b[?25l";
@@ -3365,7 +4049,18 @@ export class Vim implements TtyEditor {
     };
     let used = 0;
     const modeText =
-      this.#mode === "insert" ? "-- INSERT --" : this.#mode === "replace" ? "-- REPLACE --" : this.#mode === "visual" ? "-- VISUAL --" : this.#mode === "vline" ? "-- VISUAL LINE --" : "";
+      this.#mode === "insert"
+        ? "-- INSERT --"
+        : this.#mode === "replace"
+          ? "-- REPLACE --"
+          : this.#mode === "visual"
+            ? "-- VISUAL --"
+            : this.#mode === "vline"
+              ? "-- VISUAL LINE --"
+              : this.#mode === "vblock"
+                ? "-- VISUAL BLOCK --"
+                : "";
+    const rec = this.#recording ? `recording @${this.#recording.reg}` : "";
     const msg = this.#msg;
     if (msg && (!modeText || msg.afterMode)) {
       let col = 0;
@@ -3375,14 +4070,22 @@ export class Vim implements TtyEditor {
       }
       put(col, msg.text, msg.attr);
       used = col + textCells(msg.text, null).length;
-    } else if (modeText && this.#opts.showmode) {
-      put(0, modeText, HL.ModeMsg);
-      used = modeText.length;
+    } else if ((modeText || rec) && this.#opts.showmode) {
+      put(0, modeText + rec, HL.ModeMsg);
+      used = modeText.length + rec.length;
     }
     const scCol = cols - (this.#opts.ruler ? 18 : 0) - (this.#opts.showcmd ? (this.#opts.ruler ? 10 : 11) : 0);
     if (this.#opts.showcmd) {
       let sc = this.#pending.map(keyText).join("");
-      if (this.#mode === "visual" || this.#mode === "vline") {
+      if (this.#mode === "vblock") {
+        const b = this.#block();
+        let w = b.right - b.left + 1;
+        if (b.right === MAXCOL) {
+          w = 0;
+          for (let i = b.top; i <= b.bot; i++) w = Math.max(w, this.#vcol(i, this.#line(i).length) - b.left);
+        }
+        sc = `${b.bot - b.top + 1}x${w}`;
+      } else if (this.#mode === "visual" || this.#mode === "vline") {
         const r = this.#visualRange();
         const len = this.#line(r.s.line).length;
         sc =

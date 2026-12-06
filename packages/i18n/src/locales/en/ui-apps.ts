@@ -8,6 +8,11 @@ export const uiApps = {
   "editor.saveAndExit": "Save and exit",
   "editor.discard": "Exit without saving",
   "editor.notSaved": "{file} was not saved: {error}",
+  "editor.unnamed": "(no name)",
+  "unsaved.title": "Unsaved changes",
+  "unsaved.question": "These files have changes that are not saved:",
+  "unsaved.save": "Save",
+  "unsaved.discard": "Discard",
 
   "mailApp.hint.next1": "Hint: approach",
   "mailApp.hint.next2": "Hint: manual pages",

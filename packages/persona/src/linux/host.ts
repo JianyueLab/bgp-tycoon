@@ -25,7 +25,7 @@ export interface ShellSession {
   exported: string[];
   /** `$?`: status of the last pipeline. */
   lastStatus: number;
-  /** cp/mv/rm -i may ask; sub-project B turns this on once the terminal answers prompts. */
+  /** cp/mv/rm -i may ask; the game's terminal sessions turn this on. */
   interactive: boolean;
 }
 
@@ -41,10 +41,11 @@ type Rest = { rest?: ListItem[] };
 
 export type Effect =
   /**
-   * Open `editor` on `path` (the file may not exist yet) in the terminal; `name` is the file as the player typed it,
-   * which the editor shows.
+   * Open `editor` on `path` (the file may not exist yet; `""` for a new unnamed buffer) in the terminal; `name` is the
+   * file as the player typed it, `cwd` the shell's directory (save-as and insert names are relative to it). `line`
+   * (1-based, past the end means the last line), `col` and `lineNumbers` come from `+N[,C]` and `nano -l`.
    */
-  | ({ kind: "openEditor"; path: string; name: string; readOnly: boolean; editor: "vim" | "nano" } & Rest)
+  | ({ kind: "openEditor"; path: string; name: string; readOnly: boolean; editor: "vim" | "nano"; cwd: string; line?: number; col?: number; lineNumbers?: true } & Rest)
   | { kind: "clear" }
   | { kind: "exit" }
   /** `host.applied` changed; recompute the network. */
@@ -54,12 +55,17 @@ export type Effect =
   /** vendor-x `clear bgp neighbor`: session `proto`, down for a route limit, reconnects; recompute the network. */
   | { kind: "clearBgp"; proto: string }
   | { kind: "trace"; dst: IpAddr; reached: boolean }
-  | ({ kind: "pager"; title: string; text: string } & Rest)
+  /** The terminal pager; `caseless`: `less -i` (ignore case unless the pattern has a capital) or `-I` (always). */
+  | ({ kind: "pager"; title: string; text: string; caseless?: "smart" | "always" } & Rest)
+  /** `ssh [user@]host`: the terminal logs in to `target`; the rest of the line runs here once that session exits. */
+  | ({ kind: "ssh"; target: string } & Rest)
   /**
-   * cp/mv/rm -i, only while `session.interactive`: show `text` and read a line; `resumeShell` with that line goes on
-   * from the operand asked about. Sub-project B wires it to the terminal.
+   * cp/mv/rm -i, while `session.interactive`: show `text` and read a line; `resumeShell` with that line goes on from
+   * the operand asked about.
    */
-  | { kind: "prompt"; text: string; resume: PromptResume };
+  | { kind: "prompt"; text: string; resume: PromptResume }
+  /** `history -c`: the terminal drops its copy of this host's history. */
+  | { kind: "historyClear" };
 
 /**
  * Called after a command changed what the network sees (its `applied`, `enable` and `clearBgp` effects): the game

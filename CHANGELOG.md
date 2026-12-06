@@ -1,5 +1,27 @@
 # Changelog
 
+## v27.5.0 — 2026-12-07
+
+Saves from 27.4.x load unchanged (save format version 8).
+
+- **Unsaved edits are protected.** Closing a tab or a Terminal window, Load and New game ask first when an editor
+  holds unsaved changes (Save, Discard or Cancel); leaving the page asks the browser to confirm.
+- **Line editing like bash:** history per host (a device's history is the one its `history` shows; `history -c`
+  clears it), Ctrl+R reverse search, Ctrl+Y pastes what Ctrl+U, Ctrl+K, Alt+Backspace or Alt+D cut, Alt+. inserts the
+  last word of the previous command. Tab completes the subcommands of `birdc`, `systemctl`, `ip` and `networkctl`,
+  and `ssh root@` host names.
+- **ssh between devices.** `ssh HOST` on a router opens a session inside the current one; `exit` comes back one
+  level. Closing a tab ends all of its sessions. The workstation gains `history`, `ls` and `ping`.
+- **`cp -i`, `mv -i` and `rm -i` ask** on the terminal line; Ctrl+C at the question abandons the line.
+- **Pager:** Page Up/Page Down, `?` and `n`/`N` with regular expressions, `less -i`/`-I` and `man -i`, re-wrapping
+  when the window changes size.
+- **nano:** syntax colouring (Alt+Y), line numbers (Alt+N, `nano -l`), soft wrap (Alt+S), mouse support (Alt+M),
+  `+LINE,COLUMN`, saving under another name, reading a file in with Ctrl+R; a buffer without a file asks for a name.
+- **vim:** blockwise Visual mode (Ctrl+V), macros (`q`, `@`), Ctrl+A/Ctrl+X, the jump list (Ctrl+O/Ctrl+I), `:g`,
+  `:v`, `:m`, `:t`, `:sort`, `:normal`, `:set ft`, `:w FILE`, `:r FILE`, `+N`.
+- **Both editors** warn before saving over a file another editor saved since.
+- **Manual:** Terminal, Editing files, nano, vi and ssh pages updated in all four languages.
+
 ## v27.4.0 — 2026-12-05
 
 Saves from 27.3.x load unchanged (save format version 8; devices gain an optional install day, read as day 1 when absent).

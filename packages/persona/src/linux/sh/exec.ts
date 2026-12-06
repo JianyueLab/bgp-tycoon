@@ -13,13 +13,13 @@ type Sink = { kind: "tty" } | { kind: "pipe" } | { kind: "capture" } | { kind: "
 /** Runs one command by name with its arguments (the shell's command table); never sees redirects. */
 export type Dispatch = (name: string, args: string[], ctx: CommandCtx, input: Stdin | null) => CommandOut;
 
-/** An effect that takes over the terminal until the player closes it. */
-type Screen = Extract<Effect, { kind: "openEditor" | "pager" }>;
+/** An effect that takes over the terminal until the player closes it (an editor, the pager, an ssh session). */
+type Screen = Extract<Effect, { kind: "openEditor" | "pager" | "ssh" }>;
 
 const TTY: Sink = { kind: "tty" };
 const NOTHING: Stdin = { lines: [], noNewline: false };
 const sameSink = (a: Sink, b: Sink): boolean => a.kind === b.kind && (a.kind !== "file" || (b.kind === "file" && a.path === b.path));
-const isScreen = (e: Effect): e is Screen => e.kind === "openEditor" || e.kind === "pager";
+const isScreen = (e: Effect): e is Screen => e.kind === "openEditor" || e.kind === "pager" || e.kind === "ssh";
 
 /** Runs parsed command lines against one host and session; collects terminal text and effects. */
 export class Exec {

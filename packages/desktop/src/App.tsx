@@ -18,6 +18,7 @@ import { Tour, TOUR } from "./wm/Tour.tsx";
 import { isCloseShortcut, Window } from "./wm/Window.tsx";
 import { Confirm } from "./wm/Confirm.tsx";
 import { unsavedFiles } from "./apps/terminal/unsaved.ts";
+import { useConfirmUnsaved } from "./apps/terminal/UnsavedConfirm.tsx";
 
 /** Most days one Skip days ends; it stops earlier on new mail or a critical alert. */
 export const SKIP_DAYS = 30;
@@ -134,18 +135,33 @@ export function App({
   const onIconsWidth = useCallback((width: number) => void (iconsWidth.current = width), []);
   const [booting, setBooting] = useState(boot);
   const endBoot = useCallback(() => setBooting(false), []);
+  const [view, setView] = useState<View | null>(null);
+  const { confirmUnsaved, dialog: unsavedDialog } = useConfirmUnsaved(view?.devices ?? []);
+  /** Closes a window; a Terminal window with unsaved editor files asks first. */
+  const closeWindow = async (w: Win) => {
+    if (w.app === "terminal" && !(await confirmUnsaved({ window: w.id }))) return;
+    dispatch({ type: "close", id: w.id });
+  };
+  // Leaving the page with unsaved editor files makes the browser ask.
+  useEffect(() => {
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (unsavedFiles().length > 0) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, []);
   // Alt+W with the keyboard focus outside every window (after a click on the taskbar or a desktop icon) closes the
   // focused window; inside a window, the window's own handler closes it and marks the event handled.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isCloseShortcut(e) || e.defaultPrevented || wm.focused === null) return;
       e.preventDefault();
-      dispatch({ type: "close", id: wm.focused });
+      const w = wm.windows.find((x) => x.id === wm.focused);
+      if (w) void closeWindow(w);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [wm.focused]);
-  const [view, setView] = useState<View | null>(null);
+  }, [wm.focused, wm.windows]);
   const [settings, setSettings] = useState(initialSettings);
   const [locale, setLocale] = useState(initialLocale);
   const [notice, setNotice] = useState(initialNotice);
@@ -178,6 +194,7 @@ export function App({
     setLookAround(false);
   };
   const newGame = async () => {
+    if (!(await confirmUnsaved("all"))) return;
     const company = askCompany(t("notice.confirmNewGame"), DEFAULT_COMPANY);
     if (company === null) return;
     try {
@@ -250,7 +267,7 @@ export function App({
       ...unsavedFiles().map((f) => {
         const at = f.indexOf(":");
         const dev = f.slice(0, at);
-        return { key: "confirm.unsaved" as const, params: { file: `${view.devices.find((d) => d.id === dev)?.hostname ?? dev}:${f.slice(at + 1)}` } };
+        return { key: "confirm.unsaved" as const, params: { file: `${view.devices.find((d) => d.id === dev)?.hostname ?? dev}:${f.slice(at + 1) || t("editor.unnamed")}` } };
       }),
     ];
     setConfirm({ kind, open });
@@ -312,6 +329,7 @@ export function App({
             devices={view?.devices ?? []}
             fontSize={settings.fontSize}
             onClose={close}
+            windowId={w.id}
             ssh={w.props.ssh}
             onSshUsed={() => dispatch({ type: "show", id: w.id, props: {} })}
           />
@@ -341,6 +359,7 @@ export function App({
             store={store}
             onSave={(slot) => saveSlot(client, store, slot, wm, settings)}
             onLoad={async (slot) => {
+              if (!(await confirmUnsaved("all"))) return;
               const { layout, settings: restored } = await loadSlot(client, store, slot);
               switchTo(layout);
               setSettings(slotSettings(restored, settings));
@@ -415,6 +434,7 @@ export function App({
             dispatch={dispatch}
             scale={settings.scale}
             onHelp={HELP_PAGES[w.app] ? () => openManual(HELP_PAGES[w.app]!) : undefined}
+            onClose={() => void closeWindow(w)}
           >
             <AppSlot>{body(w)}</AppSlot>
           </Window>
@@ -456,6 +476,7 @@ export function App({
           )}
         </Confirm>
       )}
+      {unsavedDialog}
       <Taskbar
         windows={wm.windows}
         focused={wm.focused}

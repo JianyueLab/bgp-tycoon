@@ -21,7 +21,7 @@
 ^O     (F3)      Write the current buffer (or the marked region) to disk
 ^R     (Ins)     Insert another file into current buffer (or into new buffer)
 
-^F     (^W)      Search forward for a string or a regular expression
+^F     (F6)      Search forward for a string or a regular expression
 ^\     (M-R)     Replace a string or a regular expression
 ^K     (F9)      Cut current line (or marked region) and store it in cutbuffer
 ^U     (F10)     Paste the contents of cutbuffer at current cursor position

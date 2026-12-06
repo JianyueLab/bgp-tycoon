@@ -2,13 +2,21 @@ import { isDir, readText, resolvePath } from "../fs.ts";
 import { fail, type Command } from "../host.ts";
 import { STDIN, textInput, type Source } from "./input.ts";
 
+/** less's `-i` (smart case) and `-I` (always) among short options, e.g. `-iN`; the later flag does not matter, `-I` wins. */
+export function caseless(args: readonly string[]): { caseless?: "smart" | "always" } {
+  const flags = args.filter((a) => /^-[A-Za-z]+$/.test(a)).join("");
+  if (flags.includes("I")) return { caseless: "always" };
+  if (flags.includes("i")) return { caseless: "smart" };
+  return {};
+}
+
 /**
  * less and more open the terminal pager on a file or on standard input. When standard output is not the terminal
  * (not the last command, or redirected) they copy their input through, as less does.
  */
 export function pager(cmd: "less" | "more"): Command {
   return (args, ctx, input) => {
-    // Options are accepted and ignored: the game's pager has its own keys.
+    // Other options are accepted and ignored: the game's pager has its own keys.
     const files = args.filter((a) => !a.startsWith("-") || a === "-");
     const sources: Source[] = [];
     const err: string[] = [];
@@ -29,7 +37,7 @@ export function pager(cmd: "less" | "more"): Command {
     // Several files are shown one after another with more's headers.
     const lines = sources.length === 1 ? sources[0]!.lines : sources.flatMap((s) => ["::::::::::::::", s.name, "::::::::::::::", ...s.lines]);
     if (!ctx.tty) return { out: lines, err, code };
-    ctx.effects.push({ kind: "pager", title: sources[0]!.name, text: lines.join("\n") });
+    ctx.effects.push({ kind: "pager", title: sources[0]!.name, text: lines.join("\n"), ...caseless(args) });
     return { out: [], err, code };
   };
 }
