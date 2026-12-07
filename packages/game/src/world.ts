@@ -162,6 +162,14 @@ log syslog all;
 
 protocol device {
 }
+
+protocol kernel {
+  ipv4 { export all; };
+}
+
+protocol kernel {
+  ipv6 { export all; };
+}
 `;
 
 /** A new linux-bird player device. */

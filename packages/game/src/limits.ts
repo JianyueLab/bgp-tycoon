@@ -13,7 +13,7 @@
  * `restart` session back at once; `clear bgp neighbor` brings back any vendor-x session.
  */
 import type { BgpLimitMemory, NetState } from "@bgp-tycoon/net";
-import { BIRD_ERROR_WAIT } from "@bgp-tycoon/persona";
+import { BIRD_ERROR_WAIT, RUN_BIRD_CONF, RUN_BIRD_INCLUDE_DIR } from "@bgp-tycoon/persona";
 import type { BgpLimitHeld, GameState } from "./state.ts";
 
 const DAY_SECONDS = 86_400;
@@ -35,7 +35,8 @@ function fingerprint(s: GameState, dev: string, name: string): string {
   if (d.persona === "linux-bird") {
     return hash(
       Object.keys(d.fs)
-        .filter((k) => k.startsWith("/run/bird/"))
+        // The configuration snapshots only: disabled protocols and start times are state, not configuration.
+        .filter((k) => k === RUN_BIRD_CONF || k.startsWith(`${RUN_BIRD_INCLUDE_DIR}/`))
         .sort()
         .map((k) => `${k}\0${d.fs[k]}`)
         .join("\0"),
@@ -68,7 +69,10 @@ export function bgpLimitMemory(s: GameState): BgpLimitMemory[] {
   });
 }
 
-/** Records, after each computation, the player's sessions' flap counts and those their limits keep down. */
+/**
+ * Records, after each computation, the player's sessions' flap counts and those their limits keep down. A disabled
+ * protocol (`birdc disable`, `disable after error`) is not waiting to restart: `birdc enable` starts it at once.
+ */
 export function syncBgpLimits(s: GameState, net: NetState): void {
   const next: BgpLimitHeld[] = [];
   for (const d of s.world.devices) {
@@ -76,12 +80,13 @@ export function syncBgpLimits(s: GameState, net: NetState): void {
       if (ses.dev !== d.id) continue;
       const prev = s.bgpLimits.find((h) => h.dev === d.id && h.name === ses.name);
       const info = ses.info;
-      if (info.code === "limit" && info.side === "local") {
+      const session = d.applied?.bgp?.sessions.find((x) => x.name === ses.name);
+      if (info.code === "limit" && info.side === "local" && !(info.action === "restart" && session?.disabled)) {
         if (info.fresh === 0 && prev?.down) {
           next.push(prev);
           continue;
         }
-        const limit = d.applied?.bgp?.sessions.find((x) => x.name === ses.name)?.families.find((f) => f.limits?.[info.dir])?.limits?.[info.dir];
+        const limit = session?.families.find((f) => f.limits?.[info.dir])?.limits?.[info.dir];
         next.push({ dev: d.id, name: ses.name, flaps: ses.flaps, down: { dir: info.dir, action: info.action, trips: info.trips, day: s.day, idle: limit?.idle ?? null, conf: fingerprint(s, d.id, ses.name) } });
       } else if (ses.flaps > 0) next.push({ dev: d.id, name: ses.name, flaps: ses.flaps, down: null });
     }

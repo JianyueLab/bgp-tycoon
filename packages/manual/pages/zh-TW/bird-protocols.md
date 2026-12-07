@@ -23,7 +23,7 @@ ipv4 {
 };
 ```
 
-只有 BGP channel 接受過濾器。在 `direct`、`static` 和 `ospf` channel 上只允許 `all` 和 `none`。接受 `table master4;` 和 `table master6;`；不支援其他路由表。
+只有 BGP 和 kernel channel 接受過濾器。在 `direct`、`static` 和 `ospf` channel 上只允許 `all` 和 `none`。接受 `table master4;` 和 `table master6;`；不支援其他路由表。
 
 ## device {#device}
 
@@ -31,7 +31,7 @@ ipv4 {
 protocol device {}
 ```
 
-從核心讀取介面清單。真正的 BIRD 需要它；遊戲接受它及任何選項（`scan time`、`interface`），但會忽略。
+從核心讀取介面清單。沒有它，BIRD 不知道任何介面：BGP 工作階段停在 `Idle`，資訊為 `Neighbor address … not reachable`；OSPF 不在任何介面上執行；經閘道 `via` 的靜態路由不會安裝；`birdc show interfaces` 是空的。它的選項（`scan time`、`interface`）會被接受但忽略。
 
 ## direct {#direct}
 
@@ -55,9 +55,18 @@ protocol direct {
 protocol kernel {
   ipv4 { export all; };
 }
+
+protocol kernel {
+  ipv6 { export where source != RTS_DEVICE; };
+}
 ```
 
-在真正的 BIRD 中，kernel 協定會把路由複製到 Linux 路由表。在遊戲中，路由器一律依 BIRD 的最佳路由轉送，所以 `protocol kernel` 會被接受但沒有作用。它的選項（`persist`、`scan time`、`learn`、`merge paths`、`metric`）都會被忽略。
+kernel 協定會把 BIRD 的最佳路由複製到 Linux 路由表，也就是路由器轉送所用的表。只有它的 `export` 過濾器接受的路由才會進去，在 `ip route` 中顯示為 `proto bird metric 32`。沒有 kernel 協定時，BIRD 仍會學習和宣告路由，但路由器不會依這些路由轉送。
+
+- 每個 kernel 協定恰好有一個 channel：IPv4 與 IPv6 各寫一個。
+- `export` 預設為 `none`，可使用任何過濾器。`import` 會被接受但忽略：遊戲中的 BIRD 不學習核心自己的路由。
+- 有 BGP 或 OSPF 卻沒有 kernel 協定的設定會記錄一則警告，請參閱 [沒有 kernel 協定](bird-overview.md#no-kernel-protocol)。
+- 它的選項（`persist`、`scan time`、`learn`、`merge paths`、`metric`）都會被忽略。
 
 ## static {#static}
 
@@ -104,10 +113,12 @@ protocol ospf v3 core6 {
 - `interface` 接受一個或多個樣式，可選擇附上區塊：
   - `cost N;` 鏈路成本，預設 10。OSPF 偏好總成本最低的路徑。
   - `stub;` 或 `stub yes;` 會宣告該介面的前綴，但不在上面建立鄰居。除非寫 `stub no;`，否則 `lo` 一律是 stub。
-  - `type`、`hello`、`dead`、`retransmit`、`wait`、`priority` 及其他計時器選項會被接受但忽略。
+  - `priority N;` 路由器在交換器上 DR 選舉中的優先權，預設 1；`priority 0` 永遠不會成為 DR。請參閱 [OSPF](ospf.md#broadcast-segments)。
+  - `type`、`hello`、`dead`、`retransmit`、`wait` 及其他計時器選項會被接受但忽略。
+- 有多個 `area` 區塊且其中一個是 area 0 時，路由器成為區域邊界路由器：它在各區域之間彙總路由。請參閱 [OSPF](ospf.md#areas)。
 - 已被前面的樣式或區域比對到的介面，保留第一次的比對結果。
 - 匯入過濾器只能是 `all`，匯出過濾器只能是 `none`：不支援把其他路由重新分配進 OSPF。回環位址和鏈路前綴放在 OSPF，其他一切放在 BGP。
 
-OSPF 路由位於 BIRD 的路由表中，所以 BGP 匯出過濾器可以用 `source = RTS_OSPF` 選取它們。
+OSPF 路由位於 BIRD 的路由表中，所以 BGP 匯出過濾器可以用 `source = RTS_OSPF`（區域內）與 `source = RTS_OSPF_IA`（來自其他區域）選取它們。
 
 不支援：驗證、BFD、`neighbors` 清單、虛擬鏈路、stub 與 NSSA 區域、`stubnet`、`networks` 與 `external` 區塊。

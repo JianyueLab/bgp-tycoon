@@ -4,16 +4,21 @@ section: Command reference
 order: 4
 topics: ip, iproute2
 ---
-`ip` 显示接口、地址和内核路由表。在游戏中它只能用来查看：配置写在 networkd 文件和 `bird.conf` 中。
+`ip` 显示接口、地址和内核路由表，也可以手动添加或删除路由。接口和地址只能查看：它们的配置写在 networkd 文件中。
 
 ```help ip
-Usage: ip [-4|-6] [-brief] [-s] { addr | link | route } [show [dev IFACE]]
+Usage: ip [-4|-6] [-brief] [-s] { addr | link } [show [dev IFACE]]
+       ip [-4|-6] route [show] [SELECTOR]
        ip route get ADDRESS [from ADDRESS]
+       ip route { add | del | replace } PREFIX [via ADDRESS] [dev IFACE] [metric N]
+SELECTOR := [exact|match|root] PREFIX | dev IFACE | via ADDRESS | proto PROTO
+            | scope SCOPE | table TABLE
 Show interfaces, addresses or routes; route get shows the route one address takes.
   -4, -6    one address family (route shows IPv4 unless -6)
   -brief    one line per interface
   -s        packet and byte counters per interface
-Changes (add, del, set, ...) are not supported; edit the configuration files.
+Route changes last until systemd-networkd reloads. Other changes (addr add, link set)
+are not supported; edit the configuration files.
 ```
 
 对象名可以缩写：`ip a`、`ip r`、`ip -br l`。
@@ -34,13 +39,44 @@ Changes (add, del, set, ...) are not supported; edit the configuration files.
 
 ## ip route {#ip-route}
 
-显示路由器用于转发的路由：直连网络（`proto kernel`）和 BIRD 的最优路由（`proto bird`），包括 blackhole 和 unreachable 路由。
+显示内核路由表：路由器转发所用的路由。`proto` 表示每条路由的来源：直连网络为 `kernel`，来自 networkd 或 `ip route add` 的路由为 `static`，BIRD 的 kernel 协议导出的路由为 `bird`（`metric 32`）。同一前缀有两条路由时，度量较低的胜出。BIRD 中没有 kernel 协议时，就没有 `proto bird` 路由；参见 [kernel](bird-protocols.md#kernel)。
+
+选择器像 iproute2 那样缩小列表，选择器已确定的字段不再出现在每一行中：
+
+|选择器|显示|
+|---|---|
+|`PREFIX` 或 `exact PREFIX`|只有该前缀|
+|`match PREFIX`|包含它的前缀|
+|`root PREFIX`|位于它之内的前缀|
+|`dev IFACE`|从该接口出去的路由|
+|`via ADDRESS`|经过该下一跳的路由|
+|`proto PROTO`|该来源的路由：`kernel`、`static` 或 `bird`|
+|`scope SCOPE`|直连和无网关的路由为 `link`，其余为 `global`|
+|`table TABLE`|`main`（或 `all`）就是路由表；其他表为空|
 
 ```text
 root@br1:~# ip -br addr
 root@br1:~# ip link show dev eth1
 root@br1:~# ip route
+root@br1:~# ip route show proto bird
 root@br1:~# ip -6 route
+```
+
+## ip route add, del, replace {#ip-route-add-del-replace}
+
+`ip route add PREFIX via ADDRESS` 添加一条静态路由（`proto static`）；`dev IFACE` 让它不经网关直接从接口出去，`metric N` 设置度量（IPv4 默认 0，IPv6 默认 1024）。`ip route replace` 添加该路由，或覆盖前缀和度量相同的那条；`ip route del PREFIX` 删除一条。这些路由在 systemd-networkd reload 或 restart 之前一直有效；要长期保留的路由请写进 networkd 文件（参见 [networkd 路由](networkd.md#route)）。BIRD 看不到它们。
+
+|消息|含义|
+|---|---|
+|`RTNETLINK answers: File exists`|已有该前缀和度量的静态路由；请用 `replace`|
+|`RTNETLINK answers: No such process`|没有可删除的静态路由|
+|`Error: Nexthop has invalid gateway.`|网关不在某个已启用接口的直连网络上|
+|`Cannot find device "X"`|没有这个接口|
+|`Error: Nexthop device is not up.`|接口处于管理性关闭状态|
+
+```text
+root@br1:~# ip route add 198.18.0.0/15 via 212.103.28.48
+root@br1:~# ip route del 198.18.0.0/15
 ```
 
 ## ip route get {#ip-route-get}

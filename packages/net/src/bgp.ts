@@ -1,11 +1,12 @@
 import type { BgpSession, LimitDir, RunningConfig } from "./config.ts";
 import type { Fib } from "./fib.ts";
+import { cloneAttrs, newFilterLog, type FilterLog, type PolicyRoute } from "./filter.ts";
 import { traceFrom } from "./forward.ts";
 import { afOf, compareIp, formatIp, prefixContains, prefixKey, prefixOf, type Af, type IpAddr, type Prefix } from "./ip.ts";
 import { connectedIface, type L2 } from "./l2.ts";
 import { runPolicy } from "./policy.ts";
 import type { RoaDb } from "./rpki.ts";
-import { PREFERENCE, type BgpAttrs, type NextHop, type Origin, type Route, type RouteSource } from "./route.ts";
+import { PREFERENCE, type BgpAttrs, type NextHop, type Origin, type Route } from "./route.ts";
 
 export type SessionStateName = "Idle" | "Connect" | "Active" | "Established";
 
@@ -17,14 +18,21 @@ export type SessionStateName = "Idle" | "Connect" | "Active" | "Established";
  * - `refused` (Active): the neighbour has no session for our address (TCP RST).
  * - `badPeerAs` (Active): an OPEN carried an unexpected AS. `local`: we rejected the neighbour's AS `as`;
  *   `remote`: the neighbour rejected our AS `as`.
+ * - `disabled`: our protocol is disabled (`local`, Idle) or the neighbour's is (`remote`, Active: it sent an
+ *   administrative shutdown).
+ * - `waiting` (Idle): BIRD runs no device protocol, so it knows no interface to reach `addr` through.
+ * - `passive` (Idle): BIRD `passive`, and the neighbour did not connect.
  */
 export type SessionInfo =
   | { code: "established" }
   | { code: "noSource" }
   | { code: "noRoute" }
+  | { code: "disabled"; side: "local" | "remote" }
   | { code: "timeout" }
   | { code: "refused" }
   | { code: "badPeerAs"; side: "local" | "remote"; as: number }
+  | { code: "waiting"; addr: IpAddr }
+  | { code: "passive" }
   /**
    * A route limit with action `restart` or `disable` took the session down. `local`: our limit in direction `dir`;
    * `remote`: the neighbour's (it sent a Cease NOTIFICATION). `trips`: times in a row the limit took it down;
@@ -68,6 +76,8 @@ export interface SessionState {
   name: string;
   state: SessionStateName;
   info: SessionInfo;
+  /** BIRD `passive` and not Established: it waits for the neighbour to connect. */
+  passive?: true;
   ebgp: boolean;
   peer: IpAddr;
   peerAs: number;
@@ -91,11 +101,20 @@ export interface BgpResult {
   oscillating: boolean;
   /** M6: per device, routes its import policies rejected (BIRD `show route filtered`, Junos hidden routes), in session order. */
   filtered: Map<string, Route[]>;
+  /** Per device with program filters: what one more pass of them over the converged routes logged. */
+  filterLog: Map<string, FilterLog>;
 }
 
 export const BGP_ROUND_CAP = 64;
 
-const STATE_OF: Record<SessionInfo["code"], SessionStateName> = {
+/** RFC 1997 well-known communities. */
+export const NO_EXPORT: [number, number] = [65535, 65281];
+export const NO_ADVERTISE: [number, number] = [65535, 65282];
+export const NO_EXPORT_SUBCONFED: [number, number] = [65535, 65283];
+
+const carries = (attrs: BgpAttrs, [a, b]: [number, number]): boolean => attrs.communities.some(([x, y]) => x === a && y === b);
+
+const STATE_OF: Record<Exclude<SessionInfo["code"], "disabled">, SessionStateName> = {
   established: "Established",
   noSource: "Idle",
   noRoute: "Idle",
@@ -103,7 +122,11 @@ const STATE_OF: Record<SessionInfo["code"], SessionStateName> = {
   refused: "Active",
   badPeerAs: "Active",
   limit: "Idle",
+  waiting: "Idle",
+  passive: "Idle",
 };
+
+const stateOf = (info: SessionInfo): SessionStateName => (info.code === "disabled" ? (info.side === "local" ? "Idle" : "Active") : STATE_OF[info.code]);
 
 interface Pair {
   dev: string;
@@ -142,8 +165,8 @@ export interface PathCandidate {
 interface Cand extends PathCandidate {
   prefix: Prefix;
   key: string;
-  /** Set for routes originated on this device. */
-  local: RouteSource | null;
+  /** Set for routes originated on this device: the non-BGP route it comes from. */
+  local: Route | null;
   pair: Pair | null;
   nexthop: NextHop;
 }
@@ -174,7 +197,8 @@ export function bestPath<C extends PathCandidate>(cands: readonly C[], localAs: 
   return pool[0]!;
 }
 
-type Conn = { ok: true; peerDev: string; t: BgpSession; local: IpAddr; egress: string | null } | { ok: false; info: SessionInfo; local: IpAddr | null };
+/** `at`: on a Bad peer AS, the neighbour's session (`sk` key) the connection reached. */
+type Conn = { ok: true; peerDev: string; t: BgpSession; local: IpAddr; egress: string | null } | { ok: false; info: SessionInfo; local: IpAddr | null; at?: string };
 
 const ORIGIN_RANK: Record<Origin, number> = { igp: 0, egp: 1, incomplete: 2 };
 
@@ -201,6 +225,8 @@ export function computeBgp(
   memory: readonly BgpLimitMemory[] = [],
   /** Sessions route limits took down, by `dev\0name`: computed by rerunning until no new limit trips. */
   tripped: ReadonlyMap<string, SessionInfo & { code: "limit" }> = new Map(),
+  /** Kernel FIBs: BGP's TCP connections follow the kernel's routes (default: BIRD's own). */
+  kernelFibs: ReadonlyMap<string, Fib> = igpFibs,
 ): BgpResult {
   const mem = new Map(memory.map((m) => [`${m.dev}\0${m.name}`, m]));
   const down = new Map(tripped);
@@ -215,9 +241,18 @@ export function computeBgp(
     const pick = (i: (typeof list)[number] | undefined) => i?.addrs.find((a) => afOf(a.addr) === af)?.addr ?? null;
     return pick(list.find((i) => i.name === iface)) ?? list.filter((i) => i.admin).map(pick).find((a) => a !== null) ?? null;
   };
+  /** A BGP next hop through BIRD's table (IGP and connected routes): the resolved next hop and its metric. */
+  const resolve = (dev: string, nh: IpAddr | null): { nexthop: NextHop; metric: number } | null => {
+    const r = nh === null ? undefined : igpFibs.get(dev)?.lookup(nh)?.value;
+    if (r?.nexthop.kind !== "iface") return null;
+    return { nexthop: { kind: "iface", iface: r.nexthop.iface, via: r.source === "direct" ? nh : r.nexthop.via }, metric: r.metric };
+  };
 
   const connect = (dev: string, s: BgpSession): Conn => {
+    if (s.disabled) return { ok: false, info: { code: "disabled", side: "local" }, local: s.source };
     const bgp = cfgOf(dev)!.bgp!;
+    if (cfgOf(dev)!.device === false) return { ok: false, info: { code: "waiting", addr: s.peer }, local: s.source };
+    if (s.passive) return { ok: false, info: { code: "passive" }, local: s.source };
     const af = afOf(s.peer);
     const fail = (info: SessionInfo, local: IpAddr | null): Conn => ({ ok: false, info, local });
     let local: IpAddr | null = null;
@@ -232,23 +267,26 @@ export function computeBgp(
       egress = ifc.name;
       local ??= ifc.addrs.find((a) => afOf(a.addr) === af && prefixContains(prefixOf(a.addr, a.len), s.peer))!.addr;
     } else {
-      const r = igpFibs.get(dev)?.lookup(s.peer)?.value;
+      const r = kernelFibs.get(dev)?.lookup(s.peer)?.value;
       if (r?.nexthop.kind !== "iface") return fail({ code: "noRoute" }, local);
       egress = r.nexthop.iface;
       local ??= addrOn(dev, egress, af);
       if (local === null) return fail({ code: "noRoute" }, null);
     }
-    const there = traceFrom(l2, igpFibs, dev, s.peer);
+    const there = traceFrom(l2, kernelFibs, dev, s.peer);
     const peerDev = there.hops.at(-1)!.dev;
     if (there.outcome !== "delivered" || peerDev === dev) return fail({ code: there.hops.length === 1 ? "noRoute" : "timeout" }, local);
-    const back = traceFrom(l2, igpFibs, peerDev, local);
+    const back = traceFrom(l2, kernelFibs, peerDev, local);
     if (back.outcome !== "delivered" || back.hops.at(-1)!.dev !== dev) return fail({ code: "timeout" }, local);
     const pb = cfgOf(peerDev)?.bgp;
     const t = pb?.sessions.find((x) => x.peer === local);
     if (!pb || !t || (t.source !== null && t.source !== s.peer)) return fail({ code: "refused" }, local);
+    if (t.disabled) return fail({ code: "disabled", side: "remote" }, local);
     if (!openAses(t, pb.localAs).includes(t.peerAs) && !t.multihop && !connectedIface(l2, peerDev, local)) return fail({ code: "refused" }, local);
-    if (!openAses(t, pb.localAs).includes(s.peerAs)) return fail({ code: "badPeerAs", side: "local", as: openAses(t, pb.localAs)[0]! }, local);
-    if (!openAses(s, bgp.localAs).includes(t.peerAs)) return fail({ code: "badPeerAs", side: "remote", as: openAses(s, bgp.localAs)[0]! }, local);
+    // A BIRD without interfaces does not take the connection.
+    if (cfgOf(peerDev)?.device === false) return fail({ code: "refused" }, local);
+    if (!openAses(t, pb.localAs).includes(s.peerAs)) return { ok: false, info: { code: "badPeerAs", side: "local", as: openAses(t, pb.localAs)[0]! }, local, at: sk(peerDev, t.name) };
+    if (!openAses(s, bgp.localAs).includes(t.peerAs)) return { ok: false, info: { code: "badPeerAs", side: "remote", as: openAses(s, bgp.localAs)[0]! }, local, at: sk(peerDev, t.name) };
     return { ok: true, peerDev, t, local, egress };
   };
 
@@ -263,6 +301,12 @@ export function computeBgp(
       if (c.ok) incoming.set(sk(c.peerDev, c.t.name), { from: dev, s, egress: c.egress });
     }
   }
+  // A passive side answers the neighbour's connection: an AS mismatch shows on both ends, the sides swapped.
+  for (const c of conns.values()) {
+    if (c.ok || c.info.code !== "badPeerAs" || c.at === undefined) continue;
+    const mine = conns.get(c.at);
+    if (mine && !mine.ok && mine.info.code === "passive") conns.set(c.at, { ...mine, info: { ...c.info, side: c.info.side === "local" ? "remote" : "local" } });
+  }
   const all = new Map<string, Pair>();
   for (const dev of devs) {
     const bgp = cfgOf(dev)?.bgp;
@@ -273,7 +317,7 @@ export function computeBgp(
       else {
         const inc = incoming.get(sk(dev, s.name));
         if (inc) {
-          const r = igpFibs.get(dev)?.lookup(s.peer)?.value;
+          const r = kernelFibs.get(dev)?.lookup(s.peer)?.value;
           const egress = connectedIface(l2, dev, s.peer)?.name ?? (r?.nexthop.kind === "iface" ? r.nexthop.iface : null);
           pair = { dev, s, ebgp: s.peerAs !== inc.s.peerAs, peerDev: inc.from, t: inc.s, local: inc.s.peer, egress, as: inc.s.peerAs };
         }
@@ -294,32 +338,31 @@ export function computeBgp(
   const pairs = new Map([...all].filter(([key]) => !down.has(key)));
 
   // Non-BGP routes per device: a BGP route for such a prefix is not exported; originate needs one.
-  const igpKeys = new Map<string, Map<string, RouteSource>>();
+  const igpKeys = new Map<string, Map<string, Route>>();
   for (const dev of devs) {
-    const m = new Map<string, RouteSource>();
-    for (const r of igpRoutes.get(dev) ?? []) if (r.best) m.set(prefixKey(r.prefix), r.source);
+    const m = new Map<string, Route>();
+    for (const r of igpRoutes.get(dev) ?? []) if (r.best) m.set(prefixKey(r.prefix), r);
     igpKeys.set(dev, m);
   }
   const locals = new Map<string, Cand[]>();
   for (const dev of devs) {
     const list: Cand[] = [];
     const cfg = cfgOf(dev);
-    const offer = (prefix: Prefix, src: RouteSource): void => {
+    const offer = (r: Route): void => {
       // BIRD marks routes from non-BGP protocols ORIGIN incomplete.
       const attrs: BgpAttrs = { asPath: [], origin: "incomplete", localPref: 100, med: null, communities: [], largeCommunities: [], nextHop: null, originatorId: null, clusterList: [] };
-      list.push({ prefix, key: prefixKey(prefix), attrs, ebgp: false, peerRouterId: cfg!.routerId, peerAddr: 0, local: src, pair: null, igpMetric: 0, nexthop: { kind: "unreachable" } });
+      list.push({ prefix: r.prefix, key: prefixKey(r.prefix), attrs, ebgp: false, peerRouterId: cfg!.routerId, peerAddr: 0, local: r, pair: null, igpMetric: 0, nexthop: r.nexthop });
     };
     for (const p of cfg?.originate ?? []) {
-      const prefix = prefixOf(p.addr, p.len);
-      const key = prefixKey(prefix);
-      const src = igpKeys.get(dev)!.get(key);
-      if (!src || list.some((c) => c.key === key)) continue;
-      offer(prefix, src);
+      const key = prefixKey(prefixOf(p.addr, p.len));
+      const r = igpKeys.get(dev)!.get(key);
+      if (!r || list.some((c) => c.key === key)) continue;
+      offer(r);
     }
     if (cfg?.originateOspf) {
       for (const r of igpRoutes.get(dev) ?? []) {
         const key = prefixKey(r.prefix);
-        if (r.best && r.source === "ospf" && !list.some((c) => c.key === key)) offer(r.prefix, "ospf");
+        if (r.best && r.source === "ospf" && !list.some((c) => c.key === key)) offer(r);
       }
     }
     locals.set(dev, list);
@@ -344,7 +387,7 @@ export function computeBgp(
   };
 
   /** Advertisements `p.dev` sends over `p` in family `af` before its export limit. */
-  const advertiseAll = (p: Pair, af: Af): { prefix: Prefix; key: string; attrs: BgpAttrs }[] => {
+  const advertiseAll = (p: Pair, af: Af, log?: FilterLog): { prefix: Prefix; key: string; attrs: BgpAttrs }[] => {
     const cfg = cfgOf(p.dev)!;
     const localAs = cfg.bgp!.localAs;
     const fam = p.s.families.find((f) => f.af === af)!;
@@ -356,18 +399,24 @@ export function computeBgp(
       if (c.pair && c.pair.s === p.s) continue;
       const learnedIbgp = c.pair !== null && !c.pair.ebgp;
       if (learnedIbgp && !p.ebgp && !c.pair!.s.rrClient && !p.s.rrClient) continue;
-      const attrs: BgpAttrs = { ...c.attrs, asPath: [...c.attrs.asPath], communities: c.attrs.communities.map(([a, b]) => [a, b]), largeCommunities: c.attrs.largeCommunities.map(([a, b, d]) => [a, b, d]), clusterList: [...c.attrs.clusterList] };
+      // Well-known communities on the route as it stands, before the export filter (BIRD's `interpret communities`):
+      // NO_ADVERTISE goes to nobody, NO_EXPORT (and, with no confederations, NO_EXPORT_SUBCONFED) not over eBGP.
+      if (carries(c.attrs, NO_ADVERTISE) || (p.ebgp && (carries(c.attrs, NO_EXPORT) || carries(c.attrs, NO_EXPORT_SUBCONFED)))) continue;
+      const attrs = cloneAttrs(c.attrs);
       if (p.ebgp && c.pair) attrs.med = null;
-      if (!runPolicy(policy, { prefix: c.prefix, source: c.local ?? "bgp", attrs }, roaDbs?.get(p.dev))) continue;
+      const route: PolicyRoute = { prefix: c.prefix, source: c.local?.source ?? "bgp", attrs, nexthop: c.nexthop, ...(c.local?.ospf && { ospf: c.local.ospf.type }) };
+      if (!runPolicy(policy, route, roaDbs?.get(p.dev), log)) continue;
+      // A next hop the export filter set is kept; only `next hop self` overrides it (BIRD's bgp_use_next_hop).
+      const keepHop = route.written?.has("bgp_next_hop") === true && !fam.nextHopSelf;
       if (p.ebgp) {
         // A route server is transparent to its clients: no AS prepended, next hop kept (own routes still get ours).
         if (!p.s.rsClient) attrs.asPath = [...prependOut(p.s, p.as, localAs, c.pair === null), ...attrs.asPath];
-        if (!p.s.rsClient || !c.pair) attrs.nextHop = self;
+        if (!keepHop && (!p.s.rsClient || !c.pair)) attrs.nextHop = self;
         attrs.localPref = 100;
         attrs.originatorId = null;
         attrs.clusterList = [];
       } else {
-        if (!c.pair || fam.nextHopSelf) attrs.nextHop = self;
+        if (!keepHop && (!c.pair || fam.nextHopSelf)) attrs.nextHop = self;
         if (learnedIbgp) {
           attrs.originatorId ??= routerId(c.pair!.peerDev);
           attrs.clusterList = [cfg.routerId, ...attrs.clusterList];
@@ -399,10 +448,12 @@ export function computeBgp(
     }
     return list;
   };
-  const receive = (p: Pair): AdjIn => {
+  /** `log`: where program import filters write, for the log pass after convergence. */
+  const receive = (p: Pair, log?: FilterLog): AdjIn => {
     const cfg = cfgOf(p.dev)!;
     const la = p.s.localAs;
     const loops = la?.separate ? [la.asn] : ownAses(p.dev);
+    const allowed = p.s.allowLocalAs === "all" ? Number.POSITIVE_INFINITY : (p.s.allowLocalAs ?? 0);
     // Junos `local-as` without `private` or `alias`: received routes carry the local AS.
     const inbound = p.ebgp && la && !la.private && !la.alias && !la.separate && p.as === la.asn ? la.asn : null;
     const back = pairs.get(sk(p.peerDev, p.t.name));
@@ -421,14 +472,16 @@ export function computeBgp(
         let imp = 0;
         for (const adv of advertise(back, af)) {
           const attrs = adv.attrs;
-          if (p.ebgp ? attrs.asPath.some((a) => loops.includes(a)) : attrs.originatorId === cfg.routerId || attrs.clusterList.includes(cfg.routerId)) continue;
+          if (p.ebgp ? attrs.asPath.filter((a) => loops.includes(a)).length > allowed : attrs.originatorId === cfg.routerId || attrs.clusterList.includes(cfg.routerId)) continue;
           if (lim?.receive && rx >= lim.receive.max) {
             hit.add("receive");
             // Blocked by the receive limit: forgotten.
             if (lim.receive.action === "block") continue;
           }
           if (p.ebgp) attrs.localPref = 100;
-          let accepted = runPolicy(fam.import, { prefix: adv.prefix, source: "bgp", attrs }, roaDbs?.get(p.dev));
+          // gw and ifname in the import filter: the next hop as received, resolved.
+          const pre = resolve(p.dev, attrs.nextHop);
+          let accepted = runPolicy(fam.import, { prefix: adv.prefix, source: "bgp", attrs, ...(pre && { nexthop: pre.nexthop }) }, roaDbs?.get(p.dev), log);
           if (accepted && lim?.import && imp >= lim.import.max) {
             hit.add("import");
             // Blocked by the import limit: handled like a filtered route.
@@ -440,8 +493,7 @@ export function computeBgp(
           if (inbound !== null) attrs.asPath = [inbound, ...attrs.asPath];
           const nh = attrs.nextHop;
           if (accepted && nh !== null && owns(p.dev, nh)) continue;
-          const r = nh === null ? undefined : igpFibs.get(p.dev)?.lookup(nh)?.value;
-          const resolved = r?.nexthop.kind === "iface" ? r.nexthop : null;
+          const res = resolve(p.dev, nh);
           (accepted ? cands : dropped).push({
             prefix: adv.prefix,
             key: adv.key,
@@ -451,8 +503,8 @@ export function computeBgp(
             peerAddr: p.s.peer,
             local: null,
             pair: p,
-            igpMetric: resolved ? r!.metric : null,
-            nexthop: resolved ? { kind: "iface", iface: resolved.iface, via: r!.source === "direct" ? nh : resolved.via } : { kind: "unreachable" },
+            igpMetric: res ? res.metric : null,
+            nexthop: res ? res.nexthop : { kind: "unreachable" },
           });
         }
       }
@@ -528,7 +580,7 @@ export function computeBgp(
     const cycles = m?.cycles ?? 1;
     trips.set(key, { code: "limit", side: "local", ...trip, trips: (m?.down?.trips ?? 0) + cycles, fresh: cycles });
   }
-  if (trips.size > 0) return computeBgp(l2, igpFibs, igpRoutes, roaDbs, memory, new Map([...down, ...trips]));
+  if (trips.size > 0) return computeBgp(l2, igpFibs, igpRoutes, roaDbs, memory, new Map([...down, ...trips]), kernelFibs);
 
   // Outputs.
   const routes = new Map<string, Route[]>();
@@ -554,7 +606,23 @@ export function computeBgp(
           sessions.push({ dev, name: s.name, state: local ? "Idle" : "Active", info: lim, ebgp, peer: s.peer, peerAs: s.peerAs, localAs: myAs, localAddr: c.local, peerDev: null, peerRouterId: null, families: [], flaps: flaps + (local ? lim.fresh : 0) });
           continue;
         }
-        sessions.push({ dev, name: s.name, state: STATE_OF[c.ok ? "established" : c.info.code], info: c.ok ? { code: "established" } : c.info, ebgp, peer: s.peer, peerAs: s.peerAs, localAs: myAs, localAddr: c.local, peerDev: null, peerRouterId: null, families: [], flaps });
+        sessions.push({
+          dev,
+          name: s.name,
+          // BIRD's passive side never leaves Idle (birdc shows Passive).
+          state: s.passive ? "Idle" : c.ok ? "Established" : stateOf(c.info),
+          info: c.ok ? { code: "established" } : c.info,
+          ...(s.passive && { passive: true as const }),
+          ebgp,
+          peer: s.peer,
+          peerAs: s.peerAs,
+          localAs: myAs,
+          localAddr: c.local,
+          peerDev: null,
+          peerRouterId: null,
+          families: [],
+          flaps,
+        });
         continue;
       }
       const got = adjIn.get(sk(dev, s.name)) ?? { cands: [], filtered: p.afs.map(() => 0), dropped: [], hits: p.afs.map(() => []) };
@@ -588,5 +656,16 @@ export function computeBgp(
     routes.set(dev, [...first, ...out]);
     if (rejected.length > 0) filteredRoutes.set(dev, rejected);
   }
-  return { sessions, routes, oscillating, filtered: filteredRoutes };
+  // Program filters run once more over what they see now, for their prints and runtime errors.
+  const filterLog = new Map<string, FilterLog>();
+  for (const p of pairs.values()) {
+    const fams = p.afs.map((af) => p.s.families.find((f) => f.af === af)!);
+    const imports = fams.some((f) => f.import.kind === "program");
+    if (!imports && !fams.some((f) => f.export.kind === "program")) continue;
+    const log = filterLog.get(p.dev) ?? newFilterLog();
+    filterLog.set(p.dev, log);
+    for (const f of fams) if (f.export.kind === "program") advertiseAll(p, f.af, log);
+    if (imports) receive(p, log);
+  }
+  return { sessions, routes, oscillating, filtered: filteredRoutes, filterLog };
 }

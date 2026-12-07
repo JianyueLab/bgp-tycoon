@@ -102,6 +102,8 @@ function birdConf(names: WorldNames, r: Router, routers: readonly Router[], anno
     .join("\n");
   return `router id ${loopback(names, r.me).v4};
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
+protocol kernel { ipv6 { export all; }; }
 protocol direct { ipv4; ipv6; interface "lo"; }
 protocol static { ipv4; route ${names.prefix4} blackhole; }
 protocol static static6 { ipv6; route ${names.prefix6} blackhole; }

@@ -15,10 +15,16 @@ describe("completeShell", () => {
     expect(c("birdc show p")).toEqual(["protocols"]);
     expect(c("birdc enable up")).toEqual(["upstream_a", "upstream_b"]);
     expect(c("birdc show route /etc/b")).toEqual(["/etc/bird/"]);
+    expect(c("birdc show ")).toEqual(["protocols", "route", "status", "interfaces", "ospf", "memory"]);
+    expect(c("birdc show ospf ")).toEqual(["interface", "neighbors", "state", "topology"]);
+    expect(c("birdc show interfaces ")).toEqual(["summary"]);
+    expect(c("birdc reload ")).toEqual(["in", "out", "device1", "direct1", "static1", "upstream_a", "upstream_b"]);
+    expect(c("birdc reload in up")).toEqual(["upstream_a", "upstream_b"]);
+    expect(c("birdc disable up")).toEqual(["upstream_a", "upstream_b"]);
     expect(c("systemctl st")).toEqual(["start", "stop", "status"]);
     expect(c("systemctl status ")).toEqual(["bird.service", "systemd-networkd.service"]);
     expect(c("ip -br a")).toEqual(["addr"]);
-    expect(c("ip route ")).toEqual(["show", "get"]);
+    expect(c("ip route ")).toEqual(["show", "get", "add", "del", "replace"]);
     expect(c("ip link s")).toEqual(["show"]);
     expect(c("networkctl r")).toEqual(["reload", "reconfigure"]);
     expect(c("networkctl status e")).toEqual(["eth1", "eth2"]);

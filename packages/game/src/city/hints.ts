@@ -184,6 +184,8 @@ ${network(e.cityPort, nets.b4, nets.b6)}
 # ${e.city}: /etc/bird/bird.conf
 router id ${lo.v4};
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
+protocol kernel { ipv6 { export all; }; }
 protocol direct { ipv4; ipv6; interface "lo"; }
 protocol static { ipv4; route ${s.names.prefix4} blackhole; }
 protocol static static6 { ipv6; route ${s.names.prefix6} blackhole; }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AsPathPattern, Policy } from "./config.ts";
-import { matchAsPath, runPolicy, type PolicyRoute } from "./policy.ts";
+import { matchAsPath, type PolicyRoute } from "./filter.ts";
+import { runPolicy } from "./policy.ts";
 import type { BgpAttrs } from "./route.ts";
 import { pfx } from "./scenarios/lab.ts";
 

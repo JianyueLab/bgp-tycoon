@@ -1,6 +1,8 @@
 {
   "routerId": "203.0.113.1",
   "protocols": [
+    "kernel1 Kernel",
+    "kernel2 Kernel",
     "device1 Device",
     "static_bgp Static",
     "rpki1 RPKI",
@@ -8,6 +10,11 @@
     "upstream_a BGP",
     "upstream_a6 BGP"
   ],
+  "device": true,
+  "kernel": {
+    "ipv4": "all",
+    "ipv6": "all"
+  },
   "statics": [
     "203.0.113.0/24 blackhole"
   ],
@@ -23,51 +30,22 @@
         "families": [
           {
             "af": 4,
-            "import": {
-              "rules": [
-                {
-                  "match": [
-                    "roa_check(r4, net, bgp_path.last) ~ [ROA_INVALID]"
-                  ],
-                  "actions": [],
-                  "terminal": "reject"
-                },
-                {
-                  "match": [
-                    "roa_check(r4) ~ [ROA_VALID]"
-                  ],
-                  "actions": [
-                    "bgp_local_pref = 110"
-                  ],
-                  "terminal": null
-                },
-                {
-                  "match": [],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            },
-            "export": {
-              "rules": [
-                {
-                  "match": [
-                    "roa_check(r4, net, 64512) ~ [ROA_INVALID]"
-                  ],
-                  "actions": [],
-                  "terminal": "reject"
-                },
-                {
-                  "match": [
-                    "source = static"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            },
+            "import": [
+              "if rpki_invalid() then",
+              "  reject",
+              "if (roa_check(r4) = ROA_VALID) then",
+              "  bgp_local_pref = 110",
+              "accept",
+              "function rpki_invalid/0:",
+              "  return (roa_check(r4, net, bgp_path.last) = ROA_INVALID)"
+            ],
+            "export": [
+              "if (roa_check(r4, net, 64512) ~ [invalid]) then",
+              "  reject",
+              "if (source = RTS_STATIC) then",
+              "  accept",
+              "reject"
+            ],
             "keepFiltered": true
           }
         ]
@@ -80,18 +58,10 @@
         "families": [
           {
             "af": 6,
-            "import": {
-              "rules": [
-                {
-                  "match": [
-                    "roa_check(r6, net, bgp_path.last) !~ [ROA_INVALID]"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            },
+            "import": [
+              "if (roa_check(r6, net, bgp_path.last) != ROA_INVALID) then",
+              "  accept"
+            ],
             "export": "none"
           }
         ]

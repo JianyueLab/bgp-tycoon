@@ -56,6 +56,7 @@ OSPF 在路由器之間承載回環位址，iBGP 承載網際網路路由。在 
 router id 185.232.112.1;
 
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
 
 protocol ospf v2 core {
   area 0 {

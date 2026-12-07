@@ -1,7 +1,7 @@
 import { afOf, formatIp, parseIp, type IpAddr } from "@bgp-tycoon/net";
 import { hostnameOf, fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import type { TraceView } from "./netview.ts";
-import { routeTo, sourceFor } from "./iproute.ts";
+import { hasDevice, routeTo, sourceFor } from "./iproute.ts";
 
 const MAX_HOPS = 30;
 
@@ -104,7 +104,7 @@ function bindTo(ctx: CommandCtx, value: string): { dev: string | null; src: IpAd
     if (!ctx.net.ifaces().some((v) => v.addrs.some((a) => a.addr === addr))) return fail(["ping: bind: Cannot assign requested address"]);
     return { dev: null, src: addr };
   }
-  if (value !== "lo" && !ctx.host.ifaces.includes(value)) return fail([`ping: SO_BINDTODEVICE ${value}: No such device`]);
+  if (!hasDevice(ctx, value)) return fail([`ping: SO_BINDTODEVICE ${value}: No such device`]);
   return { dev: value, src: null };
 }
 

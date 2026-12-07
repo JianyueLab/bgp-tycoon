@@ -32,7 +32,25 @@ protocol bgp bit {
 
 eBGP sessions are direct and iBGP sessions are multihop unless you say otherwise. Every BGP protocol must use the same local AS. The session's address family follows the neighbour address: an IPv6 neighbour carries the `ipv6` channel.
 
-Timer and behaviour options are accepted and ignored: `hold time`, `keepalive time`, `connect retry time`, `startup hold time`, `graceful restart`, `passive`, `ttl security`, `enable route refresh`, `interpret communities` and similar.
+Timer and behaviour options are accepted and ignored: `hold time`, `keepalive time`, `connect retry time`, `startup hold time`, `graceful restart`, `ttl security`, `enable route refresh`, `interpret communities` and similar.
+
+## Session options
+
+|Option|Meaning|
+|---|---|
+|`passive;`|BIRD never opens the session itself; it waits for the neighbour to connect. If both ends are passive, the session never comes up.|
+|`allow local as [N];`|Accept routes whose AS path contains your own AS, up to N times. Without N the loop check is off entirely, as in BIRD 2.15. Normally such routes are dropped as loops.|
+|`disable after error;`|After a session error (a wrong neighbour AS, or a route limit with action `restart` taking the session down) the protocol stays `down` until `birdc enable NAME`.|
+
+```bird
+protocol bgp upstream {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
+  passive;
+  disable after error;
+  ipv4 { import all; export none; };
+}
+```
 
 ## Import and export defaults
 

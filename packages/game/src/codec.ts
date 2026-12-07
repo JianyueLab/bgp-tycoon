@@ -1,6 +1,6 @@
 import { isText, TextError, tx } from "@bgp-tycoon/i18n";
 import { parseCidr, parseIp, parsePrefix } from "@bgp-tycoon/net";
-import { appliedVx, vxStateProblem } from "@bgp-tycoon/persona";
+import { appliedVx, rebuildBird, vxStateProblem } from "@bgp-tycoon/persona";
 import { STATE_VERSION, type GameState } from "./state.ts";
 import { KINDS } from "./faults/kinds.ts";
 import { quoteProblem, type Quote } from "./finance/contracts.ts";
@@ -111,6 +111,12 @@ export function decodeState(data: string): GameState {
   const state = s as GameState;
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
   for (const d of [...state.world.devices, ...(state.world.stored ?? [])]) if (d.vx && d.applied !== null) d.applied = appliedVx({ hostname: d.hostname, state: d.vx });
+  // A BIRD router, racked or in storage, runs its /run snapshot: compile its BIRD half again, so saves from older
+  // versions run under today's rules (their files are left as they are).
+  for (const d of [...state.world.devices, ...(state.world.stored ?? [])]) {
+    if (d.persona !== "linux-bird" || d.applied === null) continue;
+    d.applied = rebuildBird({ ifaces: state.world.topology.devices.find((x) => x.id === d.id)?.ifaces ?? [], fs: d.fs, applied: d.applied });
+  }
   return state;
 }
 

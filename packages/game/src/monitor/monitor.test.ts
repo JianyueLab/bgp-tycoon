@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { english } from "@bgp-tycoon/i18n";
+import { computeNet, type NetState } from "@bgp-tycoon/net";
+import { Lab } from "@bgp-tycoon/net/lab";
 import { decodeState, encodeState } from "../codec.ts";
-import type { DcAction } from "../dc/index.ts";
+import type { DcAction, DcState, PowerReport } from "../dc/index.ts";
 import { createGame, type GameEngine } from "../engine.ts";
 import { kit, namesOf } from "../playkit.ts";
-import { SAMPLE_DAYS } from "./monitor.ts";
+import type { WorldNames } from "../world/names.ts";
+import { emptyMonitor, monitorDay, SAMPLE_DAYS } from "./monitor.ts";
 
 function sessionUp(): GameEngine {
   const g = createGame();
@@ -103,5 +106,35 @@ describe("monitor", () => {
     const days = g.monitorView().samples.map((s) => s.day);
     expect(days).toHaveLength(SAMPLE_DAYS);
     expect(days[0]).toBe(7);
+  });
+});
+
+describe("monitor: OSPF across a switch", () => {
+  /** r1…r`count` on one switch in OSPF; router ids follow `n`, so the last two are DR and BDR. */
+  function segment(count: number): NetState {
+    const lab = new Lab();
+    lab.device("sw", 0);
+    lab.topology.devices[0]!.bridge = true;
+    for (let n = 1; n <= count; n++) {
+      lab.device(`r${n}`);
+      lab.link(`sw:p${n}`, `r${n}:eth1`);
+      lab.iface(`r${n}:eth1`, `10.0.0.${n}/24`);
+      lab.ospf(`r${n}:eth1`, 2, 10);
+    }
+    delete lab.configs.sw;
+    return computeNet(lab.topology, lab.configs);
+  }
+  const dc: DcState = { datacenters: [], racks: [], devices: [], inventory: [], panels: [], cables: [], crossConnects: [] };
+  const power: PowerReport = { feeds: [], powered: new Set(), singleFed: [], tripped: [] };
+  // No upstreams: no demand to route.
+  const names = { prefix4: "203.0.113.0/24", ix: { members: [] }, upstreams: [], routers: [] } as unknown as WorldNames;
+
+  test("one session per neighbour; a neighbour that drops to 2-Way when a new DR joins is not down", () => {
+    const m = emptyMonitor();
+    const day = (d: number, net: NetState) => monitorDay(m, { day: d, net, dc, power, devices: new Set(["r1"]), names });
+    expect(day(1, segment(3))).toEqual([]);
+    expect(m.samples[0]!.sessions).toEqual({ "ospf:r1:eth1:r2:v2": "Full", "ospf:r1:eth1:r3:v2": "Full" });
+    expect(day(2, segment(4))).toEqual([]);
+    expect(m.samples[1]!.sessions).toEqual({ "ospf:r1:eth1:r2:v2": "2-Way", "ospf:r1:eth1:r3:v2": "Full", "ospf:r1:eth1:r4:v2": "Full" });
   });
 });

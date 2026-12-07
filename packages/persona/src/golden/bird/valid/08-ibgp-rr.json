@@ -1,11 +1,18 @@
 {
   "routerId": "10.255.0.1",
   "protocols": [
+    "device1 Device",
+    "kernel1 Kernel",
     "ospf1 OSPF v2",
     "rr_client_1 BGP",
     "core_2 BGP",
     "ebgp_multihop BGP"
   ],
+  "device": true,
+  "kernel": {
+    "ipv4": "all",
+    "ipv6": null
+  },
   "statics": [],
   "ospf": [
     {

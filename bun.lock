@@ -11,7 +11,7 @@
     },
     "packages/desktop": {
       "name": "@bgp-tycoon/desktop",
-      "version": "27.5.0",
+      "version": "27.6.0",
       "dependencies": {
         "@bgp-tycoon/game": "workspace:*",
         "@bgp-tycoon/i18n": "workspace:*",
@@ -34,7 +34,7 @@
     },
     "packages/game": {
       "name": "@bgp-tycoon/game",
-      "version": "27.5.0",
+      "version": "27.6.0",
       "dependencies": {
         "@bgp-tycoon/i18n": "workspace:*",
         "@bgp-tycoon/net": "workspace:*",
@@ -43,22 +43,22 @@
     },
     "packages/i18n": {
       "name": "@bgp-tycoon/i18n",
-      "version": "27.5.0",
+      "version": "27.6.0",
     },
     "packages/manual": {
       "name": "@bgp-tycoon/manual",
-      "version": "27.5.0",
+      "version": "27.6.0",
       "dependencies": {
         "@bgp-tycoon/i18n": "workspace:*",
       },
     },
     "packages/net": {
       "name": "@bgp-tycoon/net",
-      "version": "27.5.0",
+      "version": "27.6.0",
     },
     "packages/persona": {
       "name": "@bgp-tycoon/persona",
-      "version": "27.5.0",
+      "version": "27.6.0",
       "dependencies": {
         "@bgp-tycoon/manual": "workspace:*",
         "@bgp-tycoon/net": "workspace:*",

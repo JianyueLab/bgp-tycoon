@@ -29,20 +29,23 @@ $ cat /var/log/bird.log
 <INFO> Started
 <INFO> Reconfiguring
 <INFO> Reconfigured
+<WARN> Warning: no kernel protocol, routes are not exported to the kernel
 <INFO> Reconfiguring
 <INFO> Reconfigured
+<WARN> Warning: no kernel protocol, routes are not exported to the kernel
 <INFO> Reconfiguring
 <INFO> Reconfigured
+<WARN> Warning: no kernel protocol, routes are not exported to the kernel
 $ systemctl status bird
 ● bird.service - BIRD Internet Routing Daemon
      Loaded: loaded (/lib/systemd/system/bird.service; enabled; preset: enabled)
      Active: active (running)
 
 <INFO> Reconfigured
+<WARN> Warning: no kernel protocol, routes are not exported to the kernel
 <INFO> Reconfiguring
 <INFO> Reconfigured
-<INFO> Reconfiguring
-<INFO> Reconfigured
+<WARN> Warning: no kernel protocol, routes are not exported to the kernel
 $ networkctl status eth2
 ● 3: eth2
                  Type: ether

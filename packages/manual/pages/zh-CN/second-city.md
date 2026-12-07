@@ -34,6 +34,7 @@ Address=fd00:13::1/127
 ```bird
 router id 185.232.112.4;
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
 protocol direct { ipv4; ipv6; interface "lo"; }
 protocol static { ipv4; route 185.232.112.0/24 blackhole; }
 filter announce { if source = RTS_STATIC then accept; reject; }

@@ -18,12 +18,20 @@ export interface IfaceState {
   link: number | null;
   peer: LinkEnd | null;
   loopback: boolean;
+  /** VLAN: its parent interface and tag. */
+  vlan?: { parent: string; id: number };
+  /** Bond: its member ports in port order. */
+  members?: string[];
+  /** A bond member: its bond. */
+  master?: string;
+  /** VLAN or bond: the port its frames leave by now (`link` is that port's cable). */
+  phys?: string;
 }
 
 export interface L2 {
   topology: Topology;
   configs: Configs;
-  /** Per device: topology interfaces in order, then `lo` when configured. */
+  /** Per device: topology interfaces in order, then bonds and VLANs, then `lo` when configured. */
   ifaces: Map<string, IfaceState[]>;
   /** Device and interface owning each address on an admin-up interface (first wins). */
   owners: Map<IpAddr, LinkEnd>;
@@ -55,6 +63,7 @@ export function computeL2(topology: Topology, configs: Configs): L2 {
         link: linkNo,
         peer,
         loopback: false,
+        ...(c?.master !== undefined && { master: c.master }),
       });
     }
     const lo = cfg?.interfaces.find((i) => i.name === "lo");
@@ -62,6 +71,56 @@ export function computeL2(topology: Topology, configs: Configs): L2 {
       list.push({ name: "lo", admin: lo.up, oper: lo.up, mtu: lo.mtu, addrs: lo.addrs.map((a) => ({ ...a })), link: null, peer: null, loopback: true });
     }
     ifaces.set(device.id, list);
+  }
+  // VLANs and bonds (systemd-networkd .netdev), after every port is known: bonds first, a VLAN may sit on one.
+  for (const device of topology.devices) {
+    const cfg = configs[device.id];
+    if (!cfg) continue;
+    const list = ifaces.get(device.id)!;
+    const virtual: IfaceState[] = [];
+    const find = (name: string): IfaceState | undefined => list.find((i) => i.name === name) ?? virtual.find((i) => i.name === name);
+    /** The far end of a member's cable: its bond, or the port itself. */
+    const farOf = (end: LinkEnd): string => configs[end.dev]?.interfaces.find((i) => i.name === end.iface)?.master ?? end.iface;
+    for (const c of cfg.interfaces) {
+      if (!c.bond) continue;
+      const members = list.filter((i) => i.master === c.name);
+      const first = members.find((m) => m.oper && m.peer !== null && !bridges.has(m.peer.dev));
+      const oper = c.up && first !== undefined;
+      virtual.push({
+        name: c.name,
+        admin: c.up,
+        oper,
+        mtu: c.mtu,
+        addrs: c.addrs.map((a) => ({ ...a })),
+        link: first?.link ?? null,
+        peer: oper ? { dev: first.peer!.dev, iface: farOf(first.peer!) } : null,
+        loopback: false,
+        members: members.map((m) => m.name),
+        ...(first && { phys: first.name }),
+      });
+    }
+    for (const c of cfg.interfaces) {
+      if (!c.vlan) continue;
+      const parent = find(c.vlan.parent);
+      const bridged = parent?.peer ? bridges.has(parent.peer.dev) : false;
+      const admin = c.up && (parent?.admin ?? false);
+      const oper = admin && (parent?.oper ?? false) && !bridged;
+      const far = oper ? configs[parent!.peer!.dev]?.interfaces.find((i) => i.vlan?.id === c.vlan!.id && i.vlan.parent === parent!.peer!.iface) : undefined;
+      virtual.push({
+        name: c.name,
+        admin,
+        oper,
+        mtu: c.mtu,
+        addrs: c.addrs.map((a) => ({ ...a })),
+        link: parent?.link ?? null,
+        peer: far ? { dev: parent!.peer!.dev, iface: far.name } : null,
+        loopback: false,
+        vlan: { ...c.vlan },
+        ...(parent && { phys: parent.phys ?? parent.name }),
+      });
+    }
+    const loAt = list.findIndex((i) => i.loopback);
+    list.splice(loAt === -1 ? list.length : loAt, 0, ...virtual);
   }
   const owners = new Map<IpAddr, LinkEnd>();
   for (const [dev, list] of ifaces) {
@@ -126,7 +185,8 @@ export function staticRoutes(l2: L2, dev: string): Route[] {
     if (s.blackhole) nexthop = { kind: "blackhole" };
     else if (s.via === null) nexthop = { kind: "unreachable" };
     else {
-      const via = connectedIface(l2, dev, s.via);
+      // BIRD without a device protocol knows no interface to reach a gateway through.
+      const via = l2.configs[dev]?.device === false ? undefined : connectedIface(l2, dev, s.via);
       if (!via) continue;
       nexthop = { kind: "iface", iface: via.name, via: s.via };
     }

@@ -6,7 +6,7 @@ export { COMMAND_NAMES, continueShell, prompt, resumeShell, runShell } from "./l
 export { completeShell } from "./linux/complete.ts";
 export type { ListItem } from "./linux/sh/ast.ts";
 export { DEFAULT_CLOCK, type ShellClock } from "./linux/clock.ts";
-export { appliedBird, birdConfigure, networkdReload, type ApplyResult } from "./linux/apply.ts";
+export { appliedBird, birdConfigure, disableAfterErrors, KERNEL_WARNING, kernelWarning, networkdReload, rebuildBird, type ApplyResult } from "./linux/apply.ts";
 export { birdEvents } from "./linux/birdlog.ts";
 export { BIRD_ERROR_WAIT } from "./linux/birdc.ts";
 export { compileBird, type BirdConfig, type BirdContext, type BirdResult, type ProtocolInfo } from "./linux/bird/compile.ts";

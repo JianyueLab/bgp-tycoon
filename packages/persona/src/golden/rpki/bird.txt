@@ -5,7 +5,7 @@ Table master4:
 	via 198.51.100.0 on eth1
 10.0.0.0/31          unicast [direct1 00:00:00] * (240)
 	dev eth2
-10.255.0.2/32        unicast [core 00:00:00] * (150/10)
+10.255.0.2/32        unicast [core 00:00:00] * I (150/10) [10.255.0.2]
 	via 10.0.0.1 on eth2
 64.0.0.0/2           unicast [upstream_a 00:00:00] * (100) [AS64600?]
 	via 198.51.100.0 on eth1
@@ -43,6 +43,8 @@ $ birdc show protocols
 BIRD 2.15 ready.
 Name        Proto      Table      State  Since         Info
 device1     Device     ---        up     00:00:00
+kernel1     Kernel     ---        up     00:00:00
+kernel2     Kernel     ---        up     00:00:00
 direct1     Direct     ---        up     00:00:00
 static1     Static     ---        up     00:00:00
 static6     Static     ---        up     00:00:00
@@ -130,7 +132,7 @@ Table master4:
 	via 198.51.100.0 on eth1
 10.0.0.0/31          unicast [direct1 00:00:00] * (240)
 	dev eth2
-10.255.0.2/32        unicast [core 00:00:00] * (150/10)
+10.255.0.2/32        unicast [core 00:00:00] * I (150/10) [10.255.0.2]
 	via 10.0.0.1 on eth2
 192.0.2.0/24         unicast [upstream_a 00:00:00] * (100) [AS64600?]
 	via 198.51.100.0 on eth1

@@ -56,7 +56,7 @@ export type Effect =
   | { kind: "clear" }
   | { kind: "exit" }
   /** `host.applied` changed; recompute the network. */
-  | { kind: "applied"; what: "networkd" | "bird" | "vendor-x" }
+  | { kind: "applied"; what: "networkd" | "bird" | "vendor-x" | "ip" }
   /** `birdc enable`: BIRD protocol `proto`, disabled by a route limit, runs again; recompute the network. */
   | { kind: "enable"; proto: string }
   /** vendor-x `clear bgp neighbor`: session `proto`, down for a route limit, reconnects; recompute the network. */

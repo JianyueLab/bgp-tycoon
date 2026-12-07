@@ -56,6 +56,7 @@ OSPF carries the loopbacks between the routers. iBGP carries the Internet routes
 router id 185.232.112.1;
 
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
 
 protocol ospf v2 core {
   area 0 {

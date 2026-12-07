@@ -1,9 +1,17 @@
 {
   "routerId": "10.255.0.1",
   "protocols": [
+    "device1 Device",
+    "kernel1 Kernel",
+    "kernel2 Kernel",
     "ospf1 OSPF v2",
     "core BGP"
   ],
+  "device": true,
+  "kernel": {
+    "ipv4": "all",
+    "ipv6": "all"
+  },
   "statics": [],
   "ospf": [
     {
@@ -33,18 +41,10 @@
           {
             "af": 4,
             "import": "all",
-            "export": {
-              "rules": [
-                {
-                  "match": [
-                    "source = ospf"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            },
+            "export": [
+              "if (source = RTS_OSPF) then",
+              "  accept"
+            ],
             "nextHopSelf": true
           },
           {

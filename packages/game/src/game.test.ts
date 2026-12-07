@@ -381,7 +381,7 @@ describe("M1 story through the shell", () => {
     sh(g, "birdc configure");
     expect(step(g)).toBe(5);
     expect(subjects(g).at(-1)).toBe(`Re: Second upstream: prefer ${k.b.short}`);
-    expect(sh(g, "ip route show dev eth2").output).toContain(`8.0.0.0/4 via ${playerAddrs(k.b).peer4} dev ${k.b.playerIface} proto bird metric 32`);
+    expect(sh(g, "ip route show dev eth2").output).toContain(`8.0.0.0/4 via ${playerAddrs(k.b).peer4} proto bird metric 32`);
   });
 });
 

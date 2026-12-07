@@ -66,7 +66,7 @@ export function traceFrom(l2: L2, fibs: ReadonlyMap<string, Fib>, dev: string, d
     const link = l2.topology.links[out.link]!;
     hop.outIface = out.name;
     hop.link = out.link;
-    hop.aToB = link.a.dev === cur && link.a.iface === out.name;
+    hop.aToB = link.a.dev === cur && link.a.iface === (out.phys ?? out.name);
     if (l2.bridges.has(out.peer.dev)) {
       const on = l2.ifaces.get(next.dev)!.find((i) => i.name === next.iface)!.link!;
       hop.bridged = { link: on, aToB: l2.topology.links[on]!.b.dev === next.dev };

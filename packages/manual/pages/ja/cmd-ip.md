@@ -4,16 +4,21 @@ section: Command reference
 order: 4
 topics: ip, iproute2
 ---
-`ip` は、インターフェース、アドレス、カーネルのルーティングテーブルを表示します。ゲームでは表示専用で、設定は networkd のファイルと `bird.conf` にあります。
+`ip` は、インターフェース、アドレス、カーネルのルーティングテーブルを表示し、経路を手で追加・削除します。インターフェースとアドレスは表示だけで、設定は networkd のファイルにあります。
 
 ```help ip
-Usage: ip [-4|-6] [-brief] [-s] { addr | link | route } [show [dev IFACE]]
+Usage: ip [-4|-6] [-brief] [-s] { addr | link } [show [dev IFACE]]
+       ip [-4|-6] route [show] [SELECTOR]
        ip route get ADDRESS [from ADDRESS]
+       ip route { add | del | replace } PREFIX [via ADDRESS] [dev IFACE] [metric N]
+SELECTOR := [exact|match|root] PREFIX | dev IFACE | via ADDRESS | proto PROTO
+            | scope SCOPE | table TABLE
 Show interfaces, addresses or routes; route get shows the route one address takes.
   -4, -6    one address family (route shows IPv4 unless -6)
   -brief    one line per interface
   -s        packet and byte counters per interface
-Changes (add, del, set, ...) are not supported; edit the configuration files.
+Route changes last until systemd-networkd reloads. Other changes (addr add, link set)
+are not supported; edit the configuration files.
 ```
 
 オブジェクト名は省略できます: `ip a`、`ip r`、`ip -br l`。
@@ -34,13 +39,44 @@ Changes (add, del, set, ...) are not supported; edit the configuration files.
 
 ## ip route {#ip-route}
 
-ルーターが転送に使う経路を表示します。直結ネットワーク（`proto kernel`）と BIRD の最適経路（`proto bird`）で、blackhole 経路と unreachable 経路も含みます。
+カーネルのルーティングテーブル、つまりルーターが転送に使う経路を表示します。`proto` は経路の出どころです: 直結ネットワークは `kernel`、networkd や `ip route add` の経路は `static`、BIRD の kernel プロトコルがエクスポートした経路は `bird`（`metric 32`）。同じプレフィックスに経路が 2 つあれば、メトリックの低いほうが勝ちます。BIRD に kernel プロトコルがなければ `proto bird` の経路はありません。[kernel](bird-protocols.md#kernel) を参照してください。
+
+セレクターは iproute2 と同じく一覧を絞り込み、セレクターで決まった項目は各行から省かれます。
+
+|セレクター|表示するもの|
+|---|---|
+|`PREFIX` または `exact PREFIX`|そのプレフィックスだけ|
+|`match PREFIX`|それを含むプレフィックス|
+|`root PREFIX`|その中にあるプレフィックス|
+|`dev IFACE`|そのインターフェースから出る経路|
+|`via ADDRESS`|そのネクストホップを通る経路|
+|`proto PROTO`|その出どころの経路: `kernel`、`static`、`bird`|
+|`scope SCOPE`|直結とゲートウェイなしの経路は `link`、それ以外は `global`|
+|`table TABLE`|`main`（または `all`）がルーティングテーブル。ほかのテーブルは空|
 
 ```text
 root@br1:~# ip -br addr
 root@br1:~# ip link show dev eth1
 root@br1:~# ip route
+root@br1:~# ip route show proto bird
 root@br1:~# ip -6 route
+```
+
+## ip route add, del, replace {#ip-route-add-del-replace}
+
+`ip route add PREFIX via ADDRESS` は static 経路（`proto static`）を追加します。`dev IFACE` はゲートウェイなしでインターフェースから出し、`metric N` はメトリックを決めます（既定値は IPv4 で 0、IPv6 で 1024）。`ip route replace` は経路を追加するか、同じプレフィックスとメトリックの経路を上書きします。`ip route del PREFIX` は経路を 1 つ削除します。これらの経路は systemd-networkd が reload か restart するまで残ります。残し続けたい経路は networkd のファイルに書いてください（[networkd の経路](networkd.md#route) を参照）。BIRD からは見えません。
+
+|メッセージ|意味|
+|---|---|
+|`RTNETLINK answers: File exists`|そのプレフィックスとメトリックの static 経路がすでにある。`replace` を使う|
+|`RTNETLINK answers: No such process`|削除する static 経路がない|
+|`Error: Nexthop has invalid gateway.`|ゲートウェイが、up しているインターフェースの直結ネットワーク上にない|
+|`Cannot find device "X"`|そのインターフェースはない|
+|`Error: Nexthop device is not up.`|インターフェースが管理上 down|
+
+```text
+root@br1:~# ip route add 198.18.0.0/15 via 212.103.28.48
+root@br1:~# ip route del 198.18.0.0/15
 ```
 
 ## ip route get {#ip-route-get}

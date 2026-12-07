@@ -74,6 +74,16 @@ Reading configuration from /etc/bird/bird.conf
 
 `birdc configure` 會在執行時讀取被引入的檔案，並將每個檔案的副本與已套用的設定一起保存，所以編輯被引入的檔案不會改變任何事，直到下一次執行 `birdc configure`。
 
+## 沒有 kernel 協定 {#no-kernel-protocol}
+
+設定中有 BGP 或 OSPF 卻沒有 `protocol kernel` 時，BIRD 會在 `Reconfigured` 之後把下面這行寫入 `/var/log/bird.log`，讀取存檔時也會再寫一次：
+
+```text
+<WARN> Warning: no kernel protocol, routes are not exported to the kernel
+```
+
+BIRD 仍會學習和宣告路由，但沒有一條進入核心路由表，所以路由器不會依這些路由轉送：`ip route` 只顯示直連網路。請像下面的範例那樣，為每個位址族加一個 kernel 協定。請參閱 [kernel](bird-protocols.md#kernel)。
+
 ## Router id {#router-id}
 
 ```bird

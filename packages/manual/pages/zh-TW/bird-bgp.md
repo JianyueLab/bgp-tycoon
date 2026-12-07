@@ -31,7 +31,25 @@ protocol bgp bit {
 
 除非另行指定，eBGP 會話是 direct，iBGP 會話是 multihop。所有 BGP 協定都必須使用相同的本地 AS。會話的位址族取決於鄰居位址：IPv6 鄰居承載 `ipv6` channel。
 
-計時器與行為選項會被接受但忽略：`hold time`、`keepalive time`、`connect retry time`、`startup hold time`、`graceful restart`、`passive`、`ttl security`、`enable route refresh`、`interpret communities` 等。
+計時器與行為選項會被接受但忽略：`hold time`、`keepalive time`、`connect retry time`、`startup hold time`、`graceful restart`、`ttl security`、`enable route refresh`、`interpret communities` 等。
+
+## 工作階段選項 {#session-options}
+
+|選項|意義|
+|---|---|
+|`passive;`|BIRD 從不主動建立工作階段，而是等待鄰居連線。兩端都是 passive 時，工作階段永遠建立不起來。|
+|`allow local as [N];`|接受 AS path 中最多 N 次包含你自己 AS 的路由。省略 N 時完全關閉迴圈檢查，與 BIRD 2.15 相同。通常這種路由會被當成迴圈丟棄。|
+|`disable after error;`|工作階段出錯（鄰居 AS 錯誤，或動作為 `restart` 的路由數量上限中斷了工作階段）後，協定保持 `down`，直到 `birdc enable NAME`。|
+
+```bird
+protocol bgp upstream {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
+  passive;
+  disable after error;
+  ipv4 { import all; export none; };
+}
+```
 
 ## 匯入與匯出的預設值 {#import-and-export-defaults}
 

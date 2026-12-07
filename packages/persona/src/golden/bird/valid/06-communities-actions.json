@@ -1,9 +1,16 @@
 {
   "routerId": "203.0.113.1",
   "protocols": [
+    "device1 Device",
+    "kernel1 Kernel",
     "static1 Static",
     "upstream_a BGP"
   ],
+  "device": true,
+  "kernel": {
+    "ipv4": "all",
+    "ipv6": null
+  },
   "statics": [
     "203.0.113.0/24 blackhole",
     "203.0.113.0/25 blackhole"
@@ -21,46 +28,19 @@
           {
             "af": 4,
             "import": "none",
-            "export": {
-              "rules": [
-                {
-                  "match": [
-                    "bgp_community ~ [(64512,666), (64512,667)]"
-                  ],
-                  "actions": [],
-                  "terminal": "reject"
-                },
-                {
-                  "match": [
-                    "bgp_community ~ [(64512,1)]"
-                  ],
-                  "actions": [
-                    "prepend 64512 x1",
-                    "prepend 64512 x1"
-                  ],
-                  "terminal": null
-                },
-                {
-                  "match": [
-                    "net ~ [203.0.113.0/25{25,25}]"
-                  ],
-                  "actions": [
-                    "bgp_med = 50"
-                  ],
-                  "terminal": null
-                },
-                {
-                  "match": [],
-                  "actions": [
-                    "community delete (64512,1)",
-                    "community add (64512,100)",
-                    "community add (64600,3)"
-                  ],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            }
+            "export": [
+              "if (bgp_community ~ [(64512,666), (64512,667)]) then",
+              "  reject",
+              "if (bgp_community ~ [(64512,1)]) then",
+              "  bgp_path.prepend(64512)",
+              "  bgp_path.prepend(64512)",
+              "if (net = 203.0.113.0/25) then",
+              "  bgp_med = 50",
+              "bgp_community.delete([(64512,1)])",
+              "bgp_community.add((clist (64512,100)))",
+              "bgp_community.add((clist (64600,3)))",
+              "accept"
+            ]
           }
         ]
       }

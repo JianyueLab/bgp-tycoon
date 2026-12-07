@@ -5,11 +5,6 @@ import { fail, lex, type IncludeSource, type Pos, type Token } from "./lexer.ts"
 
 export type NumExpr = { k: "num"; v: number; pos: Pos } | { k: "sym"; name: string; pos: Pos };
 export type IpExpr = { k: "ip"; v: IpAddr; pos: Pos } | { k: "sym"; name: string; pos: Pos };
-/** `(a, b)` community or `(a, b, c)` large community; `null` is a `*` wildcard. */
-export interface PairExpr {
-  nums: (NumExpr | null)[];
-  pos: Pos;
-}
 /** One prefix-set entry: prefixes sharing the first `len` bits of `addr`, of length `low..high` (BIRD semantics). */
 export interface PrefixItem {
   addr: IpAddr;
@@ -20,6 +15,16 @@ export interface PrefixItem {
 }
 export type PathTok = { k: "asn"; e: NumExpr } | { k: "any" } | { k: "one" };
 
+/** One part of a community tuple: `*`, a value, or a range `a..b` (the last two only when matching). */
+export type SetPart = { k: "any" } | { k: "expr"; e: Expr } | { k: "range"; lo: Expr; hi: Expr };
+
+/** An entry of `[ … ]` or a case label. */
+export type SetItem =
+  | { k: "prefix"; item: PrefixItem; pos: Pos }
+  | { k: "tuple"; parts: SetPart[]; pos: Pos }
+  | { k: "value"; e: Expr; pos: Pos }
+  | { k: "range"; lo: Expr; hi: Expr; pos: Pos };
+
 /** Right-hand side of `define`. */
 export type Value =
   | { k: "num"; v: number; pos: Pos }
@@ -27,42 +32,60 @@ export type Value =
   /** A single prefix: `net ~ P` means "net is a subnet of P". */
   | { k: "prefix"; addr: IpAddr; len: number; pos: Pos }
   | { k: "prefixSet"; items: PrefixItem[]; pos: Pos }
-  | { k: "pairSet"; pairs: PairExpr[]; pos: Pos }
+  | { k: "pairSet"; tuples: { parts: SetPart[]; pos: Pos }[]; pos: Pos }
   | { k: "path"; pattern: PathTok[]; pos: Pos };
 
-export type NetSet = { k: "items"; items: PrefixItem[]; pos: Pos } | { k: "sym"; name: string; pos: Pos };
-export type PairSet = { k: "pairs"; pairs: PairExpr[]; pos: Pos } | { k: "sym"; name: string; pos: Pos };
+export type CmpOp = "=" | "!=" | "<" | ">" | "<=" | ">=";
 
-export type Cond =
-  | { k: "and" | "or"; a: Cond; b: Cond }
-  | { k: "not"; a: Cond }
-  | { k: "const"; v: boolean }
-  | { k: "net"; pos: Pos; set: NetSet; negate: boolean }
-  | { k: "path"; pos: Pos; pattern: PathTok[] | { name: string; pos: Pos }; negate: boolean }
-  | { k: "comm"; pos: Pos; large: boolean; set: PairSet; negate: boolean }
-  | { k: "source"; pos: Pos; sources: { name: string; pos: Pos }[]; negate: boolean }
-  | { k: "proto"; pos: Pos; name: string; negate: boolean }
-  | { k: "call"; pos: Pos; name: string }
-  /**
-   * `roa_check(table)` (`origin` null) or `roa_check(table, net, ORIGIN)` (`"last"`: `bgp_path.last`) compared with
-   * ROA_* constants: `= ROA_X`, `!= ROA_X`, `~ [ROA_X, …]`, `!~ […]`.
-   */
-  | { k: "roa"; pos: Pos; table: { name: string; pos: Pos }; origin: NumExpr | "last" | null; states: { name: string; pos: Pos }[]; negate: boolean };
+export type Expr =
+  | { k: "num"; v: number; pos: Pos }
+  | { k: "ip"; v: IpAddr; pos: Pos }
+  | { k: "prefix"; addr: IpAddr; len: number; pos: Pos }
+  | { k: "str"; v: string; pos: Pos }
+  /** A variable, constant, attribute, enum constant, `true` or `false`. */
+  | { k: "sym"; name: string; pos: Pos }
+  /** `.len`, `.ip`, `.first`, `.last` …; `pos` is the method name. */
+  | { k: "dot"; e: Expr; name: string; pos: Pos }
+  /** `(a, b)` or `(a, b, c)`. */
+  | { k: "tuple"; parts: SetPart[]; pos: Pos }
+  | { k: "set"; items: SetItem[]; pos: Pos }
+  | { k: "mask"; toks: PathTok[]; pos: Pos }
+  /** `pos` is the operator. */
+  | { k: "bin"; op: CmpOp | "~" | "!~" | "&&" | "||"; a: Expr; b: Expr; pos: Pos }
+  | { k: "not"; a: Expr; pos: Pos }
+  | { k: "call"; name: string; args: Expr[]; pos: Pos }
+  /** `-empty-` (a list) or `+empty+` (a path). */
+  | { k: "empty"; list: "clist" | "path"; pos: Pos };
+
+export interface CaseArm {
+  pos: Pos;
+  labels: SetItem[];
+  body: FStmt[];
+}
 
 export type FStmt =
-  | { k: "if"; pos: Pos; cond: Cond; then: FStmt[]; else: FStmt[] | null }
+  | { k: "if"; pos: Pos; cond: Expr; then: FStmt[]; else: FStmt[] | null }
+  | { k: "case"; pos: Pos; e: Expr; arms: CaseArm[]; else: FStmt[] | null }
   | { k: "term"; pos: Pos; v: "accept" | "reject" }
-  | { k: "set"; pos: Pos; attr: "localPref" | "med"; value: NumExpr }
-  | { k: "prepend"; pos: Pos; asn: NumExpr }
-  | { k: "comm"; pos: Pos; large: boolean; op: "add" | "delete"; set: PairSet }
-  | { k: "call"; pos: Pos; name: string }
-  | { k: "return"; pos: Pos; value: Cond | null };
+  | { k: "decl"; pos: Pos; type: string; name: string; init: Expr | null }
+  | { k: "assign"; pos: Pos; name: string; e: Expr }
+  /** `target.m(args)`; `mpos` is the method name. */
+  | { k: "method"; pos: Pos; target: string; m: string; mpos: Pos; args: Expr[] }
+  | { k: "call"; pos: Pos; name: string; args: Expr[] }
+  | { k: "return"; pos: Pos; e: Expr | null }
+  | { k: "print"; pos: Pos; args: Expr[]; newline: boolean };
+
+export interface Param {
+  type: string;
+  name: string;
+  pos: Pos;
+}
 
 export type PolicyExpr =
   | { k: "all" | "none"; pos: Pos }
   | { k: "filter"; name: string; pos: Pos }
   | { k: "inline"; body: FStmt[]; pos: Pos }
-  | { k: "where"; cond: Cond; pos: Pos };
+  | { k: "where"; cond: Expr; pos: Pos };
 
 export type ChannelOpt =
   | { k: "import" | "export"; policy: PolicyExpr; pos: Pos }
@@ -76,6 +99,7 @@ export interface OspfIfaceAst {
   patterns: { v: string; pos: Pos }[];
   cost: number | null;
   stub: boolean | null;
+  priority: number | null;
 }
 
 export type ProtoItem =
@@ -89,6 +113,10 @@ export type ProtoItem =
   | { k: "multihop"; pos: Pos; on: boolean }
   | { k: "rrClient"; pos: Pos; on: boolean }
   | { k: "rsClient"; pos: Pos; on: boolean }
+  | { k: "passive"; pos: Pos; on: boolean }
+  /** `allow local as [n]`; `n` null without a number. */
+  | { k: "allowLocalAs"; pos: Pos; n: number | null }
+  | { k: "disableAfterError"; pos: Pos; on: boolean }
   /** RPKI: `roa4 [{ table T; }]`; `table: null` uses the first table of that type. */
   | { k: "roaChannel"; af: 4 | 6; pos: Pos; table: { name: string; pos: Pos } | null }
   | { k: "remote"; pos: Pos; addr: IpExpr; port: number | null }
@@ -114,7 +142,7 @@ export type Stmt =
       items: ProtoItem[];
     }
   | { k: "filter"; pos: Pos; name: string; body: FStmt[] }
-  | { k: "function"; pos: Pos; name: string; body: FStmt[] }
+  | { k: "function"; pos: Pos; name: string; params: Param[]; ret: { type: string; pos: Pos } | null; body: FStmt[] }
   /** `roa4 table NAME;` / `roa6 table NAME;` */
   | { k: "table"; pos: Pos; af: 4 | 6; name: string };
 
@@ -148,17 +176,13 @@ const LIMIT_ACTIONS: readonly LimitAction[] = ["warn", "block", "restart", "disa
 /** Route attributes and accessors that exist in BIRD but are outside the policy model. */
 const UNSUPPORTED_ATTRS = new Set([
   "bgp_ext_community",
-  "bgp_next_hop",
-  "bgp_origin",
   "bgp_atomic_aggr",
   "bgp_aggregator",
   "bgp_originator_id",
   "bgp_cluster_list",
   "bgp_otc",
   "preference",
-  "gw",
   "dest",
-  "ifname",
   "ifindex",
   "from",
   "scope",
@@ -171,12 +195,12 @@ const UNSUPPORTED_ATTRS = new Set([
   "krt_prefsrc",
   "krt_metric",
   "krt_realm",
-  "defined",
   "aspa_check",
   "unset",
   "mpls_label",
 ]);
 const LOCAL_TYPES = new Set(["int", "bool", "ip", "prefix", "pair", "quad", "string", "bgppath", "bgpmask", "clist", "eclist", "lclist", "enum", "rd"]);
+const CMP_OPS = new Set(["=", "==", "!=", "<", ">", "<=", ">=", "~", "!~"]);
 const PROTOCOL_IGNORED = new Set(["description", "debug", "mrtdump"]);
 const BGP_IGNORED = new Set([
   "hold",
@@ -189,12 +213,9 @@ const BGP_IGNORED = new Set([
   "interpret",
   "prefer",
   "deterministic",
-  "passive",
   "advertise",
   "capabilities",
   "error",
-  "disable",
-  "allow",
   "strict",
   "ttl",
   "check",
@@ -215,7 +236,7 @@ const BGP_UNSUPPORTED: Record<string, string> = {
   gateway: "gateway selection",
 };
 const CHANNEL_IGNORED = new Set(["gateway", "extended", "missing", "secondary", "merge", "rpki", "aigp", "mandatory", "require"]);
-const OSPF_IFACE_IGNORED = new Set(["type", "hello", "dead", "retransmit", "wait", "priority", "poll", "transmit", "ecmp", "rx", "tx", "link", "real", "check", "strict"]);
+const OSPF_IFACE_IGNORED = new Set(["type", "hello", "dead", "retransmit", "wait", "poll", "transmit", "ecmp", "rx", "tx", "link", "real", "check", "strict"]);
 const OSPF_IFACE_UNSUPPORTED: Record<string, string> = { authentication: "OSPF authentication", password: "OSPF authentication", bfd: "BFD", neighbors: "OSPF neighbor lists" };
 const OSPF_IGNORED = new Set(["rfc1583compat", "rfc5838", "tick", "ecmp", "merge", "instance", "stub", "graceful"]);
 
@@ -373,18 +394,31 @@ class Parser {
       case "filter": {
         this.next();
         const name = this.sym();
-        if (LOCAL_TYPES.has(this.peek().text)) this.unsupported(this.peek(), "local variables");
-        return { k: "filter", pos: name, name: name.v, body: this.block() };
+        const decls = this.headerDecls();
+        return { k: "filter", pos: name, name: name.v, body: [...decls, ...this.block()] };
       }
       case "function": {
         this.next();
         const name = this.sym();
         this.punct("(");
-        if (!this.isP(")")) this.unsupported(this.peek(), "function arguments");
+        const params: Param[] = [];
+        if (!this.isP(")")) {
+          do {
+            const t = this.peek();
+            if (t.t !== "sym" || !LOCAL_TYPES.has(t.v)) this.unexpected(t, "type");
+            this.next();
+            const n = this.sym();
+            params.push({ type: t.text, name: n.v, pos: n });
+          } while (this.optP(",") || this.optP(";"));
+        }
         this.punct(")");
-        if (this.optP("->")) this.sym();
-        if (LOCAL_TYPES.has(this.peek().text)) this.unsupported(this.peek(), "local variables");
-        return { k: "function", pos: name, name: name.v, body: this.block() };
+        let ret: { type: string; pos: Pos } | null = null;
+        if (this.optP("->")) {
+          const t = this.sym();
+          ret = { type: t.v, pos: t };
+        }
+        const decls = this.headerDecls();
+        return { k: "function", pos: name, name: name.v, params, ret, body: [...decls, ...this.block()] };
       }
       case "roa4":
       case "roa6": {
@@ -421,9 +455,15 @@ class Parser {
       v = { k: "ip", v: t.v, pos: t };
     } else if (this.isP("[=")) v = { k: "path", pattern: this.pathPattern(), pos: t };
     else if (this.isP("[")) {
-      if (this.isP("(", 1)) v = { k: "pairSet", pairs: this.pairList(), pos: t };
-      else v = { k: "prefixSet", items: this.prefixSet(), pos: t };
-    } else if (this.isP("(")) v = { k: "pairSet", pairs: [this.pair()], pos: t };
+      this.next();
+      const items: SetItem[] = [];
+      do items.push(this.setItem());
+      while (this.optP(","));
+      this.punct("]");
+      if (items.every((i) => i.k === "prefix")) v = { k: "prefixSet", items: items.map((i) => (i as SetItem & { k: "prefix" }).item), pos: t };
+      else if (items.every((i) => i.k === "tuple")) v = { k: "pairSet", tuples: items.map((i) => ({ parts: (i as SetItem & { k: "tuple" }).parts, pos: i.pos })), pos: t };
+      else return this.unsupported(t, "constant sets of this kind");
+    } else if (this.isP("(")) v = { k: "pairSet", tuples: [{ parts: this.tupleParts(), pos: t }], pos: t };
     else if (t.t === "prefix" && !["+", "-", "{"].some((op) => this.isP(op, 1))) {
       this.next();
       v = { k: "prefix", addr: t.addr, len: t.len, pos: t };
@@ -708,7 +748,7 @@ class Parser {
     const t = this.peek();
     if (this.optW("all")) return { k: "all", pos: t };
     if (this.optW("none")) return { k: "none", pos: t };
-    if (this.optW("where")) return { k: "where", cond: this.cond(), pos: t };
+    if (this.optW("where")) return { k: "where", cond: this.expr(), pos: t };
     if (this.optW("filter")) {
       if (this.isP("{")) return { k: "inline", body: this.block(), pos: t };
       const n = this.sym();
@@ -754,7 +794,7 @@ class Parser {
       if (o.t !== "sym") this.unexpected(o);
       if (o.text === "interface") {
         this.next();
-        const iface: OspfIfaceAst = { pos: o, patterns: this.patterns(), cost: null, stub: null };
+        const iface: OspfIfaceAst = { pos: o, patterns: this.patterns(), cost: null, stub: null, priority: null };
         if (this.optP("{")) {
           while (!this.isP("}")) {
             const x = this.peek();
@@ -762,6 +802,10 @@ class Parser {
             if (x.text === "cost") {
               this.next();
               iface.cost = this.rawNum();
+              this.punct(";");
+            } else if (x.text === "priority") {
+              this.next();
+              iface.priority = this.rawNum();
               this.punct(";");
             } else if (x.text === "stub") {
               this.next();
@@ -828,6 +872,34 @@ class Parser {
         this.next();
         this.punct(";");
         return { k: "multihop", pos: t, on: false };
+      case "passive": {
+        this.next();
+        const on = this.yesNo();
+        this.punct(";");
+        return { k: "passive", pos: t, on };
+      }
+      case "allow":
+        if (this.isW("local", 1) && this.isW("as", 2)) {
+          this.next();
+          this.next();
+          this.next();
+          const n = this.peek().t === "num" ? this.rawNum() : null;
+          this.punct(";");
+          return { k: "allowLocalAs", pos: t, n };
+        }
+        this.skipOption();
+        return null;
+      case "disable":
+        if (this.isW("after", 1) && this.isW("error", 2)) {
+          this.next();
+          this.next();
+          this.next();
+          const on = this.yesNo();
+          this.punct(";");
+          return { k: "disableAfterError", pos: t, on };
+        }
+        this.skipOption();
+        return null;
       case "rs":
         if (this.isW("client", 1)) {
           this.next();
@@ -861,6 +933,18 @@ class Parser {
 
   // ------------------------------------------------ filters
 
+  /** `type name;` declarations between a filter or function header and its `{` (BIRD's older syntax). */
+  headerDecls(): FStmt[] {
+    const out: FStmt[] = [];
+    while (this.peek().t === "sym" && LOCAL_TYPES.has(this.peek().text)) {
+      const t = this.next();
+      const name = this.sym();
+      this.punct(";");
+      out.push({ k: "decl", pos: t, type: t.text, name: name.v, init: null });
+    }
+    return out;
+  }
+
   block(): FStmt[] {
     this.punct("{");
     const out: FStmt[] = [];
@@ -882,6 +966,16 @@ class Parser {
     return s ? [s] : [];
   }
 
+  /** Arguments after `(`, up to and including `)`. */
+  args(): Expr[] {
+    const out: Expr[] = [];
+    if (this.optP(")")) return out;
+    do out.push(this.expr());
+    while (this.optP(","));
+    this.punct(")");
+    return out;
+  }
+
   stmt(): FStmt | null {
     const t = this.peek();
     if (t.t !== "sym") {
@@ -894,12 +988,14 @@ class Parser {
     switch (t.v) {
       case "if": {
         this.next();
-        const cond = this.cond();
+        const cond = this.expr();
         this.word("then");
         const then = this.body();
         const els = this.optW("else") ? this.body() : null;
         return { k: "if", pos: t, cond, then, else: els };
       }
+      case "case":
+        return this.caseStmt();
       case "accept":
       case "reject":
         this.next();
@@ -908,238 +1004,233 @@ class Parser {
         return { k: "term", pos: t, v: t.v };
       case "return": {
         this.next();
-        const value = this.isP(";") ? null : this.cond();
+        const e = this.isP(";") ? null : this.expr();
         this.punct(";");
-        return { k: "return", pos: t, value };
+        return { k: "return", pos: t, e };
       }
       case "print":
-      case "printn":
+      case "printn": {
         this.next();
-        this.skipOption();
-        return null;
-      case "bgp_local_pref":
-      case "bgp_med": {
-        this.next();
-        if (!this.isP("=")) this.unsupported(t, `conditions on ${t.v}`);
-        this.next();
-        const value = this.num();
-        this.punct(";");
-        return { k: "set", pos: t, attr: t.v === "bgp_med" ? "med" : "localPref", value };
-      }
-      case "bgp_path": {
-        this.next();
-        this.punct(".");
-        const m = this.sym();
-        if (m.v !== "prepend") this.unsupported(m, `bgp_path.${m.v}`);
-        this.punct("(");
-        const asn = this.num();
-        this.punct(")");
-        this.punct(";");
-        return { k: "prepend", pos: t, asn };
-      }
-      case "bgp_community":
-      case "bgp_large_community": {
-        this.next();
-        const attr = t.v;
-        let op: string;
-        let set: PairSet;
-        if (this.optP(".")) {
-          const m = this.sym();
-          op = m.v;
-          if (op !== "add" && op !== "delete") this.unsupported(m, `${attr}.${op}`);
-          this.punct("(");
-          set = this.pairSetArg();
-          this.punct(")");
-        } else {
-          this.punct("=");
-          if (this.isP("-")) this.unsupported(this.peek(), "-empty-");
-          const m = this.sym();
-          op = m.v;
-          if (op !== "add" && op !== "delete") this.unsupported(m, `${attr} = ${op}(…)`);
-          this.punct("(");
-          this.word(attr);
-          this.punct(",");
-          set = this.pairSetArg();
-          this.punct(")");
+        const args: Expr[] = [];
+        if (!this.isP(";")) {
+          do args.push(this.expr());
+          while (this.optP(","));
         }
         this.punct(";");
-        return { k: "comm", pos: t, large: attr === "bgp_large_community", op: op as "add" | "delete", set };
+        return { k: "print", pos: t, args, newline: t.v === "print" };
       }
-      case "case":
-        return this.unsupported(t, "case statements");
       case "for":
         return this.unsupported(t, "for loops");
     }
-    if (LOCAL_TYPES.has(t.v)) this.unsupported(t, "local variables");
-    if (UNSUPPORTED_ATTRS.has(t.v)) this.unsupported(t, t.v);
-    if (this.isP("(", 1)) {
+    if (LOCAL_TYPES.has(t.v) && this.peek(1).t === "sym") {
       this.next();
-      this.next();
-      if (!this.isP(")")) this.unsupported(this.peek(), "function arguments");
-      this.punct(")");
+      const name = this.sym();
+      const init = this.optP("=") ? this.expr() : null;
       this.punct(";");
-      return { k: "call", pos: t, name: t.v };
-    }
-    return this.unexpected(t);
-  }
-
-  cond(): Cond {
-    let a = this.condAnd();
-    while (this.optP("||")) a = { k: "or", a, b: this.condAnd() };
-    return a;
-  }
-  condAnd(): Cond {
-    let a = this.condUnary();
-    while (this.optP("&&")) a = { k: "and", a, b: this.condUnary() };
-    return a;
-  }
-  condUnary(): Cond {
-    if (this.optP("!")) return { k: "not", a: this.condUnary() };
-    return this.condPrimary();
-  }
-
-  /** `~` or `!~` (also `=`/`!=` when `eq`), returning whether it negates. */
-  matchOp(eq: boolean): { negate: boolean; eq: boolean } {
-    const t = this.peek();
-    if (this.optP("~")) return { negate: false, eq: false };
-    if (this.optP("!~")) return { negate: true, eq: false };
-    if (eq && (this.optP("=") || this.optP("=="))) return { negate: false, eq: true };
-    if (eq && this.optP("!=")) return { negate: true, eq: true };
-    return this.unexpected(t, eq ? "'~' or '='" : "'~'");
-  }
-
-  condPrimary(): Cond {
-    const t = this.peek();
-    if (this.isP("(")) {
-      if (this.isP(",", 2) || this.isP("*", 1)) {
-        const pair = this.pair();
-        const { negate } = this.matchOp(false);
-        const large = pair.nums.length === 3;
-        this.word(large ? "bgp_large_community" : "bgp_community");
-        return { k: "comm", pos: t, large, set: { k: "pairs", pairs: [pair], pos: pair.pos }, negate };
-      }
-      this.next();
-      const c = this.cond();
-      this.punct(")");
-      return c;
-    }
-    if (t.t !== "sym") return this.unexpected(t);
-    switch (t.v) {
-      case "true":
-      case "false":
-        this.next();
-        return { k: "const", v: t.v === "true" };
-      case "net": {
-        this.next();
-        if (this.isP(".")) this.unsupported(t, `net.${this.peek(1).text}`);
-        const op = this.matchOp(true);
-        const s = this.peek();
-        if (op.eq) {
-          if (s.t !== "prefix") this.unexpected(s, "prefix");
-          this.next();
-          const p = s as Token & { t: "prefix" };
-          return { k: "net", pos: t, negate: op.negate, set: { k: "items", items: [{ addr: p.addr, len: p.len, low: p.len, high: p.len, pos: s }], pos: s } };
-        }
-        if (s.t === "sym") {
-          this.next();
-          return { k: "net", pos: t, negate: op.negate, set: { k: "sym", name: s.v, pos: s } };
-        }
-        if (s.t === "prefix") {
-          // `net ~ P`: net is a subnet of P.
-          this.next();
-          const max = typeof s.addr === "number" ? 32 : 128;
-          return { k: "net", pos: t, negate: op.negate, set: { k: "items", items: [{ addr: s.addr, len: s.len, low: s.len, high: max, pos: s }], pos: s } };
-        }
-        return { k: "net", pos: t, negate: op.negate, set: { k: "items", items: this.prefixSet(), pos: s } };
-      }
-      case "bgp_path": {
-        this.next();
-        if (this.isP(".")) this.unsupported(t, `bgp_path.${this.peek(1).text}`);
-        const { negate } = this.matchOp(false);
-        if (this.peek().t === "sym") {
-          const s = this.sym();
-          return { k: "path", pos: t, pattern: { name: s.v, pos: s }, negate };
-        }
-        if (this.isP("/")) this.unsupported(this.peek(), "BIRD 1 AS path masks (/ … /)");
-        return { k: "path", pos: t, pattern: this.pathPattern(), negate };
-      }
-      case "bgp_community":
-      case "bgp_large_community": {
-        this.next();
-        if (this.isP(".")) this.unsupported(t, `${t.v}.${this.peek(1).text}`);
-        const { negate } = this.matchOp(false);
-        return { k: "comm", pos: t, large: t.v === "bgp_large_community", set: this.pairSetArg(), negate };
-      }
-      case "source": {
-        this.next();
-        const op = this.matchOp(true);
-        const sources: { name: string; pos: Pos }[] = [];
-        if (op.eq) {
-          const s = this.sym();
-          sources.push({ name: s.v, pos: s });
-        } else {
-          this.punct("[");
-          do {
-            const s = this.sym();
-            sources.push({ name: s.v, pos: s });
-          } while (this.optP(","));
-          this.punct("]");
-        }
-        return { k: "source", pos: t, sources, negate: op.negate };
-      }
-      case "proto": {
-        this.next();
-        const op = this.matchOp(true);
-        if (!op.eq) this.unsupported(t, "proto ~ patterns");
-        const s = this.str();
-        return { k: "proto", pos: t, name: s.v, negate: op.negate };
-      }
-      case "roa_check": {
-        this.next();
-        this.punct("(");
-        const tt = this.sym();
-        let origin: NumExpr | "last" | null = null;
-        if (this.optP(",")) {
-          if (!this.isW("net")) this.unsupported(this.peek(), "roa_check with a prefix other than net");
-          this.next();
-          this.punct(",");
-          if (this.isW("bgp_path")) {
-            this.next();
-            this.punct(".");
-            const m = this.sym();
-            if (m.v !== "last" && m.v !== "last_nonaggregated") this.unsupported(m, `bgp_path.${m.v}`);
-            origin = "last";
-          } else origin = this.num();
-        }
-        this.punct(")");
-        const op = this.matchOp(true);
-        const states: { name: string; pos: Pos }[] = [];
-        if (op.eq) {
-          const s = this.sym();
-          states.push({ name: s.v, pos: s });
-        } else {
-          this.punct("[");
-          do {
-            const s = this.sym();
-            states.push({ name: s.v, pos: s });
-          } while (this.optP(","));
-          this.punct("]");
-        }
-        return { k: "roa", pos: t, table: { name: tt.v, pos: tt }, origin, states, negate: op.negate };
-      }
-      case "bgp_local_pref":
-      case "bgp_med":
-        return this.unsupported(t, `conditions on ${t.v}`);
+      return { k: "decl", pos: t, type: t.v, name: name.v, init };
     }
     if (UNSUPPORTED_ATTRS.has(t.v)) this.unsupported(t, t.v);
+    if (this.isP("=", 1)) {
+      this.next();
+      this.next();
+      const e = this.expr();
+      this.punct(";");
+      return { k: "assign", pos: t, name: t.v, e };
+    }
+    if (this.isP(".", 1) && this.peek(2).t === "sym") {
+      this.next();
+      this.next();
+      const m = this.sym();
+      this.punct("(");
+      const args = this.args();
+      this.punct(";");
+      return { k: "method", pos: t, target: t.v, m: m.v, mpos: m, args };
+    }
     if (this.isP("(", 1)) {
       this.next();
       this.next();
-      if (!this.isP(")")) this.unsupported(this.peek(), "function arguments");
-      this.punct(")");
-      return { k: "call", pos: t, name: t.v };
+      const args = this.args();
+      this.punct(";");
+      return { k: "call", pos: t, name: t.v, args };
     }
     return this.unexpected(t);
+  }
+
+  caseStmt(): FStmt {
+    const t = this.next();
+    const e = this.expr();
+    this.punct("{");
+    const arms: CaseArm[] = [];
+    let els: FStmt[] | null = null;
+    while (!this.isP("}")) {
+      if (this.isW("else") && this.isP(":", 1)) {
+        this.next();
+        this.next();
+        els = this.armBody();
+        continue;
+      }
+      const at = this.peek();
+      const labels: SetItem[] = [];
+      do labels.push(this.setItem());
+      while (this.optP(","));
+      this.punct(":");
+      arms.push({ pos: at, labels, body: this.armBody() });
+    }
+    this.punct("}");
+    return { k: "case", pos: t, e, arms, else: els };
+  }
+
+  /** The statements of a case arm: up to the next label, `else:` or `}`. */
+  armBody(): FStmt[] {
+    const out: FStmt[] = [];
+    while (!this.isP("}") && !this.atLabel()) {
+      if (this.isP("{")) {
+        out.push(...this.block());
+        continue;
+      }
+      const s = this.stmt();
+      if (s) out.push(s);
+    }
+    return out;
+  }
+
+  /** A case label starts here: a literal, a tuple, `else:`, or a constant followed by `:`, `,` or `..`. */
+  atLabel(): boolean {
+    const t = this.peek();
+    if (this.isW("else") && this.isP(":", 1)) return true;
+    if (t.t === "num" || t.t === "ip" || t.t === "prefix" || this.isP("(")) return true;
+    return t.t === "sym" && (this.isP(":", 1) || this.isP(",", 1) || (this.isP(".", 1) && this.isP(".", 2)));
+  }
+
+  /** One entry of `[ … ]` or a case label. */
+  setItem(): SetItem {
+    const t = this.peek();
+    if (t.t === "prefix") return { k: "prefix", item: this.prefixItem(), pos: t };
+    if (this.isP("(")) return { k: "tuple", parts: this.tupleParts(), pos: t };
+    const e = this.term();
+    if (this.isP(".") && this.isP(".", 1)) {
+      this.next();
+      this.next();
+      return { k: "range", lo: e, hi: this.term(), pos: t };
+    }
+    return { k: "value", e, pos: t };
+  }
+
+  /** `(a, b)` or `(a, b, c)`; each part `*`, a value or `lo..hi`. */
+  tupleParts(): SetPart[] {
+    this.punct("(");
+    const part = (): SetPart => {
+      if (this.optP("*")) return { k: "any" };
+      const e = this.expr();
+      if (this.isP(".") && this.isP(".", 1)) {
+        this.next();
+        this.next();
+        return { k: "range", lo: e, hi: this.expr() };
+      }
+      return { k: "expr", e };
+    };
+    const parts = [part()];
+    this.punct(",");
+    parts.push(part());
+    if (this.optP(",")) parts.push(part());
+    this.punct(")");
+    return parts;
+  }
+
+  expr(): Expr {
+    let a = this.exprAnd();
+    while (this.isP("||")) {
+      const t = this.next();
+      a = { k: "bin", op: "||", a, b: this.exprAnd(), pos: t };
+    }
+    return a;
+  }
+
+  exprAnd(): Expr {
+    let a = this.exprNot();
+    while (this.isP("&&")) {
+      const t = this.next();
+      a = { k: "bin", op: "&&", a, b: this.exprNot(), pos: t };
+    }
+    return a;
+  }
+
+  /** `!` negates a whole comparison: `! net ~ [ … ]` is `!(net ~ [ … ])`. */
+  exprNot(): Expr {
+    const t = this.peek();
+    if (this.optP("!")) return { k: "not", a: this.exprNot(), pos: t };
+    return this.exprCmp();
+  }
+
+  exprCmp(): Expr {
+    const a = this.term();
+    this.noArithmetic();
+    const t = this.peek();
+    if (t.t !== "punct" || !CMP_OPS.has(t.v)) return a;
+    this.next();
+    const b = this.term();
+    this.noArithmetic();
+    return { k: "bin", op: (t.v === "==" ? "=" : t.v) as CmpOp | "~" | "!~", a, b, pos: t };
+  }
+
+  noArithmetic(): void {
+    if (this.isP("+") || this.isP("-") || this.isP("*") || this.isP("/")) this.unsupported(this.peek(), "arithmetic");
+  }
+
+  term(): Expr {
+    const t = this.peek();
+    let e: Expr;
+    if (t.t === "num") {
+      this.next();
+      e = { k: "num", v: t.v, pos: t };
+    } else if (t.t === "ip") {
+      this.next();
+      e = { k: "ip", v: t.v, pos: t };
+    } else if (t.t === "prefix") {
+      this.next();
+      e = { k: "prefix", addr: t.addr, len: t.len, pos: t };
+    } else if (t.t === "str") {
+      this.next();
+      e = { k: "str", v: t.v, pos: t };
+    } else if ((this.isP("-") || this.isP("+")) && this.isW("empty", 1) && this.isP(t.text, 2)) {
+      this.next();
+      this.next();
+      this.next();
+      e = { k: "empty", list: t.text === "+" ? "path" : "clist", pos: t };
+    } else if (this.isP("[=")) e = { k: "mask", toks: this.pathPattern(), pos: t };
+    else if (this.isP("[")) {
+      this.next();
+      const items: SetItem[] = [];
+      if (!this.isP("]")) {
+        do items.push(this.setItem());
+        while (this.optP(","));
+      }
+      this.punct("]");
+      e = { k: "set", items, pos: t };
+    } else if (this.isP("(")) {
+      // A parenthesised expression, or a pair / large community (with `*` and `a..b` when matching).
+      if (this.isP("*", 1)) e = { k: "tuple", parts: this.tupleParts(), pos: t };
+      else {
+        const save = this.i;
+        this.next();
+        const inner = this.expr();
+        if (this.optP(")")) e = inner;
+        else {
+          this.i = save;
+          e = { k: "tuple", parts: this.tupleParts(), pos: t };
+        }
+      }
+    } else if (t.t === "sym") {
+      this.next();
+      if (UNSUPPORTED_ATTRS.has(t.v)) this.unsupported(t, t.v);
+      e = this.isP("(") ? (this.next(), { k: "call", name: t.v, args: this.args(), pos: t }) : { k: "sym", name: t.v, pos: t };
+    } else return this.unexpected(t);
+    while (this.isP(".") && this.peek(1).t === "sym") {
+      this.next();
+      const m = this.sym();
+      e = { k: "dot", e, name: m.v, pos: m };
+    }
+    return e;
   }
 
   pathPattern(): PathTok[] {
@@ -1157,50 +1248,6 @@ class Parser {
       else this.unexpected(t, "'=]'");
     }
     this.punct("=]");
-    return out;
-  }
-
-  pair(): PairExpr {
-    const t = this.punct("(");
-    const comp = (): NumExpr | null => {
-      if (this.optP("*")) return null;
-      const e = this.num();
-      if (this.isP(".")) this.unsupported(this.peek(), "community ranges");
-      return e;
-    };
-    const nums = [comp()];
-    this.punct(",");
-    nums.push(comp());
-    if (this.optP(",")) nums.push(comp());
-    this.punct(")");
-    return { nums, pos: t };
-  }
-
-  pairList(): PairExpr[] {
-    this.punct("[");
-    const out: PairExpr[] = [];
-    do out.push(this.pair());
-    while (this.optP(","));
-    this.punct("]");
-    return out;
-  }
-
-  pairSetArg(): PairSet {
-    const t = this.peek();
-    if (t.t === "sym") {
-      this.next();
-      return { k: "sym", name: t.v, pos: t };
-    }
-    if (this.isP("[")) return { k: "pairs", pairs: this.pairList(), pos: t };
-    return { k: "pairs", pairs: [this.pair()], pos: t };
-  }
-
-  prefixSet(): PrefixItem[] {
-    this.punct("[");
-    const out: PrefixItem[] = [];
-    do out.push(this.prefixItem());
-    while (this.optP(","));
-    this.punct("]");
     return out;
   }
 
@@ -1231,9 +1278,9 @@ export function parseBird(src: string, source?: IncludeSource): { stmts: Stmt[];
 }
 
 /** Parses a filter condition on its own, as `birdc show route where …` does; throws `BirdError`. */
-export function parseBirdCond(src: string): Cond {
+export function parseBirdCond(src: string): Expr {
   const p = new Parser(lex(src).tokens);
-  const c = p.cond();
+  const e = p.expr();
   if (p.peek().t !== "eof") p.unexpected();
-  return c;
+  return e;
 }

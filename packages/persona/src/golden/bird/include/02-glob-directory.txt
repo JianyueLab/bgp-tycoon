@@ -6,6 +6,11 @@ included: /etc/bird/peers/a-upstream.conf /etc/bird/peers/b-upstream.conf
     "upstream_a BGP",
     "upstream_b BGP"
   ],
+  "device": true,
+  "kernel": {
+    "ipv4": null,
+    "ipv6": null
+  },
   "statics": [],
   "ospf": [],
   "bgp": {

@@ -16,7 +16,11 @@ OSPF（开放最短路径优先）是一种内部网关协议（IGP）：它在�
 
 ## 区域 {#areas}
 
-大型网络会把 OSPF 划分为围绕骨干区域 area 0 的多个区域。小型网络只用 area 0。
+大型网络围绕骨干区域 area 0 把 OSPF 划分成多个区域，每台路由器只知道自己所在区域的完整地图。在 area 0 和另一个区域都有接口的路由器是区域边界路由器（ABR）：它把每个区域的路由汇总到其他区域，并且总是经过 area 0。区域内的路由（`RTS_OSPF`，birdc 显示为 ` I`）无论开销如何，总是胜过来自其他区域的路由（`RTS_OSPF_IA`，` IA`）。没有通往 area 0 的 ABR 的区域收不到其他区域的路由。小型网络只使用 area 0。
+
+## 广播网段 {#broadcast-segments}
+
+接口接在同一台交换机上的路由器共享一个网段。它们选出指定路由器（DR）和备份（BDR）：`priority` 最高者胜出（默认 1；`priority 0` 永远不会成为 DR），其次比较 router id，较高者胜出。每台路由器都与 DR 和 BDR 成为 `Full` 邻居；两者都不是的两台路由器之间保持 `2-Way`，这是正常的。连接两台路由器的线缆不需要 DR。
 
 ## Stub 接口 {#stub-interfaces}
 
@@ -28,4 +32,4 @@ OSPFv2 承载 IPv4，OSPFv3 承载 IPv6。双栈网络两者都要运行。在 B
 
 ## 检查 {#checking}
 
-`birdc show ospf neighbors` 应显示每个邻居都处于 `Full` 状态。`birdc show route protocol NAME` 列出 OSPF 计算出的路由。如果缺少某个邻居，检查链路是否 up（`ip link`）、两端地址是否在同一子网，以及两端是否在同一区域的该接口上运行 OSPF。
+`birdc show ospf neighbors` 应显示每个邻居都处于 `Full` 状态（交换机上既非 DR 也非 BDR 的两台路由器之间为 `2-Way`）。`birdc show ospf interface` 显示每个接口的区域、状态和开销，`birdc show route protocol NAME` 列出 OSPF 计算出的路由。如果缺少某个邻居，请检查链路是否 up（`ip link`）、两端是否有同一子网的地址，以及两端是否在该接口上以同一区域运行 OSPF。

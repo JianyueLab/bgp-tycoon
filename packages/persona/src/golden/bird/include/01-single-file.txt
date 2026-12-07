@@ -5,6 +5,11 @@ included: /etc/bird/peers/upstream-a.conf
     "device1 Device",
     "upstream_a BGP"
   ],
+  "device": true,
+  "kernel": {
+    "ipv4": null,
+    "ipv6": null
+  },
   "statics": [],
   "ospf": [],
   "bgp": {

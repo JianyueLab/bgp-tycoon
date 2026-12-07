@@ -1,0 +1,41 @@
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "device1 Device",
+    "kernel1 Kernel",
+    "upstream_a BGP"
+  ],
+  "device": true,
+  "kernel": {
+    "ipv4": "all",
+    "ipv6": null
+  },
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": [
+              "case bgp_med",
+              "  [1]:",
+              "    accept",
+              "  else:",
+              "    reject"
+            ],
+            "export": "none"
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [],
+  "originateOspf": false
+}

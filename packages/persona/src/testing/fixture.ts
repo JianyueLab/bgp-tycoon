@@ -135,7 +135,7 @@ export function stubNet(overrides: Partial<NetView> = {}): NetView {
       { name: "upstream_a", state: "Established", info: "", neighborId: ip("100.64.0.1") as number, routes: [{ af: 4, imported: 1, filtered: 0, exported: [pfx("203.0.113.0/24")], preferred: 1 }] },
       { name: "upstream_b", state: "Active", info: "Socket: Connection refused", neighborId: null, routes: [] },
     ],
-    ospfNeighbors: () => [{ version: 2, routerId: ip("10.0.0.2") as number, iface: "eth2", addr: ip("10.0.0.2"), state: "Full" }],
+    ospfNeighbors: () => [{ version: 2, routerId: ip("10.0.0.2") as number, iface: "eth2", addr: ip("10.0.0.2"), state: "Full", priority: 1, role: "PtP" }],
     trace: (dst) => traces[formatIp(dst)] ?? { outcome: "noRoute", hops: [] },
     ...overrides,
   };

@@ -1,10 +1,18 @@
 {
   "routerId": "10.255.0.1",
   "protocols": [
+    "device1 Device",
+    "kernel1 Kernel",
+    "kernel2 Kernel",
     "direct1 Direct",
     "core OSPF v2",
     "core6 OSPF v3"
   ],
+  "device": true,
+  "kernel": {
+    "ipv4": "all",
+    "ipv6": "all"
+  },
   "statics": [],
   "ospf": [
     {

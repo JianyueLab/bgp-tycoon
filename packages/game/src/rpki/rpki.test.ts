@@ -147,7 +147,7 @@ describe("RPKI cache loss and route limits in the game", () => {
     expect(shutdowns()).toBe(3);
     // A higher limit brings it back for good.
     apply(g, k.r1, { "/etc/bird/bird.conf": conf.replace("import limit 1;", "import limit 1000;") });
-    expect(row()).toMatch(/up +00:00:00 +Established/);
+    expect(row()).toMatch(/up +09:00:00 +Established/);
     expect(run(g, k.r1, `birdc enable ${up}`)).toContain(`${up}: already enabled`);
   });
 
@@ -169,5 +169,28 @@ describe("RPKI cache loss and route limits in the game", () => {
     apply(g, k.r1, { "/etc/bird/bird.conf": conf.replace("import limit 1 ", "import limit 1000 ") });
     expect(run(g, k.r1, `birdc show protocols ${up}`)).toContain("Established");
     expect(decodeState(g.save()).bgpLimits).toEqual([{ dev: k.r1, name: up, flaps: 481, down: null }]);
+  });
+
+  test("disable after error: a restart limit logs its trip, then keeps the protocol down until birdc enable", () => {
+    const g = m1Done(3);
+    const k = kit(g);
+    const up = namesOf(g).upstreams[0]!.id;
+    apply(g, k.r1, { "/etc/bird/bird.conf": k.birdA().replace("ipv4 { import all;", "disable after error; ipv4 { import all; import limit 1 action restart;") });
+    const count = (line: string) => g.readFile(k.r1, "/var/log/bird.log")!.split("\n").filter((l) => l === line).length;
+    const hit = `<WARN> Protocol ${up} hits route import limit (1), action: restart`;
+    const shutdown = `<WARN> ${up}: Route limit exceeded, shutting down`;
+    expect(run(g, k.r1, `birdc show protocols ${up}`)).toMatch(/down +00:00:00 +Automatic shutdown: Route limit exceeded/);
+    expect([count(hit), count(shutdown)]).toEqual([1, 1]);
+    // Disabled, it no longer waits to restart: the trip is counted, not held.
+    expect(decodeState(g.save()).bgpLimits).toEqual([{ dev: k.r1, name: up, flaps: 1, down: null }]);
+    // Enabled the same day, it still gets too many routes: one more trip, disabled again.
+    run(g, k.r1, `birdc enable ${up}`);
+    expect(run(g, k.r1, `birdc show protocols ${up}`)).toMatch(/down +09:00:00 +Automatic shutdown: Route limit exceeded/);
+    expect([count(hit), count(shutdown)]).toEqual([2, 2]);
+    expect(decodeState(g.save()).bgpLimits).toEqual([{ dev: k.r1, name: up, flaps: 2, down: null }]);
+    // A night changes nothing.
+    g.endDay();
+    expect(run(g, k.r1, `birdc show protocols ${up}`)).toContain("down");
+    expect(count(shutdown)).toBe(2);
   });
 });

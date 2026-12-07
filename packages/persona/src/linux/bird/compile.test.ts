@@ -93,15 +93,14 @@ describe("BIRD compiler", () => {
     );
     if (!res.ok) throw new Error(res.error.message);
     const imp = res.config.bgp!.sessions[0]!.families[0]!.import;
-    expect(imp.kind).toBe("rules");
-    if (imp.kind === "rules") {
-      const m = imp.rules[0]!.match[0]!;
-      expect(m.kind === "prefix" && m.set.map((r) => [r.prefix.len, r.ge, r.le])).toEqual([
-        [8, 8, 8],
-        [9, 9, 9],
-        [10, 10, 11],
-      ]);
-    }
+    if (imp.kind !== "program") throw new Error(`import is ${imp.kind}`);
+    const first = imp.program.body[0]!;
+    const cond = first.k === "if" ? first.cond : null;
+    expect(cond?.k === "in" && cond.set.k === "prefixes" && cond.set.ranges.map((r) => [r.prefix.len, r.ge, r.le])).toEqual([
+      [8, 8, 8],
+      [9, 9, 9],
+      [10, 10, 11],
+    ]);
   });
 
   test("an unbalanced '[' in an interface pattern is a plain character", () => {
@@ -140,5 +139,44 @@ protocol bgp peer { local as 64512; neighbor 10.0.0.2 as 64700; ipv4 { import al
     const [old, up] = res.config.bgp!.sessions;
     expect(old!.localAs).toEqual({ asn: 64499, private: true, alias: false, noPrependGlobal: true, separate: true });
     expect(up!.localAs).toBeUndefined();
+  });
+});
+
+describe("kernel and device protocols", () => {
+  const err = (src: string) => {
+    const r = compileBird(src, CTX);
+    return r.ok ? "compiled" : `${r.error.line}:${r.error.col} ${r.error.message}`;
+  };
+
+  test("each kernel channel's export filter; none by default; the device protocol", () => {
+    const res = compileBird("router id 1.1.1.1; protocol device {} protocol kernel { ipv4 { import all; export where net ~ [ 10.0.0.0/8+ ]; }; } protocol kernel { ipv6; }", CTX);
+    if (!res.ok) throw new Error(res.error.message);
+    expect(res.config.device).toBe(true);
+    expect(res.config.kernel[4]?.export.kind).toBe("program");
+    expect(res.config.kernel[6]?.export).toEqual({ kind: "none" });
+    const bare = compileBird("router id 1.1.1.1;", CTX);
+    expect(bare.ok && [bare.config.device, bare.config.kernel]).toEqual([false, { 4: null, 6: null }]);
+  });
+
+  test("a kernel protocol takes exactly one channel, and one protocol per family", () => {
+    expect(err("router id 1.1.1.1; protocol kernel { }")).toBe("1:29 Channel not specified");
+    expect(err("router id 1.1.1.1; protocol kernel { ipv4; ipv6; }")).toBe("1:44 Multiple channels not supported");
+    expect(err("router id 1.1.1.1; protocol kernel { ipv4; } protocol kernel { ipv4; }")).toBe("1:64 several kernel protocols for ipv4: not supported by the game");
+  });
+});
+
+describe("BGP options", () => {
+  test("passive, allow local as [n] and disable after error reach the session", () => {
+    const res = compileBird(
+      `router id 1.1.1.1;
+protocol bgp a { local as 1; neighbor 198.51.100.0 as 2; passive; allow local as; disable after error; ipv4 { import all; }; }
+protocol bgp b { local as 1; neighbor 198.51.100.2 as 3; passive off; allow local as 2; disable after error off; ipv4 { import all; }; }
+`,
+      CTX,
+    );
+    if (!res.ok) throw new Error(res.error.message);
+    const [a, b] = res.config.bgp!.sessions;
+    expect([a!.passive, a!.allowLocalAs, a!.disableAfterError]).toEqual([true, "all", true]);
+    expect([b!.passive, b!.allowLocalAs, b!.disableAfterError]).toEqual([undefined, 2, undefined]);
   });
 });

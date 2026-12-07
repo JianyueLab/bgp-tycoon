@@ -1,29 +1,8 @@
-import type { Action, AsPathPattern, LargeCommunity, Match, Policy } from "./config.ts";
-import { prefixRangeMatches, type Prefix } from "./ip.ts";
-import type { BgpAttrs, RouteSource } from "./route.ts";
+import type { Action, LargeCommunity, Match, Policy } from "./config.ts";
+import { matchAsPath, programRoaTables, runProgram, type FilterLog, type PolicyRoute } from "./filter.ts";
+import { prefixRangeMatches } from "./ip.ts";
+import type { BgpAttrs } from "./route.ts";
 import { roaState, type RoaDb } from "./rpki.ts";
-
-/** A route as seen by a policy. `attrs` is updated in place by actions. */
-export interface PolicyRoute {
-  prefix: Prefix;
-  source: RouteSource;
-  attrs: BgpAttrs;
-}
-
-/** Whole-path match: `asn` one AS, `one` any single AS, `any` any run (possibly empty). */
-export function matchAsPath(pattern: AsPathPattern, path: readonly number[]): boolean {
-  const go = (pi: number, ai: number): boolean => {
-    if (pi === pattern.length) return ai === path.length;
-    const t = pattern[pi]!;
-    if (t.kind === "any") {
-      for (let k = ai; k <= path.length; k++) if (go(pi + 1, k)) return true;
-      return false;
-    }
-    if (ai === path.length) return false;
-    return (t.kind === "one" || path[ai] === t.asn) && go(pi + 1, ai + 1);
-  };
-  return go(0, 0);
-}
 
 function matches(m: Match, r: PolicyRoute, roa: RoaDb | undefined): boolean {
   switch (m.kind) {
@@ -71,10 +50,11 @@ function apply(a: Action, attrs: BgpAttrs): void {
 }
 
 /**
- * Runs a policy; returns whether the route is accepted. Actions of matching rules modify `r.attrs`. `roa`: the device's
- * ROA tables, for `roa` matches.
+ * Runs a policy; returns whether the route is accepted. Actions and writes modify `r.attrs`. `roa`: the device's ROA
+ * tables, for `roa` matches. `log`: where program filters write `print` output and runtime errors.
  */
-export function runPolicy(policy: Policy, r: PolicyRoute, roa?: RoaDb): boolean {
+export function runPolicy(policy: Policy, r: PolicyRoute, roa?: RoaDb, log?: FilterLog): boolean {
+  if (policy.kind === "program") return runProgram(policy.program, r, roa, log);
   if (policy.kind !== "rules") return policy.kind === "all";
   for (const rule of policy.rules) {
     let hit = true;
@@ -92,4 +72,11 @@ export function runPolicy(policy: Policy, r: PolicyRoute, roa?: RoaDb): boolean 
     if (rule.terminal) return rule.terminal === "accept";
   }
   return policy.default === "accept";
+}
+
+/** ROA tables a policy validates against. */
+export function policyRoaTables(p: Policy): string[] {
+  if (p.kind === "program") return programRoaTables(p.program);
+  if (p.kind !== "rules") return [];
+  return [...new Set(p.rules.flatMap((r) => r.match.flatMap((m) => (m.kind === "roa" ? m.tables : []))))];
 }

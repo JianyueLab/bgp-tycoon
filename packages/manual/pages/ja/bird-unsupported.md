@@ -24,9 +24,9 @@ protocol babel mesh {
 
 ## フィルター {#filters}
 
-- 属性: `bgp_ext_community`、`bgp_next_hop`、`bgp_origin`、`bgp_atomic_aggr`、`bgp_aggregator`、`bgp_originator_id`、`bgp_cluster_list`、`bgp_otc`、`preference`、`gw`、`dest`、`ifname`、`ifindex`、`from`、`scope`、`weight`、`igp_metric`、`ospf_metric1`、`ospf_metric2`、`ospf_tag`、`ospf_router_id`、`krt_prefsrc`、`krt_metric`、`krt_realm`、`mpls_label`。
-- 操作: `aspa_check`、`defined`、`unset`、`net.len` などの `net.` アクセサー、`prepend` 以外の `bgp_path.len` などのパスメソッド、`-empty-`、標準 community のワイルドカード、community の範囲、AS path のセットと範囲、BIRD 1 のパスマスク（`/ … /`）。
-- 言語: ローカル変数、関数の引数、`case`、`for`、再帰、定数式、文字列定数。
+- 属性: `bgp_ext_community`、`bgp_atomic_aggr`、`bgp_aggregator`、`bgp_originator_id`、`bgp_cluster_list`、`bgp_otc`、`preference`、`dest`、`ifindex`、`from`、`scope`、`weight`、`igp_metric`、`ospf_metric1`、`ospf_metric2`、`ospf_tag`、`ospf_router_id`、`krt_prefsrc`、`krt_metric`、`krt_realm`、`mpls_label`。`net`、`gw`、`ifname`、`source` は読めますが設定できません。
+- 操作: `aspa_check`、`unset`、算術演算、`.len` と `.ip` 以外の `net.` アクセサー、`.len`、`.first`、`.last`、`prepend` 以外のパスメソッド、AS path のセットと範囲、BIRD 1 のパスマスク（`/ … /`）。
+- 言語: `for`、再帰、`bgpmask`、`eclist`、`enum`、`rd` 型のローカル変数、文字列定数。
 
 ## RPKI {#rpki}
 

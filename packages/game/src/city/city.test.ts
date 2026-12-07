@@ -231,6 +231,7 @@ protocol bgp ibgp { local as ${n.asn}; neighbor ${lo} as ${n.asn}; source addres
       "/etc/systemd/network/30-eth3.network": net("eth3", "10.0.13.1/31", "fd00:13::1/127"),
       "/etc/bird/bird.conf": `router id ${lo2.v4};
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
 protocol static { ipv4; route ${n.prefix4} blackhole; }
 filter announce { if source = RTS_STATIC then accept; reject; }
 protocol bgp ${u.id} { local as ${n.asn}; neighbor ${pu.peer4} as ${u.asn}; ipv4 { import all; export filter announce; }; }

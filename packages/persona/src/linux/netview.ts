@@ -1,4 +1,4 @@
-import type { IpAddr, LimitDir, Prefix, RoaDb, Route, RpkiSessionState } from "@bgp-tycoon/net";
+import type { FilterLog, IpAddr, KernelRoute, LimitDir, OspfIfaceState, OspfLsdb, Prefix, RoaDb, Route, RpkiSessionState } from "@bgp-tycoon/net";
 
 /**
  * What the network-dependent commands (`ip`, `ping`, `traceroute`, `mtr`, `networkctl`, `birdc show`)
@@ -10,9 +10,15 @@ export interface NetView {
   ifaces(): IfaceView[];
   /** This device's RIB, both families; `best` marks FIB entries. */
   routes(): Route[];
+  /** This device's kernel table (`ip route`); absent on stub views, which use the best routes of `routes()`. */
+  kernel?(): KernelRoute[];
   /** This device's BGP sessions by protocol name. */
   sessions(): SessionView[];
   ospfNeighbors(): OspfNeighborView[];
+  /** This device's OSPF interfaces (absent on stub views: none). */
+  ospfIfaces?(): OspfIfaceState[];
+  /** The OSPF link-state databases this device holds, per version and area. */
+  ospfLsdb?(): OspfLsdb[];
   /** Forwarding path from this device towards `dst`; replies go to `src` (default: the egress interface's address). */
   trace(dst: IpAddr, src?: IpAddr): TraceView;
   /** M6: this device's RPKI cache sessions (absent on stub views: none). */
@@ -21,6 +27,8 @@ export interface NetView {
   roaTables?(): RoaDb;
   /** M6: BGP routes this device's import policies rejected, in session order. */
   filtered?(): Route[];
+  /** This device's program filters: `print` output and runtime errors over the current routes (absent on stub views). */
+  filterLog?(): FilterLog;
 }
 
 export interface IfaceView {
@@ -35,6 +43,12 @@ export interface IfaceView {
   mac: string;
   /** Carrier, but received light barely above sensitivity: frames arrive with CRC errors (`ip -s link` counts them). */
   marginal?: boolean;
+  /** A VLAN or bond interface. */
+  kind?: "vlan" | "bond";
+  /** VLAN: its parent (`ip link` shows `eth1.100@eth1`). */
+  parent?: string;
+  /** A bond member: its bond. */
+  master?: string;
 }
 
 export interface SessionView {
@@ -51,6 +65,10 @@ export interface SessionView {
    * `trips`: times in a row; `fresh`: how many of them happened since the network was last computed.
    */
   limit?: { dir: LimitDir; action: "restart" | "disable"; trips: number; fresh: number };
+  /** BIRD `passive` and not up: `birdc show protocols` says Passive. */
+  passive?: true;
+  /** The session failed on a Bad peer AS (either side): an error for `disable after error`. */
+  badPeerAs?: true;
   /** Times route limits took the session down (vendor-x `Flaps`); absent when none. */
   flaps?: number;
   /** M7: the AS this side runs the session as, and the local address of the connection (absent on stub views). */
@@ -64,8 +82,11 @@ export interface OspfNeighborView {
   iface: string;
   /** Neighbour's interface address (v3: its link-local address). */
   addr: IpAddr;
-  /** `ExStart`: the adjacency never forms (MTU mismatch). */
-  state: "Full" | "ExStart";
+  priority: number;
+  /** The neighbour's position: point-to-point, or DR / BDR / other router of a broadcast segment. */
+  role: "PtP" | "DR" | "BDR" | "Other";
+  /** `ExStart`: the adjacency never forms (MTU mismatch); `2-Way`: two DROthers of a segment. */
+  state: "Full" | "ExStart" | "2-Way";
 }
 
 export interface TraceView {

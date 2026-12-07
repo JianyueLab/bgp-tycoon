@@ -6,6 +6,7 @@ export * from "./route.ts";
 export * from "./l2.ts";
 export * from "./ospf.ts";
 export * from "./policy.ts";
+export * from "./filter.ts";
 export * from "./bgp.ts";
 export * from "./fib.ts";
 export * from "./forward.ts";
