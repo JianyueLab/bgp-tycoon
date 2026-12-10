@@ -84,6 +84,27 @@ describe("-i prompts (session.interactive)", () => {
     expect(host.fs["/root/new"]).toStartWith("upstream A");
   });
 
+  test("rm -i and cp -i keep their redirects across answers", () => {
+    const { res, host, s } = sh();
+    s.interactive = true;
+    host.fs["/root/a"] = "1\n";
+    host.fs["/root/b"] = "2\n";
+    const p1 = prompt(res("rm -i a b 2>/dev/null").effects);
+    expect(p1.resume.stderr).toEqual({ kind: "null" });
+    const second = resumeShell(host, s, p1.resume, "y", stubNet());
+    const p2 = prompt(second.effects);
+    expect(p2.resume.stderr).toEqual({ kind: "null" });
+    expect(resumeShell(host, s, p2.resume, "y", stubNet())).toEqual({ output: "", effects: [] });
+    expect(host.fs["/root/a"]).toBeUndefined();
+    expect(host.fs["/root/b"]).toBeUndefined();
+    host.fs["/root/d/notes.txt"] = "old\n";
+    const cp = prompt(res("cp -i notes.txt nope d >log 2>&1").effects);
+    expect(host.fs["/root/log"]).toBe("");
+    expect(resumeShell(host, s, cp.resume, "y", stubNet())).toEqual({ output: "", effects: [] });
+    expect(host.fs["/root/d/notes.txt"]).toStartWith("upstream A");
+    expect(host.fs["/root/log"]).toContain("nope");
+  });
+
   test("rm -ri asks once for a directory", () => {
     const { res, host, s } = sh();
     s.interactive = true;

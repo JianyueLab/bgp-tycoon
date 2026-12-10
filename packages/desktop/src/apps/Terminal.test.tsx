@@ -2,7 +2,7 @@ import "../test/dom.ts";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { directClient, host, R1, short, testGame } from "../test/util.ts";
-import { unsavedFiles } from "./terminal/unsaved.ts";
+import { openEditors, unsavedFiles } from "./terminal/unsaved.ts";
 import { Terminal } from "./Terminal.tsx";
 
 afterEach(cleanup);
@@ -90,6 +90,18 @@ test("vi runs vim in the terminal's alternate screen; :wq saves and the shell sc
   await waitFor(() => expect(rows(container).slice(-3)).toEqual([name, "edited", p]));
 });
 
+test("Save from the unsaved-changes check leaves the editor saved, not Modified", async () => {
+  const { container, game } = setup();
+  await open(container, "vim /etc/bird/new.conf");
+  await keys(container, `ifilter x;${ESC}`);
+  expect(unsavedFiles()).toEqual([`${R1}:/etc/bird/new.conf`]);
+  expect(await act(() => [...openEditors][0]!.save())).toBeNull();
+  expect(game.readFile(R1, "/etc/bird/new.conf")).toBe("filter x;\n");
+  expect(unsavedFiles()).toEqual([]);
+  await keys(container, ":q\r");
+  await waitFor(() => expect(exitButton()).toBeNull());
+});
+
 test(":q with changes stays in vim with E37; a new file is [New]", async () => {
   const { container, game } = setup();
   await open(container, "vim /etc/bird/new.conf");
@@ -170,7 +182,7 @@ test("tabs: new tab is independent, closing tabs, exit in the last tab closes th
   expect(tabs.map((t) => t.textContent)).toEqual([host(R1), "workstation"]);
   expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
   await waitFor(() => expect(rows(container).at(-1)).toBe("noc@workstation:~$"));
-  fireEvent.click(ui().getByLabelText(`Close ${host(R1)}`));
+  await act(async () => fireEvent.click(ui().getByLabelText(`Close ${host(R1)}`)));
   expect(ui().getAllByRole("tab").map((t) => t.textContent)).toEqual(["workstation"]);
   expect(closed()).toBe(false);
   await type(container, "exit\r");
@@ -184,4 +196,75 @@ test("font size follows the settings", async () => {
   expect(style()).toContain("font-size: 13px");
   setFont(18);
   await waitFor(() => expect(style()).toContain("font-size: 18px"));
+});
+
+test("save-as and insert work on the device's files, relative to the shell's directory", async () => {
+  const { container, game } = setup();
+  const name = game.readFile(R1, "/etc/hostname")!;
+  await open(container, "cd /etc; nano hostname");
+  await waitFor(() => expect(rows(container)[0]).toContain("GNU nano"));
+  await keys(container, `\x0f${"\x7f".repeat(8)}copy\r`);
+  await keys(container, "y");
+  await waitFor(() => expect(game.readFile(R1, "/etc/copy")).toBe(name));
+  await waitFor(() => expect(rows(container)[0]).toContain("copy"));
+  await keys(container, "\x12/etc/hostname\r");
+  await keys(container, "\x13");
+  await waitFor(() => expect(game.readFile(R1, "/etc/copy")).toBe(name + name));
+});
+
+test("a save in one tab marks the file changed in another tab's editor", async () => {
+  const { container, game } = setup();
+  await open(container, "vi /etc/hostname");
+  fireEvent.click(ui().getByLabelText("New tab"));
+  await type(container, `ssh ${R1}\rnano /etc/hostname\r`);
+  await waitFor(() => expect(rows(container)[0]).toContain("GNU nano"));
+  await keys(container, "x\x13");
+  await waitFor(() => expect(game.readFile(R1, "/etc/hostname")).toStartWith("x"));
+  await act(async () => fireEvent.click(ui().getAllByRole("tab")[0]!));
+  await keys(container, ":w\r");
+  await waitFor(() => expect(rows(container).slice(-2)).toEqual(["WARNING: The file has been changed since reading it!!!", "Do you really want to write to it (y/n)?"]));
+  await keys(container, "n");
+  expect(game.readFile(R1, "/etc/hostname")).toStartWith("x");
+});
+
+test("a tab retitled while the unsaved-changes dialog is open keeps its new title after another tab closes", async () => {
+  const { container } = setup();
+  await open(container, "vi /etc/hostname");
+  await keys(container, `Oone${ESC}`);
+  fireEvent.click(ui().getByLabelText("New tab"));
+  await act(async () => fireEvent.click(ui().getByLabelText(`Close ${host(R1)}`)));
+  const box = ui().getByRole("alertdialog", { name: "Unsaved changes" });
+  // Raw input: an Enter keydown would reach the dialog's default button.
+  await keys(container, `ssh ${host(R1)}\r`);
+  await waitFor(() => expect(ui().getAllByRole("tab").map((t) => t.textContent)).toEqual([host(R1), host(R1)]));
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Discard" })));
+  await waitFor(() => expect(ui().getAllByRole("tab").map((t) => t.textContent)).toEqual([host(R1)]));
+});
+
+test("closing a tab with unsaved changes asks: Cancel keeps it, Save writes first, Discard closes without saving", async () => {
+  const { container, game } = setup();
+  const before = game.readFile(R1, "/etc/hostname");
+  await open(container, "vi /etc/hostname");
+  await keys(container, `Oone${ESC}`);
+  fireEvent.click(ui().getByLabelText("New tab"));
+  const closeDevice = () => act(async () => fireEvent.click(ui().getByLabelText(`Close ${host(R1)}`)));
+  await closeDevice();
+  let box = ui().getByRole("alertdialog", { name: "Unsaved changes" });
+  expect([...box.querySelectorAll("li")].map((li) => li.textContent)).toEqual([`${host(R1)}:/etc/hostname`]);
+  expect(within(box).getAllByRole("button").map((b) => b.textContent)).toEqual(["", "Save", "Discard", "Cancel"]);
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Cancel" })));
+  expect(ui().getAllByRole("tab")).toHaveLength(2);
+  await closeDevice();
+  box = ui().getByRole("alertdialog", { name: "Unsaved changes" });
+  await act(async () => fireEvent.click(within(box).getByRole("button", { name: "Save" })));
+  await waitFor(() => expect(ui().getAllByRole("tab")).toHaveLength(1));
+  expect(game.readFile(R1, "/etc/hostname")).toBe(`one\n${before}`);
+  await type(container, `ssh ${R1}\rvi /etc/hostname\r`);
+  await waitFor(() => expect(exitButton()).not.toBeNull());
+  await keys(container, `Otwo${ESC}`);
+  fireEvent.click(ui().getByLabelText("New tab"));
+  await closeDevice();
+  await act(async () => fireEvent.click(within(ui().getByRole("alertdialog", { name: "Unsaved changes" })).getByRole("button", { name: "Discard" })));
+  await waitFor(() => expect(ui().getAllByRole("tab")).toHaveLength(1));
+  expect(game.readFile(R1, "/etc/hostname")).toBe(`one\n${before}`);
 });

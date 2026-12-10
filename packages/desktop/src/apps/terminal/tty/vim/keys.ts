@@ -24,8 +24,11 @@ const CSI_KEYS: Record<string, string> = {
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
 
-/** Splits xterm `onData` input into keys. A lone ESC, or one not starting a known sequence, is the Escape key. */
-export function parseKeys(data: string): Key[] {
+/**
+ * Splits xterm `onData` input into keys. A lone ESC, or one not starting a known sequence, is the Escape key.
+ * With `literalEsc` (register text typed by the player) every ESC is the Escape key.
+ */
+export function parseKeys(data: string, literalEsc = false): Key[] {
   const keys: Key[] = [];
   let i = 0;
   while (i < data.length) {
@@ -39,7 +42,7 @@ export function parseKeys(data: string): Key[] {
     const c = data[i]!;
     if (c === "\x1b") {
       const next = data[i + 1];
-      if (next === "[" || next === "O") {
+      if (!literalEsc && (next === "[" || next === "O")) {
         let j = i + 2;
         while (j < data.length && !/[A-Za-z~]/.test(data[j]!)) j++;
         if (j < data.length) {
@@ -74,3 +77,15 @@ export function parseKeys(data: string): Key[] {
 
 /** A printable key: one code point, not a `<...>` name or a paste. */
 export const isChar = (k: Key): k is string => typeof k === "string" && (k.length === 1 ? true : k.length === 2 && !k.startsWith("<"));
+
+const NAMED_BYTES: Record<string, string> = { "<Esc>": "\x1b", "<CR>": "\r", "<NL>": "\n", "<Tab>": "\t", "<BS>": "\x7f" };
+const CSI_BYTES: Record<string, string> = Object.fromEntries(Object.entries(CSI_KEYS).map(([seq, name]) => [name, `\x1b[${seq}`]));
+
+/** What xterm sends for a key: the inverse of `parseKeys`, for macros kept in registers as text. */
+export function keyBytes(k: Key): string {
+  if (typeof k !== "string") return `${PASTE_START}${k.paste}${PASTE_END}`;
+  const named = NAMED_BYTES[k] ?? CSI_BYTES[k];
+  if (named !== undefined) return named;
+  const ctrl = /^<C-(.)>$/.exec(k);
+  return ctrl ? String.fromCharCode(ctrl[1]!.charCodeAt(0) - 96) : k;
+}

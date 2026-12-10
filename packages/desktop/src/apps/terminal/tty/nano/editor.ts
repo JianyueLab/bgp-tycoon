@@ -2,9 +2,10 @@
  * GNU nano 8.4 as Debian 13 ships it, drawn in the terminal grid: the same screen, keys, prompts and
  * messages, ported from nano's own sources (winio.c, nano.c, move.c, text.c, cut.c, search.c, files.c).
  */
-import type { EditorFile, EditorHost, TtyEditor } from "../types.ts";
+import type { EditorFile, EditorHost, Syntax, TtyEditor } from "../types.ts";
+import { highlight, syntaxFor, type Group, type Span } from "../vim/syntax.ts";
 import { HELP_TITLE, helpLines, helpStyles } from "./help.ts";
-import { type Key, KeyReader } from "./keys.ts";
+import { type Key, KeyReader, type Mouse, type Press } from "./keys.ts";
 import { type Menu, bottomBars, yesNoBars } from "./menus.ts";
 import { Grid, Style, TABSIZE, charWidth, columnOf, indexAt, widthOf } from "./screen.ts";
 
@@ -88,6 +89,34 @@ function toLines(text: string): Line[] {
   return lines;
 }
 
+/** nano's colours for the highlighter's groups. */
+const GROUP_STYLE: Record<Group, Style> = {
+  Comment: Style.Comment,
+  Todo: Style.Error,
+  Statement: Style.Keyword,
+  PreProc: Style.Keyword,
+  Type: Style.Type,
+  Identifier: Style.Type,
+  Constant: Style.String,
+  Special: Style.Number,
+};
+
+/** A style per character of `line`, from highlight spans over its text (spans count UTF-16 units). */
+function charStyles(line: Line, spans: readonly Span[]): Style[] {
+  const styles = new Array<Style>(line.length).fill(Style.Normal);
+  let offset = 0;
+  const starts = line.map((ch) => {
+    const at = offset;
+    offset += ch.length;
+    return at;
+  });
+  for (const sp of spans) for (let i = 0; i < line.length; i++) if (starts[i]! >= sp.from && starts[i]! < sp.to) styles[i] = GROUP_STYLE[sp.group];
+  return styles;
+}
+
+const MOUSE_ON = "\x1b[?1000h\x1b[?1006h";
+const MOUSE_OFF = "\x1b[?1000l\x1b[?1006l";
+
 export class Nano implements TtyEditor {
   private lines: Line[];
   private y = 0;
@@ -129,8 +158,18 @@ export class Nano implements TtyEditor {
   private showWhitespace = false;
   private noSyntax = false;
   private mouse = false;
+  private lineNumbers = false;
+  private softwrap = false;
+  /** Whether the terminal was last told to report the mouse. */
+  private mouseSent = false;
   private cycle = 0;
   private focusing = true;
+  /** The file name nano writes to; `""` for a new buffer (the title says New Buffer). */
+  private name: string;
+  private readOnly: boolean;
+  private syntax: Syntax;
+  /** Another editor wrote the file since nano read or wrote it. */
+  private diskChanged = false;
 
   private mode: Mode = { kind: "edit" };
   private readonly reader = new KeyReader();
@@ -138,19 +177,42 @@ export class Nano implements TtyEditor {
   private queued: Key[] = [];
 
   constructor(
-    private readonly file: EditorFile,
+    file: EditorFile,
     private readonly host: EditorHost,
     private cols: number,
     private rows: number,
   ) {
     this.lines = toLines(file.text);
-    if (file.isNew) this.statusline(Imp.Remark, "New File");
-    else if (file.readOnly) this.statusline(Imp.Alert, `File '${file.path}' is unwritable`);
-    else this.statusline(Imp.Remark, `Read ${plural(this.lines.length - 1, "line", "lines")}`);
+    this.name = file.path;
+    this.readOnly = file.readOnly;
+    this.syntax = file.syntax;
+    this.lineNumbers = file.lineNumbers === true;
+    if (file.path !== "") {
+      if (file.isNew) this.statusline(Imp.Remark, "New File");
+      else if (file.readOnly) this.statusline(Imp.Alert, `File '${file.path}' is unwritable`);
+      else this.statusline(Imp.Remark, `Read ${plural(this.lines.length - 1, "line", "lines")}`);
+    }
     this.lastImp = Imp.Vacuum;
+    // `nano +LINE,COLUMN`: past the end means the last line, past the line's end its end.
+    if (file.line !== undefined) {
+      this.y = Math.min(Math.max(0, file.line - 1), this.last);
+      this.x = Math.min(Math.max(0, (file.col ?? 1) - 1), this.line().length);
+      this.pww = this.xplustabs();
+      if (this.offscreen()) this.adjust(Manner.Centering);
+    }
   }
 
   // ---- TtyEditor ----
+
+  changedOnDisk(): void {
+    this.diskChanged = true;
+  }
+
+  markSaved(text: string): void {
+    if (text !== this.text()) return;
+    this.savedPos = this.undoPos;
+    this.diskChanged = false;
+  }
 
   dirty(): boolean {
     return this.undoPos !== this.savedPos;
@@ -202,6 +264,28 @@ export class Nano implements TtyEditor {
     return this.lines.length - 1;
   }
 
+  /** Columns of the line-number gutter: the digits of the last line's number plus one; 0 when off. */
+  private get margin(): number {
+    return this.lineNumbers ? String(this.lines.length).length + 1 : 0;
+  }
+
+  /** Columns of text in the edit window. */
+  private get editCols(): number {
+    return Math.max(1, this.cols - this.margin);
+  }
+
+  /** Screen rows line `y` takes: one, or with soft wrapping one per edit-window width of cells, plus one when it fills its last row. */
+  private chunks(y: number): number {
+    return this.softwrap ? Math.floor(this.cells(this.line(y)).length / this.editCols) + 1 : 1;
+  }
+
+  /** Soft wrapping: screen rows from the top of the edit window to the cursor's row. */
+  private cursorRow(): number {
+    let n = 0;
+    for (let y = this.edittop; y < this.y; y++) n += this.chunks(y);
+    return n + Math.floor(this.xplustabs() / this.editCols);
+  }
+
   private line(y = this.y): Line {
     return this.lines[y]!;
   }
@@ -211,23 +295,32 @@ export class Nano implements TtyEditor {
   }
 
   private pageStart(column: number): number {
-    const cols = this.cols;
+    const cols = this.editCols;
     if (column === 0 || column + 2 < cols) return 0;
     if (cols > 8) return column - 6 - ((column - 6) % (cols - 8));
     return column - (cols - 2);
   }
 
-  /** Moves the viewport so that the cursor line is on screen (`adjust_viewport`). */
+  /** Moves the viewport so that the cursor line is on screen (`adjust_viewport`); with soft wrapping by rows. */
   private adjust(manner: Manner, row = this.y - this.edittop): void {
     let goal = 0;
     if (manner === Manner.Stationary) goal = row;
     else if (manner === Manner.Centering) goal = Math.floor(this.editRows / 2);
     else if (this.y >= this.edittop) goal = this.editRows - 1;
-    this.edittop = Math.max(0, this.y - goal);
+    if (!this.softwrap) {
+      this.edittop = Math.max(0, this.y - goal);
+      return;
+    }
+    // The edit window starts at a line's start: walk up while the rows above the cursor fit in `goal`.
+    let used = Math.floor(this.xplustabs() / this.editCols);
+    let top = this.y;
+    while (top > 0 && used + this.chunks(top - 1) <= goal) used += this.chunks(--top);
+    this.edittop = top;
   }
 
   private offscreen(): boolean {
-    return this.y < this.edittop || this.y >= this.edittop + this.editRows;
+    if (this.y < this.edittop) return true;
+    return this.softwrap ? this.cursorRow() >= this.editRows : this.y >= this.edittop + this.editRows;
   }
 
   /** `edit_redraw`: after a cursor move, scroll only when the cursor left the screen. */
@@ -277,7 +370,7 @@ export class Nano implements TtyEditor {
     return this.lines.reduce((n, l) => n + l.length, 0) + this.lines.length - 1;
   }
 
-  private unboundKey(key: Key): void {
+  private unboundKey(key: Press): void {
     let text: string;
     if ("text" in key) text = `Unbound key: ${key.text}`;
     else if (key.key === "Unknown") text = "Unknown sequence";
@@ -998,6 +1091,21 @@ export class Nano implements TtyEditor {
     }
   }
 
+  /** With mouse support on, a left click in the edit window puts the cursor there. */
+  private click(m: Mouse): void {
+    if (!this.mouse || m.button !== 0 || !m.press) return;
+    let row = m.row - 1 - this.topRows;
+    if (row < 0 || row >= this.editRows) return;
+    let y = this.edittop;
+    while (y < this.last && row >= this.chunks(y)) row -= this.chunks(y++);
+    const col = Math.max(0, m.col - 1 - this.margin);
+    const from = this.softwrap ? Math.min(row, this.chunks(y) - 1) * this.editCols : y === this.y ? this.pageStart(this.xplustabs()) : 0;
+    this.y = y;
+    this.x = indexAt(this.line(y), from + col);
+    this.focusing = false;
+    this.redraw(Manner.Flowing);
+  }
+
   private wordCount(): void {
     let top: Pos = { y: 0, x: 0 };
     let bot: Pos = { y: this.last, x: 0 };
@@ -1025,6 +1133,10 @@ export class Nano implements TtyEditor {
   // ---- key dispatch ----
 
   private dispatch(key: Key): void {
+    if ("mouse" in key) {
+      if (this.mode.kind === "edit") this.click(key.mouse);
+      return;
+    }
     if (this.countdown > 0 && --this.countdown === 0) this.wipe();
     const mode = this.mode;
     switch (mode.kind) {
@@ -1056,7 +1168,7 @@ export class Nano implements TtyEditor {
     }
   }
 
-  private editKey(key: Key): void {
+  private editKey(key: Press): void {
     this.lastImp = Imp.Vacuum;
     this.focusing = true;
     this.spotlight = null;
@@ -1332,13 +1444,18 @@ export class Nano implements TtyEditor {
       case "M-M":
         this.toggle("Mouse support", () => (this.mouse = !this.mouse));
         return true;
-      // Bound in nano but with nothing to show here: soft wrapping, the hidden interface, hard wrapping,
-      // macros, anchors, word completion, other buffers.
+      case "M-N":
+        this.toggle("Line numbering", () => (this.lineNumbers = !this.lineNumbers));
+        return true;
       case "M-S":
+        this.toggle("Soft wrapping of overlong lines", () => (this.softwrap = !this.softwrap));
+        if (this.offscreen()) this.adjust(Manner.Flowing);
+        return true;
+      // Bound in nano but with nothing to show here: the hidden interface, hard wrapping, macros, anchors,
+      // word completion, other buffers.
       case "M-$":
       case "M-Z":
       case "M-L":
-      case "M-N":
       case "M-#":
       case "M-:":
       case "M-;":
@@ -1373,7 +1490,7 @@ export class Nano implements TtyEditor {
     if (this.lastImp === Imp.Vacuum) this.wipe();
   }
 
-  private promptKey(p: Prompt, key: Key): void {
+  private promptKey(p: Prompt, key: Press): void {
     if ("text" in key) {
       p.answer.splice(p.x, 0, key.text);
       p.x++;
@@ -1462,7 +1579,7 @@ export class Nano implements TtyEditor {
     this.mode = { kind: "yesno", question, withAll, done };
   }
 
-  private yesNoKey(m: { withAll: boolean; done: (c: Choice) => void }, key: Key): void {
+  private yesNoKey(m: { withAll: boolean; done: (c: Choice) => void }, key: Press): void {
     let choice: Choice | null = null;
     const t = "text" in key ? key.text : null;
     const k = "text" in key ? null : key.key;
@@ -1494,10 +1611,12 @@ export class Nano implements TtyEditor {
     this.host.exit();
   }
 
-  private writeOut(exiting: boolean, withPrompt: boolean, given = this.file.path): void {
-    if (!withPrompt) return this.writeFile(this.file.path, exiting);
+  private writeOut(exiting: boolean, withPrompt: boolean, given = this.name): void {
+    if (!withPrompt && this.name !== "") return this.writeFile(this.name, exiting);
     let backup = false;
-    const label = () => `Write to File${this.format === "dos" ? " [DOS Format]" : this.format === "mac" ? " [Mac Format]" : ""}${backup ? " [Backup]" : ""}`;
+    const format = () => (this.format === "dos" ? " [DOS Format]" : this.format === "mac" ? " [Mac Format]" : "");
+    // An unnamed buffer asks for a name as nano does.
+    const label = () => `${this.name === "" ? "File Name to Write" : "Write to File"}${format()}${backup ? " [Backup]" : ""}`;
     this.prompt({
       menu: "writefile",
       label,
@@ -1512,11 +1631,10 @@ export class Nano implements TtyEditor {
       },
       done: (answer) => {
         if (!answer) return this.statusline(Imp.Hush, "Cancelled");
-        if (answer !== this.file.path) {
+        if (this.name !== "" && answer !== this.name) {
           this.yesNo("Save file under DIFFERENT NAME? ", false, (choice) => {
-            if (choice !== "yes") return this.writeOut(exiting, true, answer);
-            // Only the file nano was started on can be written from here.
-            this.statusline(Imp.Alert, `Error writing ${answer}: Permission denied`);
+            if (choice === "yes") this.writeFile(answer, exiting);
+            else this.writeOut(exiting, true, answer);
           });
           return;
         }
@@ -1525,16 +1643,34 @@ export class Nano implements TtyEditor {
     });
   }
 
+  /** Writes the buffer to `name`: its own file through `save`, another one through `saveAs` (nano then holds that one). */
   private writeFile(name: string, exiting: boolean): void {
-    if (this.file.readOnly) return this.statusline(Imp.Alert, `Error writing ${name}: Permission denied`);
+    const elsewhere = name !== this.name;
+    if (!elsewhere && this.readOnly) return this.statusline(Imp.Alert, `Error writing ${name}: Permission denied`);
+    if (!elsewhere && this.diskChanged) {
+      this.yesNo("File was modified since you opened it; continue saving? ", false, (choice) => {
+        if (choice !== "yes") return this.statusline(Imp.Hush, "Cancelled");
+        this.diskChanged = false;
+        this.writeFile(name, exiting);
+      });
+      return;
+    }
     this.mode = { kind: "busy" };
     const pos = this.undoPos;
     const count = this.lines.length - 1;
-    void this.host.save(this.text()).then((error) => {
+    const text = this.text();
+    const written = elsewhere ? this.host.saveAs(name, text, true) : this.host.save(text);
+    void written.then((error) => {
       this.mode = { kind: "edit" };
       this.lastImp = Imp.Vacuum;
       if (error !== null) this.statusline(Imp.Alert, `Error writing ${name}: ${error}`);
       else {
+        if (elsewhere) {
+          this.name = name;
+          this.readOnly = false;
+          this.syntax = syntaxFor(this.host.resolve(name));
+        }
+        this.diskChanged = false;
         this.savedPos = pos;
         this.lastAction = "other";
         this.statusline(Imp.Remark, `Wrote ${plural(count, "line", "lines")}`);
@@ -1565,7 +1701,7 @@ export class Nano implements TtyEditor {
       },
       done: (answer) => {
         if (!answer) return this.statusline(Imp.Hush, "Cancelled");
-        if (!execute) return this.statusline(Imp.Alert, `File "${answer}" not found`);
+        if (!execute) return this.readInto(answer);
         // No programs can be run from inside the editor here; the shell answers as dash does.
         const command = answer.trim().split(/\s+/)[0] ?? answer;
         this.begin("insertion");
@@ -1576,6 +1712,29 @@ export class Nano implements TtyEditor {
         this.pww = this.xplustabs();
         this.focusing = false;
       },
+    });
+  }
+
+  /** ^R: inserts the file `name` at the cursor, as nano does. */
+  private readInto(name: string): void {
+    this.mode = { kind: "busy" };
+    void this.host.read(name).then((text) => {
+      this.mode = { kind: "edit" };
+      this.lastImp = Imp.Vacuum;
+      if (text === null) this.statusline(Imp.Alert, `File "${name}" not found`);
+      else {
+        this.begin("insertion");
+        this.insertText(text);
+        this.end();
+        this.lastAction = "other";
+        this.pww = this.xplustabs();
+        this.focusing = false;
+        const n = text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+        this.statusline(Imp.Remark, `Read ${plural(n, "line", "lines")}`);
+      }
+      const rest = this.queued;
+      this.queued = [];
+      this.feed(rest);
     });
   }
 
@@ -1843,7 +2002,7 @@ export class Nano implements TtyEditor {
   // ---- help viewer ----
 
   /** The help viewer: a read-only buffer whose current line moves with the view (`show_help`). */
-  private helpKey(m: HelpView, key: Key): void {
+  private helpKey(m: HelpView, key: Press): void {
     this.lastImp = Imp.Vacuum;
     const rows = this.editRows;
     const last = m.lines.length - 1;
@@ -1925,20 +2084,26 @@ export class Nano implements TtyEditor {
   // ---- drawing ----
 
   render(): string {
+    // The terminal reports the mouse only while mouse support is on.
+    let mouse = "";
+    if (this.mouse !== this.mouseSent) {
+      mouse = this.mouse ? MOUSE_ON : MOUSE_OFF;
+      this.mouseSent = this.mouse;
+    }
     const grid = new Grid(this.cols, this.rows);
     const mode = this.mode;
     if (this.topRows > 0) this.titleBar(grid, mode.kind === "help" ? HELP_TITLE : null);
     if (mode.kind === "help") this.drawHelp(grid, mode);
     else this.drawEdit(grid);
     this.drawFoot(grid, mode);
-    return grid.toAnsi();
+    return mouse + grid.toAnsi();
   }
 
   private titleBar(grid: Grid, helpTitle: string | null): void {
     const cols = this.cols;
     grid.fill(0, Style.Reverse);
     const upperleft = helpTitle === null ? BRANDING : "";
-    const path = helpTitle ?? this.file.path;
+    const path = helpTitle ?? (this.name || "New Buffer");
     const state = helpTitle === null && this.dirty() ? "Modified" : "";
     let pluglen = helpTitle === null && !state ? widthOf("Modified") + 1 : 0;
     let verlen = widthOf(upperleft) + 3;
@@ -1984,47 +2149,61 @@ export class Nano implements TtyEditor {
   }
 
   private drawEdit(grid: Grid): void {
-    const cols = this.cols;
     const top = this.topRows;
+    const width = this.editCols;
+    const margin = this.margin;
     const region = this.region();
-    for (let r = 0; r < this.editRows; r++) {
-      const y = this.edittop + r;
-      const row = top + r;
-      if (y > this.last) continue;
+    const spans = this.noSyntax ? null : highlight(this.lines.map((l) => l.join("")), this.syntax);
+    const visible = (this.mode.kind === "edit" || this.mode.kind === "verbatim") && !this.spotlight;
+    let row = 0;
+    for (let y = this.edittop; y <= this.last && row < this.editRows; y++) {
       const line = this.line(y);
-      const from = y === this.y ? this.pageStart(this.xplustabs()) : 0;
       const cells = this.cells(line);
-      for (let c = 0; c < cols && from + c < cells.length; c++) {
-        const cell = cells[from + c]!;
-        let style = Style.Normal;
-        if (region) {
-          const [a, b] = region;
-          const inside = (y > a.y || (y === a.y && cell.i >= a.x)) && (y < b.y || (y === b.y && cell.i < b.x));
-          if (inside) style = Style.Reverse;
+      const styles = spans ? charStyles(line, spans[y]!) : null;
+      const from = !this.softwrap && y === this.y ? this.pageStart(this.xplustabs()) : 0;
+      const first = row;
+      for (let k = 0; k < this.chunks(y) && row < this.editRows; k++, row++) {
+        const r = top + row;
+        if (margin > 0) grid.put(r, 0, k === 0 ? `${String(y + 1).padStart(margin - 1)} ` : " ".repeat(margin), Style.Normal);
+        const start = this.softwrap ? k * width : from;
+        for (let c = 0; c < width && start + c < cells.length; c++) {
+          const cell = cells[start + c]!;
+          let style = styles?.[cell.i] ?? Style.Normal;
+          if (region) {
+            const [a, b] = region;
+            const inside = (y > a.y || (y === a.y && cell.i >= a.x)) && (y < b.y || (y === b.y && cell.i < b.x));
+            if (inside) style = Style.Reverse;
+          }
+          if (this.spotlight && this.spotlight.y === y && start + c >= this.spotlight.from && start + c < this.spotlight.to) style = Style.Spotlight;
+          const col = margin + c;
+          if (cell.ch === "") {
+            if (c === 0) grid.put(r, col, "]", style);
+            continue;
+          }
+          if (charWidth(cell.ch) === 2 && c === width - 1) {
+            grid.put(r, col, "[", style);
+            continue;
+          }
+          grid.put(r, col, cell.ch, style);
         }
-        if (this.spotlight && this.spotlight.y === y && from + c >= this.spotlight.from && from + c < this.spotlight.to) style = Style.Spotlight;
-        if (cell.ch === "") {
-          if (c === 0) grid.put(row, 0, "]", style);
-          continue;
+        if (!this.softwrap && from > 0) {
+          grid.ch[r]![margin] = "<";
+          grid.st[r]![margin] = Style.Reverse;
         }
-        if (charWidth(cell.ch) === 2 && c === cols - 1) {
-          grid.put(row, c, "[", style);
-          continue;
+        if (!this.softwrap && cells.length > from + width) {
+          const end = margin + width - 1;
+          if (grid.ch[r]![end] === "" && width >= 2) grid.ch[r]![end - 1] = "[";
+          grid.ch[r]![end] = ">";
+          grid.st[r]![end] = Style.Reverse;
         }
-        grid.put(row, c, cell.ch, style);
       }
-      if (from > 0) {
-        grid.ch[row]![0] = "<";
-        grid.st[row]![0] = Style.Reverse;
-      }
-      if (cells.length > from + cols) {
-        if (grid.ch[row]![cols - 1] === "" && cols >= 2) grid.ch[row]![cols - 2] = "[";
-        grid.ch[row]![cols - 1] = ">";
-        grid.st[row]![cols - 1] = Style.Reverse;
+      if (y === this.y) {
+        const col = this.xplustabs();
+        grid.cursor = this.softwrap
+          ? { row: top + first + Math.floor(col / width), col: margin + (col % width), visible }
+          : { row: top + first, col: margin + col - from, visible };
       }
     }
-    const visible = (this.mode.kind === "edit" || this.mode.kind === "verbatim") && !this.spotlight;
-    grid.cursor = { row: top + this.y - this.edittop, col: this.xplustabs() - this.pageStart(this.xplustabs()), visible };
   }
 
   private drawHelp(grid: Grid, m: HelpView): void {

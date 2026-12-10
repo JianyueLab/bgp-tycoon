@@ -3,7 +3,17 @@
  * keystroke (`{ key }`) spelled the way nano spells it in its help text: `^X`, `M-U`, `F6`, `Up`, `^Left`,
  * `M-Home`, `Bsp`, `Del`, `Enter`, `Tab`.
  */
-export type Key = { text: string } | { key: string };
+/** A mouse report (SGR 1006): button, 1-based column and row, press or release. */
+export interface Mouse {
+  button: number;
+  col: number;
+  row: number;
+  press: boolean;
+}
+
+/** Typed text or a named key. */
+export type Press = { text: string } | { key: string };
+export type Key = Press | { mouse: Mouse };
 
 const CSI_TILDE: Record<string, string> = {
   "1": "Home",
@@ -114,6 +124,17 @@ export class KeyReader {
       }
       const next = s[i + 1]!;
       if (next === "[") {
+        const mouse = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/.exec(s.slice(i));
+        if (mouse) {
+          flush();
+          keys.push({ mouse: { button: Number(mouse[1]), col: Number(mouse[2]), row: Number(mouse[3]), press: mouse[4] === "M" } });
+          i += mouse[0].length;
+          continue;
+        }
+        if (/^\x1b\[<[\d;]*$/.test(s.slice(i))) {
+          this.pending = s.slice(i);
+          break;
+        }
         const m = /^\x1b\[([0-9;]*)([~A-Za-z])/.exec(s.slice(i));
         if (!m) {
           if (/^\x1b\[[0-9;]*$/.test(s.slice(i))) {

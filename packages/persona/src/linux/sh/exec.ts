@@ -1,25 +1,22 @@
 import { exportedEnv, setVar } from "../builtins.ts";
 import type { ShellClock } from "../clock.ts";
 import { DEV_NULL, isDir, readText, resolvePath, writeProblem, writeText } from "../fs.ts";
-import type { CommandCtx, CommandOut, Effect, LinuxHost, PromptResume, Refresh, ShellResult, ShellSession, Stdin } from "../host.ts";
+import type { CommandCtx, CommandOut, Effect, LinuxHost, PromptResume, Refresh, ShellResult, ShellSession, Sink, Stdin } from "../host.ts";
 import type { NetView } from "../netview.ts";
 import { linesText, textInput } from "../text/input.ts";
 import type { List, ListItem, Pipeline, SimpleCommand } from "./ast.ts";
 import { expandRedirect, expandWord, expandWords, type ExpandEnv } from "./expand.ts";
 
-/** Where a stream goes. `capture`: the output of the `$(…)` being run. */
-type Sink = { kind: "tty" } | { kind: "pipe" } | { kind: "capture" } | { kind: "null" } | { kind: "file"; path: string };
-
 /** Runs one command by name with its arguments (the shell's command table); never sees redirects. */
 export type Dispatch = (name: string, args: string[], ctx: CommandCtx, input: Stdin | null) => CommandOut;
 
-/** An effect that takes over the terminal until the player closes it. */
-type Screen = Extract<Effect, { kind: "openEditor" | "pager" }>;
+/** An effect that takes over the terminal until the player closes it (an editor, the pager, an ssh session). */
+type Screen = Extract<Effect, { kind: "openEditor" | "pager" | "ssh" }>;
 
 const TTY: Sink = { kind: "tty" };
 const NOTHING: Stdin = { lines: [], noNewline: false };
 const sameSink = (a: Sink, b: Sink): boolean => a.kind === b.kind && (a.kind !== "file" || (b.kind === "file" && a.path === b.path));
-const isScreen = (e: Effect): e is Screen => e.kind === "openEditor" || e.kind === "pager";
+const isScreen = (e: Effect): e is Screen => e.kind === "openEditor" || e.kind === "pager" || e.kind === "ssh";
 
 /** Runs parsed command lines against one host and session; collects terminal text and effects. */
 export class Exec {
@@ -32,7 +29,7 @@ export class Exec {
   private substStatus: number | null = null;
   private exited = false;
   /** The question a `-i` command asked: the line stops here and goes on in `resume`. */
-  private pending: { text: string; cmd: string; args: string[] } | null = null;
+  private pending: { text: string; resume: Omit<PromptResume, "rest"> } | null = null;
   /** The editor or pager a command opened: the line stops after its pipeline and goes on once it is closed. */
   private screen: Screen | null = null;
   readonly effects: Effect[] = [];
@@ -64,9 +61,9 @@ export class Exec {
   /** Goes on with a `-i` command after its question was answered, then the rest of its line. */
   resume(r: PromptResume, yes: boolean): void {
     const n = this.effects.length;
-    const res = this.dispatch(r.cmd, r.args, this.ctxFor(r.cmd, TTY, exportedEnv(this.session), yes), null);
+    const res = this.dispatch(r.cmd, r.args, this.ctxFor(r.cmd, r.stdout, r.stderr, r.stdin, exportedEnv(this.session), yes), r.stdin);
     this.ran(n);
-    this.route(res, TTY, TTY);
+    this.route(res, r.stdout, r.stderr);
     this.items(res.code, r.rest);
   }
 
@@ -81,7 +78,7 @@ export class Exec {
     for (let k = 0; ; k++) {
       if (this.pending) {
         // The line stops at the question; the effect carries what is left of it.
-        if (this.depth === 0) this.effects.push({ kind: "prompt", text: this.pending.text, resume: { cmd: this.pending.cmd, args: this.pending.args, rest: rest.slice(k) } });
+        if (this.depth === 0) this.effects.push({ kind: "prompt", text: this.pending.text, resume: { ...this.pending.resume, rest: rest.slice(k) } });
         break;
       }
       if (this.screen) {
@@ -115,7 +112,7 @@ export class Exec {
     return { vars: this.session.env, lastStatus: this.session.lastStatus, fs: this.host.fs, cwd: this.session.cwd, substitute: (l) => this.substitute(l) };
   }
 
-  private ctxFor(name: string, fd1: Sink, env: Record<string, string>, answer?: boolean): CommandCtx {
+  private ctxFor(name: string, fd1: Sink, fd2: Sink, input: Stdin | null, env: Record<string, string>, answer?: boolean): CommandCtx {
     return {
       host: this.host,
       session: this.session,
@@ -126,9 +123,9 @@ export class Exec {
       env,
       subst: this.depth > 0,
       // The command run asks its own questions (`sudo rm -i` resumes as `rm`).
-      exec: (n, a, i) => this.dispatch(n, a, this.ctxFor(n, fd1, env, answer), i),
+      exec: (n, a, i) => this.dispatch(n, a, this.ctxFor(n, fd1, fd2, i, env, answer), i),
       ask: (text, args) => {
-        this.pending = { text, cmd: name, args };
+        this.pending = { text, resume: { cmd: name, args, stdout: fd1, stderr: fd2, stdin: input } };
       },
       ...(answer === undefined ? {} : { answer }),
     };
@@ -185,7 +182,7 @@ export class Exec {
     const cmdEnv = exportedEnv(this.session);
     for (const [n, v] of assigns) setVar(cmdEnv, n, v);
     const n = this.effects.length;
-    const res = this.dispatch(name, args, this.ctxFor(name, fd1, cmdEnv), input);
+    const res = this.dispatch(name, args, this.ctxFor(name, fd1, fd2, input, cmdEnv), input);
     this.ran(n);
     return { status: res.code, piped: this.route(res, fd1, fd2) };
   }

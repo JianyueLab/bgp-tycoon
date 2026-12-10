@@ -83,14 +83,17 @@ export interface View {
 export type Effect =
   /**
    * Run `editor` (vim or nano) on `path`, full-screen in the terminal tab that ran the command; the file may not exist
-   * yet. `name` is the file as typed, which the editor shows.
+   * yet, and `""` is a new unnamed buffer. `name` is the file as typed, which the editor shows; `cwd` is the shell's
+   * directory, for save-as and insert names; `line`, `col` and `lineNumbers` come from `+N[,C]` and `nano -l`.
    */
-  | { kind: "openEditor"; devId: string; path: string; name: string; readOnly: boolean; editor: "vim" | "nano" }
+  | { kind: "openEditor"; devId: string; path: string; name: string; readOnly: boolean; editor: "vim" | "nano"; cwd: string; line?: number; col?: number; lineNumbers?: true }
   | { kind: "clear" }
   /** The device session ended (`exit`, `logout`). */
   | { kind: "exit" }
-  /** Show `text` in the terminal pager (`man`). */
-  | { kind: "pager"; title: string; text: string };
+  /** Show `text` in the terminal pager (`man`, `less`); `caseless` is less's `-i` (smart case) or `-I` (always). */
+  | { kind: "pager"; title: string; text: string; caseless?: "smart" | "always" }
+  /** cp/mv/rm -i: show `text` on the terminal line and send the line typed with `shellAnswer`. */
+  | { kind: "prompt"; text: string };
 
 export interface ShellResult {
   /** Output lines joined by `\n`; a trailing newline is optional. */
@@ -102,6 +105,10 @@ export interface ShellResult {
   noNewline?: boolean;
   /** The line stopped at the editor or pager it opened (the last effect): call `shellContinue` once it is closed. */
   more?: true;
+  /** The device's whole history after a typed line and when a session opens. */
+  history?: string[];
+  /** The device whose prompt now shows, when a device's `ssh` or `exit` changed it. */
+  host?: { devId: string; hostname: string };
 }
 
 /** Methods the worker exposes (decision 14). Implementations may be sync or async. */
@@ -114,6 +121,10 @@ export interface GameApi {
   shell(devId: string, sessionId: string, line: string): ShellResult;
   /** Runs the rest of a line that stopped at an editor or pager (`more`), once the player closed it. */
   shellContinue(devId: string, sessionId: string): ShellResult;
+  /** Answers the `-i` question a line stopped at; `null` (Ctrl+C) abandons it and the rest of the line. */
+  shellAnswer(devId: string, sessionId: string, answer: string | null): ShellResult;
+  /** Ends the terminal session (its tab closed). */
+  shellClose(devId: string, sessionId: string): void;
   /**
    * Tab completion for `line` (the text left of the cursor): full replacements for its last word —
    * command names for the first word, file paths after it; directories end in `/`.
@@ -264,7 +275,7 @@ export type Method = keyof GameApi;
 
 /** Methods after which the worker pushes a fresh view. */
 export const MUTATING: readonly Method[] = [
-  "newGame", "load", "shell", "shellContinue", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert",
+  "newGame", "load", "shell", "shellContinue", "shellAnswer", "writeFile", "endDay", "skipDays", "readMail", "dcAct", "order", "ackAlert",
   "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet", "ixApplyPort", "ixRequestPeering",
   "quote", "acceptCounter", "sendLoa", "raiseSupplierTicket", "declineSideStory", "chooseSideStory", "orderScrubbing", "renew",
   "revealHint", "setGuided",
@@ -301,7 +312,7 @@ export interface Port {
 }
 
 const METHODS: readonly Method[] = [
-  "newGame", "load", "save", "shell", "shellContinue", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
+  "newGame", "load", "save", "shell", "shellContinue", "shellAnswer", "shellClose", "complete", "readFile", "writeFile", "endDay", "skipDays", "view", "readMail", "dcView", "dcAct", "catalogue", "order", "monitorView", "ackAlert",
   "financeView", "suppliersView", "ixView", "ixApplyPort", "ixRequestPeering", "registryView", "rirApply", "rirReply", "roaAdd", "roaRemove", "routeAdd", "routeRemove", "asSetSet",
   "businessView", "quote", "acceptCounter", "sendLoa", "ticketsView", "supplierTickets", "supplierParties", "raiseSupplierTicket", "sideStories", "declineSideStory", "chooseSideStory", "scrubbingView", "orderScrubbing", "renew",
   "okrView",

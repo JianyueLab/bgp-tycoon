@@ -1,4 +1,5 @@
-/** The terminal pager for `man`: a less-like full-screen view on the alternate screen. */
+/** The terminal pager for `man` and `less`: a less-like full-screen view on the alternate screen. */
+import { compileRegex, RegexError } from "@bgp-tycoon/persona/regex";
 import type { Key } from "./line.ts";
 
 const ENTER_ALT = "\x1b[?1049h";
@@ -6,7 +7,7 @@ const LEAVE_ALT = "\x1b[?1049l";
 const HOME_CLEAR = "\x1b[H\x1b[2J";
 const REVERSE = "\x1b[7m";
 const NORMAL = "\x1b[0m";
-const HINT = "space next, b back, / search, n next match, q quit";
+const HINT = "space next, b back, / ? search, n N next match, q quit";
 
 /** East Asian wide and fullwidth ranges, which a terminal draws two cells wide. */
 const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
@@ -53,68 +54,101 @@ function cutAt(row: string, cols: number, indent: number): number {
   return best > 0 ? best : Math.max(fits, chars[0]!.length);
 }
 
+/** A screen row of wrapped text and the index of the source line it came from. */
+export interface Row {
+  text: string;
+  src: number;
+}
+
 /**
  * Splits `text` into screen rows of at most `cols` cells, breaking at spaces where it can, and between
  * wide (CJK) characters. Continuation rows keep the line's indentation, or hang under the last column of a
  * two-column row (text after a run of two or more spaces, as in help tables); words longer than a row are cut.
  */
-export function wrapLines(text: string, cols: number): string[] {
-  const out: string[] = [];
-  for (const line of text.replace(/\n$/, "").split("\n")) {
-    const lead = /^ */.exec(line)![0].length;
-    let hang = lead;
-    if (textWidth(line) > cols) for (const m of fit(line, cols).matchAll(/\S( {2,})(?=\S)/g)) hang = textWidth(line.slice(0, m.index + 1 + m[1]!.length));
-    const indent = " ".repeat(hang <= Math.floor(cols * 0.6) ? hang : Math.min(lead, Math.floor(cols / 2)));
-    let rest = line;
-    while (textWidth(rest) > cols) {
-      const cut = cutAt(rest, cols, indent.length);
-      out.push(rest.slice(0, cut).trimEnd());
-      rest = indent + rest.slice(cut).trimStart();
-    }
-    out.push(rest);
-  }
+export function wrapRows(text: string, cols: number): Row[] {
+  const out: Row[] = [];
+  text
+    .replace(/\n$/, "")
+    .split("\n")
+    .forEach((line, src) => {
+      const lead = /^ */.exec(line)![0].length;
+      let hang = lead;
+      if (textWidth(line) > cols) for (const m of fit(line, cols).matchAll(/\S( {2,})(?=\S)/g)) hang = textWidth(line.slice(0, m.index + 1 + m[1]!.length));
+      const indent = " ".repeat(hang <= Math.floor(cols * 0.6) ? hang : Math.min(lead, Math.floor(cols / 2)));
+      let rest = line;
+      while (textWidth(rest) > cols) {
+        const cut = cutAt(rest, cols, indent.length);
+        out.push({ text: rest.slice(0, cut).trimEnd(), src });
+        rest = indent + rest.slice(cut).trimStart();
+      }
+      out.push({ text: rest, src });
+    });
   return out;
 }
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** `wrapRows` without the source lines. */
+export const wrapLines = (text: string, cols: number): string[] => wrapRows(text, cols).map((r) => r.text);
 
 /**
- * One pager session. `open()` returns what to write first; `key()` returns what to write for a key
+ * One pager session, as less: `open()` returns what to write first; `key()` returns what to write for a key
  * and whether the pager has closed (then the output also leaves the alternate screen).
  */
 export class Pager {
-  readonly lines: string[];
+  #rows: Row[];
+  #cols: number;
+  #height: number;
   #top = 0;
-  /** Search text being typed after `/`, or null when not typing one. */
+  /** Search text being typed after `/` or `?`, or null when not typing one. */
   #typing: string | null = null;
-  #pattern: string | null = null;
+  #typingDir: 1 | -1 = 1;
+  #re: RegExp | null = null;
+  #dir: 1 | -1 = 1;
   #lastMatch: number | null = null;
   #message: string | null = null;
 
   constructor(
     private readonly title: string,
-    text: string,
-    private readonly cols: number,
-    private readonly rows: number,
+    private readonly text: string,
+    cols: number,
+    rows: number,
+    private readonly caseless?: "smart" | "always",
   ) {
-    this.lines = wrapLines(text, Math.max(1, cols));
+    this.#cols = cols;
+    this.#height = rows;
+    this.#rows = wrapRows(text, Math.max(1, cols));
   }
 
-  /** First line on screen (0-based). */
+  /** Screen rows of the text. */
+  get lines(): string[] {
+    return this.#rows.map((r) => r.text);
+  }
+
+  /** First row on screen (0-based). */
   get top(): number {
     return this.#top;
   }
 
   get #body(): number {
-    return Math.max(1, this.rows - 1);
+    return Math.max(1, this.#height - 1);
   }
 
   get #maxTop(): number {
-    return Math.max(0, this.lines.length - this.#body);
+    return Math.max(0, this.#rows.length - this.#body);
   }
 
   open(): string {
     return ENTER_ALT + this.#draw();
+  }
+
+  /** The terminal changed size: wraps the text again and keeps the top row's source line at the top. */
+  resize(cols: number, rows: number): string {
+    const src = this.#rows[this.#top]?.src ?? 0;
+    this.#cols = cols;
+    this.#height = rows;
+    this.#rows = wrapRows(this.text, Math.max(1, cols));
+    this.#lastMatch = null;
+    this.#top = Math.min(Math.max(0, this.#rows.findIndex((r) => r.src === src)), this.#maxTop);
+    return this.#draw();
   }
 
   key(key: Key): { out: string; done: boolean } {
@@ -134,12 +168,17 @@ export class Pager {
       else if (key.kind === "ctrl" && key.char === "c") this.#typing = null;
       return { out: this.#draw(), done: false };
     }
+    this.#message = null;
     switch (key.kind) {
       case "enter":
       case "down":
         return this.#scroll(this.#top + 1);
       case "up":
         return this.#scroll(this.#top - 1);
+      case "pageDown":
+        return this.#scroll(this.#top + this.#body);
+      case "pageUp":
+        return this.#scroll(this.#top - this.#body);
       case "home":
         return this.#scroll(0);
       case "end":
@@ -171,12 +210,14 @@ export class Pager {
       case "G":
         return this.#scroll(this.#maxTop);
       case "/":
+      case "?":
         this.#typing = "";
+        this.#typingDir = ch === "/" ? 1 : -1;
         return { out: this.#draw(), done: false };
       case "n":
-        return this.#next(1);
+        return this.#next(this.#dir);
       case "N":
-        return this.#next(-1);
+        return this.#next(this.#dir === 1 ? -1 : 1);
       case "q":
         return { out: LEAVE_ALT, done: true };
     }
@@ -191,24 +232,36 @@ export class Pager {
   #search(): { out: string; done: boolean } {
     const typed = this.#typing ?? "";
     this.#typing = null;
+    this.#dir = this.#typingDir;
     // An empty search repeats the last pattern, as in less.
     if (typed !== "") {
-      this.#pattern = typed;
+      const icase = this.caseless === "always" || (this.caseless === "smart" && !/[A-Z]/.test(typed));
+      try {
+        this.#re = compileRegex(typed, { extended: true, icase, global: true });
+      } catch (e) {
+        this.#message = e instanceof RegexError ? e.message : "Invalid pattern";
+        return { out: this.#draw(), done: false };
+      }
       this.#lastMatch = null;
     }
-    return this.#next(1);
+    return this.#next(this.#dir);
   }
 
-  /** Moves to the next (`dir` 1) or previous (-1) line matching the pattern. */
+  /**
+   * Moves to the next (`dir` 1) or previous (-1) row matching the pattern. Forward searches start after the top row,
+   * or after the last match while it is on screen; backward searches start above the top row.
+   */
   #next(dir: 1 | -1): { out: string; done: boolean } {
-    if (!this.#pattern) {
+    const re = this.#re;
+    if (!re) {
       this.#message = "No previous search pattern";
       return { out: this.#draw(), done: false };
     }
-    const needle = this.#pattern.toLowerCase();
-    const from = (this.#lastMatch ?? this.#top) + dir;
-    for (let i = from; i >= 0 && i < this.lines.length; i += dir) {
-      if (this.lines[i]!.toLowerCase().includes(needle)) {
+    const shown = this.#lastMatch !== null && this.#lastMatch >= this.#top && this.#lastMatch < this.#top + this.#body;
+    const from = dir === 1 ? (shown ? this.#lastMatch! : this.#top) + 1 : this.#top - 1;
+    for (let i = from; i >= 0 && i < this.#rows.length; i += dir) {
+      re.lastIndex = 0;
+      if (re.test(this.#rows[i]!.text)) {
         this.#lastMatch = i;
         return this.#scroll(i);
       }
@@ -218,20 +271,21 @@ export class Pager {
   }
 
   #highlight(line: string): string {
-    if (!this.#pattern) return line;
-    return line.replace(new RegExp(escapeRe(this.#pattern), "gi"), (m) => `${REVERSE}${m}${NORMAL}`);
+    if (!this.#re) return line;
+    this.#re.lastIndex = 0;
+    return line.replace(this.#re, (m) => (m === "" ? m : `${REVERSE}${m}${NORMAL}`));
   }
 
   #status(): string {
-    if (this.#typing !== null) return `/${this.#typing}`;
-    const last = Math.min(this.lines.length, this.#top + this.#body);
-    const where = `${this.title} lines ${this.#top + 1}-${last}/${this.lines.length}${last >= this.lines.length ? " (END)" : ""}`;
+    if (this.#typing !== null) return `${this.#typingDir === 1 ? "/" : "?"}${this.#typing}`;
+    const last = Math.min(this.#rows.length, this.#top + this.#body);
+    const where = `${this.title} lines ${this.#top + 1}-${last}/${this.#rows.length}${last >= this.#rows.length ? " (END)" : ""}`;
     const text = this.#message ? `${this.#message} — ${where}` : `${where} — ${HINT}`;
-    return `${REVERSE}${fit(text, this.cols)}${NORMAL}`;
+    return `${REVERSE}${fit(text, this.#cols)}${NORMAL}`;
   }
 
   #draw(): string {
-    const rows = this.lines.slice(this.#top, this.#top + this.#body).map((l) => this.#highlight(l));
+    const rows = this.#rows.slice(this.#top, this.#top + this.#body).map((r) => this.#highlight(r.text));
     while (rows.length < this.#body) rows.push("~");
     return `${HOME_CLEAR}${rows.join("\r\n")}\r\n${this.#status()}`;
   }

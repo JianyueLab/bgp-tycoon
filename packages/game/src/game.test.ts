@@ -93,10 +93,10 @@ describe("shell, files and completion", () => {
   test("empty line opens a session and returns the prompt; vi opens the editor with the device id", () => {
     const g = createGame();
     g.newGame(1);
-    expect(sh(g, "")).toEqual({ output: "", effects: [], prompt: `root@${r1(g).split(".")[0]}:~# ` });
+    expect(sh(g, "")).toEqual({ output: "", effects: [], prompt: `root@${r1(g).split(".")[0]}:~# `, history: [] });
     expect(sh(g, "cd /etc/bird").prompt).toBe(`root@${r1(g).split(".")[0]}:/etc/bird# `);
-    expect(sh(g, "vi bird.conf").effects).toEqual([{ kind: "openEditor", devId: r1(g), path: "/etc/bird/bird.conf", name: "bird.conf", readOnly: false, editor: "vim" }]);
-    expect(sh(g, "nano /var/log/bird.log").effects).toEqual([{ kind: "openEditor", devId: r1(g), path: "/var/log/bird.log", name: "/var/log/bird.log", readOnly: true, editor: "nano" }]);
+    expect(sh(g, "vi bird.conf").effects).toEqual([{ kind: "openEditor", devId: r1(g), path: "/etc/bird/bird.conf", name: "bird.conf", readOnly: false, editor: "vim", cwd: "/etc/bird" }]);
+    expect(sh(g, "nano /var/log/bird.log").effects).toEqual([{ kind: "openEditor", devId: r1(g), path: "/var/log/bird.log", name: "/var/log/bird.log", readOnly: true, editor: "nano", cwd: "/etc/bird" }]);
     // sessions are independent
     expect(g.shell(r1(g), "t2", "pwd").output).toBe("/root");
     const a = ups(g)[0];
@@ -141,8 +141,9 @@ describe("shell, files and completion", () => {
     expect(g.readFile(r1(g), "/etc/nope")).toBeNull();
     g.writeFile(r1(g), "/etc/systemd/network/10-eth1.network", kit(g).ETH1_NETWORK);
     expect(sh(g, "ls /etc/systemd/network").output).toBe("10-eth1.network");
-    expect(() => g.writeFile(r1(g), "/var/log/bird.log", "x")).toThrow("read-only");
-    expect(() => g.writeFile(r1(g), "/nope/file", "x")).toThrow("read-only");
+    expect(() => g.writeFile(r1(g), "/var/log/bird.log", "x")).toThrow("Read-only file system");
+    expect(() => g.writeFile(r1(g), "/nope/file", "x")).toThrow("No such file or directory");
+    expect(() => g.writeFile(r1(g), "/etc/bird", "x")).toThrow("Is a directory");
   });
 
   test("completion: commands, then paths relative to the session's directory", () => {
@@ -180,7 +181,7 @@ describe("shell, files and completion", () => {
     g.newGame(7);
     const prompt = `root@${r1(g).split(".")[0]}:~# `;
     const r = sh(g, "nano /etc/bird/bird.conf && birdc configure");
-    expect(r).toEqual({ output: "", effects: [{ kind: "openEditor", devId: r1(g), path: "/etc/bird/bird.conf", name: "/etc/bird/bird.conf", readOnly: false, editor: "nano" }], prompt, more: true });
+    expect(r).toEqual({ output: "", effects: [{ kind: "openEditor", devId: r1(g), path: "/etc/bird/bird.conf", name: "/etc/bird/bird.conf", readOnly: false, editor: "nano", cwd: "/root" }], prompt, more: true, history: ["nano /etc/bird/bird.conf && birdc configure"] });
     g.writeFile(r1(g), "/etc/bird/bird.conf", kit(g).birdA());
     expect(g.shellContinue(r1(g), "t1").output).toContain("Reconfigured");
     expect(g.shellContinue(r1(g), "t1")).toEqual({ output: "", effects: [], prompt });
@@ -219,6 +220,77 @@ describe("shell, files and completion", () => {
     expect(old.shell(r1(old), "t1", "uptime").output).toBe(upOneDay);
     saved.world.devices[0]!.installedDay = 0;
     expect(() => createGame().load(JSON.stringify(saved))).toThrow();
+  });
+
+  test("a device's sessions share one history; results carry all of it; history -c clears it", () => {
+    const g = createGame();
+    g.newGame(1);
+    const P = `root@${r1(g).split(".")[0]}:~# `;
+    sh(g, "");
+    expect(sh(g, "echo one").history).toEqual(["echo one"]);
+    expect(sh(g, "!!")).toEqual({ output: "echo one\none", effects: [], prompt: P, history: ["echo one", "echo one"] });
+    expect(g.shell(r1(g), "t2", "").history).toEqual(["echo one", "echo one"]);
+    expect(sh(g, "history -c")).toEqual({ output: "", effects: [], prompt: P, history: [] });
+    expect(g.shell(r1(g), "t2", "history").output).toBe("    1  history");
+  });
+
+  test("cp -i asks through a prompt effect; shellAnswer goes on; Ctrl+C (null) drops the rest of the line with status 130", () => {
+    const g = createGame();
+    g.newGame(1);
+    const P = `root@${r1(g).split(".")[0]}:~# `;
+    sh(g, "echo a > a; echo b > b");
+    const r = sh(g, "cp -i a b && echo copied");
+    expect(r).toEqual({ output: "", effects: [{ kind: "prompt", text: "cp: overwrite 'b'? " }], prompt: P, history: ["echo a > a; echo b > b", "cp -i a b && echo copied"] });
+    expect(g.shellAnswer(r1(g), "t1", "yes")).toEqual({ output: "copied", effects: [], prompt: P });
+    expect(g.readFile(r1(g), "/root/b")).toBe("a\n");
+    sh(g, "echo b > b; cp -i a b; echo next");
+    expect(g.shellAnswer(r1(g), "t1", null)).toEqual({ output: "", effects: [], prompt: P });
+    expect(sh(g, "echo $?").output).toBe("130");
+    expect(g.readFile(r1(g), "/root/b")).toBe("b\n");
+    // Nothing pending: an answer does nothing.
+    expect(g.shellAnswer(r1(g), "t1", "y")).toEqual({ output: "", effects: [], prompt: P });
+  });
+
+  test("shellClose ends a session", () => {
+    const g = createGame();
+    g.newGame(1);
+    sh(g, "cd /etc");
+    g.shellClose(r1(g), "t1");
+    expect(sh(g, "pwd").output).toBe("/root");
+  });
+  test("ssh from a device pushes a session; exit pops it and the rest of the line runs below; unknown hosts fail; shellClose ends every level", () => {
+    const g = createGame();
+    g.newGame(1);
+    const id = r1(g);
+    const name = g.view().devices.find((d) => d.id === id)!.hostname;
+    const short = id.split(".")[0]!;
+    const host = { devId: id, hostname: name };
+    sh(g, "");
+    sh(g, "cd /etc");
+    expect(sh(g, `ssh root@${short}; echo back`)).toEqual({
+      output: "",
+      effects: [],
+      prompt: `root@${short}:~# `,
+      host,
+      history: ["cd /etc", `ssh root@${short}; echo back`],
+    });
+    expect(sh(g, "pwd").output).toBe("/root");
+    expect(sh(g, "exit")).toEqual({
+      output: `logout\nConnection to ${name} closed.`,
+      effects: [],
+      prompt: `root@${short}:/etc# `,
+      host,
+      history: ["cd /etc", `ssh root@${short}; echo back`, "pwd", "exit"],
+      more: true,
+    });
+    expect(g.shellContinue(id, "t1")).toEqual({ output: "back", effects: [], prompt: `root@${short}:/etc# ` });
+    expect(sh(g, "ssh nowhere || echo failed $?")).toMatchObject({ output: "ssh: Could not resolve hostname nowhere: Name or service not known", more: true });
+    expect(g.shellContinue(id, "t1").output).toBe("failed 255");
+    sh(g, `ssh ${id}`);
+    sh(g, "cd /var");
+    g.shellClose(id, "t1");
+    expect(sh(g, "pwd").output).toBe("/root");
+    expect(sh(g, "exit").effects).toEqual([{ kind: "exit" }]);
   });
 });
 

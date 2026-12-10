@@ -25,8 +25,11 @@ function setup(cols = 80) {
     },
   });
   s.start();
-  return { s, term, client, titles, edits, edited: edited.promise, exited: () => exited };
+  return { s, term, game, client, titles, edits, edited: edited.promise, exited: () => exited };
 }
+
+const P = `root@${short(R1)}:~# `;
+const last = async (term: Terminal) => (await screen(term)).at(-1);
 
 test("man opens the pager on the alternate screen; space, b, / and n move; q returns to the prompt", async () => {
   const { s, term, edits } = setup();
@@ -104,20 +107,94 @@ test("ssh opens a device session with the device prompt; exit returns to the wor
   expect(client.calls.at(-1)?.args).toEqual([R1, "t1.2", ""]);
 });
 
-test("history: up and down recall lines and restore the draft", async () => {
+test("history is kept per host: the workstation's and each device's, mirrored from the device", async () => {
   const { s, term } = setup();
+  await s.input("help\r");
   await s.input(`ssh ${host(R1)}\r`);
   await s.input("echo one\r");
   await s.input("echo two\r");
-  await s.input("dra");
-  await s.input("\x1b[A");
-  expect((await screen(term)).at(-1)).toBe(`root@${short(R1)}:~# echo two`);
+  await s.input("dra\x1b[A");
+  expect(await last(term)).toBe(`${P}echo two`);
   await s.input("\x1b[A\x1b[A\x1b[A");
-  expect((await screen(term)).at(-1)).toBe(`root@${short(R1)}:~# ssh ${host(R1)}`);
-  await s.input("\x1b[B\x1b[B\x1b[B");
-  expect((await screen(term)).at(-1)).toBe(`root@${short(R1)}:~# dra`);
-  await s.input("\x15\x1b[A\x1b[A\r");
-  expect((await screen(term)).slice(-2)).toEqual(["one", `root@${short(R1)}:~# `]);
+  // The device's history holds only lines run on it.
+  expect(await last(term)).toBe(`${P}echo one`);
+  await s.input("\x1b[B\x1b[B");
+  expect(await last(term)).toBe(`${P}dra`);
+  // The device stores the expanded line, and so does the terminal.
+  await s.input("\x15!!\r");
+  expect((await screen(term)).slice(-3)).toEqual(["echo two", "two", P]);
+  await s.input("\x1b[A");
+  expect(await last(term)).toBe(`${P}echo two`);
+  await s.input("\x15history -c\r");
+  await s.input("\x1b[A");
+  expect(await last(term)).toBe(P);
+  await s.input("exit\r");
+  await s.input("\x1b[A");
+  expect(await last(term)).toBe(`${LOCAL_PROMPT}ssh ${host(R1)}`);
+  // A new login sees the device's history again.
+  await s.input(`\x15ssh ${host(R1)}\r`);
+  await s.input("\x1b[A");
+  expect(await last(term)).toBe(`${P}exit`);
+});
+
+test("two tabs on one device share its history: a line run in one is the other's Up, and history -c clears both", async () => {
+  const { s, term, game, client } = setup();
+  const term2 = new Terminal({ cols: 80, rows: 24, convertEol: true });
+  term2.open(document.body.appendChild(document.createElement("div")));
+  const noop = () => {};
+  const io2 = { write: (d: string) => term2.write(d), cols: () => 80, rows: () => 24 };
+  const s2 = new TermSession(client, () => game.view().devices, "t2", io2, { onTitle: noop, onExit: noop, onEdit: async () => {} });
+  s2.start();
+  await s.input(`ssh ${host(R1)}\r`);
+  await s2.input(`ssh ${host(R1)}\r`);
+  await s.input("echo fromtab1\r");
+  await s2.input("echo fromtab2\r");
+  await s2.input("\x1b[A\x1b[A");
+  expect(await last(term2)).toBe(`${P}echo fromtab1`);
+  await s2.input("\x15history -c\r");
+  await s.input("pwd\r");
+  await s.input("\x1b[A\x1b[A");
+  expect(await last(term)).toBe(`${P}pwd`);
+});
+
+test("Ctrl+R searches the host's history backwards; again goes older; Ctrl+G restores, Esc keeps, Enter runs", async () => {
+  const { s, term } = setup();
+  await s.input(`ssh ${host(R1)}\r`);
+  await s.input("echo alpha\r");
+  await s.input("echo beta\r");
+  await s.input("echo alps\r");
+  await s.input("draft\x12al");
+  expect(await last(term)).toBe("(reverse-i-search)`al': echo alps");
+  await s.input("\x12");
+  expect(await last(term)).toBe("(reverse-i-search)`al': echo alpha");
+  await s.input("\x12");
+  expect(await last(term)).toBe("(failed reverse-i-search)`al': echo alpha");
+  await s.input("\x07");
+  expect(await last(term)).toBe(`${P}draft`);
+  await s.input("\x15\x12bet");
+  await s.input("\x1b");
+  expect(await last(term)).toBe(`${P}echo beta`);
+  await s.input("\x05\x15\x12alps\r");
+  expect((await screen(term)).slice(-2)).toEqual(["alps", P]);
+});
+
+test("Ctrl+U, Ctrl+K, Alt+Backspace and Alt+D fill one kill buffer that Ctrl+Y inserts; Alt+. inserts last words", async () => {
+  const { s, term } = setup();
+  await s.input(`ssh ${host(R1)}\r`);
+  await s.input("cat /etc/hostname\r");
+  await s.input("echo first\r");
+  await s.input("echo one two\x1b\x7f");
+  expect(await last(term)).toBe(`${P}echo one `);
+  await s.input("\x01\x19");
+  expect(await last(term)).toBe(`${P}twoecho one `);
+  await s.input("\x01\x1bd");
+  expect(await last(term)).toBe(`${P} one `);
+  await s.input("\x05\x15ls \x1b.");
+  expect(await last(term)).toBe(`${P}ls first`);
+  await s.input("\x1b.");
+  expect(await last(term)).toBe(`${P}ls /etc/hostname`);
+  await s.input("\x1b.");
+  expect(await last(term)).toBe(`${P}ls /etc/hostname`);
 });
 
 test("tab completion of commands and file paths in a device session", async () => {
@@ -146,7 +223,7 @@ test("vi hands the file to the editor and the prompt waits until it is quit; cle
   // Typed while the editor is open, it runs only after the editor is quit.
   const pwd = s.input("pwd\r");
   const { file, done } = await edited;
-  expect(file).toEqual({ kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", name: "/etc/bird/bird.conf", readOnly: false, editor: "vim" });
+  expect(file).toEqual({ kind: "openEditor", devId: R1, path: "/etc/bird/bird.conf", name: "/etc/bird/bird.conf", readOnly: false, editor: "vim", cwd: "/root" });
   expect((await screen(term)).at(-1)).toBe(`root@${short(R1)}:~# vi /etc/bird/bird.conf`);
   done();
   await pwd;
@@ -208,4 +285,70 @@ test("clear; pwd: the screen is cleared before the output", async () => {
   await s.input(`ssh ${host(R1)}\r`);
   await s.input("clear; pwd\r");
   expect(await screen(term)).toEqual(["/root", `root@${short(R1)}:~# `]);
+});
+
+test("ssh from a device nests sessions: the title follows; exit goes back one level and the rest of the line runs there", async () => {
+  const { s, term, titles } = setup();
+  await s.input(`ssh ${host(R1)}\r`);
+  await s.input("cd /etc\r");
+  await s.input(`ssh root@${short(R1)}; echo back\r`);
+  expect(await last(term)).toBe(P);
+  expect(titles).toEqual([host(R1), host(R1)]);
+  await s.input("exit\r");
+  expect((await screen(term)).slice(-5)).toEqual([`${P}exit`, "logout", `Connection to ${host(R1)} closed.`, "back", `root@${short(R1)}:/etc# `]);
+  await s.input("ssh nowhere || echo $?\r");
+  expect((await screen(term)).slice(-3)).toEqual(["ssh: Could not resolve hostname nowhere: Name or service not known", "255", `root@${short(R1)}:/etc# `]);
+  await s.input("exit\r");
+  expect(await last(term)).toBe(LOCAL_PROMPT);
+  expect(titles.at(-1)).toBe("workstation");
+});
+
+test("cp -i asks on the terminal line: y answers, Ctrl+C declines and drops the rest of the line, anything else declines", async () => {
+  const { s, term } = setup();
+  await s.input(`ssh ${host(R1)}\r`);
+  await s.input("echo a > a; echo b > b\r");
+  await s.input("cp -i a b && echo copied\r");
+  expect(await last(term)).toBe("cp: overwrite 'b'? ");
+  // Typed at the question, Up and Tab do nothing.
+  await s.input("\x1b[A\ty\r");
+  expect((await screen(term)).slice(-3)).toEqual(["cp: overwrite 'b'? y", "copied", P]);
+  await s.input("cp -i a b; echo next\r");
+  await s.input("\x03");
+  expect((await screen(term)).slice(-2)).toEqual(["cp: overwrite 'b'? ^C", P]);
+  await s.input("cp -i a b; echo next\r");
+  await s.input("nope\r");
+  expect((await screen(term)).slice(-2)).toEqual(["next", P]);
+});
+
+test("close ends every level of the tab's device session", async () => {
+  const { s, client } = setup();
+  await s.input(`ssh ${host(R1)}\r`);
+  await s.input(`ssh ${short(R1)}\r`);
+  s.close();
+  expect(client.calls.at(-1)).toEqual({ method: "shellClose", args: [R1, "t1.1"] });
+});
+
+test("workstation: history (the tab's, -c clears), ls lists the devices, ping, and ssh completes root@ and host names", async () => {
+  const { s, term } = setup();
+  await s.input("help\r");
+  expect(await screen(term)).toContain("  ping <host>  check that a device answers");
+  await s.input("history\r");
+  expect((await screen(term)).slice(-3)).toEqual(["    1  help", "    2  history", LOCAL_PROMPT]);
+  await s.input("history -c\r");
+  await s.input("history\r");
+  expect((await screen(term)).slice(-2)).toEqual(["    1  history", LOCAL_PROMPT]);
+  await s.input("ls\r");
+  expect((await screen(term)).slice(-2)).toEqual([host(R1), LOCAL_PROMPT]);
+  await s.input("ls /etc\r");
+  expect((await screen(term)).at(-2)).toBe("ls: cannot access '/etc': No such file or directory");
+  await s.input(`ping ${short(R1)}\r`);
+  expect((await screen(term)).at(-2)).toBe(`${short(R1)} is alive`);
+  await s.input("ping nowhere\r");
+  expect((await screen(term)).at(-2)).toBe("ping: nowhere: Name or service not known");
+  await s.input("ping\r");
+  expect((await screen(term)).at(-2)).toBe("ping: usage error: Destination address required");
+  await s.input("ssh ro\t");
+  expect(await last(term)).toBe(`${LOCAL_PROMPT}ssh root@`);
+  await s.input("\t");
+  expect(await last(term)).toBe(`${LOCAL_PROMPT}ssh root@${host(R1)} `);
 });

@@ -77,9 +77,9 @@ hello quoted  words single
 $ hostname
 r1.city1
 $ vi /etc/bird/bird.conf
-@ {"kind":"openEditor","path":"/etc/bird/bird.conf","name":"/etc/bird/bird.conf","readOnly":false,"editor":"vim"}
+@ {"kind":"openEditor","path":"/etc/bird/bird.conf","name":"/etc/bird/bird.conf","readOnly":false,"editor":"vim","cwd":"/root"}
 $ vim notes.txt
-@ {"kind":"openEditor","path":"/root/notes.txt","name":"notes.txt","readOnly":false,"editor":"vim"}
+@ {"kind":"openEditor","path":"/root/notes.txt","name":"notes.txt","readOnly":false,"editor":"vim","cwd":"/root"}
 $ vi /etc
 vi: /etc: is a directory
 $ vi /nope/file

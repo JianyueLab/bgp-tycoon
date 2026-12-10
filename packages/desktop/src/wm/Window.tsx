@@ -28,6 +28,7 @@ export function Window({
   dispatch,
   scale,
   onHelp,
+  onClose,
   children,
 }: {
   win: Win;
@@ -37,11 +38,14 @@ export function Window({
   scale: number;
   /** Shows a Help button that opens the app's manual page. */
   onHelp?: (() => void) | undefined;
+  /** Replaces the plain close (title-bar button and Alt+W), e.g. to ask about unsaved changes first. */
+  onClose?: (() => void) | undefined;
   children: ReactNode;
 }) {
   const t = useT();
   const title = windowTitle(t, win);
   const { id } = win;
+  const close = onClose ?? (() => dispatch({ type: "close", id }));
   const style = win.maximized ? { zIndex: z } : { zIndex: z, left: win.x, top: win.y, width: win.w, height: win.h };
   const start = { x: win.x, y: win.y, w: win.w, h: win.h };
   const ref = useRef<HTMLElement>(null);
@@ -64,7 +68,7 @@ export function Window({
       onKeyDown={(e) => {
         if (!isCloseShortcut(e)) return;
         e.preventDefault();
-        dispatch({ type: "close", id });
+        close();
       }}
     >
       <div
@@ -101,7 +105,7 @@ export function Window({
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => dispatch({ type: "maximize", id })}
         />
-        <button type="button" className="tb-btn close" aria-label={t("window.close")} title={t("window.close")} onPointerDown={(e) => e.stopPropagation()} onClick={() => dispatch({ type: "close", id })} />
+        <button type="button" className="tb-btn close" aria-label={t("window.close")} title={t("window.close")} onPointerDown={(e) => e.stopPropagation()} onClick={close} />
       </div>
       <div className="window-body">{children}</div>
       {!win.maximized &&

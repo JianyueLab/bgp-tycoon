@@ -32,7 +32,7 @@
 ^R     (Ins)     Insert another file into current
                    buffer (or into new buffer)
 
-^F     (^W)      Search forward for a string or a
+^F     (F6)      Search forward for a string or a
                    regular expression
 ^\     (M-R)     Replace a string or a regular
                    expression

@@ -50,6 +50,12 @@ export const enum Style {
   Cyan = 4,
   /** Quoted indicators in the help text. */
   BrightRed = 5,
+  /** Syntax colours (see `GROUP_STYLE` in editor.ts). */
+  Comment = 6,
+  Keyword = 7,
+  String = 8,
+  Number = 9,
+  Type = 10,
 }
 
 const SGR: Record<Style, string> = {
@@ -59,6 +65,11 @@ const SGR: Record<Style, string> = {
   [Style.Spotlight]: "\x1b[0;30;103m",
   [Style.Cyan]: "\x1b[0;36m",
   [Style.BrightRed]: "\x1b[0;91m",
+  [Style.Comment]: "\x1b[0;36m",
+  [Style.Keyword]: "\x1b[0;32m",
+  [Style.String]: "\x1b[0;33m",
+  [Style.Number]: "\x1b[0;35m",
+  [Style.Type]: "\x1b[0;94m",
 };
 
 /** One screen row of cells; a wide character's second cell holds "". */

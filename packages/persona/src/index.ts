@@ -3,6 +3,7 @@ export * from "./linux/host.ts";
 export * from "./linux/netview.ts";
 export { netView, sessionInfo, type NetViewOptions, type SyntheticHop } from "./linux/net-adapter.ts";
 export { COMMAND_NAMES, continueShell, prompt, resumeShell, runShell } from "./linux/shell.ts";
+export { completeShell } from "./linux/complete.ts";
 export type { ListItem } from "./linux/sh/ast.ts";
 export { DEFAULT_CLOCK, type ShellClock } from "./linux/clock.ts";
 export { appliedBird, birdConfigure, networkdReload, type ApplyResult } from "./linux/apply.ts";

@@ -25,7 +25,7 @@ export interface ShellSession {
   exported: string[];
   /** `$?`: status of the last pipeline. */
   lastStatus: number;
-  /** cp/mv/rm -i may ask; sub-project B turns this on once the terminal answers prompts. */
+  /** cp/mv/rm -i may ask; the game's terminal sessions turn this on. */
   interactive: boolean;
 }
 
@@ -33,18 +33,26 @@ export interface ShellSession {
 export interface PromptResume {
   cmd: string;
   args: string[];
+  /** Where the command's standard output and error went, and what it read: the answer keeps its redirects. */
+  stdout: Sink;
+  stderr: Sink;
+  stdin: Stdin | null;
   rest: ListItem[];
 }
+
+/** Where a stream goes. `capture`: the output of the `$(…)` being run. */
+export type Sink = { kind: "tty" } | { kind: "pipe" } | { kind: "capture" } | { kind: "null" } | { kind: "file"; path: string };
 
 /** The rest of a line stopped by an editor or pager; `continueShell` runs it once that is closed. Absent when nothing is left. */
 type Rest = { rest?: ListItem[] };
 
 export type Effect =
   /**
-   * Open `editor` on `path` (the file may not exist yet) in the terminal; `name` is the file as the player typed it,
-   * which the editor shows.
+   * Open `editor` on `path` (the file may not exist yet; `""` for a new unnamed buffer) in the terminal; `name` is the
+   * file as the player typed it, `cwd` the shell's directory (save-as and insert names are relative to it). `line`
+   * (1-based, past the end means the last line), `col` and `lineNumbers` come from `+N[,C]` and `nano -l`.
    */
-  | ({ kind: "openEditor"; path: string; name: string; readOnly: boolean; editor: "vim" | "nano" } & Rest)
+  | ({ kind: "openEditor"; path: string; name: string; readOnly: boolean; editor: "vim" | "nano"; cwd: string; line?: number; col?: number; lineNumbers?: true } & Rest)
   | { kind: "clear" }
   | { kind: "exit" }
   /** `host.applied` changed; recompute the network. */
@@ -54,10 +62,13 @@ export type Effect =
   /** vendor-x `clear bgp neighbor`: session `proto`, down for a route limit, reconnects; recompute the network. */
   | { kind: "clearBgp"; proto: string }
   | { kind: "trace"; dst: IpAddr; reached: boolean }
-  | ({ kind: "pager"; title: string; text: string } & Rest)
+  /** The terminal pager; `caseless`: `less -i` (ignore case unless the pattern has a capital) or `-I` (always). */
+  | ({ kind: "pager"; title: string; text: string; caseless?: "smart" | "always" } & Rest)
+  /** `ssh [user@]host`: the terminal logs in to `target`; the rest of the line runs here once that session exits. */
+  | ({ kind: "ssh"; target: string } & Rest)
   /**
-   * cp/mv/rm -i, only while `session.interactive`: show `text` and read a line; `resumeShell` with that line goes on
-   * from the operand asked about. Sub-project B wires it to the terminal.
+   * cp/mv/rm -i, while `session.interactive`: show `text` and read a line; `resumeShell` with that line goes on from
+   * the operand asked about.
    */
   | { kind: "prompt"; text: string; resume: PromptResume };
 

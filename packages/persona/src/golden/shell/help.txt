@@ -64,8 +64,8 @@ Commands:
   cat [-n] [file]        print files or standard input
   less, more [file]      page through a file or standard input
   diff [-u] <a> <b>      compare two files
-  vi <file>              edit a file (vim)
-  nano <file>            edit a file (nano; also: editor)
+  vi [+N] [file]         edit a file (vim)
+  nano [-l] [+N] [file]  edit a file (nano; also: editor)
   echo [-neE] <text>     print text
   cp, mv, rm [-r] <path> copy, move or remove files
   touch, mkdir, rmdir    create a file or directory, remove an empty directory
@@ -76,6 +76,7 @@ Commands:
   ping <address>         send ICMP echo requests
   traceroute <address>   show the forwarding path
   mtr <address>          path report with loss and latency
+  ssh [user@]host        log in to another device; exit comes back
   networkctl [status|reload]   systemd-networkd links; reload applies /etc/systemd/network
   systemctl reload|status bird|systemd-networkd
   birdc <command>        BIRD control: configure, show protocols, show route, show ospf neighbors
@@ -84,4 +85,5 @@ Commands:
   history, clear, exit
   man <topic>            manual page, e.g. man birdc, man bird-bgp, man ospf
 Syntax: a; b   a && b   a || b   a | b   > >> < 2> 2>&1 &>   $VAR $(cmd) ~ *.conf   !! !$
+Keys: Tab completes, Up/Down and Ctrl+R search history, Ctrl+Y pastes, Alt+Backspace deletes a word (the browser keeps Ctrl+W)
 Short help: <command> --help

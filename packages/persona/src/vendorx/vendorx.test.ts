@@ -131,7 +131,7 @@ describe("vendor-x candidate and commits", () => {
     const dev = newDevice();
     const session = newVxSession();
     const res = runVx(dev, session, "file edit r3.set", EMPTY_NET, 1);
-    expect(res.effects).toEqual([{ kind: "openEditor", path: "/var/tmp/r3.set", name: "r3.set", readOnly: false, editor: "vim" }]);
+    expect(res.effects).toEqual([{ kind: "openEditor", path: "/var/tmp/r3.set", name: "r3.set", readOnly: false, editor: "vim", cwd: "/var/tmp" }]);
     expect(run(dev, ["file edit /etc/passwd", "file show nope.set", "file copy a b"], 1, session)).toEqual(["error: files live in /var/tmp/", "error: could not resolve file: nope.set", "'file copy' is not supported by the game"]);
     dev.fs["/var/tmp/r3.set"] = "# r3 base\nset routing-options autonomous-system 64512\nset routing-options router-id 203.0.113.3\n\ndelete routing-options router-id\n";
     expect(run(dev, ["file list", "file show r3.set"], 1, session)).toEqual(["/var/tmp/:\nr3.set", dev.fs["/var/tmp/r3.set"]!.trimEnd()]);

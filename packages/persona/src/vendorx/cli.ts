@@ -314,7 +314,7 @@ function fileOp(words: string[], ctx: Ctx): string[] {
   const path = vxFilePath(words[2]);
   if (path === null) return words[2] === undefined ? marker(ctx, words, 2, "syntax error, expecting <filename>.") : [`error: files live in ${VX_FILE_DIR}`];
   if (sub === "edit") {
-    ctx.effects.push({ kind: "openEditor", path, name: words[2]!, readOnly: false, editor: "vim" });
+    ctx.effects.push({ kind: "openEditor", path, name: words[2]!, readOnly: false, editor: "vim", cwd: VX_FILE_DIR.slice(0, -1) });
     return [];
   }
   const text = fs[path];

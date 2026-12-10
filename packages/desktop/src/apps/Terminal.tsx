@@ -1,6 +1,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
+import { resolvePath } from "@bgp-tycoon/persona/fs";
 import { useT } from "../i18n.tsx";
 import type { Client, DeviceView } from "../rpc.ts";
 import { Confirm } from "../wm/Confirm.tsx";
@@ -9,16 +10,17 @@ import { nano } from "./terminal/tty/nano/index.ts";
 import type { EditorFactory, TtyEditor } from "./terminal/tty/types.ts";
 import { vim } from "./terminal/tty/vim/index.ts";
 import { syntaxFor } from "./terminal/tty/vim/syntax.ts";
-import { openEditors } from "./terminal/unsaved.ts";
+import { openEditors, wrote, type OpenEditor } from "./terminal/unsaved.ts";
+import { useConfirmUnsaved } from "./terminal/UnsavedConfirm.tsx";
 
 /** Same stack as `--font-pixel` in theme.css; xterm needs it as a string. */
 export const TERM_FONT = 'Monaco, Menlo, "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace';
 const THEME = { background: "#000000", foreground: "#33ff33", cursor: "#33ff33", selectionBackground: "#336633" };
 
 const EDITORS: Record<EditRequest["editor"], EditorFactory> = { vim, nano };
-/** The alternate screen with bracketed paste while an editor runs, as vim and nano switch to it; and back. */
+/** The alternate screen with bracketed paste while an editor runs, as vim and nano switch to it; and back, mouse reporting off. */
 const ENTER_EDITOR = "\x1b[?1049h\x1b[?2004h";
-const LEAVE_EDITOR = "\x1b[?2004l\x1b[?1049l";
+const LEAVE_EDITOR = "\x1b[?1000l\x1b[?1006l\x1b[?2004l\x1b[?1049l";
 
 let sessionPrefixes = 0;
 
@@ -28,12 +30,12 @@ interface Tab {
 }
 
 /** Shell RPCs, plus the file RPCs of the editors `vi` and `nano` run in a tab. */
-type TermClient = Pick<Client, "shell" | "shellContinue" | "complete" | "readFile" | "writeFile">;
+type TermClient = Pick<Client, "shell" | "shellContinue" | "shellAnswer" | "shellClose" | "complete" | "readFile" | "writeFile">;
 
 /** The editor running in a pane, as the Exit editor button sees it. */
 interface PaneEditor {
-  /** The file as the player typed it. */
-  name: string;
+  /** The file as the player typed it; `""` before an unnamed buffer is saved. */
+  name(): string;
   /** Unsaved changes worth asking about; never for a read-only file. */
   dirty(): boolean;
   /** Ends the editor, saving first when `save`; resolves to the error when the save failed (the editor stays open). */
@@ -51,6 +53,8 @@ interface Props {
   ssh?: string | undefined;
   /** The `ssh` login was started: the caller drops the request so a reloaded layout does not log in again. */
   onSshUsed?: (() => void) | undefined;
+  /** The window the Terminal is in, for the unsaved-changes checks. */
+  windowId?: number;
 }
 
 /**
@@ -58,26 +62,33 @@ interface Props {
  * drawn in the terminal itself. While an editor runs, one button outside the terminal grid ends it, for the keys a
  * browser keeps for itself (Ctrl+W, Ctrl+T, Ctrl+N).
  */
-export function Terminal({ client, devices, fontSize, onClose, ssh, onSshUsed }: Props) {
+export function Terminal({ client, devices, fontSize, onClose, ssh, onSshUsed, windowId = 0 }: Props) {
   const tr = useT();
   const [tabs, setTabs] = useState<Tab[]>([{ id: 1, title: LOCAL_TITLE }]);
   const [active, setActive] = useState(1);
   const [editors, setEditors] = useState<Partial<Record<number, PaneEditor>>>({});
   const [asking, setAsking] = useState<{ editor: PaneEditor; error?: string } | null>(null);
+  const { confirmUnsaved, dialog } = useConfirmUnsaved(devices);
   const nextId = useRef(2);
   const devicesRef = useRef(devices);
   devicesRef.current = devices;
+  /** The tabs as they are now: closing reads them after the unsaved-changes dialog, which other tabs may outlast. */
+  const tabsRef = useRef({ tabs, active });
+  tabsRef.current = { tabs, active };
 
   const addTab = () => {
     const id = nextId.current++;
     setTabs((ts) => [...ts, { id, title: LOCAL_TITLE }]);
     setActive(id);
   };
-  const closeTab = (id: number) => {
+  /** Closes a tab, asking first when an editor in it has unsaved changes. */
+  const closeTab = async (id: number) => {
+    if (!(await confirmUnsaved({ window: windowId, tab: id }))) return;
+    const { tabs, active } = tabsRef.current;
     const idx = tabs.findIndex((t) => t.id === id);
     const rest = tabs.filter((t) => t.id !== id);
     if (rest.length === 0) return onClose();
-    setTabs(rest);
+    setTabs((ts) => ts.filter((t) => t.id !== id));
     setEditors(({ [id]: _, ...others }) => others);
     if (id === active) setActive(rest[Math.min(idx, rest.length - 1)]!.id);
   };
@@ -108,7 +119,7 @@ export function Terminal({ client, devices, fontSize, onClose, ssh, onSshUsed }:
             <button type="button" role="tab" aria-selected={t.id === active} onClick={() => setActive(t.id)}>
               {t.title}
             </button>
-            <button type="button" className="term-tab-close" aria-label={tr("terminal.closeTab", { title: t.title })} onClick={() => closeTab(t.id)}>
+            <button type="button" className="term-tab-close" aria-label={tr("terminal.closeTab", { title: t.title })} onClick={() => void closeTab(t.id)}>
               ×
             </button>
           </div>
@@ -128,11 +139,13 @@ export function Terminal({ client, devices, fontSize, onClose, ssh, onSshUsed }:
           <TermPane
             key={t.id}
             visible={t.id === active}
+            windowId={windowId}
+            tab={t.id}
             client={client}
             devices={() => devicesRef.current}
             fontSize={fontSize}
             onTitle={(title) => setTitle(t.id, title)}
-            onExit={() => closeTab(t.id)}
+            onExit={() => void closeTab(t.id)}
             onEditor={(e) => setEditors((all) => ({ ...all, [t.id]: e ?? undefined }))}
             ssh={t.id === 1 ? ssh : undefined}
             onSshUsed={onSshUsed}
@@ -147,16 +160,19 @@ export function Terminal({ client, devices, fontSize, onClose, ssh, onSshUsed }:
           onOk={() => void answer(true)}
           onCancel={() => void answer(null)}
         >
-          <p>{tr("editor.exitQuestion", { file: asking.editor.name })}</p>
-          {asking.error !== undefined && <p role="alert">{tr("editor.notSaved", { file: asking.editor.name, error: asking.error })}</p>}
+          <p>{tr("editor.exitQuestion", { file: asking.editor.name() || tr("editor.unnamed") })}</p>
+          {asking.error !== undefined && <p role="alert">{tr("editor.notSaved", { file: asking.editor.name() || tr("editor.unnamed"), error: asking.error })}</p>}
         </Confirm>
       )}
+      {dialog}
     </div>
   );
 }
 
 interface PaneProps {
   visible: boolean;
+  windowId: number;
+  tab: number;
   client: TermClient;
   devices: () => readonly DeviceView[];
   fontSize: number;
@@ -170,15 +186,15 @@ interface PaneProps {
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-function TermPane({ visible, client, devices, fontSize, onTitle, onExit, onEditor, ssh, onSshUsed }: PaneProps) {
+function TermPane({ visible, windowId, tab, client, devices, fontSize, onTitle, onExit, onEditor, ssh, onSshUsed }: PaneProps) {
   const el = useRef<HTMLDivElement>(null);
   const term = useRef<{ xterm: XTerm; fit: () => void } | null>(null);
   const [prefix] = useState(() => `t${++sessionPrefixes}`);
   /** An editor runs in the pane; the shell waits for it as it waits for vi on a real terminal. */
   const [editing, setEditing] = useState(false);
   // Latest callbacks for the long-lived session.
-  const hooks = useRef({ onTitle, onExit, onEditor, devices });
-  hooks.current = { onTitle, onExit, onEditor, devices };
+  const hooks = useRef({ onTitle, onExit, onEditor, devices, windowId, tab });
+  hooks.current = { onTitle, onExit, onEditor, devices, windowId, tab };
 
   useEffect(() => {
     const host = el.current!;
@@ -192,61 +208,112 @@ function TermPane({ visible, client, devices, fontSize, onTitle, onExit, onEdito
     fit();
     term.current = { xterm, fit };
 
-    let running: { editor: TtyEditor; key: object; close: () => void } | null = null;
+    let running: { editor: TtyEditor; entry: OpenEditor; close: () => void } | null = null;
     const draw = () => {
       if (running) xterm.write(running.editor.render());
     };
+    /** Draws again once the editor has handled an RPC's result (it goes on in the promise's `then`). */
+    const later = <T,>(p: Promise<T>): Promise<T> => {
+      void p.then(() => setTimeout(draw));
+      return p;
+    };
     const runEditor = async (req: EditRequest): Promise<void> => {
-      let content: string | null;
-      try {
-        content = await client.readFile(req.devId, req.path);
-      } catch (e) {
-        xterm.write(`${req.editor}: ${req.name}: ${message(e)}\n`);
-        return;
+      let content: string | null = null;
+      if (req.path !== "") {
+        try {
+          content = await client.readFile(req.devId, req.path);
+        } catch (e) {
+          xterm.write(`${req.editor}: ${req.name}: ${message(e)}\n`);
+          return;
+        }
       }
       const { promise, resolve } = Promise.withResolvers<void>();
-      const save = async (text: string): Promise<string | null> => {
-        if (req.readOnly) return "Permission denied";
+      /** The file the editor holds (absolute; `""` until an unnamed buffer is saved) and the name it shows. */
+      let path = req.path;
+      let shown = req.name;
+      let readOnly = req.readOnly;
+      const write = async (to: string, text: string): Promise<string | null> => {
         try {
-          await client.writeFile(req.devId, req.path, text);
-          return null;
+          await client.writeFile(req.devId, to, text);
         } catch (e) {
           return message(e);
         }
+        wrote(req.devId, to, entry);
+        return null;
       };
-      const key = {};
+      const save = (text: string): Promise<string | null> => {
+        if (path === "") return Promise.resolve("No file name");
+        if (readOnly) return Promise.resolve("Permission denied");
+        return write(path, text);
+      };
       const close = () => {
-        if (running?.key !== key) return;
+        if (running?.entry !== entry) return;
         running = null;
-        openEditors.delete(key);
+        openEditors.delete(entry);
         xterm.write(LEAVE_EDITOR);
         hooks.current.onEditor(null);
         setEditing(false);
         resolve();
       };
       const editor = EDITORS[req.editor](
-        { path: req.name, text: content ?? "", isNew: content === null, readOnly: req.readOnly, syntax: syntaxFor(req.path) },
         {
-          save: (text) => {
-            const written = save(text);
-            // The editor reports the write in the promise's `then`: draw after it.
-            void written.then(() => setTimeout(draw));
-            return written;
-          },
+          path: req.name,
+          text: content ?? "",
+          isNew: content === null,
+          readOnly: req.readOnly,
+          syntax: syntaxFor(req.path),
+          ...(req.line !== undefined ? { line: req.line } : {}),
+          ...(req.col !== undefined ? { col: req.col } : {}),
+          ...(req.lineNumbers ? { lineNumbers: true } : {}),
+        },
+        {
+          save: (text) => later(save(text)),
+          saveAs: (name, text, adopt) =>
+            later(
+              (async () => {
+                const to = resolvePath(req.cwd, name);
+                const error = await write(to, text);
+                if (error === null && adopt) {
+                  path = to;
+                  shown = name;
+                  readOnly = false;
+                }
+                return error;
+              })(),
+            ),
+          read: (name) => later(client.readFile(req.devId, resolvePath(req.cwd, name)).catch(() => null)),
+          resolve: (name) => resolvePath(req.cwd, name),
           exit: close,
           bell: () => {},
         },
         xterm.cols,
         xterm.rows,
       );
-      running = { editor, key, close };
-      openEditors.set(key, () => (!req.readOnly && editor.dirty() ? `${req.devId}:${req.path}` : null));
+      const entry: OpenEditor = {
+        devId: req.devId,
+        path: () => path,
+        window: hooks.current.windowId,
+        tab: hooks.current.tab,
+        dirty: () => !readOnly && editor.dirty(),
+        save: async () => {
+          const text = editor.text();
+          const error = await save(text);
+          if (error === null) {
+            editor.markSaved(text);
+            draw();
+          }
+          return error;
+        },
+        changedOnDisk: () => editor.changedOnDisk(),
+      };
+      running = { editor, entry, close };
+      openEditors.add(entry);
       xterm.write(ENTER_EDITOR);
       draw();
       setEditing(true);
       hooks.current.onEditor({
-        name: req.name,
-        dirty: () => !req.readOnly && editor.dirty(),
+        name: () => shown,
+        dirty: entry.dirty,
         exit: async (withSave) => {
           if (withSave) {
             const error = await save(editor.text());
@@ -283,16 +350,18 @@ function TermPane({ visible, client, devices, fontSize, onTitle, onExit, onEdito
       draw();
     });
     const resized = xterm.onResize(({ cols, rows }) => {
-      running?.editor.resize(cols, rows);
+      if (!running) return session.resize();
+      running.editor.resize(cols, rows);
       draw();
     });
     const observer = new ResizeObserver(fit);
     observer.observe(host);
     return () => {
+      session.close();
       observer.disconnect();
       data.dispose();
       resized.dispose();
-      if (running) openEditors.delete(running.key);
+      if (running) openEditors.delete(running.entry);
       xterm.dispose();
       term.current = null;
     };

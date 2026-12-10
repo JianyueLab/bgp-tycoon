@@ -26,3 +26,8 @@ test("an escape sequence split across chunks, and a lone Esc that makes the next
 test("a bracketed paste is text, its newlines Enter", () => {
   expect(read("\x1b[200~a\r\nb\x1b[201~c")).toEqual([{ text: "a" }, { key: "Enter" }, { text: "bc" }]);
 });
+
+test("SGR mouse reports, also split across chunks", () => {
+  expect(read("\x1b[<0;6;3M\x1b[<0;6;3m")).toEqual([{ mouse: { button: 0, col: 6, row: 3, press: true } }, { mouse: { button: 0, col: 6, row: 3, press: false } }]);
+  expect(read("\x1b[<0;1", "2;4M")).toEqual([{ mouse: { button: 0, col: 12, row: 4, press: true } }]);
+});

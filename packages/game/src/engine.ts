@@ -1,6 +1,6 @@
 import { TextError, tx, type Locale } from "@bgp-tycoon/i18n";
 import type { NetState } from "@bgp-tycoon/net";
-import { appendLog, BIRD_LOG, birdEvents, COMMAND_NAMES, continueShell, hostnameOf, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type Effect, type LinuxHost, type ListItem, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
+import { appendLog, BIRD_LOG, birdEvents, completeShell, continueShell, hostnameOf, netView, newSession, newVxSession, prompt, resumeShell, runShell, runVx, vxComplete, vxFilePath, vxPrompt, writeProblem, writeText, type Effect, type LinuxHost, type ListItem, type PromptResume, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
@@ -64,11 +64,13 @@ export interface GameView {
 }
 
 export type GameEffect =
-  | { kind: "openEditor"; devId: string; path: string; name: string; readOnly: boolean; editor: "vim" | "nano" }
+  | { kind: "openEditor"; devId: string; path: string; name: string; readOnly: boolean; editor: "vim" | "nano"; cwd: string; line?: number; col?: number; lineNumbers?: true }
   | { kind: "clear" }
   | { kind: "exit" }
-  /** Show `text` in the terminal pager (`man`). */
-  | { kind: "pager"; title: string; text: string };
+  /** Show `text` in the terminal pager (`man`, `less`); `caseless` is less's `-i`/`-I`. */
+  | { kind: "pager"; title: string; text: string; caseless?: "smart" | "always" }
+  /** cp/mv/rm -i: show `text` and read a line for `shellAnswer`. */
+  | { kind: "prompt"; text: string };
 
 export interface GameShellResult {
   output: string;
@@ -79,6 +81,10 @@ export interface GameShellResult {
   noNewline?: boolean;
   /** The line stopped at the editor or pager it opened (the last effect): `shellContinue` runs the rest once it is closed. */
   more?: true;
+  /** The device's whole history after a typed line (and when a session opens): the terminal's Up and Down use it. */
+  history?: string[];
+  /** The device whose prompt now shows, when `ssh` or `exit` changed it. */
+  host?: { devId: string; hostname: string };
 }
 
 /** The simulation behind the desktop's worker RPC (implements the desktop's `GameApi`). */
@@ -91,10 +97,14 @@ export interface GameEngine extends RegistryFinanceApi {
   shell(devId: string, sessionId: string, line: string): GameShellResult;
   /** Runs the rest of the line an editor or pager stopped (`more`), once it is closed; empty when there is none. */
   shellContinue(devId: string, sessionId: string): GameShellResult;
+  /** Answers the `-i` question a line stopped at (a `prompt` effect) and runs the rest; `null` (Ctrl+C) drops it, status 130. */
+  shellAnswer(devId: string, sessionId: string, answer: string | null): GameShellResult;
+  /** Ends a terminal's session (the tab closed). */
+  shellClose(devId: string, sessionId: string): void;
   /** Completions of the last word of `line`: command names for the first word, paths (directories end in `/`) after it. */
   complete(devId: string, sessionId: string, line: string): string[];
   readFile(devId: string, path: string): string | null;
-  /** Throws for paths the player may not write (`/run`, `/var/log`, missing directories). */
+  /** Throws the file system's reason for paths the player may not write (`Read-only file system`, `No such file or directory`, `Is a directory`). */
   writeFile(devId: string, path: string, content: string): void;
   endDay(): GameView;
   /** Ends up to `max` days, stopping after a morning that brought new mail, a critical alert or a reminder. */
@@ -329,6 +339,16 @@ export function createGame(): GameEngine {
   let vxSessions = new Map<string, VxSession>();
   /** Per session, the rest of a line an editor or pager stopped; `shellContinue` runs it, a new line drops it. */
   let paused = new Map<string, ListItem[]>();
+  /** Per session, the `-i` question its last line stopped at; `shellAnswer` resumes it, a new line drops it. */
+  let asking = new Map<string, PromptResume>();
+  /** Per device, the history every session on it shares (like `~/.bash_history`). */
+  let histories = new Map<string, string[]>();
+  const keyOf = (devId: string, sessionId: string): string => `${devId}\0${sessionId}`;
+  const historyOf = (devId: string): string[] => {
+    let h = histories.get(devId);
+    if (!h) histories.set(devId, (h = []));
+    return h;
+  };
 
   const current = (): GameState => {
     if (!state) throw new TextError(tx("error.noGame"));
@@ -345,17 +365,62 @@ export function createGame(): GameEngine {
     applied: d.applied,
   });
   const sessionOf = (devId: string, sessionId: string): ShellSession => {
-    const key = `${devId}\0${sessionId}`;
+    const key = keyOf(devId, sessionId);
     let s = sessions.get(key);
-    if (!s) sessions.set(key, (s = newSession(locale, hostnameOf(deviceOf(devId).fs).split(".")[0])));
+    if (!s) {
+      s = newSession(locale, hostnameOf(deviceOf(devId).fs).split(".")[0]);
+      s.history = historyOf(devId);
+      // The terminal answers -i questions.
+      s.interactive = true;
+      sessions.set(key, s);
+    }
     s.locale = locale;
     return s;
   };
   const vxSessionOf = (devId: string, sessionId: string): VxSession => {
-    const key = `${devId}\0${sessionId}`;
+    const key = keyOf(devId, sessionId);
     let s = vxSessions.get(key);
-    if (!s) vxSessions.set(key, (s = newVxSession()));
+    if (!s) vxSessions.set(key, (s = { ...newVxSession(), history: historyOf(devId) }));
     return s;
+  };
+  /** Devices a terminal can log in to: the player's, and the acquisition target's routers during due diligence. */
+  const shellDevices = (): PlayerDevice[] => [...current().world.devices, ...acqShellDevices(current())];
+  /** The device `ssh [user@]host` means: its full host name, short host name or id, as on the workstation. */
+  const resolveDevice = (target: string): PlayerDevice | undefined => {
+    const name = target.slice(target.indexOf("@") + 1);
+    return shellDevices().find((d) => d.hostname === name || d.id === name || d.hostname.split(".")[0] === name);
+  };
+
+  /** One level of a terminal's ssh stack. */
+  interface Level {
+    devId: string;
+    sessionId: string;
+  }
+  /** Per terminal (keyed by the session the workstation opened), its ssh levels; the last reads the keyboard. */
+  let stacks = new Map<string, Level[]>();
+  const levelsOf = (devId: string, sessionId: string): Level[] => {
+    const key = keyOf(devId, sessionId);
+    let levels = stacks.get(key);
+    if (!levels) stacks.set(key, (levels = [{ devId, sessionId }]));
+    return levels;
+  };
+  const dropLevel = (l: Level): void => {
+    const key = keyOf(l.devId, l.sessionId);
+    sessions.delete(key);
+    vxSessions.delete(key);
+    paused.delete(key);
+    asking.delete(key);
+  };
+  const hostView = (l: Level) => ({ devId: l.devId, hostname: deviceOf(l.devId).hostname });
+  /** A level's prompt and a copy of its device's history (opening its session when needed). */
+  const levelView = (l: Level): { prompt: string; history: string[] } => {
+    const device = deviceOf(l.devId);
+    if (device.persona === "vendor-x") {
+      const session = vxSessionOf(l.devId, l.sessionId);
+      return { prompt: vxPrompt(vxDevice(current(), device), session), history: [...session.history] };
+    }
+    const session = sessionOf(l.devId, l.sessionId);
+    return { prompt: prompt(hostOf(device), session), history: [...session.history] };
   };
   /**
    * Per BIRD device, the state log lines the last computed network implied; only new ones are written to its log.
@@ -403,6 +468,9 @@ export function createGame(): GameEngine {
     sessions = new Map();
     vxSessions = new Map();
     paused = new Map();
+    asking = new Map();
+    histories = new Map();
+    stacks = new Map();
     return v;
   };
 
@@ -466,13 +534,18 @@ export function createGame(): GameEngine {
     return view();
   }
 
-  /** Runs `line` in a device session, or with `null` the rest of the line an editor or pager stopped there. */
-  function shellRun(devId: string, sessionId: string, line: string | null): GameShellResult {
+  /** What a terminal sends a session: a line, the rest of a line an editor or pager stopped, or an answer to `-i`. */
+  type ShellInput = { line: string } | { continue: true } | { answer: string | null };
+
+  /** Runs `input` in a device session. */
+  function shellRun(devId: string, sessionId: string, input: ShellInput): GameShellResult & { ssh?: string } {
     const s = current();
     const device = deviceOf(devId);
-    const key = `${devId}\0${sessionId}`;
-    const rest = line === null ? paused.get(key) : undefined;
+    const key = keyOf(devId, sessionId);
+    const rest = "continue" in input ? paused.get(key) : undefined;
+    const resume = "answer" in input ? asking.get(key) : undefined;
     paused.delete(key);
+    asking.delete(key);
     const before = device.applied;
     const viewNow = () => netView(network(), devId, { synthetic: faultSynthetic(s, { ...synthetic(s.names), ...citySynthetic(s), ...acqSynthetic(s) }), marginal: marginalPorts(s, devId) });
     let check = false;
@@ -488,13 +561,15 @@ export function createGame(): GameEngine {
     };
     let res: ShellResult = { output: "", effects: [] };
     let promptText: () => string;
+    let history: string[] = [];
     try {
       // The device's personality (M4 plan decision 4) decides who reads the line.
       if (device.persona === "vendor-x") {
         const dev = vxDevice(s, device);
         const session = vxSessionOf(devId, sessionId);
+        history = session.history;
         try {
-          if (line !== null) res = runVx(dev, session, line, viewNow(), s.day);
+          if ("line" in input) res = runVx(dev, session, input.line, viewNow(), s.day);
         } finally {
           device.applied = dev.applied;
         }
@@ -503,6 +578,7 @@ export function createGame(): GameEngine {
       } else {
         const host = hostOf(device);
         const session = sessionOf(devId, sessionId);
+        history = session.history;
         const clock = { day: s.day, installedDay: device.installedDay ?? 1 };
         // Later commands of the line see the network as an earlier one left it.
         const refresh = (fx: Effect[]) => {
@@ -511,8 +587,13 @@ export function createGame(): GameEngine {
           return viewNow();
         };
         try {
-          if (line !== null) res = runShell(host, session, line, viewNow(), clock, refresh);
+          if ("line" in input) res = runShell(host, session, input.line, viewNow(), clock, refresh);
           else if (rest) res = continueShell(host, session, rest, viewNow(), clock, refresh);
+          else if (resume && "answer" in input) {
+            if (input.answer !== null) res = resumeShell(host, session, resume, input.answer, viewNow(), clock, refresh);
+            // Ctrl+C at the question: the command and the rest of its line are abandoned.
+            else session.lastStatus = 130;
+          }
         } finally {
           device.applied = host.applied;
         }
@@ -531,15 +612,22 @@ export function createGame(): GameEngine {
       throw e;
     }
     const effects: GameEffect[] = [];
+    let ssh: string | undefined;
     for (const e of res.effects) {
-      if (e.kind === "openEditor") effects.push({ kind: "openEditor", devId, path: e.path, name: e.name, readOnly: e.readOnly, editor: e.editor });
-      else if (e.kind === "clear" || e.kind === "exit") effects.push({ kind: e.kind });
-      else if (e.kind === "pager") effects.push({ kind: "pager", title: e.title, text: e.text });
+      if (e.kind === "openEditor") {
+        const { rest: _, ...open } = e;
+        effects.push({ ...open, devId });
+      } else if (e.kind === "clear" || e.kind === "exit") effects.push({ kind: e.kind });
+      else if (e.kind === "pager") effects.push({ kind: "pager", title: e.title, text: e.text, ...(e.caseless ? { caseless: e.caseless } : {}) });
+      else if (e.kind === "prompt") {
+        asking.set(key, e.resume);
+        effects.push({ kind: "prompt", text: e.text });
+      } else if (e.kind === "ssh") ssh = e.target;
       else if (e.kind === "trace") {
         onTrace(s, devId, e.dst, e.reached);
         ch5Trace(s, e.dst);
       }
-      if ((e.kind === "openEditor" || e.kind === "pager") && e.rest) paused.set(key, e.rest);
+      if ((e.kind === "openEditor" || e.kind === "pager" || e.kind === "ssh") && e.rest) paused.set(key, e.rest);
     }
     if (check) {
       checkScenario(s, network());
@@ -549,39 +637,88 @@ export function createGame(): GameEngine {
       sessions.delete(key);
       vxSessions.delete(key);
       paused.delete(key);
+      asking.delete(key);
     }
-    return { output: res.output, effects, prompt: promptText(), ...(res.noNewline ? { noNewline: true } : {}), ...(paused.has(key) ? { more: true } : {}) };
+    return {
+      output: res.output,
+      effects,
+      prompt: promptText(),
+      ...(res.noNewline ? { noNewline: true } : {}),
+      ...(paused.has(key) ? { more: true as const } : {}),
+      ...("line" in input ? { history: [...history] } : {}),
+      ...(ssh !== undefined ? { ssh } : {}),
+    };
+  }
+
+  /**
+   * Runs `input` in the top level of a terminal's ssh stack. `ssh` to a known device pushes a level (the rest of the
+   * line waits below); `exit` above the bottom pops one and lets the rest of the line below run (`more`).
+   */
+  function termRun(devId: string, sessionId: string, input: ShellInput): GameShellResult {
+    const levels = levelsOf(devId, sessionId);
+    const top = levels.at(-1)!;
+    const { ssh, ...res } = shellRun(top.devId, top.sessionId, input);
+    if (res.effects.some((e) => e.kind === "exit")) {
+      if (levels.length === 1) {
+        stacks.delete(keyOf(devId, sessionId));
+        return res;
+      }
+      levels.pop();
+      dropLevel(top);
+      const under = levels.at(-1)!;
+      const view = levelView(under);
+      return {
+        output: [res.output, `Connection to ${deviceOf(top.devId).hostname} closed.`].filter(Boolean).join("\n"),
+        effects: res.effects.filter((e) => e.kind !== "exit"),
+        prompt: view.prompt,
+        host: hostView(under),
+        history: view.history,
+        ...(paused.has(keyOf(under.devId, under.sessionId)) ? { more: true as const } : {}),
+      };
+    }
+    if (ssh === undefined) return res;
+    const target = resolveDevice(ssh);
+    if (!target) {
+      sessionOf(top.devId, top.sessionId).lastStatus = 255;
+      return { ...res, output: [res.output, `ssh: Could not resolve hostname ${ssh.slice(ssh.indexOf("@") + 1)}: Name or service not known`].filter(Boolean).join("\n") };
+    }
+    const level = { devId: target.id, sessionId: `${sessionId}>${levels.length}` };
+    levels.push(level);
+    const view = levelView(level);
+    // The rest of the line waits below until this level exits.
+    const { more: _, ...rest } = res;
+    return { ...rest, prompt: view.prompt, host: hostView(level), history: view.history };
   }
 
   return {
     newGame: (seed, company) => reset(newState(seed, company)),
     load: (data) => reset(decodeState(data)),
     save: () => encodeState(current()),
-    shell: (devId, sessionId, line) => shellRun(devId, sessionId, line),
-    shellContinue: (devId, sessionId) => shellRun(devId, sessionId, null),
+    shell: (devId, sessionId, line) => termRun(devId, sessionId, { line }),
+    shellContinue: (devId, sessionId) => termRun(devId, sessionId, { continue: true }),
+    shellAnswer: (devId, sessionId, answer) => termRun(devId, sessionId, { answer }),
+    shellClose(devId, sessionId) {
+      for (const l of levelsOf(devId, sessionId)) dropLevel(l);
+      stacks.delete(keyOf(devId, sessionId));
+    },
     complete(devId, sessionId, line) {
-      const device = deviceOf(devId);
-      if (device.persona === "vendor-x") return vxComplete(vxDevice(current(), device), vxSessionOf(devId, sessionId), line);
-      const fs = device.fs;
-      const words = line.split(" ");
-      const word = words[words.length - 1]!;
-      if (words.length === 1) return COMMAND_NAMES.filter((c) => c.startsWith(word));
-      const cut = word.lastIndexOf("/") + 1;
-      const dirPart = word.slice(0, cut);
-      const prefix = word.slice(cut);
-      const dir = resolvePath(sessionOf(devId, sessionId).cwd, dirPart === "" ? "." : dirPart);
-      if (!isDir(fs, dir)) return [];
-      return listDir(fs, dir)
-        .filter((e) => e.name.startsWith(prefix) && (prefix.startsWith(".") || !e.name.startsWith(".")))
-        .map((e) => `${dirPart}${e.name}${e.dir ? "/" : ""}`);
+      const top = levelsOf(devId, sessionId).at(-1)!;
+      const device = deviceOf(top.devId);
+      if (device.persona === "vendor-x") return vxComplete(vxDevice(current(), device), vxSessionOf(top.devId, top.sessionId), line);
+      return completeShell(hostOf(device), sessionOf(top.devId, top.sessionId), line, shellDevices().map((d) => d.hostname));
     },
     readFile: (devId, path) => deviceOf(devId).fs[path] ?? null,
     writeFile(devId, path, content) {
       const device = deviceOf(devId);
       // vendor-x devices keep files in /var/tmp only (`file edit`, `save`, `load set`).
-      const ok = device.persona === "vendor-x" ? vxFilePath(path) === path : isWritable(device.fs, path);
-      if (!ok) throw new Error(`${path}: read-only or no such directory`);
-      device.fs[path] = content;
+      if (device.persona === "vendor-x") {
+        if (vxFilePath(path) !== path) throw new Error("Permission denied");
+        device.fs[path] = content;
+        return;
+      }
+      const problem = writeProblem(device.fs, path);
+      if (problem) throw new Error(problem);
+      writeText(device.fs, path, content, false);
     },
     endDay,
     skipDays(max) {

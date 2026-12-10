@@ -1,6 +1,6 @@
 {
   "name": "@bgp-tycoon/desktop",
-  "version": "27.4.0",
+  "version": "27.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
     "@bgp-tycoon/game": "workspace:*",
     "@bgp-tycoon/i18n": "workspace:*",
     "@bgp-tycoon/manual": "workspace:*",
+    "@bgp-tycoon/persona": "workspace:*",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "react": "19.3.1",

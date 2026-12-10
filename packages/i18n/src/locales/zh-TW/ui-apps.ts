@@ -10,6 +10,11 @@ export const uiApps: Partial<Messages> = {
   "editor.saveAndExit": "儲存並離開",
   "editor.discard": "不儲存直接離開",
   "editor.notSaved": "{file} 未儲存：{error}",
+  "editor.unnamed": "（未命名）",
+  "unsaved.title": "未儲存的修改",
+  "unsaved.question": "以下檔案有未儲存的修改：",
+  "unsaved.save": "儲存",
+  "unsaved.discard": "捨棄",
 
   "mailApp.hint.next1": "提示：思路",
   "mailApp.hint.next2": "提示：手冊頁面",
