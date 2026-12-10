@@ -1,6 +1,6 @@
 {
   "name": "@bgp-tycoon/game",
-  "version": "27.6.0",
+  "version": "27.6.1",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts", "./dc": "./src/dc/index.ts", "./names": "./src/world/names.ts", "./notes": "./src/notes/index.ts" },
