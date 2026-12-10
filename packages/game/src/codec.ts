@@ -46,7 +46,7 @@ export function decodeState(data: string): GameState {
   }
   const s = parsed as Partial<GameState> | null;
   if (s === null || typeof s !== "object" || typeof s.version !== "number") throw new TextError(tx("error.save.notSave"));
-  if (s.version !== STATE_VERSION) throw new TextError(tx("error.save.version", { version: s.version, expected: STATE_VERSION }));
+  if (s.version !== STATE_VERSION && s.version !== 8) throw new TextError(tx("error.save.version", { version: s.version, expected: STATE_VERSION }));
   if (typeof s.day !== "number" || typeof s.cash !== "number" || !s.world || !Array.isArray(s.mail) || !s.scenario || !Array.isArray(s.ledger)) {
     throw new TextError(tx("error.save.incomplete"));
   }
@@ -109,6 +109,16 @@ export function decodeState(data: string): GameState {
     ch7Problem(s.ch7, s);
   if (problem) throw new TextError(tx("error.save.damaged", { problem }));
   const state = s as GameState;
+  if (state.version === 8) {
+    // Version 8 saves come from when a missing `protocol kernel` still exported BIRD routes: add it so they keep running.
+    for (const d of [...state.world.devices, ...(state.world.stored ?? [])]) {
+      if (d.persona !== "linux-bird") continue;
+      const files = ["/etc/bird/bird.conf", "/run/bird/bird.conf"].filter((p) => d.fs[p] !== undefined);
+      if (files.some((p) => /^\s*protocol kernel\b/m.test(d.fs[p]!))) continue;
+      for (const p of files) d.fs[p] = `${d.fs[p]!.replace(/\n?$/, "\n")}${KERNEL_BLOCKS}`;
+    }
+    state.version = STATE_VERSION;
+  }
   // A vendor-x device runs its committed configuration: rebuild it rather than trust the saved copy.
   for (const d of [...state.world.devices, ...(state.world.stored ?? [])]) if (d.vx && d.applied !== null) d.applied = appliedVx({ hostname: d.hostname, state: d.vx });
   // A BIRD router, racked or in storage, runs its /run snapshot: compile its BIRD half again, so saves from older
@@ -120,6 +130,7 @@ export function decodeState(data: string): GameState {
   return state;
 }
 
+const KERNEL_BLOCKS = "protocol kernel { ipv4 { export all; }; }\nprotocol kernel { ipv6 { export all; }; }\n";
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const isAsn = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0 && v < 2 ** 32;
 const isPrefixText = (v: unknown): boolean => typeof v === "string" && parsePrefix(v) !== null;

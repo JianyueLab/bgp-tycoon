@@ -2,7 +2,7 @@
 
 ## v27.6.0 — 2026-12-07
 
-Saves from 27.5.x load unchanged (save format version 8). Their router files are not changed: a BIRD configuration with BGP or OSPF and no `protocol kernel` now logs `Warning: no kernel protocol, routes are not exported to the kernel` on load, and its routes stay out of the kernel until a kernel protocol is added.
+Saves from 27.5.x and earlier (save format version 8) load as version 9: a BIRD router whose configuration has no `protocol kernel` gains one for IPv4 and IPv6 in `/etc/bird/bird.conf` and its running copy, so its routes stay in the kernel. In a version 9 save, a BIRD configuration with BGP or OSPF and no `protocol kernel` logs `Warning: no kernel protocol, routes are not exported to the kernel` on load, and its routes stay out of the kernel until a kernel protocol is added.
 
 - **BIRD's kernel and device protocols matter.** Only routes a kernel protocol exports reach the kernel table and the FIB (`ip route` shows `proto kernel`, `static` and `bird` with metrics); without `protocol device` BIRD sees no interfaces.
 - **A real BIRD filter language:** reading `net.len`, `bgp_path.first`/`last`/`len`, `bgp_med`, `bgp_origin`, `gw`, `ifname`; comparisons; writing `bgp_next_hop`, `bgp_origin`, `-empty-`; `case`; local variables; functions with typed arguments; community wildcards and ranges; `defined()`; `print`/`printn` to the BIRD log; BIRD 2.15's type errors and runtime errors.

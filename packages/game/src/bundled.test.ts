@@ -33,6 +33,20 @@ describe("bundled BIRD configs (spec 1.2)", () => {
     expect(g.shell(k.r1, "t", "ip route").output).not.toContain("proto bird");
   });
 
+  test("a version 8 save whose BIRD config has no kernel protocol gains one on load and keeps its BIRD routes", () => {
+    const g = m1Done(1);
+    const k = kit(g);
+    const before = g.shell(k.r1, "t", "ip route").output.split("\n").filter((l) => l.includes("proto bird")).length;
+    expect(before).toBeGreaterThan(0);
+    edit(g, (s) => {
+      s.version = 8;
+      const d = s.world.devices.find((x) => x.id === k.r1)!;
+      for (const p of ["/etc/bird/bird.conf", "/run/bird/bird.conf"]) d.fs[p] = d.fs[p]!.replace(/^protocol kernel .*\n/gm, "");
+    });
+    expect(g.shell(k.r1, "t", "ip route").output.split("\n").filter((l) => l.includes("proto bird")).length).toBe(before);
+    expect(g.readFile(k.r1, "/etc/bird/bird.conf")).toContain("protocol kernel { ipv6 { export all; }; }");
+  });
+
   test("a BIRD router in storage from an older save runs today's rules too", () => {
     const g = m1Done(1);
     const k = kit(g);

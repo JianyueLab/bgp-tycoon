@@ -28,9 +28,10 @@ import type { Ch7State } from "./ch7/types.ts";
  * Bumped when the saved shape changes; `load` refuses other versions. 5: player-facing text is `Text` (`{key, params}`).
  * 6: seeded world names (`names`), real-style identifiers, the cast. 7: v27.2.0 (RPKI caches, route limits, chapters 5
  * and 6, the second city, scrubbing). 8: v27.3.0 (the acquisition target, the deal and loans, the board, chapter 7,
- * contract notice).
+ * contract notice). 9: v27.6.0 (BIRD exports to the kernel only through `protocol kernel`; version 8 saves gain one on
+ * load).
  */
-export const STATE_VERSION = 8;
+export const STATE_VERSION = 9;
 
 /** A device the player logs into. Files and the applied config are the whole device state. */
 export interface PlayerDevice {
