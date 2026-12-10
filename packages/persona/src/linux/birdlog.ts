@@ -1,9 +1,5 @@
-import type { Match, Policy, RunningConfig } from "@bgp-tycoon/net";
+import type { RunningConfig } from "@bgp-tycoon/net";
 import type { NetView } from "./netview.ts";
-
-/** `roa_check` matches of a policy that fail at runtime against a routing table, with their lines. */
-const badRoaLines = (p: Policy): number[] =>
-  p.kind !== "rules" ? [] : p.rules.flatMap((r) => r.match.filter((m): m is Match & { kind: "roa" } => m.kind === "roa" && m.badTable === true).map((m) => m.line ?? 0));
 
 /** How many limit trips of one session are written out: the log keeps only its last 200 lines anyway. */
 const MAX_TRIPS_LOGGED = 100;
@@ -11,12 +7,14 @@ const MAX_TRIPS_LOGGED = 100;
 /**
  * The `/var/log/bird.log` lines of the network's current state, in BIRD 2.15's words: route limits hit (nest/proto.c
  * `channel_notify_limit`, proto/bgp/bgp.c `bgp_shutdown`) and filter runtime errors (filter/filter.c).
- * - `state`: lines for limits that warn or block, and runtime errors; the game appends those that were not there at
- *   the previous computation.
+ * - `state`: lines for limits that warn or block, and filter runtime errors; the game appends those that were not
+ *   there at the previous computation.
  * - `events`: lines for each time a limit took a session down since the previous computation (a restart limit
  *   overnight: once per cycle); the game appends them all.
+ * - `prints`: the `print`/`printn` entries of the device's filters over the current routes, as `<INFO>` lines; the
+ *   game writes them after a reconfiguration (at most 100).
  */
-export function birdEvents(cfg: RunningConfig | null, net: NetView): { state: string[]; events: string[] } {
+export function birdEvents(cfg: RunningConfig | null, net: NetView): { state: string[]; events: string[]; prints: string[] } {
   const state: string[] = [];
   const events: string[] = [];
   const views = new Map(net.sessions().map((v) => [v.name, v]));
@@ -34,10 +32,9 @@ export function birdEvents(cfg: RunningConfig | null, net: NetView): { state: st
         const trip = dir === "export" ? [hit] : [hit, `<WARN> ${s.name}: Route limit exceeded, shutting down`];
         for (let i = 0; i < Math.min(v.limit.fresh, MAX_TRIPS_LOGGED); i++) events.push(...trip);
       }
-      // Each route reaching the check is an error; BIRD rate-limits the message.
-      if ((r?.filtered ?? 0) > 0) for (const line of badRoaLines(f.import)) state.push(`<ERR> filters, line ${line}: Table type must be either ROA4 or ROA6`);
-      if (v.state === "Established") for (const line of badRoaLines(f.export)) state.push(`<ERR> filters, line ${line}: Table type must be either ROA4 or ROA6`);
     }
   }
-  return { state: [...new Set(state)], events };
+  // Filter runtime errors (filter/filter.c): BIRD rate-limits the message, so one line while it holds.
+  for (const e of net.filterLog?.().errors ?? []) state.push(`<ERR> ${e}`);
+  return { state: [...new Set(state)], events, prints: (net.filterLog?.().prints ?? []).map((p) => `<INFO> ${p}`) };
 }

@@ -46,9 +46,22 @@ filter from_customer {
 |`bgp_community = add(bgp_community, (A, B));`|The same as `.add`; `delete(…)` likewise|
 |`bgp_large_community.add((A, B, C));`|Add a large community (RFC 8092); `.delete`, `= add(…)` and `= delete(…)` work as for `bgp_community`|
 |`NAME();`|Run a function|
-|`print …;`|Accepted and ignored|
+|`bgp_next_hop = ADDRESS;`|Set the next hop|
+|`bgp_origin = ORIGIN_IGP;`|Set the origin: `ORIGIN_IGP`, `ORIGIN_EGP` or `ORIGIN_INCOMPLETE`|
+|`bgp_community = -empty-;`|Remove every community; `bgp_large_community = -empty-;` likewise|
+|`bgp_community.delete([(65000, *)]);`|Remove the communities a pattern matches: `*` is any value, `a..b` a range|
+|`bgp_community = filter(bgp_community, [(65000, *)]);`|Keep only the communities a pattern matches|
+|`int n = 5;` / `n = 6;`|Declare or set a local variable; see [Variables and case](bird-filters.md#variables-and-case)|
+|`case V { … }`|Run the branch of the first label that matches V|
+|`print …;` / `printn …;`|Write the values to `/var/log/bird.log`; `printn` does not end the line|
 
-A route that reaches the end of a filter without `accept` or `reject` is rejected, as in BIRD.
+A route that reaches the end of a filter without `accept` or `reject` is rejected, as in BIRD, and `/var/log/bird.log` gets `Filter NAME did not return accept nor reject. Make up your mind`.
+
+In an export filter, `bgp_next_hop = ADDRESS;` is what the neighbour receives, unless the channel has `next hop self`.
+
+The well-known communities `NO_EXPORT` (`65535:65281`, not sent over eBGP), `NO_EXPORT_SUBCONFED` (`65535:65283`, likewise) and `NO_ADVERTISE` (`65535:65282`, sent to nobody) are checked on the route before the export filter runs, as in BIRD: adding one in the export filter does not stop that route, and deleting one there does not release it.
+
+`print` output appears as `<INFO>` lines when the filter runs after `birdc configure`, `birdc enable`, `birdc restart`, or a reload or restart of BIRD: at most 100 lines each time.
 
 ## Conditions
 
@@ -66,11 +79,19 @@ A route that reaches the end of a filter without `accept` or `reject` is rejecte
 |`source ~ [ RTS_STATIC, RTS_DEVICE ]`|the route came from any of them|
 |`proto = "name"`|the route came from the named static, direct or OSPF protocol|
 |`true`, `false`|always, never|
+|`bgp_local_pref > 100`|a comparison: `=`, `!=`, `<`, `>`, `<=`, `>=` on numbers, addresses, pairs and constants such as `ORIGIN_IGP`; also `bgp_med`, `bgp_origin`, `gw`|
+|`net.len <= 24`|the prefix length; `net.ip` is the prefix's address|
+|`bgp_path.len > 5`|the number of ASes in the path; `bgp_path.first` is the neighbour, `bgp_path.last` the origin|
+|`ifname = "eth1"`|the route leaves by that interface|
+|`defined(bgp_med)`|the attribute is set; an empty path or community list counts as not set|
+|`bgp_community ~ [(65000, *)]`|the route has a community the pattern matches|
 |`NAME()`|a function that returns a value returns true|
 
 Combine conditions with `&&`, `||`, `!` and parentheses. `!~` and `!=` negate a match.
 
-Route sources: `RTS_STATIC`, `RTS_DEVICE` (from `protocol direct`), `RTS_BGP`, `RTS_OSPF`, plus `RTS_STATIC_DEVICE`, `RTS_OSPF_IA`, `RTS_OSPF_EXT1` and `RTS_OSPF_EXT2`, which match the same routes as their main kind.
+Route sources: `RTS_STATIC`, `RTS_DEVICE` (from `protocol direct`), `RTS_BGP`, `RTS_OSPF` (OSPF routes inside the area) and `RTS_OSPF_IA` (OSPF routes from another area). `RTS_STATIC_DEVICE`, `RTS_OSPF_EXT1` and `RTS_OSPF_EXT2` are accepted but match nothing: the game has no interface routes in `protocol static` and no OSPF external routes.
+
+On a route without them, `bgp_med`, `bgp_next_hop`, and on non-BGP routes `bgp_local_pref` and `bgp_origin`, are not set. An unset attribute compares as smaller than any value, so `<` is true and `>` is false: `bgp_med < 100` accepts every route without a MED. Test `defined(…)` first.
 
 `proto = "…"` cannot name a BGP protocol; match on the AS path or communities instead.
 
@@ -121,47 +142,51 @@ A constant is a number, an IP address, a prefix, a prefix set, a community or a 
 
 ## Functions
 
-A function has no arguments and no local variables. There are two kinds.
-
-A function that returns a value is a condition:
+A function takes typed arguments, separated by `,` or `;`, and may return a value; `-> TYPE` after the arguments names the type it returns. A function that returns `bool` is a condition. A function may end without reaching `return`; the call then has no value. One without a return value runs statements; called with a value, the value is dropped. `accept` or `reject` inside a function ends the whole filter. A function cannot call itself.
 
 ```bird
 define BOGONS = [ 10.0.0.0/8+, 192.168.0.0/16+ ];
 
-function is_bogon() {
-  if net ~ BOGONS then return true;
-  return false;
+function is_bogon(prefix p) -> bool {
+  return p ~ BOGONS;
 }
 
-filter in4 {
-  if is_bogon() then reject;
-  accept;
-}
-```
-
-A function without a returned value runs statements, such as setting attributes:
-
-```bird
-function tag_customer() {
-  bgp_large_community.add((207257, 0, 100));
-  bgp_local_pref = 150;
+function prefer(int n) {
+  bgp_local_pref = n;
 }
 
 filter from_customer {
-  tag_customer();
+  if is_bogon(net) then reject;
+  prefer(150);
   accept;
 }
 ```
 
-A function cannot do both, and cannot call itself.
+## Variables and case
 
-## Limits of the game's filter model
+Declare a local variable anywhere in a filter or function, with an optional starting value: `int`, `bool`, `ip`, `prefix`, `pair`, `quad`, `string`, `clist`, `lclist` or `bgppath`. It is visible to the end of its block and starts at zero, false, `0.0.0.0` or empty. `case` runs the statements of the first label that matches: a value, several values separated by commas, or a range `a..b`; `else` catches the rest.
 
-The game turns every filter into a list of match rules. Most filters that real operators write fit. A few shapes are refused with a hint on how to rewrite them:
+```bird
+define OURS = [ (207257, 100, *) ];
 
-- changing the route inside an `if` whose condition needs `||`: split it into separate `if` statements,
-- a statement after changing `bgp_path` or `bgp_community` inside an `if` that tests the same attribute: end that branch with `accept` or `reject`,
-- an `else` branch after the `then` branch changed what the condition tests,
-- conditions that expand to more than 64 combinations.
+filter from_upstream {
+  int limit = 8;
+  if bgp_path.len > limit || net.len > 24 then reject;
+  case bgp_path.first {
+    25834: bgp_local_pref = 200;
+    64601..64610: bgp_local_pref = 150;
+    else: bgp_local_pref = 100;
+  }
+  if defined(bgp_med) && bgp_med > 100 then bgp_med = 100;
+  bgp_community.delete([(25834, *)]);
+  if bgp_large_community ~ OURS then bgp_origin = ORIGIN_IGP;
+  printn "from upstream: ", net;
+  accept;
+}
+```
 
-Conditions on `bgp_local_pref` and `bgp_med`, local variables, `case`, `for`, and the attributes in [Unsupported BIRD features](bird-unsupported.md#filters) are not supported.
+## Errors in filters
+
+Type mistakes are configuration errors in BIRD's words, for example `Argument 1 of EA_SET must be of type int, got type ip` for `bgp_local_pref = 10.0.0.1;`; the previous configuration keeps running. Some mistakes only show when a route passes: comparing values that cannot be compared (`Can't compare values of incompatible types`), or `roa_check` on a route without an AS path. BIRD then rejects that route and logs `<ERR> filters, line N: MESSAGE` in `/var/log/bird.log`.
+
+Not supported: arithmetic (`+`, `-`, `*`, `/`), `for`, recursion, `proto` other than `proto = "name"`, and the attributes in [Unsupported BIRD features](bird-unsupported.md#filters).

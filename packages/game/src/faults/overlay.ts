@@ -4,7 +4,7 @@
  * regenerated IRR filters and refreshed customer configs never undo them. Physical faults change the DC state
  * itself and need no overlay.
  */
-import { computeNet, formatPrefix, parsePrefix, prefixOf, type Flow, type IpAddr, type NetState, type Policy, type Prefix, type RunningConfig, type Rule } from "@bgp-tycoon/net";
+import { computeNet, formatPrefix, parsePrefix, prefixOf, type FExpr, type Flow, type IpAddr, type NetState, type Policy, type Prefix, type PrefixRange, type RunningConfig, type Rule } from "@bgp-tycoon/net";
 import type { SyntheticHop } from "@bgp-tycoon/persona";
 import { customerPort, firstHost } from "../business/customers.ts";
 import { allUpstreams } from "../city/index.ts";
@@ -43,12 +43,17 @@ export const halvesText = (prefix: string): string[] => halves(prefix).map(forma
 /** The address a flood aims at: the tenth host of the customer's IPv4 prefix (its main servers answer on the first). */
 export const floodTarget = (c: Customer): IpAddr => (firstHost(c.prefix4) as number) + 9;
 
-const reject = (set: Prefix[]): Rule => ({ match: [{ kind: "prefix", set: set.map((prefix) => ({ prefix, ge: prefix.len, le: 32 })), negate: false }], actions: [], terminal: "reject" });
+const covering = (set: Prefix[]): PrefixRange[] => set.map((prefix) => ({ prefix, ge: prefix.len, le: 32 }));
+const reject = (set: Prefix[]): Rule => ({ match: [{ kind: "prefix", set: covering(set), negate: false }], actions: [], terminal: "reject" });
 
 /** `policy` with a reject rule for `set` (and everything more specific) in front. */
 function rejecting(policy: Policy, set: Prefix[]): Policy {
   if (policy.kind === "none") return policy;
   if (policy.kind === "all") return { kind: "rules", rules: [reject(set)], default: "accept" };
+  if (policy.kind === "program") {
+    const cond: FExpr = { k: "in", e: { k: "attr", a: "net" }, set: { k: "prefixes", ranges: covering(set) }, negate: false, line: 0 };
+    return { kind: "program", program: { ...policy.program, body: [{ k: "if", cond, then: [{ k: "reject" }], else: [] }, ...policy.program.body] } };
+  }
   return { ...policy, rules: [reject(set), ...policy.rules] };
 }
 

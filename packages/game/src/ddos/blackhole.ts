@@ -3,14 +3,12 @@
  * player's registered space when it carries the well-known BLACKHOLE community 65535:666, tags it
  * NO_EXPORT and discards traffic for it in its own network, so a flood never reaches the player's port.
  */
-import { formatPrefix, parsePrefix, prefixKey, type Af, type NetState, type Policy, type Prefix, type RunningConfig, type Rule } from "@bgp-tycoon/net";
+import { formatPrefix, NO_EXPORT, parsePrefix, prefixKey, type Af, type NetState, type Policy, type Prefix, type RunningConfig, type Rule } from "@bgp-tycoon/net";
 import { asSetOrigins, type RegistryState } from "../registry/registry.ts";
 import type { GameState } from "../state.ts";
 
 /** RFC 7999 BLACKHOLE. */
 export const BLACKHOLE: [number, number] = [65535, 666];
-/** RFC 1997 NO_EXPORT, which an upstream adds to an accepted blackhole route. */
-export const NO_EXPORT: [number, number] = [65535, 65281];
 
 /**
  * The rule an upstream puts in front of its IRR-built import filter: a host route inside a route object whose origin

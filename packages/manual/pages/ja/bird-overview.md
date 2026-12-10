@@ -74,6 +74,16 @@ Reading configuration from /etc/bird/bird.conf
 
 `birdc configure` は実行時にインクルードされたファイルを読み込み、適用した設定と一緒にそれぞれのコピーを保存します。そのため、インクルードされたファイルを編集しても、次に `birdc configure` を実行するまで何も変わりません。
 
+## kernel プロトコルがない場合 {#no-kernel-protocol}
+
+BGP か OSPF があるのに `protocol kernel` がない設定では、BIRD は `Reconfigured` の後に次の行を `/var/log/bird.log` に書きます。セーブデータを読み込んだときにも書きます。
+
+```text
+<WARN> Warning: no kernel protocol, routes are not exported to the kernel
+```
+
+BIRD は経路の学習と広報を続けますが、どの経路もカーネルのルーティングテーブルに入らないため、ルーターはそれに沿って転送しません。`ip route` には直結ネットワークしか表示されません。下の例のように、アドレスファミリーごとに kernel プロトコルを 1 つ追加してください。[kernel](bird-protocols.md#kernel) を参照してください。
+
 ## ルーター ID {#router-id}
 
 ```bird

@@ -1,10 +1,16 @@
 {
   "routerId": "203.0.113.1",
   "protocols": [
+    "kernel1 Kernel",
     "device1 Device",
     "upstream_a BGP",
     "upstream_b BGP"
   ],
+  "device": true,
+  "kernel": {
+    "ipv4": "all",
+    "ipv6": null
+  },
   "statics": [],
   "ospf": [],
   "bgp": {
@@ -18,23 +24,11 @@
         "families": [
           {
             "af": 4,
-            "import": {
-              "rules": [
-                {
-                  "match": [
-                    "roa_check(master4, net, bgp_path.last) ~ [ROA_INVALID] (runtime error, line 10)"
-                  ],
-                  "actions": [],
-                  "terminal": "reject"
-                },
-                {
-                  "match": [],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            },
+            "import": [
+              "if (roa_check(master4, net, bgp_path.last) (runtime error, line 11) = ROA_INVALID) then",
+              "  reject",
+              "accept"
+            ],
             "export": "none",
             "keepFiltered": true,
             "limits": [

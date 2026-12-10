@@ -1,5 +1,6 @@
-import { afOf, comparePrefix, formatIp, formatPrefix, parseIp, prefixContains, type Af, type IpAddr, type Route } from "@bgp-tycoon/net";
+import { afOf, comparePrefix, formatIp, formatPrefix, hasHostBits, parseCidr, parseIp, prefixContains, prefixCovers, prefixOf, BIRD_KERNEL_METRIC, PREFERENCE, type Af, type IpAddr, type KernelRoute, type KernelStatic, type Prefix, type Route } from "@bgp-tycoon/net";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
+import { DEFAULT_METRIC } from "./networkd.ts";
 import { linkLocal, macOf, type IfaceView } from "./netview.ts";
 
 /** `ip` object names accept any prefix (`a`, `addr`, `r`, `ro`, …). */
@@ -12,7 +13,7 @@ interface Link {
   loopback: boolean;
 }
 
-/** `lo` first, then the physical interfaces in topology order; unconfigured interfaces are down with no addresses. */
+/** `lo` first, then the physical interfaces in topology order, then bonds and VLANs; unconfigured interfaces are down with no addresses. */
 function links(ctx: CommandCtx): Link[] {
   const views = new Map(ctx.net.ifaces().map((v) => [v.name, v]));
   const lo = views.get("lo");
@@ -20,16 +21,23 @@ function links(ctx: CommandCtx): Link[] {
   ctx.host.ifaces.forEach((name, i) => {
     out.push({ index: i + 2, name, loopback: false, view: views.get(name) ?? { name, admin: false, oper: false, mtu: 1500, addrs: [], mac: macOf(0, i + 1) } });
   });
+  for (const v of ctx.net.ifaces()) if (v.kind) out.push({ index: out.length + 1, name: v.name, loopback: false, view: v });
   return out;
 }
+
+/** The name `ip` shows: a VLAN as `name@parent`. */
+const shownName = (l: Link): string => (l.view.kind === "vlan" ? `${l.name}@${l.view.parent}` : l.name);
 
 function linkFlags(l: Link): string {
   const v = l.view;
   if (l.loopback) return "LOOPBACK,UP,LOWER_UP";
-  return v.admin ? (v.oper ? "BROADCAST,MULTICAST,UP,LOWER_UP" : "NO-CARRIER,BROADCAST,MULTICAST,UP") : "BROADCAST,MULTICAST";
+  const role = v.kind === "bond" ? ",MASTER" : v.master !== undefined ? ",SLAVE" : "";
+  if (!v.admin) return `BROADCAST,MULTICAST${role}`;
+  if (v.oper) return `BROADCAST,MULTICAST${role},UP,LOWER_UP`;
+  return v.kind === "vlan" ? "NO-CARRIER,BROADCAST,MULTICAST,UP,M-DOWN" : `NO-CARRIER,BROADCAST,MULTICAST${role},UP`;
 }
 
-const linkState = (l: Link): string => (l.loopback ? "UNKNOWN" : l.view.oper ? "UP" : "DOWN");
+const linkState = (l: Link): string => (l.loopback ? "UNKNOWN" : l.view.oper ? "UP" : l.view.kind === "vlan" && l.view.admin ? "LOWERLAYERDOWN" : "DOWN");
 
 function linkLines(l: Link): string[] {
   const v = l.view;
@@ -37,7 +45,7 @@ function linkLines(l: Link): string[] {
     return [`${l.index}: lo: <${linkFlags(l)}> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000`, "    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00"];
   }
   return [
-    `${l.index}: ${l.name}: <${linkFlags(l)}> mtu ${v.mtu} qdisc fq_codel state ${linkState(l)} group default qlen 1000`,
+    `${l.index}: ${shownName(l)}: <${linkFlags(l)}> mtu ${v.mtu} qdisc ${v.kind ? "noqueue" : "fq_codel"}${v.master !== undefined ? ` master ${v.master}` : ""} state ${linkState(l)} group default qlen 1000`,
     `    link/ether ${v.mac} brd ff:ff:ff:ff:ff:ff`,
   ];
 }
@@ -62,23 +70,55 @@ function addrLines(l: Link, af: Af | null): string[] {
 /** `ip -brief`: one line per interface, columns as iproute2 pads them. */
 function briefLine(l: Link, obj: "address" | "link", af: Af | null): string {
   const rest = obj === "address" ? addrsOf(l, af).map((a) => `${formatIp(a.addr)}/${a.len}`) : [l.view.mac, `<${linkFlags(l)}>`];
-  return `${l.name.padEnd(16)} ${linkState(l).padEnd(14)} ${rest.join(" ")}`.trimEnd();
+  return `${shownName(l).padEnd(16)} ${linkState(l).padEnd(14)} ${rest.join(" ")}`.trimEnd();
 }
 
-function routeLine(r: Route, ctx: CommandCtx): string {
+/** The kernel table: from the network, or on stub views the RIB's best routes as a kernel `export all` installs them. */
+export function kernelTable(ctx: CommandCtx): KernelRoute[] {
+  return (
+    ctx.net.kernel?.() ??
+    ctx.net
+      .routes()
+      .filter((r) => r.best)
+      .map((r): KernelRoute => (r.source === "direct" ? { route: r, proto: "kernel", metric: afOf(r.prefix.addr) === 4 ? 0 : 256 } : { route: r, proto: "bird", metric: BIRD_KERNEL_METRIC }))
+  );
+}
+
+/** Fields a selector fixes, which iproute2 leaves out of each line (`print_route`'s `filter.*mask`). */
+interface Hide {
+  dev: boolean;
+  proto: boolean;
+  scope: boolean;
+  via: boolean;
+}
+const SHOW_ALL: Hide = { dev: false, proto: false, scope: false, via: false };
+
+/** The route's scope: `link` for connected and gatewayless static IPv4 routes, otherwise `global` (IPv6 routes always). */
+function routeScope(k: KernelRoute): "link" | "global" {
+  const nh = k.route.nexthop;
+  return afOf(k.route.prefix.addr) === 4 && nh.kind === "iface" && nh.via === null && k.proto !== "bird" ? "link" : "global";
+}
+
+function routeLine(k: KernelRoute, ctx: CommandCtx, hide: Hide = SHOW_ALL): string {
+  const r = k.route;
+  const v6 = afOf(r.prefix.addr) === 6;
   const dst = r.prefix.len === 0 ? "default" : formatPrefix(r.prefix);
   const nh = r.nexthop;
-  if (nh.kind === "blackhole") return `blackhole ${dst} proto bird metric 32`;
-  if (nh.kind === "unreachable") return `unreachable ${dst} proto bird metric 32`;
-  if (r.source === "direct") {
+  const proto = hide.proto ? "" : ` proto ${k.proto}`;
+  if (nh.kind !== "iface") return `${nh.kind} ${dst}${proto} metric ${k.metric}`;
+  const via = nh.via === null || hide.via ? "" : ` via ${formatIp(nh.via)}`;
+  const dev = hide.dev ? "" : ` dev ${nh.iface}`;
+  const scope = routeScope(k) === "link" && !hide.scope ? " scope link" : "";
+  if (k.proto === "kernel") {
+    if (v6) return `${dst}${dev}${proto} metric ${k.metric} pref medium`;
     const src = ctx.net
       .ifaces()
       .find((i) => i.name === nh.iface)
       ?.addrs.find((a) => a.len === r.prefix.len && prefixContains(r.prefix, a.addr));
-    if (afOf(r.prefix.addr) === 6) return `${dst} dev ${nh.iface} proto kernel metric 256 pref medium`;
-    return `${dst} dev ${nh.iface} proto kernel scope link${src ? ` src ${formatIp(src.addr)}` : ""}`;
+    return `${dst}${dev}${proto}${scope}${src ? ` src ${formatIp(src.addr)}` : ""}`;
   }
-  return `${dst}${nh.via === null ? "" : ` via ${formatIp(nh.via)}`} dev ${nh.iface} proto bird metric 32`;
+  if (k.proto === "static") return `${dst}${via}${dev}${proto}${scope}${v6 || k.metric !== 0 ? ` metric ${k.metric}` : ""}${v6 ? " pref medium" : ""}`;
+  return `${dst}${via}${dev}${proto} metric ${k.metric}`;
 }
 
 /** Whether `addr` belongs to this device (`lo`'s loopback addresses included). */
@@ -86,15 +126,189 @@ function isLocal(ctx: CommandCtx, addr: IpAddr): boolean {
   return addr === 0x7f000001 || addr === 1n || ctx.net.ifaces().some((v) => v.addrs.some((a) => a.addr === addr));
 }
 
-/** The FIB route the kernel picks for `dst`: the longest matching best route, only those out of `dev` when given. */
-export function routeTo(ctx: CommandCtx, dst: IpAddr, dev: string | null = null): Route | null {
-  let best: Route | null = null;
-  for (const r of ctx.net.routes()) {
-    if (!r.best || afOf(r.prefix.addr) !== afOf(dst) || !prefixContains(r.prefix, dst)) continue;
+/** The kernel route for `dst`: the longest match, the lowest metric among equals; only routes out of `dev` when given. */
+export function kernelTo(ctx: CommandCtx, dst: IpAddr, dev: string | null = null): KernelRoute | null {
+  let best: KernelRoute | null = null;
+  for (const k of kernelTable(ctx)) {
+    const r = k.route;
+    if (afOf(r.prefix.addr) !== afOf(dst) || !prefixContains(r.prefix, dst)) continue;
     if (dev !== null && !(r.nexthop.kind === "iface" && r.nexthop.iface === dev)) continue;
-    if (!best || r.prefix.len > best.prefix.len) best = r;
+    if (!best || r.prefix.len > best.route.prefix.len || (r.prefix.len === best.route.prefix.len && k.metric < best.metric)) best = k;
   }
   return best;
+}
+
+/** The FIB route the kernel picks for `dst`. */
+export function routeTo(ctx: CommandCtx, dst: IpAddr, dev: string | null = null): Route | null {
+  return kernelTo(ctx, dst, dev)?.route ?? null;
+}
+
+const SHOW_WORDS = ["show", "list", "ls", "lst", "sh", "s"];
+const INCOMPLETE = 'Command line is not complete. Try option "help"';
+const RT_PROTO_NUMBERS: Record<string, string> = { "2": "kernel", "3": "boot", "4": "static", "12": "bird" };
+const SCOPES: Record<string, "link" | "global" | "host"> = { link: "link", "253": "link", global: "global", universe: "global", "0": "global", host: "host", "254": "host" };
+
+/** A route destination word: `default`, a prefix (host bits kept, for the caller to judge) or an address (a host route). */
+function routePrefix(word: string, af: Af | null): { addr: IpAddr; len: number } | null {
+  if (word === "default") return af === 6 ? { addr: 0n, len: 0 } : { addr: 0, len: 0 };
+  const c = parseCidr(word);
+  if (c) return c;
+  const a = parseIp(word);
+  return a === null ? null : { addr: a, len: afOf(a) === 4 ? 32 : 128 };
+}
+
+/** Kernel interface indexes by name, as `ip link` numbers them. */
+export const ifIndexes = (ctx: CommandCtx): Map<string, number> => new Map(links(ctx).map((l) => [l.name, l.index]));
+
+/** Whether the kernel has the device: `lo`, a port, a bond or a VLAN. */
+export const hasDevice = (ctx: CommandCtx, name: string): boolean => links(ctx).some((l) => l.name === name);
+
+/** The kernel table with IPv6 link-local routes on every interface with carrier. */
+function mainTable(ctx: CommandCtx): KernelRoute[] {
+  const linkLocals = ctx.net
+    .ifaces()
+    .filter((v) => v.oper && v.name !== "lo")
+    .map((v): KernelRoute => {
+      const route: Route = { prefix: { addr: 0xfe80n << 112n, len: 64 }, source: "direct", proto: "direct", nexthop: { kind: "iface", iface: v.name, via: null }, metric: 256, pref: PREFERENCE.direct, best: true, ospf: null, bgp: null };
+      return { route, proto: "kernel", metric: 256 };
+    });
+  return [...kernelTable(ctx), ...linkLocals];
+}
+
+/** `ip [-4|-6] route [show] [SELECTOR…]` (iproute2's `iproute_list_flush_or_save`). */
+function routeShow(ctx: CommandCtx, af: Af | null, words: string[]): CommandOut {
+  let dev: string | null = null;
+  let proto: string | null = null;
+  let via: IpAddr | null = null;
+  let scope: "link" | "global" | "host" | null = null;
+  let to: { mode: "exact" | "match" | "root"; prefix: Prefix } | null = null;
+  let otherTable = false;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!;
+    if (["dev", "oif", "proto", "protocol", "via", "table", "scope"].includes(w)) {
+      const v = words[++i];
+      if (v === undefined) return fail([INCOMPLETE]);
+      if (w === "dev" || w === "oif") dev = v;
+      else if (w === "proto" || w === "protocol") {
+        const name = RT_PROTO_NUMBERS[v] ?? v;
+        if (!["kernel", "static", "bird", "boot"].includes(name)) return fail([`Error: argument "${v}" is wrong: "protocol" value is invalid`]);
+        proto = name;
+      } else if (w === "via") {
+        const a = parseIp(v);
+        if (a === null) return fail([`Error: inet address is expected rather than "${v}".`]);
+        via = a;
+      } else if (w === "table") {
+        if (!["main", "254", "all", "0", "local", "255", "default", "253"].includes(v) && !/^\d+$/.test(v)) return fail([`Error: argument "${v}" is wrong: table id value is invalid`]);
+        otherTable = !["main", "254", "all", "0"].includes(v);
+      } else {
+        const s = SCOPES[v];
+        if (s === undefined) return fail([`Error: argument "${v}" is wrong: invalid "scope" value`]);
+        scope = s;
+      }
+      continue;
+    }
+    let word: string | undefined = w === "to" ? words[++i] : w;
+    let mode: "exact" | "match" | "root" = "exact";
+    if (word === "exact" || word === "match" || word === "root") {
+      mode = word;
+      word = words[++i];
+    }
+    if (word === undefined) return fail([INCOMPLETE]);
+    const p = routePrefix(word, af);
+    if (p === null) return fail([`Error: any valid prefix is expected rather than "${word}".`]);
+    to = { mode, prefix: prefixOf(p.addr, p.len) };
+  }
+  if (dev !== null && !hasDevice(ctx, dev)) return fail([`Cannot find device "${dev}"`]);
+  const family: Af = af ?? (to ? afOf(to.prefix.addr) : via !== null ? afOf(via) : 4);
+  if (otherTable) return ok([]);
+  const hide: Hide = { dev: dev !== null, proto: proto !== null, scope: scope !== null, via: via !== null };
+  const lines = mainTable(ctx)
+    .filter((k) => {
+      const r = k.route;
+      const nh = r.nexthop;
+      if (afOf(r.prefix.addr) !== family) return false;
+      if (dev !== null && !(nh.kind === "iface" && nh.iface === dev)) return false;
+      if (proto !== null && k.proto !== proto) return false;
+      if (via !== null && !(nh.kind === "iface" && nh.via === via)) return false;
+      if (scope !== null && routeScope(k) !== scope) return false;
+      if (to !== null) {
+        const q = to.prefix;
+        if (to.mode === "exact" && !(r.prefix.len === q.len && r.prefix.addr === q.addr)) return false;
+        if (to.mode === "root" && !prefixCovers(q, r.prefix)) return false;
+        if (to.mode === "match" && !(r.prefix.len <= q.len && prefixContains(r.prefix, q.addr))) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => comparePrefix(a.route.prefix, b.route.prefix) || a.metric - b.metric)
+    .map((k) => routeLine(k, ctx, hide));
+  return ok(lines);
+}
+
+/**
+ * `ip [-4|-6] route add|del|replace PREFIX [via ADDRESS] [dev IFACE] [metric N]`: runtime `proto static` routes.
+ * The family is -4/-6, else the gateway's, else the destination's; `default` alone is IPv4, as in iproute2.
+ */
+function routeEdit(ctx: CommandCtx, af: Af | null, verb: "add" | "del" | "replace", words: string[]): CommandOut {
+  let dstWord: string | null = null;
+  let via: IpAddr | null = null;
+  let dev: string | null = null;
+  let metric: number | null = null;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!;
+    if (["via", "dev", "oif", "metric", "priority", "preference"].includes(w)) {
+      const v = words[++i];
+      if (v === undefined) return fail([INCOMPLETE]);
+      if (w === "via") {
+        const a = parseIp(v);
+        if (a === null || (af !== null && afOf(a) !== af)) return fail([`Error: ${af === 6 ? "inet6" : "inet"} address is expected rather than "${v}".`]);
+        via = a;
+      } else if (w === "dev" || w === "oif") dev = v;
+      else {
+        const m = /^\d+$/.test(v) ? Number(v) : NaN;
+        if (!(m >= 0 && m <= 0xffffffff)) return fail([`Error: argument "${v}" is wrong: "metric" value is invalid`]);
+        metric = m;
+      }
+      continue;
+    }
+    if (dstWord !== null) return fail([`Error: either "to" is duplicate, or "${w}" is a garbage.`]);
+    const word = w === "to" ? words[++i] : w;
+    if (word === undefined) return fail([INCOMPLETE]);
+    dstWord = word;
+  }
+  if (dstWord === null) return fail([INCOMPLETE]);
+  const want = af ?? (via !== null ? afOf(via) : null);
+  const dst = routePrefix(dstWord, want);
+  if (dst === null || (want !== null && afOf(dst.addr) !== want)) return fail([`Error: ${want === null ? "any valid" : want === 4 ? "inet" : "inet6"} prefix is expected rather than "${dstWord}".`]);
+  if (hasHostBits(dst.addr, dst.len)) return fail(["Error: Invalid prefix for given prefix length."]);
+  const family = afOf(dst.addr);
+  const net: Prefix = { addr: dst.addr, len: dst.len };
+  const statics = ctx.host.applied?.kernelRoutes ?? [];
+  const same = (k: KernelStatic): boolean => k.net.len === net.len && k.net.addr === net.addr;
+  if (verb === "del") {
+    const i = statics.findIndex((k) => same(k) && (metric === null || k.metric === metric) && (via === null || k.via === via) && (dev === null || k.dev === dev));
+    if (i === -1) return fail(["RTNETLINK answers: No such process"]);
+    return commitRoutes(ctx, statics.filter((_, j) => j !== i));
+  }
+  if (dev !== null && !hasDevice(ctx, dev)) return fail([`Cannot find device "${dev}"`]);
+  const views = ctx.net.ifaces();
+  if (dev !== null && !views.find((v) => v.name === dev)?.admin) return fail(["Error: Nexthop device is not up."]);
+  if (via !== null) {
+    // The gateway's family already matches the destination's: it chose `want`, or was checked against -4/-6.
+    const out = views.find((v) => v.admin && (dev === null || v.name === dev) && v.addrs.some((a) => afOf(a.addr) === family && prefixContains(prefixOf(a.addr, a.len), via!)));
+    if (out === undefined) return fail(["Error: Nexthop has invalid gateway."]);
+  } else if (dev === null) return fail(["RTNETLINK answers: No such device"]);
+  const m = metric ?? DEFAULT_METRIC[family];
+  if (verb === "add" && statics.some((k) => same(k) && k.metric === m)) return fail(["RTNETLINK answers: File exists"]);
+  const kept = verb === "replace" ? statics.filter((k) => !(same(k) && k.metric === m)) : statics;
+  return commitRoutes(ctx, [...kept, { net, via, dev, metric: m, runtime: true }]);
+}
+
+/** `host.applied` exists here: an edit only passes its checks against an interface networkd configured. */
+function commitRoutes(ctx: CommandCtx, kernelRoutes: KernelStatic[]): CommandOut {
+  const applied = ctx.host.applied!;
+  ctx.host.applied = { ...applied, kernelRoutes };
+  ctx.effects.push({ kind: "applied", what: "ip" });
+  return ok([]);
 }
 
 /**
@@ -126,8 +340,9 @@ function routeGet(ctx: CommandCtx, words: string[]): CommandOut {
     const src = formatIp(from ?? dst);
     return ok(v4 ? [`local ${d}${fromPart} dev lo src ${src} uid 0`, "    cache <local> "] : [`local ${d}${fromPart} dev lo table local proto kernel src ${src} metric 0 pref medium`]);
   }
-  const r = routeTo(ctx, dst);
-  if (!r) return fail(["RTNETLINK answers: Network is unreachable"]);
+  const k = kernelTo(ctx, dst);
+  if (!k) return fail(["RTNETLINK answers: Network is unreachable"]);
+  const r = k.route;
   const nh = r.nexthop;
   if (nh.kind !== "iface") {
     if (v4) return fail([nh.kind === "blackhole" ? "RTNETLINK answers: Invalid argument" : "RTNETLINK answers: No route to host"]);
@@ -137,8 +352,7 @@ function routeGet(ctx: CommandCtx, words: string[]): CommandOut {
   const via = nh.via === null ? "" : ` via ${formatIp(nh.via)}`;
   const srcPart = src === null ? "" : ` src ${formatIp(src)}`;
   if (v4) return ok([`${d}${fromPart}${via} dev ${nh.iface}${from === null ? srcPart : ""} uid 0`, "    cache "]);
-  const direct = r.source === "direct";
-  return ok([`${d}${fromPart}${via} dev ${nh.iface} proto ${direct ? "kernel" : "bird"}${srcPart} metric ${direct ? 256 : 32} pref medium`]);
+  return ok([`${d}${fromPart}${via} dev ${nh.iface} proto ${k.proto}${srcPart} metric ${k.metric} pref medium`]);
 }
 
 /** Deterministic counter seed per interface and direction, so `ip -s link` shows steady, plausible numbers. */
@@ -173,7 +387,7 @@ function statLines(l: Link): string[] {
   ];
 }
 
-/** `ip [-4|-6] [-br] [-s] addr|link|route [show] [dev IFACE]` and `ip route get`; changes are refused (configuration lives in networkd and BIRD). */
+/** `ip [-4|-6] [-br] [-s] addr|link|route …`, `ip route get` and `ip route add|del|replace`; other changes are refused (configuration lives in networkd and BIRD). */
 export function ip(args: string[], ctx: CommandCtx): CommandOut {
   let af: Af | null = null;
   let brief = false;
@@ -188,36 +402,30 @@ export function ip(args: string[], ctx: CommandCtx): CommandOut {
     else rest.push(a);
   }
   const [objWord, actionWord = "show", ...more] = rest;
-  if (objWord === undefined) return fail(["Usage: ip [ -4 | -6 ] [ -brief ] [ -s ] { addr | link | route } [ show [ dev IFACE ] ]", "       ip route get ADDRESS [ from ADDRESS ]"]);
+  if (objWord === undefined)
+    return fail([
+      "Usage: ip [ -4 | -6 ] [ -brief ] [ -s ] { addr | link | route } [ show [ dev IFACE ] ]",
+      "       ip route get ADDRESS [ from ADDRESS ]",
+      "       ip route { add | del | replace } PREFIX [ via ADDRESS ] [ dev IFACE ] [ metric N ]",
+    ]);
   const obj = OBJECTS.find((full) => full.startsWith(objWord));
   if (!obj) return fail([`Object "${objWord}" is unknown, try "ip help".`]);
-  if (obj === "route" && actionWord === "get") return routeGet(ctx, more);
-  let dev: string | null = null;
-  if (actionWord === "dev") dev = more[0] ?? null;
-  else if (["show", "list", "ls", "lst", "sh", "s"].includes(actionWord)) {
-    if (more[0] === "dev") dev = more[1] ?? null;
-    else if (more[0] !== undefined) dev = more[0];
-  } else if (["add", "del", "delete", "change", "replace", "set", "flush", "append"].includes(actionWord)) {
-    return fail(["ip: changing the configuration at runtime is not supported by the game; edit /etc/systemd/network or /etc/bird/bird.conf"]);
-  } else return fail([`Command "${actionWord}" is unknown, try "ip ${obj} help".`]);
-
   if (obj === "route") {
-    const routes = ctx.net
-      .routes()
-      .filter((r) => r.best && afOf(r.prefix.addr) === (af ?? 4))
-      .filter((r) => dev === null || (r.nexthop.kind === "iface" && r.nexthop.iface === dev))
-      .sort((a, b) => comparePrefix(a.prefix, b.prefix));
-    const lines = routes.map((r) => routeLine(r, ctx));
-    // The kernel's link-local route on every interface with carrier.
-    if (af === 6) {
-      for (const v of ctx.net.ifaces()) if (v.oper && v.name !== "lo" && (dev === null || v.name === dev)) lines.push(`fe80::/64 dev ${v.name} proto kernel metric 256 pref medium`);
-    }
-    return ok(lines);
+    if (actionWord === "get") return routeGet(ctx, more);
+    if (SHOW_WORDS.includes(actionWord)) return routeShow(ctx, af, more);
+    if (actionWord === "dev") return routeShow(ctx, af, [actionWord, ...more]);
+    if (actionWord === "add" || actionWord === "del" || actionWord === "delete" || actionWord === "replace") return routeEdit(ctx, af, actionWord === "delete" ? "del" : actionWord, more);
+  } else if (actionWord === "dev" || SHOW_WORDS.includes(actionWord)) {
+    const dev = (actionWord === "dev" || more[0] !== "dev" ? more[0] : more[1]) ?? null;
+    const all = links(ctx);
+    const shown = dev === null ? all : all.filter((l) => l.name === dev);
+    if (dev !== null && shown.length === 0) return fail([`Device "${dev}" does not exist.`]);
+    if (brief) return ok(shown.map((l) => briefLine(l, obj, af)));
+    // iproute2 prints the counters for `ip -s link` only (`do_link && show_stats` in ipaddress.c).
+    return ok(shown.flatMap((l) => [...linkLines(l), ...(obj === "address" ? addrLines(l, af) : []), ...(stats && obj === "link" ? statLines(l) : [])]));
   }
-  const all = links(ctx);
-  const shown = dev === null ? all : all.filter((l) => l.name === dev);
-  if (dev !== null && shown.length === 0) return fail([`Device "${dev}" does not exist.`]);
-  if (brief) return ok(shown.map((l) => briefLine(l, obj, af)));
-  // iproute2 prints the counters for `ip -s link` only (`do_link && show_stats` in ipaddress.c).
-  return ok(shown.flatMap((l) => [...linkLines(l), ...(obj === "address" ? addrLines(l, af) : []), ...(stats && obj === "link" ? statLines(l) : [])]));
+  if (["add", "del", "delete", "change", "replace", "set", "flush", "append"].includes(actionWord)) {
+    return fail(["ip: changing the configuration at runtime is not supported by the game; edit /etc/systemd/network or /etc/bird/bird.conf"]);
+  }
+  return fail([`Command "${actionWord}" is unknown, try "ip ${obj} help".`]);
 }

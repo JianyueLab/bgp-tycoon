@@ -24,4 +24,4 @@ topics: leak, route-leak, hijack
 
 ## 如何修复 {#fixing-it}
 
-补上缺失的过滤器或收紧它，然后运行 `birdc configure`。`birdc show route protocol <name>` 显示你从该客户接受了什么，`birdc show route 212.103.174.0/25` 显示流量会去往哪里。
+补上缺失的过滤器或收紧它，然后运行 `birdc configure`。`birdc show route protocol <name>` 显示你从该客户接受了什么，`birdc show route for 212.103.174.0/25` 显示流量会去往哪里。

@@ -23,7 +23,7 @@ ipv4 {
 };
 ```
 
-Only BGP channels take filters. On `direct`, `static` and `ospf` channels only `all` and `none` are allowed. `table master4;` and `table master6;` are accepted; other tables are not supported.
+Only BGP and kernel channels take filters. On `direct`, `static` and `ospf` channels only `all` and `none` are allowed. `table master4;` and `table master6;` are accepted; other tables are not supported.
 
 ## device
 
@@ -31,7 +31,7 @@ Only BGP channels take filters. On `direct`, `static` and `ospf` channels only `
 protocol device {}
 ```
 
-Reads the interface list from the kernel. Real BIRD needs it; the game accepts it with any options (`scan time`, `interface`) and ignores them.
+Reads the interface list from the kernel. Without it BIRD knows no interfaces: BGP sessions stay `Idle` with `Neighbor address … not reachable`, OSPF runs on no interface, static routes `via` a gateway are not installed, and `birdc show interfaces` is empty. Its options (`scan time`, `interface`) are accepted and ignored.
 
 ## direct
 
@@ -55,9 +55,18 @@ protocol direct {
 protocol kernel {
   ipv4 { export all; };
 }
+
+protocol kernel {
+  ipv6 { export where source != RTS_DEVICE; };
+}
 ```
 
-In real BIRD the kernel protocol copies routes to the Linux routing table. In the game the router always forwards along BIRD's best routes, so `protocol kernel` is accepted but has no effect. Its options (`persist`, `scan time`, `learn`, `merge paths`, `metric`) are ignored.
+The kernel protocol copies BIRD's best routes into the Linux routing table, the table the router forwards with. Only the routes its `export` filter accepts get there; `ip route` shows them as `proto bird metric 32`. Without a kernel protocol BIRD still learns and announces routes, but the router does not forward along them.
+
+- A kernel protocol has exactly one channel: write one for IPv4 and one for IPv6.
+- `export` defaults to `none` and takes any filter. `import` is accepted and ignored: the game's BIRD does not learn the kernel's own routes.
+- A configuration with BGP or OSPF and no kernel protocol logs a warning; see [No kernel protocol](bird-overview.md#no-kernel-protocol).
+- Its options (`persist`, `scan time`, `learn`, `merge paths`, `metric`) are ignored.
 
 ## static
 
@@ -104,10 +113,12 @@ protocol ospf v3 core6 {
 - `interface` takes one or more patterns, optionally with a block:
   - `cost N;` the cost of the link, default 10. OSPF prefers the path with the lowest total cost.
   - `stub;` or `stub yes;` advertises the interface's prefixes but forms no neighbours on it. `lo` is a stub unless you say `stub no;`.
-  - `type`, `hello`, `dead`, `retransmit`, `wait`, `priority` and other timer options are accepted and ignored.
+  - `priority N;` the router's priority in the DR election on a switch, default 1; `priority 0` never becomes DR. See [OSPF](ospf.md#broadcast-segments).
+  - `type`, `hello`, `dead`, `retransmit`, `wait` and other timer options are accepted and ignored.
+- Several `area` blocks make the router an area border router when one of them is area 0: it summarises routes between its areas. See [OSPF](ospf.md#areas).
 - An interface matched by an earlier pattern or area keeps its first match.
 - The import filter can only be `all`. The export filter can only be `none`: redistributing other routes into OSPF is not supported. Carry loopbacks and link prefixes in OSPF, and everything else in BGP.
 
-OSPF routes are in BIRD's table, so a BGP export filter can select them with `source = RTS_OSPF`.
+OSPF routes are in BIRD's table, so a BGP export filter can select them with `source = RTS_OSPF` (inside the area) and `source = RTS_OSPF_IA` (from another area).
 
 Not supported: authentication, BFD, `neighbors` lists, virtual links, stub and NSSA areas, `stubnet`, `networks` and `external` blocks.

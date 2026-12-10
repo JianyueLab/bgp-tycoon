@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { bestPath, type PathCandidate } from "./bgp.ts";
+import { bestPath, NO_ADVERTISE, NO_EXPORT, NO_EXPORT_SUBCONFED, type PathCandidate } from "./bgp.ts";
 import type { Action, BgpSession, Match, Policy } from "./config.ts";
+import type { FilterProgram } from "./filter.ts";
 import { computeNet, type NetState } from "./compute.ts";
 import { formatPrefix } from "./ip.ts";
 import type { Origin, Route } from "./route.ts";
@@ -34,6 +35,10 @@ function setImport(s: BgpSession, policy: Policy): void {
 
 function setExport(s: BgpSession, policy: Policy): void {
   for (const f of s.families) f.export = policy;
+}
+
+function program(body: FilterProgram["body"]): Policy {
+  return { kind: "program", program: { frame: 0, body, functions: {} } };
 }
 
 /** r1 (AS64512) with upstream a (AS64600) on eth1: a is .0, r1 is .1. */
@@ -557,4 +562,146 @@ describe("route limits", () => {
     n = computeNet(lab.topology, lab.configs, { bgpLimits: [{ dev: "r1", name: "a", flaps: 3, down: { dir: "import", action: "restart", trips: 3 }, hold: false, cycles: 480 }] });
     expect(sess(n, "r1", "a")).toMatchObject({ state: "Idle", info: { action: "restart", trips: 483, fresh: 480 }, flaps: 483 });
   });
+});
+
+describe("well-known communities (RFC 1997)", () => {
+  /**
+   * p (AS64512) announces P to u (AS64600), which has iBGP peer v (AS64600) and eBGP peer x (AS64700). u tags P with
+   * `tag` on import, as an upstream tags an accepted blackhole route. `toX`: u's export policy towards x.
+   */
+  function chain(tag: [number, number], toX?: Policy): NetState {
+    const lab = new Lab();
+    lab.device("p", 64512);
+    lab.device("u", 64600);
+    lab.device("v", 64600);
+    lab.device("x", 64700);
+    const [, uToP] = lab.peer("p:eth1", "u:eth1", "198.51.100.0/31");
+    lab.peer("u:eth2", "v:eth1", "10.0.0.0/31");
+    const [uToX] = lab.peer("u:eth3", "x:eth1", "198.51.100.2/31");
+    lab.announce("p", P);
+    setImport(uToP, rules({ actions: [{ kind: "communityAdd", value: tag }] }));
+    if (toX) setExport(uToX, toX);
+    return net(lab);
+  }
+
+  test("NO_EXPORT and NO_EXPORT_SUBCONFED stay inside the AS", () => {
+    for (const tag of [NO_EXPORT, NO_EXPORT_SUBCONFED]) {
+      const n = chain(tag);
+      expect(bgpRoutes(n, "u")).toHaveLength(1);
+      expect(bgpRoutes(n, "v")).toHaveLength(1);
+      expect(bgpRoutes(n, "x")).toEqual([]);
+    }
+  });
+
+  test("NO_ADVERTISE goes to no neighbour at all", () => {
+    const n = chain(NO_ADVERTISE);
+    expect(bgpRoutes(n, "u")).toHaveLength(1);
+    expect(bgpRoutes(n, "v")).toEqual([]);
+    expect(bgpRoutes(n, "x")).toEqual([]);
+  });
+
+  test("an untagged route goes everywhere", () => {
+    const n = chain([64512, 1]);
+    expect([bgpRoutes(n, "v").length, bgpRoutes(n, "x").length]).toEqual([1, 1]);
+  });
+
+  // BIRD checks well-known communities on the route before the export filter runs.
+  test("a well-known community an export filter adds does not stop that route", () => {
+    const add = { k: "modify", target: { attr: "bgp_community" }, op: "add", arg: { k: "const", v: { t: "pair", v: NO_EXPORT } }, set: null, line: 1 } as const;
+    expect(bgpRoutes(chain([64512, 1], program([add, { k: "accept" }])), "x")).toHaveLength(1);
+  });
+
+  test("an export filter that deletes NO_EXPORT does not release the route", () => {
+    const del = { k: "modify", target: { attr: "bgp_community" }, op: "delete", arg: { k: "const", v: { t: "pair", v: NO_EXPORT } }, set: null, line: 1 } as const;
+    expect(bgpRoutes(chain(NO_EXPORT, program([del, { k: "accept" }])), "x")).toEqual([]);
+  });
+});
+
+describe("next hop set by an export filter", () => {
+  /** r1 (AS64512, .2) and a (.1) on 198.51.100.0/29; r1's export to a sets `bgp_next_hop = .3`. */
+  function thirdParty(ebgp: boolean, nextHopSelf = false): NetState {
+    const lab = new Lab();
+    lab.device("r1", 64512);
+    lab.device("a", ebgp ? 64600 : 64512);
+    const [, r1Side] = lab.peer("a:eth1", "r1:eth1", "198.51.100.0/29");
+    lab.announce("r1", "203.0.113.0/24");
+    setExport(r1Side, program([{ k: "set", a: "bgp_next_hop", e: { k: "const", v: { t: "ip", v: ip("198.51.100.3") } }, line: 1 }, { k: "accept" }]));
+    Lab.nextHopSelf(nextHopSelf, r1Side);
+    return net(lab);
+  }
+  const nextHop = (n: NetState) => bgpRoutes(n, "a", "203.0.113.0/24")[0]?.bgp?.nextHop;
+
+  test("is kept over eBGP and iBGP", () => {
+    expect(nextHop(thirdParty(true))).toBe(ip("198.51.100.3"));
+    expect(nextHop(thirdParty(false))).toBe(ip("198.51.100.3"));
+  });
+
+  test("next hop self overrides it", () => {
+    expect(nextHop(thirdParty(true, true))).toBe(ip("198.51.100.2"));
+    expect(nextHop(thirdParty(false, true))).toBe(ip("198.51.100.2"));
+  });
+});
+
+describe("disabled sessions (birdc disable)", () => {
+  test("a disabled session neither connects nor accepts; its neighbour sees an administrative shutdown", () => {
+    const { lab, r1Side } = upstream();
+    r1Side.disabled = true;
+    const n = net(lab);
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Idle", info: { code: "disabled", side: "local" } });
+    expect(sess(n, "a", "r1")).toMatchObject({ state: "Active", info: { code: "disabled", side: "remote" } });
+    expect(bgpRoutes(n, "r1")).toEqual([]);
+  });
+});
+
+describe("passive sessions", () => {
+  test("one passive end waits for the other to connect", () => {
+    const { lab, r1Side } = upstream();
+    r1Side.passive = true;
+    expect(sess(net(lab), "r1", "a").state).toBe("Established");
+  });
+
+  test("two passive ends never connect", () => {
+    const { lab, r1Side, aSide } = upstream();
+    r1Side.passive = true;
+    aSide.passive = true;
+    const n = net(lab);
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Idle", info: { code: "passive" } });
+    expect(sess(n, "a", "r1")).toMatchObject({ state: "Idle", info: { code: "passive" } });
+  });
+
+  test("a passive end that rejects the neighbour's AS shows the error it sends", () => {
+    const { lab, r1Side } = upstream();
+    r1Side.passive = true;
+    r1Side.peerAs = 64601;
+    const n = net(lab);
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Idle", passive: true, info: { code: "badPeerAs", side: "local", as: 64600 } });
+    expect(sess(n, "a", "r1")).toMatchObject({ state: "Active", info: { code: "badPeerAs", side: "remote", as: 64600 } });
+  });
+
+  test("a passive end whose AS the neighbour rejects shows the NOTIFICATION it received", () => {
+    const { lab, r1Side, aSide } = upstream();
+    r1Side.passive = true;
+    aSide.peerAs = 64513;
+    const n = net(lab);
+    expect(sess(n, "r1", "a")).toMatchObject({ state: "Idle", passive: true, info: { code: "badPeerAs", side: "remote", as: 64512 } });
+    expect(sess(n, "a", "r1")).toMatchObject({ state: "Active", info: { code: "badPeerAs", side: "local", as: 64512 } });
+  });
+});
+
+describe("allow local as", () => {
+  /** a sends P to r1 (AS64512) with 64512 already `times` times in the path. */
+  function looped(times: number, allow?: number | "all") {
+    const { lab, aSide, r1Side } = upstream();
+    setExport(aSide, rules({ match: [{ kind: "prefix", set: [{ prefix: pfx(P), ge: 24, le: 24 }], negate: false }], actions: [{ kind: "prepend", asn: 64512, count: times }] }));
+    if (allow !== undefined) r1Side.allowLocalAs = allow;
+    return bgpRoutes(net(lab), "r1").length;
+  }
+
+  test("by default a path holding the local AS is a loop", () => expect(looped(1)).toBe(0));
+  test("with n, up to n occurrences are accepted", () => {
+    expect(looped(1, 1)).toBe(1);
+    expect(looped(2, 1)).toBe(0);
+    expect(looped(2, 2)).toBe(1);
+  });
+  test("without a number the check is off (BIRD 2.15)", () => expect(looped(3, "all")).toBe(1));
 });

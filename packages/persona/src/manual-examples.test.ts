@@ -43,11 +43,14 @@ describe("manual config examples compile", () => {
         } else if (!res.ok) throw new Error(`${res.error.line}:${res.error.col} ${res.error.message}`);
       });
     }
+    const netdevs = p.code.filter((c) => c.lang === "networkd" && c.args.some((a) => a.endsWith(".netdev")));
+    const fileOf = (block: (typeof p.code)[number]) => ({ path: `/etc/systemd/network/${block.args.find((a) => a.endsWith(".network") || a.endsWith(".netdev"))}`, text: block.text });
     for (const block of p.code.filter((c) => c.lang === "networkd")) {
       test(`${p.slug}.md:${block.line} networkd ${block.args.join(" ")}`, () => {
-        const name = block.args.find((a) => a.endsWith(".network"));
-        expect(name).toBeDefined();
-        const res = compileNetworkd([{ path: `/etc/systemd/network/${name}`, text: block.text }], IFACES);
+        expect(block.args.some((a) => a.endsWith(".network") || a.endsWith(".netdev"))).toBe(true);
+        // A .network file may name a VLAN or bond its page defines in a .netdev block.
+        const files = [...netdevs.filter((d) => d !== block).map(fileOf), fileOf(block)];
+        const res = compileNetworkd(files, IFACES);
         if (block.args.includes("unsupported")) expect(res.ok ? "compiled" : res.errors[0]!.kind).toBe("unsupported");
         else if (block.args.includes("error")) expect(res.ok).toBe(false);
         else if (!res.ok) throw new Error(res.errors.map((e) => `${e.line}: ${e.message}`).join("\n"));
@@ -61,5 +64,14 @@ describe("manual config examples compile", () => {
       });
     }
   }
+  test("complete examples (router id and BGP or OSPF) run protocol device and protocol kernel", () => {
+    const bad: string[] = [];
+    for (const p of pages) {
+      for (const b of p.code.filter((c) => c.lang === "bird" && !c.args.includes("error") && !c.args.includes("unsupported"))) {
+        if (/router id/.test(b.text) && /protocol (bgp|ospf)/.test(b.text) && !(/protocol device/.test(b.text) && /protocol kernel/.test(b.text))) bad.push(`${p.slug}.md:${b.line}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
 });
 

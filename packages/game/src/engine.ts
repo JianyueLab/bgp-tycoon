@@ -1,6 +1,6 @@
 import { TextError, tx, type Locale } from "@bgp-tycoon/i18n";
-import type { NetState } from "@bgp-tycoon/net";
-import { appendLog, BIRD_LOG, birdEvents, completeShell, continueShell, hostnameOf, netView, newSession, newVxSession, prompt, resumeShell, runShell, runVx, vxComplete, vxFilePath, vxPrompt, writeProblem, writeText, type Effect, type LinuxHost, type ListItem, type PromptResume, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
+import { FILTER_LOG_CAP, type NetState } from "@bgp-tycoon/net";
+import { appendLog, BIRD_LOG, birdEvents, completeShell, continueShell, disableAfterErrors, hostnameOf, kernelWarning, netView, newSession, newVxSession, prompt, resumeShell, runShell, runVx, vxComplete, vxFilePath, vxPrompt, writeProblem, writeText, type Effect, type LinuxHost, type ListItem, type PromptResume, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
@@ -422,20 +422,47 @@ export function createGame(): GameEngine {
     const session = sessionOf(l.devId, l.sessionId);
     return { prompt: prompt(hostOf(device), session), history: [...session.history] };
   };
+  /** BIRD devices reconfigured since the network was last computed: their filters' prints are written once. */
+  let printsDue = new Set<string>();
   /**
    * Per BIRD device, the state log lines the last computed network implied; only new ones are written to its log.
    * Event lines (a limit taking a session down) are written each time they happen.
    */
   let logged = new Map<string, Set<string>>();
-  const birdLines = (s: GameState, n: NetState): Map<string, { state: Set<string>; events: string[] }> =>
+  const birdLines = (s: GameState, n: NetState): Map<string, { state: Set<string>; events: string[]; prints: string[] }> =>
     new Map(
       s.world.devices
         .filter((d) => d.persona === "linux-bird")
         .map((d) => {
-          const { state, events } = birdEvents(d.applied, netView(n, d.id));
-          return [d.id, { state: new Set(state), events }];
+          const { state, events, prints } = birdEvents(d.applied, netView(n, d.id));
+          return [d.id, { state: new Set(state), events, prints }];
         }),
     );
+  /**
+   * The network after `disable after error` on the player's BIRD routers (Resolution 22): while a computation leaves a
+   * protocol with the option in error, it is disabled and the network recomputed. Each computation's route-limit trips
+   * are remembered and its event lines kept, as BIRD logs them before it disables the protocol; `lines`: the last one's.
+   */
+  const settled = (s: GameState) => {
+    const events = new Map<string, string[]>();
+    for (;;) {
+      const n = worldNet(s);
+      syncBgpLimits(s, n);
+      const lines = birdLines(s, n);
+      for (const [id, l] of lines) events.set(id, [...(events.get(id) ?? []), ...l.events]);
+      let disabled = false;
+      for (const d of s.world.devices) {
+        if (d.persona !== "linux-bird" || d.applied === null) continue;
+        const host: LinuxHost = { ifaces: s.world.topology.devices.find((x) => x.id === d.id)?.ifaces ?? [], fs: d.fs, applied: d.applied };
+        if (disableAfterErrors(host, netView(n, d.id))) {
+          d.applied = host.applied;
+          disabled = true;
+        }
+      }
+      // Each round disables at least one more protocol, so this ends.
+      if (!disabled) return { n, lines, events };
+    }
+  };
   /**
    * The computed network; recomputed after configs or cabling change. Routers remember their RPKI caches' ROAs and
    * what route limits did to their sessions, and log what BIRD would.
@@ -443,32 +470,38 @@ export function createGame(): GameEngine {
   const network = (): NetState => {
     if (net) return net;
     const s = current();
-    const n = worldNet(s);
+    const { n, lines, events } = settled(s);
     syncRpkiCarry(s, n);
-    syncBgpLimits(s, n);
-    const lines = birdLines(s, n);
     for (const d of s.world.devices) {
       const got = lines.get(d.id);
       if (!got) continue;
-      const fresh = [...got.events, ...[...got.state].filter((l) => !logged.get(d.id)?.has(l))];
+      const prints = printsDue.has(d.id) ? got.prints.slice(0, FILTER_LOG_CAP) : [];
+      const fresh = [...(events.get(d.id) ?? []), ...prints, ...[...got.state].filter((l) => !logged.get(d.id)?.has(l))];
       if (fresh.length > 0) appendLog(d.fs, BIRD_LOG, fresh);
     }
+    printsDue = new Set();
     logged = new Map([...lines].map(([id, l]) => [id, l.state]));
     return (net = n);
   };
   /** Switches to `s` only once its view and network have been built, so a bad save leaves the current game intact. */
   const reset = (s: GameState): GameView => {
     const v = viewOf(s);
-    const n = worldNet(s);
+    const { n, lines } = settled(s);
+    // A BIRD config without a kernel protocol: BIRD's routes never reach the FIB (Resolution 16).
+    for (const d of s.world.devices) {
+      if (d.persona !== "linux-bird") continue;
+      const w = kernelWarning({ ifaces: s.world.topology.devices.find((x) => x.id === d.id)?.ifaces ?? [], fs: d.fs, applied: d.applied });
+      if (w) appendLog(d.fs, BIRD_LOG, [w]);
+    }
     syncRpkiCarry(s, n);
-    syncBgpLimits(s, n);
     state = s;
     net = n;
-    logged = new Map([...birdLines(s, n)].map(([id, l]) => [id, l.state]));
+    logged = new Map([...lines].map(([id, l]) => [id, l.state]));
     sessions = new Map();
     vxSessions = new Map();
     paused = new Map();
     asking = new Map();
+    printsDue = new Set();
     histories = new Map();
     stacks = new Map();
     return v;
@@ -553,6 +586,7 @@ export function createGame(): GameEngine {
     const netEffects = (fx: readonly Effect[]): void => {
       for (const e of fx) {
         if (e.kind !== "applied" && e.kind !== "enable" && e.kind !== "clearBgp") continue;
+        if ((e.kind === "applied" && e.what === "bird") || e.kind === "enable") printsDue.add(devId);
         if (e.kind === "enable") enableProtocol(s, devId, e.proto);
         else if (e.kind === "clearBgp") clearSession(s, devId, e.proto);
         net = null;
@@ -580,17 +614,23 @@ export function createGame(): GameEngine {
         const session = sessionOf(devId, sessionId);
         history = session.history;
         const clock = { day: s.day, installedDay: device.installedDay ?? 1 };
+        // Computing the network can disable protocols (`disable after error`): the shell runs on what that left.
+        const view = () => {
+          const v = viewNow();
+          host.applied = device.applied;
+          return v;
+        };
         // Later commands of the line see the network as an earlier one left it.
         const refresh = (fx: Effect[]) => {
           device.applied = host.applied;
           netEffects(fx);
-          return viewNow();
+          return view();
         };
         try {
-          if ("line" in input) res = runShell(host, session, input.line, viewNow(), clock, refresh);
-          else if (rest) res = continueShell(host, session, rest, viewNow(), clock, refresh);
+          if ("line" in input) res = runShell(host, session, input.line, view(), clock, refresh);
+          else if (rest) res = continueShell(host, session, rest, view(), clock, refresh);
           else if (resume && "answer" in input) {
-            if (input.answer !== null) res = resumeShell(host, session, resume, input.answer, viewNow(), clock, refresh);
+            if (input.answer !== null) res = resumeShell(host, session, resume, input.answer, view(), clock, refresh);
             // Ctrl+C at the question: the command and the rest of its line are abandoned.
             else session.lastStatus = 130;
           }

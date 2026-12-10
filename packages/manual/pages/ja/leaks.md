@@ -24,4 +24,4 @@ topics: leak, route-leak, hijack
 
 ## 対処 {#fixing-it}
 
-欠けているフィルターを追加するか厳しくして、`birdc configure` を実行します。`birdc show route protocol <name>` で顧客から受け入れているものを、`birdc show route 212.103.174.0/25` でトラフィックの行き先を確認できます。
+欠けているフィルターを追加するか厳しくして、`birdc configure` を実行します。`birdc show route protocol <name>` で顧客から受け入れているものを、`birdc show route for 212.103.174.0/25` でトラフィックの行き先を確認できます。

@@ -4,6 +4,11 @@ included: /etc/bird/defines.conf /etc/bird/common/ibgp1.conf
   "protocols": [
     "upstream_a BGP"
   ],
+  "device": false,
+  "kernel": {
+    "ipv4": null,
+    "ipv6": null
+  },
   "statics": [],
   "ospf": [],
   "bgp": {
@@ -18,18 +23,11 @@ included: /etc/bird/defines.conf /etc/bird/common/ibgp1.conf
           {
             "af": 4,
             "import": "all",
-            "export": {
-              "rules": [
-                {
-                  "match": [
-                    "net ~ [203.0.113.0/24{24,24}]"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            }
+            "export": [
+              "if (net ~ [203.0.113.0/24{24,24}]) then",
+              "  accept",
+              "reject"
+            ]
           }
         ]
       }

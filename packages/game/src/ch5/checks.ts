@@ -3,7 +3,7 @@
  * valid, route origin validation on every eBGP import, import limits on customer and peer sessions, and our own
  * more-specifics of the victim's prefix at an upstream.
  */
-import { afOf, parsePrefix, prefixCovers, runPolicy, type Af, type BgpSession, type NetState, type Policy, type PolicyRoute, type Prefix, type RoaDb, type Route } from "@bgp-tycoon/net";
+import { afOf, parsePrefix, policyRoaTables, prefixCovers, runPolicy, type Af, type BgpSession, type NetState, type PolicyRoute, type Prefix, type RoaDb, type Route } from "@bgp-tycoon/net";
 import { liveCustomers } from "../faults/kinds.ts";
 import { customerById } from "../faults/overlay.ts";
 import { rov } from "../registry/index.ts";
@@ -31,12 +31,6 @@ export const ebgpSessions = (s: GameState, dev: string): BgpSession[] => {
   const cfg = s.world.devices.find((d) => d.id === dev)?.applied?.bgp;
   return cfg ? cfg.sessions.filter((x) => x.peerAs !== cfg.localAs) : [];
 };
-
-/** ROA tables a policy validates against. */
-function roaTables(p: Policy): string[] {
-  if (p.kind !== "rules") return [];
-  return [...new Set(p.rules.flatMap((r) => r.match.flatMap((m) => (m.kind === "roa" ? m.tables : []))))];
-}
 
 const route = (prefix: Prefix, asPath: number[]): PolicyRoute => ({
   prefix,
@@ -74,7 +68,7 @@ export function rovGap(s: GameState, net: NetState): RovGap | null {
     if (!net.rpki.some((r) => r.dev === d.id && r.info === "established")) return { dev: d.id, session: null, af: null, why: "noCache" };
     for (const x of sessions) {
       for (const f of x.families) {
-        const tables = roaTables(f.import).filter((t) => filled(t, f.af));
+        const tables = policyRoaTables(f.import).filter((t) => filled(t, f.af));
         if (tables.length === 0) return { dev: d.id, session: x.name, af: f.af, why: "noCheck" };
         const probe = probeRoute(s, net, d.id, x, f.af);
         const origin = probe.asPath.at(-1)!;

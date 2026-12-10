@@ -46,9 +46,22 @@ filter from_customer {
 |`bgp_community = add(bgp_community, (A, B));`|`.add` と同じ。`delete(…)` も同様|
 |`bgp_large_community.add((A, B, C));`|large community（RFC 8092）を追加。`.delete`、`= add(…)`、`= delete(…)` は `bgp_community` と同じように使えます|
 |`NAME();`|関数を実行|
-|`print …;`|受け付けるが無視|
+|`bgp_next_hop = ADDRESS;`|ネクストホップを設定する|
+|`bgp_origin = ORIGIN_IGP;`|オリジンを設定する: `ORIGIN_IGP`、`ORIGIN_EGP`、`ORIGIN_INCOMPLETE`|
+|`bgp_community = -empty-;`|community をすべて取り除く。`bgp_large_community = -empty-;` も同様|
+|`bgp_community.delete([(65000, *)]);`|パターンに一致する community を取り除く。`*` は任意の値、`a..b` は範囲|
+|`bgp_community = filter(bgp_community, [(65000, *)]);`|パターンに一致する community だけを残す|
+|`int n = 5;` / `n = 6;`|ローカル変数を宣言または設定する。[変数と case](bird-filters.md#variables-and-case) を参照|
+|`case V { … }`|V に一致する最初のラベルの分岐を実行する|
+|`print …;` / `printn …;`|値を `/var/log/bird.log` に書く。`printn` は行を終えない|
 
-`accept` も `reject` もないままフィルターの最後に達した経路は、BIRD と同じく拒否されます。
+`accept` も `reject` もないままフィルターの最後に達した経路は、BIRD と同じく拒否され、`/var/log/bird.log` に `Filter NAME did not return accept nor reject. Make up your mind` が記録されます。
+
+エクスポートフィルターで `bgp_next_hop = ADDRESS;` を設定すると、チャネルに `next hop self` がない限り、ネイバーはその値を受け取ります。
+
+ウェルノウン community の `NO_EXPORT`（`65535:65281`、eBGP には送らない）、`NO_EXPORT_SUBCONFED`（`65535:65283`、同じ）、`NO_ADVERTISE`（`65535:65282`、どこにも送らない）は、BIRD と同じくエクスポートフィルターの前に経路に対して確認されます。エクスポートフィルターで追加してもその経路は止まらず、そこで削除しても送られるようにはなりません。
+
+`print` の出力は、`birdc configure`、`birdc enable`、`birdc restart`、または BIRD の reload や restart の後にフィルターが動いたとき、`<INFO>` 行として現れます。1 回につき最大 100 行です。
 
 ## 条件 {#conditions}
 
@@ -66,11 +79,19 @@ filter from_customer {
 |`source ~ [ RTS_STATIC, RTS_DEVICE ]`|経路がそのいずれかから来た|
 |`proto = "name"`|経路が指定した名前の static、direct、OSPF プロトコルから来た|
 |`true`、`false`|常に、決して|
+|`bgp_local_pref > 100`|比較: 数値、アドレス、ペア、`ORIGIN_IGP` などの定数に対する `=`、`!=`、`<`、`>`、`<=`、`>=`。`bgp_med`、`bgp_origin`、`gw` も同様|
+|`net.len <= 24`|プレフィックス長。`net.ip` はプレフィックスのアドレス|
+|`bgp_path.len > 5`|パス中の AS の数。`bgp_path.first` はネイバー、`bgp_path.last` はオリジン|
+|`ifname = "eth1"`|経路がそのインターフェースから出る|
+|`defined(bgp_med)`|属性が設定されている。空のパスや community リストは未設定とみなす|
+|`bgp_community ~ [(65000, *)]`|パターンに一致する community を経路が持つ|
 |`NAME()`|値を返す関数が true を返す|
 
 条件は `&&`、`||`、`!` と括弧で組み合わせます。`!~` と `!=` は一致を否定します。
 
-経路の出所: `RTS_STATIC`、`RTS_DEVICE`（`protocol direct` から）、`RTS_BGP`、`RTS_OSPF`。さらに `RTS_STATIC_DEVICE`、`RTS_OSPF_IA`、`RTS_OSPF_EXT1`、`RTS_OSPF_EXT2` があり、それぞれ主となる種類と同じ経路に一致します。
+経路のソース: `RTS_STATIC`、`RTS_DEVICE`（`protocol direct` から）、`RTS_BGP`、`RTS_OSPF`（エリア内の OSPF 経路）、`RTS_OSPF_IA`（別のエリアからの OSPF 経路）。`RTS_STATIC_DEVICE`、`RTS_OSPF_EXT1`、`RTS_OSPF_EXT2` は受け付けますが、どの経路にも一致しません。ゲームには `protocol static` のインターフェース経路も OSPF の外部経路もないためです。
+
+その属性を持たない経路では、`bgp_med`、`bgp_next_hop`、そして BGP 以外の経路では `bgp_local_pref` と `bgp_origin` が未設定です。未設定の属性はどの値よりも小さいものとして比較されるため、`<` は真、`>` は偽になります。`bgp_med < 100` は MED のない経路をすべて受け入れます。先に `defined(…)` で確かめてください。
 
 `proto = "…"` に BGP プロトコルは指定できません。代わりに AS path や community で一致させてください。
 
@@ -121,47 +142,51 @@ filter from_upstream {
 
 ## 関数 {#functions}
 
-関数には引数もローカル変数もありません。関数には 2 種類あります。
-
-値を返す関数は条件として使います。
+関数は型付きの引数（`,` または `;` で区切る）を取り、値を返すこともできます。引数の後の `-> TYPE` で返す型を示します。`bool` を返す関数は条件になります。関数は `return` に達しないまま終わることもでき、その場合の呼び出しは値を持ちません。値を返さない関数はステートメントを実行します。値を返す関数を文として呼ぶと、値は捨てられます。関数の中の `accept` や `reject` はフィルター全体を終えます。関数は自分自身を呼べません。
 
 ```bird
 define BOGONS = [ 10.0.0.0/8+, 192.168.0.0/16+ ];
 
-function is_bogon() {
-  if net ~ BOGONS then return true;
-  return false;
+function is_bogon(prefix p) -> bool {
+  return p ~ BOGONS;
 }
 
-filter in4 {
-  if is_bogon() then reject;
-  accept;
-}
-```
-
-値を返さない関数は、属性の設定などのステートメントを実行します。
-
-```bird
-function tag_customer() {
-  bgp_large_community.add((207257, 0, 100));
-  bgp_local_pref = 150;
+function prefer(int n) {
+  bgp_local_pref = n;
 }
 
 filter from_customer {
-  tag_customer();
+  if is_bogon(net) then reject;
+  prefer(150);
   accept;
 }
 ```
 
-1 つの関数で両方を行うことはできず、自分自身を呼び出すこともできません。
+## 変数と case {#variables-and-case}
 
-## ゲームのフィルターモデルの制限 {#limits-of-the-game-s-filter-model}
+ローカル変数はフィルターや関数のどこでも宣言でき、初期値も付けられます。型は `int`、`bool`、`ip`、`prefix`、`pair`、`quad`、`string`、`clist`、`lclist`、`bgppath` です。変数はそのブロックの終わりまで見え、ゼロ、false、`0.0.0.0`、または空から始まります。`case` は一致する最初のラベルのステートメントを実行します。ラベルは値、カンマで区切った複数の値、または範囲 `a..b` で、`else` が残りを受けます。
 
-ゲームは、すべてのフィルターを一致ルールのリストに変換します。実際の運用者が書くフィルターのほとんどはこれに収まります。いくつかの形は、書き直し方のヒント付きで拒否されます。
+```bird
+define OURS = [ (207257, 100, *) ];
 
-- 条件に `||` が必要な `if` の中で経路を変更する: 別々の `if` ステートメントに分けてください。
-- 同じ属性を調べる `if` の中で `bgp_path` や `bgp_community` を変更した後にステートメントがある: その分岐を `accept` か `reject` で終えてください。
-- `then` の分岐が条件で調べる対象を変更した後の `else` 分岐。
-- 64 通りを超える組み合わせに展開される条件。
+filter from_upstream {
+  int limit = 8;
+  if bgp_path.len > limit || net.len > 24 then reject;
+  case bgp_path.first {
+    25834: bgp_local_pref = 200;
+    64601..64610: bgp_local_pref = 150;
+    else: bgp_local_pref = 100;
+  }
+  if defined(bgp_med) && bgp_med > 100 then bgp_med = 100;
+  bgp_community.delete([(25834, *)]);
+  if bgp_large_community ~ OURS then bgp_origin = ORIGIN_IGP;
+  printn "from upstream: ", net;
+  accept;
+}
+```
 
-`bgp_local_pref` と `bgp_med` に対する条件、ローカル変数、`case`、`for`、[サポートされていない BIRD の機能](bird-unsupported.md#filters) に挙げた属性はサポートされていません。
+## フィルターのエラー {#errors-in-filters}
+
+型の誤りは、BIRD の文言による設定エラーです。たとえば `bgp_local_pref = 10.0.0.1;` は `Argument 1 of EA_SET must be of type int, got type ip` になり、前の設定が動き続けます。経路が通ったときに初めてわかる誤りもあります。比較できない値どうしの比較（`Can't compare values of incompatible types`）や、AS path のない経路に対する `roa_check` です。BIRD はその経路を拒否し、`/var/log/bird.log` に `<ERR> filters, line N: MESSAGE` を書きます。
+
+サポートされていないもの: 算術演算（`+`、`-`、`*`、`/`）、`for`、再帰、`proto = "name"` 以外の `proto`、[サポートされていない BIRD の機能](bird-unsupported.md#filters) にある属性。

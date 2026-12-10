@@ -16,7 +16,11 @@ Each interface has a cost; a path's cost is the sum of the costs of the links it
 
 ## Areas
 
-Large networks split OSPF into areas around a backbone, area 0. A small network uses area 0 only.
+Large networks split OSPF into areas around a backbone, area 0, and each router knows the full map of its own areas only. A router with interfaces in area 0 and in another area is an area border router (ABR): it summarises each area's routes into the others, always through area 0. A route inside the area (`RTS_OSPF`, shown ` I` by birdc) always wins over a route from another area (`RTS_OSPF_IA`, ` IA`), whatever their costs. An area with no ABR to area 0 gets no routes from the other areas. A small network uses area 0 only.
+
+## Broadcast segments
+
+Routers whose interfaces are cabled to the same switch share one segment. They elect a designated router (DR) and a backup (BDR): the highest `priority` wins (default 1; `priority 0` never becomes DR), then the highest router id. Every router becomes a `Full` neighbour of the DR and the BDR; two routers that are neither stay `2-Way`, which is normal. A cable between two routers needs no DR.
 
 ## Stub interfaces
 
@@ -28,4 +32,4 @@ OSPFv2 carries IPv4 and OSPFv3 carries IPv6. A dual-stack network runs both. In 
 
 ## Checking
 
-`birdc show ospf neighbors` should show every neighbour in state `Full`. `birdc show route protocol NAME` lists the routes OSPF has computed. If a neighbour is missing, check that the link is up (`ip link`), that both sides have addresses in the same subnet, and that both sides run OSPF on the interface in the same area.
+`birdc show ospf neighbors` should show every neighbour in state `Full` (or `2-Way` between two routers on a switch that are neither DR nor BDR). `birdc show ospf interface` shows each interface's area, state and cost, and `birdc show route protocol NAME` lists the routes OSPF has computed. If a neighbour is missing, check that the link is up (`ip link`), that both sides have addresses in the same subnet, and that both sides run OSPF on the interface in the same area.

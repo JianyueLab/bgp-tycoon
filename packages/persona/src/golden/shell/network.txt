@@ -36,8 +36,8 @@ $ ip -6 r
 2001:db8:ffff::/127 dev eth1 proto kernel metric 256 pref medium
 fe80::/64 dev eth1 proto kernel metric 256 pref medium
 $ ip route show dev eth1
-0.0.0.0/1 via 198.51.100.0 dev eth1 proto bird metric 32
-198.51.100.0/31 dev eth1 proto kernel scope link src 198.51.100.1
+0.0.0.0/1 via 198.51.100.0 proto bird metric 32
+198.51.100.0/31 proto kernel scope link src 198.51.100.1
 $ ping 192.0.2.1
 PING 192.0.2.1 (192.0.2.1) 56(84) bytes of data.
 64 bytes from 192.0.2.1: icmp_seq=1 ttl=62 time=13.2 ms
@@ -127,3 +127,4 @@ $ systemctl status bird
 <INFO> Started
 <INFO> Reconfiguring
 <INFO> Reconfigured
+<WARN> Warning: no kernel protocol, routes are not exported to the kernel

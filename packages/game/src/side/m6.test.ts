@@ -1,7 +1,7 @@
 /** M6 Task 5: side stories 4–6, RFC 7999 blackholing at the upstreams and scrubbing orders. */
 import { describe, expect, test } from "bun:test";
 import { english } from "@bgp-tycoon/i18n";
-import { forward, parseIp } from "@bgp-tycoon/net";
+import { computeNet, forward, formatPrefix, parseIp } from "@bgp-tycoon/net";
 import { ARCHETYPES, Player } from "../balance/player.ts";
 import { edit, netOf } from "../business/testkit.ts";
 import { addWorkingDays } from "../calendar.ts";
@@ -114,6 +114,18 @@ describe("6. DDoS extortion: blackhole at the upstream or buy scrubbing", () => 
     const s = state(g);
     const u = s.names.upstreams.find((x) => x.id === st.device)!;
     const net = netOf(g);
+    // The upstream tags the /32 NO_EXPORT, so its BGP keeps it inside the upstream's AS. Its only other BGP neighbour,
+    // the core router, shares that AS: move the core router into an AS of its own. The upstream's discard route alone
+    // also stops the export, so route the stored configs without it to check the BGP side.
+    const split = state(g);
+    split.world.topology.devices.find((d) => d.id === u.remote)!.asn = 64999;
+    split.world.ai.find((d) => d.id === u.remote)!.config.bgp!.localAs = 64999;
+    split.world.ai.find((d) => d.id === u.id)!.config.bgp!.sessions.find((x) => x.name === "core")!.peerAs = 64999;
+    const bgpOnly = computeNet(split.world.topology, Object.fromEntries([...split.world.devices.map((d) => [d.id, d.applied]), ...split.world.ai.map((d) => [d.id, d.config])]));
+    const learnt = (dev: string, prefix: string) => (bgpOnly.rib.get(dev) ?? []).filter((r) => r.source === "bgp" && formatPrefix(r.prefix) === prefix).map((r) => r.bgp!.asPath);
+    expect(learnt(u.id, `${addr}/32`)).toEqual([[s.names.asn]]);
+    expect(learnt(u.remote, customer.prefix4)).toEqual([[u.asn, s.names.asn, customer.asn]]);
+    expect(learnt(u.remote, `${addr}/32`)).toEqual([]);
     const trace = forward(net, u.remote, parseIp(addr)!);
     expect([trace.outcome, trace.hops.at(-1)!.dev]).toEqual(["blackhole", u.id]);
     expect(forward(net, u.remote, parseIp(customer.prefix4.replace(/0\/24$/, "1"))!).outcome).toBe("delivered");

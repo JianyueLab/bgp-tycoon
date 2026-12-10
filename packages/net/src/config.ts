@@ -1,3 +1,4 @@
+import type { FilterProgram } from "./filter.ts";
 import type { IpAddr, Prefix, PrefixRange } from "./ip.ts";
 
 /**
@@ -24,12 +25,41 @@ export interface RunningConfig {
    * each session's export policy still applies, and a prefix with a better static or direct route is not offered.
    */
   originateOspf: boolean;
+  /**
+   * BIRD only: its kernel protocols per family. Only BIRD's best routes their export filter accepts enter the FIB;
+   * `null`: no kernel protocol for that family. Absent (vendor-x, AI routers): every best route enters.
+   */
+  kernel?: KernelChannels;
+  /** BIRD only: `false` when no `protocol device` runs, so BIRD knows no interfaces. Absent: true. */
+  device?: boolean;
+  /** Routes the kernel holds outside BIRD (`proto static`); BIRD does not see them. */
+  kernelRoutes?: KernelStatic[];
   /** M6: ROA tables (BIRD `roa4 table r4;`); RPKI caches fill them and `roa` matches read them. */
   roaTables?: RoaTable[];
   /** M6: RPKI-to-router sessions (RFC 8210) to validator caches, each filling ROA tables of this device. */
   rpki?: RpkiCache[];
   /** M6: this device is an RPKI validator: it serves `roas` over RPKI-to-router on `port` at each of its addresses. */
   rtrServer?: RtrServer;
+}
+
+export interface KernelChannel {
+  export: Policy;
+}
+
+export interface KernelChannels {
+  4: KernelChannel | null;
+  6: KernelChannel | null;
+}
+
+/** A route the kernel holds outside BIRD: from systemd-networkd, or added at runtime with `ip route`. */
+export interface KernelStatic {
+  net: Prefix;
+  via: IpAddr | null;
+  /** The interface; null: the one whose network holds `via`. */
+  dev: string | null;
+  metric: number;
+  /** Added with `ip route`: a networkd reload drops it. */
+  runtime?: true;
 }
 
 /** Route origin authorisation as a validator hands it to routers: `prefix` up to `maxLen` may be originated by `asn`. */
@@ -74,6 +104,12 @@ export interface Interface {
   mtu: number;
   /** Address with its prefix length; host bits set. */
   addrs: { addr: IpAddr; len: number }[];
+  /** A VLAN interface (`.netdev` `Kind=vlan`): frames tagged `id` on interface `parent`. */
+  vlan?: { parent: string; id: number };
+  /** A bond interface (`.netdev` `Kind=bond`); its members name it in `master`. */
+  bond?: { mode: string };
+  /** A bond member: the bond it belongs to. It carries no addresses of its own. */
+  master?: string;
 }
 
 export interface StaticRoute {
@@ -94,6 +130,8 @@ export interface OspfIface {
   name: string;
   cost: number;
   passive: boolean;
+  /** BIRD `priority`: DR election on a broadcast segment (default 1; 0 never DR). */
+  priority?: number;
 }
 
 export interface BgpSession {
@@ -108,6 +146,14 @@ export interface BgpSession {
   rrClient: boolean;
   /** The peer is our route-server client (eBGP): routes go out without our AS prepended and with the next hop unchanged. */
   rsClient?: true;
+  /** The protocol is disabled (BIRD `birdc disable`, `disable after error`): it neither connects nor accepts. */
+  disabled?: true;
+  /** BIRD `passive`: never initiates; the session comes up only when the neighbour connects. */
+  passive?: true;
+  /** BIRD `allow local as [n]`: accept paths holding the local AS up to `n` times; `"all"`: no loop check. */
+  allowLocalAs?: number | "all";
+  /** BIRD `disable after error`: a session error disables the protocol (the personality applies it). */
+  disableAfterError?: true;
   /** Per family; `nextHopSelf` rewrites the next hop of every route exported over iBGP, reflected ones included. */
   families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean; limits?: RouteLimits; keepFiltered?: true }[];
   /**
@@ -147,7 +193,7 @@ export interface RouteLimits {
   export?: RouteLimit;
 }
 
-export type Policy = { kind: "all" } | { kind: "none" } | { kind: "rules"; rules: Rule[]; default: "accept" | "reject" };
+export type Policy = { kind: "all" } | { kind: "none" } | { kind: "rules"; rules: Rule[]; default: "accept" | "reject" } | { kind: "program"; program: FilterProgram };
 
 /** All matches must hold; then actions apply and `terminal` decides (null: continue with the next rule). */
 export interface Rule {

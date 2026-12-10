@@ -54,7 +54,7 @@ real router:
   A config outside the subset is refused with a BIRD-style error that says what is not
   supported. A broken config is refused and the old one keeps running.
 - **Tools:** `ip [-4|-6] [-br] addr|link|route`, `ping`, `traceroute`, `mtr`, `networkctl`,
-  `systemctl status|reload`, `birdc show protocols [all]|route [for X] [all]|ospf neighbors|status`.
+  `systemctl status|reload|restart`, `birdc show protocols [all]|route [for X] [all]|ospf neighbors|status`.
   Also `ls`, `cat`, `cd`, `grep`, `head` and `tail` with pipes, `vi`, and `history`.
 
 **The desktop:**
@@ -327,6 +327,18 @@ soft wrap and mouse support; vim gains blockwise Visual mode, macros, Ctrl+A/Ctr
 `:t`, `:sort`, `:normal`. Both save under another name and read other files in. Closing a tab or a window, Load and
 New game ask before unsaved editor changes are lost. The engine keeps the terminal's sessions
 (`packages/game/src/engine.ts`); the terminal lives in `packages/desktop/src/apps/terminal/`.
+
+## Routing and network tools
+
+v27.6.0 makes BIRD and the Linux network tools behave like the real ones: only routes a `protocol kernel` exports
+reach the kernel table and the FIB (`ip route` shows `proto kernel`, `static` and `bird` with metrics), and without
+`protocol device` BIRD sees no interfaces. Filters are a real BIRD filter language (reads, comparisons, writes,
+`case`, local variables, typed functions, community wildcards, `print`) run by an interpreter in
+`packages/net/src/filter.ts`. BGP honours `passive`, `allow local as` and `disable after error` and the well-known
+communities; OSPF runs per area with ABR summaries and elects a DR/BDR on switches. New commands: `birdc disable`,
+`restart`, `reload`, `show interfaces`, `show ospf interface|state|topology`, `show route … count`; `ip route`
+selectors and `add|del|replace`; `systemctl restart`. systemd-networkd adds `Gateway=`, `[Address]`, `[Route]` and
+`.netdev` VLANs and bonds.
 
 ## Languages
 

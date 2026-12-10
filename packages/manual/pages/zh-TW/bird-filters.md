@@ -46,9 +46,22 @@ filter from_customer {
 |`bgp_community = add(bgp_community, (A, B));`|與 `.add` 相同；`delete(…)` 亦同|
 |`bgp_large_community.add((A, B, C));`|加入一個 large community（RFC 8092）；`.delete`、`= add(…)` 與 `= delete(…)` 的用法與 `bgp_community` 相同|
 |`NAME();`|執行函式|
-|`print …;`|接受但忽略|
+|`bgp_next_hop = ADDRESS;`|設定下一跳|
+|`bgp_origin = ORIGIN_IGP;`|設定 origin：`ORIGIN_IGP`、`ORIGIN_EGP` 或 `ORIGIN_INCOMPLETE`|
+|`bgp_community = -empty-;`|移除所有 community；`bgp_large_community = -empty-;` 亦同|
+|`bgp_community.delete([(65000, *)]);`|移除符合樣式的 community：`*` 代表任意值，`a..b` 代表範圍|
+|`bgp_community = filter(bgp_community, [(65000, *)]);`|只保留符合樣式的 community|
+|`int n = 5;` / `n = 6;`|宣告或設定區域變數，請參閱 [變數與 case](bird-filters.md#variables-and-case)|
+|`case V { … }`|執行第一個符合 V 的標籤下的分支|
+|`print …;` / `printn …;`|把值寫入 `/var/log/bird.log`；`printn` 不結束這一行|
 
-路由走到過濾器結尾仍未遇到 `accept` 或 `reject`，就會被拒絕，與 BIRD 相同。
+路由走到過濾器結尾仍未遇到 `accept` 或 `reject`，就會被拒絕，與 BIRD 相同，並在 `/var/log/bird.log` 中記錄 `Filter NAME did not return accept nor reject. Make up your mind`。
+
+在匯出過濾器中寫 `bgp_next_hop = ADDRESS;`，鄰居收到的就是這個下一跳，除非該 channel 設定了 `next hop self`。
+
+公認 community `NO_EXPORT`（`65535:65281`，不送給 eBGP 鄰居）、`NO_EXPORT_SUBCONFED`（`65535:65283`，同上）與 `NO_ADVERTISE`（`65535:65282`，不送給任何鄰居）與 BIRD 一樣，在匯出過濾器執行之前依路由本身檢查：在匯出過濾器裡加上它們不會擋下這條路由，在那裡刪除它們也不會放行。
+
+在 `birdc configure`、`birdc enable`、`birdc restart`，或 BIRD 的 reload 或 restart 之後過濾器執行時，`print` 的輸出會以 `<INFO>` 行出現，每次最多 100 行。
 
 ## 條件 {#conditions}
 
@@ -66,11 +79,19 @@ filter from_customer {
 |`source ~ [ RTS_STATIC, RTS_DEVICE ]`|路由來自其中任一類|
 |`proto = "name"`|路由來自指定名稱的 static、direct 或 OSPF 協定|
 |`true`、`false`|永遠、永不|
+|`bgp_local_pref > 100`|比較：對數字、位址、pair 以及 `ORIGIN_IGP` 這類常數使用 `=`、`!=`、`<`、`>`、`<=`、`>=`；`bgp_med`、`bgp_origin`、`gw` 也一樣|
+|`net.len <= 24`|前綴長度；`net.ip` 是前綴的位址|
+|`bgp_path.len > 5`|路徑中 AS 的數目；`bgp_path.first` 是鄰居，`bgp_path.last` 是起源|
+|`ifname = "eth1"`|路由從該介面出去|
+|`defined(bgp_med)`|該屬性已設定；空路徑或空 community 清單視為未設定|
+|`bgp_community ~ [(65000, *)]`|路由帶有符合樣式的 community|
 |`NAME()`|有回傳值的函式回傳 true|
 
 用 `&&`、`||`、`!` 和括號組合條件。`!~` 和 `!=` 表示不符合。
 
-路由來源：`RTS_STATIC`、`RTS_DEVICE`（來自 `protocol direct`）、`RTS_BGP`、`RTS_OSPF`，以及 `RTS_STATIC_DEVICE`、`RTS_OSPF_IA`、`RTS_OSPF_EXT1` 和 `RTS_OSPF_EXT2`，後面這幾個與其主類別比對到的路由相同。
+路由來源：`RTS_STATIC`、`RTS_DEVICE`（來自 `protocol direct`）、`RTS_BGP`、`RTS_OSPF`（區域內的 OSPF 路由）與 `RTS_OSPF_IA`（來自其他區域的 OSPF 路由）。`RTS_STATIC_DEVICE`、`RTS_OSPF_EXT1` 與 `RTS_OSPF_EXT2` 會被接受，但不符合任何路由：遊戲中 `protocol static` 沒有介面路由，OSPF 也沒有外部路由。
+
+在沒有這些屬性的路由上，`bgp_med`、`bgp_next_hop`，以及非 BGP 路由上的 `bgp_local_pref` 與 `bgp_origin` 都是未設定的：未設定的屬性比任何值都小，所以 `<` 為真、`>` 為假：`bgp_med < 100` 會接受所有沒有 MED 的路由。請先用 `defined(…)` 檢查。
 
 `proto = "…"` 不能指定 BGP 協定；請改用 AS path 或 community 比對。
 
@@ -121,47 +142,51 @@ filter from_upstream {
 
 ## 函式 {#functions}
 
-函式沒有參數，也沒有區域變數。函式分為兩種。
-
-有回傳值的函式是一個條件：
+函式接受帶型別的參數（以 `,` 或 `;` 分隔），也可以傳回值；參數後的 `-> TYPE` 寫出傳回的型別。傳回 `bool` 的函式可以當作條件。函式可以不經過 `return` 就結束，這時呼叫沒有值。沒有傳回值的函式執行陳述式；把有傳回值的函式當作陳述式呼叫時，傳回值會被丟棄。函式中的 `accept` 或 `reject` 會結束整個過濾器。函式不能呼叫自己。
 
 ```bird
 define BOGONS = [ 10.0.0.0/8+, 192.168.0.0/16+ ];
 
-function is_bogon() {
-  if net ~ BOGONS then return true;
-  return false;
+function is_bogon(prefix p) -> bool {
+  return p ~ BOGONS;
 }
 
-filter in4 {
-  if is_bogon() then reject;
-  accept;
-}
-```
-
-沒有回傳值的函式會執行陳述式，例如設定屬性：
-
-```bird
-function tag_customer() {
-  bgp_large_community.add((207257, 0, 100));
-  bgp_local_pref = 150;
+function prefer(int n) {
+  bgp_local_pref = n;
 }
 
 filter from_customer {
-  tag_customer();
+  if is_bogon(net) then reject;
+  prefer(150);
   accept;
 }
 ```
 
-函式不能兩者兼具，也不能呼叫自己。
+## 變數與 case {#variables-and-case}
 
-## 遊戲過濾器模型的限制 {#limits-of-the-game-s-filter-model}
+區域變數可以在過濾器或函式中的任何位置宣告，並可帶初始值，型別有 `int`、`bool`、`ip`、`prefix`、`pair`、`quad`、`string`、`clist`、`lclist` 與 `bgppath`。變數在所在區塊結束前可見，初始為零、false、`0.0.0.0` 或空。`case` 執行第一個符合的標籤下的陳述式：標籤可以是一個值、以逗號分隔的多個值或範圍 `a..b`，`else` 接住其餘情況。
 
-遊戲會把每個過濾器轉成一串比對規則。實際營運人員寫的過濾器大多都符合。少數寫法會被拒絕，並附上改寫建議：
+```bird
+define OURS = [ (207257, 100, *) ];
 
-- 在條件需要 `||` 的 `if` 中修改路由：拆成多個獨立的 `if` 陳述式，
-- 在測試 `bgp_path` 或 `bgp_community` 的 `if` 中修改同一個屬性後還有其他陳述式：以 `accept` 或 `reject` 結束該分支，
-- `then` 分支已修改條件所測試的內容，之後又有 `else` 分支，
-- 展開後超過 64 種組合的條件。
+filter from_upstream {
+  int limit = 8;
+  if bgp_path.len > limit || net.len > 24 then reject;
+  case bgp_path.first {
+    25834: bgp_local_pref = 200;
+    64601..64610: bgp_local_pref = 150;
+    else: bgp_local_pref = 100;
+  }
+  if defined(bgp_med) && bgp_med > 100 then bgp_med = 100;
+  bgp_community.delete([(25834, *)]);
+  if bgp_large_community ~ OURS then bgp_origin = ORIGIN_IGP;
+  printn "from upstream: ", net;
+  accept;
+}
+```
 
-不支援對 `bgp_local_pref` 和 `bgp_med` 的條件、區域變數、`case`、`for`，以及[不支援的 BIRD 功能](bird-unsupported.md#filters)中列出的屬性。
+## 過濾器中的錯誤 {#errors-in-filters}
+
+型別錯誤是設定錯誤，使用 BIRD 的措辭，例如 `bgp_local_pref = 10.0.0.1;` 會報 `Argument 1 of EA_SET must be of type int, got type ip`；先前的設定繼續執行。有些錯誤要等路由經過時才會出現：比較無法比較的值（`Can't compare values of incompatible types`），或對沒有 AS path 的路由做 `roa_check`。這時 BIRD 會拒絕該路由，並在 `/var/log/bird.log` 中記錄 `<ERR> filters, line N: MESSAGE`。
+
+不支援：算術運算（`+`、`-`、`*`、`/`）、`for`、遞迴、`proto = "name"` 以外的 `proto` 用法，以及 [不支援的 BIRD 功能](bird-unsupported.md#filters) 中列出的屬性。

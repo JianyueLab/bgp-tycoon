@@ -24,9 +24,9 @@ protocol babel mesh {
 
 ## 过滤器 {#filters}
 
-- 属性：`bgp_ext_community`、`bgp_next_hop`、`bgp_origin`、`bgp_atomic_aggr`、`bgp_aggregator`、`bgp_originator_id`、`bgp_cluster_list`、`bgp_otc`、`preference`、`gw`、`dest`、`ifname`、`ifindex`、`from`、`scope`、`weight`、`igp_metric`、`ospf_metric1`、`ospf_metric2`、`ospf_tag`、`ospf_router_id`、`krt_prefsrc`、`krt_metric`、`krt_realm`、`mpls_label`。
-- 操作：`aspa_check`、`defined`、`unset`、`net.len` 及其他 `net.` 访问器、`bgp_path.len` 及除 `prepend` 以外的其他路径方法、`-empty-`、标准 community 中的通配符、community 范围、AS path 集合和范围、BIRD 1 的路径掩码（`/ … /`）。
-- 语言：局部变量、函数参数、`case`、`for`、递归、常量表达式和字符串常量。
+- 属性：`bgp_ext_community`、`bgp_atomic_aggr`、`bgp_aggregator`、`bgp_originator_id`、`bgp_cluster_list`、`bgp_otc`、`preference`、`dest`、`ifindex`、`from`、`scope`、`weight`、`igp_metric`、`ospf_metric1`、`ospf_metric2`、`ospf_tag`、`ospf_router_id`、`krt_prefsrc`、`krt_metric`、`krt_realm`、`mpls_label`。`net`、`gw`、`ifname` 和 `source` 可以读取，但不能设置。
+- 操作：`aspa_check`、`unset`、算术运算、`.len` 和 `.ip` 以外的 `net.` 访问器、`.len`、`.first`、`.last` 和 `prepend` 以外的路径方法、AS path 集合和范围、BIRD 1 的路径掩码（`/ … /`）。
+- 语言：`for`、递归、类型为 `bgpmask`、`eclist`、`enum` 或 `rd` 的局部变量，以及字符串常量。
 
 ## RPKI {#rpki}
 

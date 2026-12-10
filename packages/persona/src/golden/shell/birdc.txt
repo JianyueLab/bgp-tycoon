@@ -84,6 +84,7 @@ Table master4:
 	via 198.51.100.0 on eth1
 $ birdc show ospf neighbors
 BIRD 2.15 ready.
+There is no OSPF protocol running
 $ birdc show ospf
 BIRD 2.15 ready.
 syntax error, unexpected END

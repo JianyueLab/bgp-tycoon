@@ -58,6 +58,8 @@ root@br1:~# ping -c 3 212.103.28.48
 router id 185.232.112.1;
 
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
+protocol kernel { ipv6 { export all; }; }
 
 # Hold your aggregates in the routing table so BGP has something to announce.
 protocol static {
@@ -107,6 +109,9 @@ root@br1:~# traceroute 212.103.174.1
 
 ```bird
 router id 185.232.112.1;
+
+protocol device {}
+protocol kernel { ipv4 { export all; }; }
 
 protocol static {
   ipv4;

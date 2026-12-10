@@ -20,6 +20,8 @@ export function playerConfigs(n: WorldNames) {
   const base = `router id ${lo.v4};
 
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
+protocol kernel { ipv6 { export all; }; }
 protocol static { ipv4; route ${n.prefix4} blackhole; }
 protocol static static6 { ipv6; route ${n.prefix6} blackhole; }
 

@@ -15,6 +15,10 @@ export const RUN_NETWORKD_DIR = "/run/systemd/network";
 export const RUN_BIRD_CONF = "/run/bird/bird.conf";
 /** Snapshots of the files `bird.conf` included, each under its own absolute path. */
 export const RUN_BIRD_INCLUDE_DIR = "/run/bird/include";
+/** Protocols BIRD runs disabled: `NAME` or `NAME<TAB>MESSAGE` per line (`birdc disable`, `disable after error`). */
+export const RUN_BIRD_DISABLED = "/run/bird/disabled";
+/** When BIRD or one of its protocols last (re)started: `NAME DAY` per line, `*` for the daemon. */
+export const RUN_BIRD_SINCE = "/run/bird/since";
 
 const BASE_DIRS = ["/", "/etc", "/etc/bird", "/etc/systemd", NETWORKD_DIR, "/var", "/var/log", HOME, "/run"];
 /** System directories: they always exist, and the player cannot change anything under them. */

@@ -81,6 +81,8 @@ const baseBird = (n: WorldNames) => `# /etc/bird/bird.conf
 router id ${loopback(n, 1).v4};
 
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
+protocol kernel { ipv6 { export all; }; }
 protocol static { ipv4; route ${n.prefix4} blackhole; }
 protocol static static6 { ipv6; route ${n.prefix6} blackhole; }
 
@@ -183,6 +185,8 @@ Address=10.0.12.1/31
 Address=fd00:12::1/127`,
         r2bird: `router id ${lo.v4};
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
+protocol kernel { ipv6 { export all; }; }
 protocol static { ipv4; route ${n.prefix4} blackhole; }
 protocol static static6 { ipv6; route ${n.prefix6} blackhole; }
 filter announce { if source = RTS_STATIC then accept; reject; }

@@ -16,6 +16,8 @@ export const NET_FILES: Record<string, string> = {
   "/etc/bird/bird.conf": `router id 203.0.113.1;
 
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
+protocol kernel { ipv6 { export all; }; }
 protocol direct { ipv4; ipv6; interface "lo"; }
 protocol static { ipv4; route 203.0.113.0/24 blackhole; }
 protocol static static6 { ipv6; route 2001:db8:100::/48 blackhole; }

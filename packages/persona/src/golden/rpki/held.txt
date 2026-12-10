@@ -35,7 +35,7 @@ upstream_a6: enabled
 $ birdc show protocols upstream_a6
 BIRD 2.15 ready.
 Name        Proto      Table      State  Since         Info
-upstream_a6 BGP        ---        up     00:00:00      Established
+upstream_a6 BGP        ---        up     09:00:00      Established
 $ tail -n 4 /var/log/bird.log
 <INFO> Reconfigured
 <INFO> Reconfiguring

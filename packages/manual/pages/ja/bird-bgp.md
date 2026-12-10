@@ -31,7 +31,25 @@ protocol bgp bit {
 
 特に指定しない限り、eBGP セッションは direct、iBGP セッションは multihop です。すべての BGP プロトコルで同じローカル AS を使う必要があります。セッションのアドレスファミリーはネイバーのアドレスに従います。IPv6 のネイバーは `ipv6` チャネルを運びます。
 
-タイマーや動作に関するオプション（`hold time`、`keepalive time`、`connect retry time`、`startup hold time`、`graceful restart`、`passive`、`ttl security`、`enable route refresh`、`interpret communities` など）は受け付けられますが無視されます。
+タイマーや動作に関するオプション（`hold time`、`keepalive time`、`connect retry time`、`startup hold time`、`graceful restart`、`ttl security`、`enable route refresh`、`interpret communities` など）は受け付けられますが無視されます。
+
+## セッションのオプション {#session-options}
+
+|オプション|意味|
+|---|---|
+|`passive;`|BIRD は自分からセッションを開かず、ネイバーからの接続を待ちます。両端が passive なら、セッションは確立しません。|
+|`allow local as [N];`|自分の AS を N 回まで含む AS path の経路を受け入れます。N を省くと、BIRD 2.15 と同じくループの確認を完全にやめます。通常こうした経路はループとして捨てられます。|
+|`disable after error;`|セッションのエラー（ネイバーの AS の誤り、またはアクション `restart` の経路数制限によるセッション切断）の後、`birdc enable NAME` までプロトコルは `down` のままです。|
+
+```bird
+protocol bgp upstream {
+  local as 207257;
+  neighbor 212.103.28.48 as 25834;
+  passive;
+  disable after error;
+  ipv4 { import all; export none; };
+}
+```
 
 ## インポートとエクスポートの既定値 {#import-and-export-defaults}
 

@@ -1,4 +1,4 @@
-import { afOf, forward, sourceFor, type IpAddr, type NetState, type SessionInfo } from "@bgp-tycoon/net";
+import { afOf, formatIp, forward, newFilterLog, sourceFor, type IpAddr, type NetState, type OspfSegmentRouter, type SessionInfo } from "@bgp-tycoon/net";
 import { linkLocal, macOf, type IfaceView, type NetView, type SessionView, type TraceView } from "./netview.ts";
 
 /** A router of the abstract Internet that traceroute shows before reaching a device. */
@@ -31,6 +31,12 @@ export function sessionInfo(info: SessionInfo): string {
       return "Socket: Connection refused";
     case "badPeerAs":
       return info.side === "local" ? `Error: Bad peer AS: ${info.as}` : "Received: Bad peer AS";
+    case "waiting":
+      return `Neighbor address ${formatIp(info.addr)} not reachable`;
+    case "passive":
+      return "";
+    case "disabled":
+      return info.side === "local" ? "" : "Received: Administrative shutdown";
     case "limit":
       // BIRD's bgp_shutdown: a receive/import limit sends Cease 1, an export limit Cease 4 (restart) or 2 (disable).
       if (info.side === "local") return "Automatic shutdown: Route limit exceeded";
@@ -47,6 +53,13 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
   const topology = net.l2.topology;
   const macs = new Map<string, string>();
   topology.devices.forEach((d, di) => d.ifaces.forEach((name, ii) => macs.set(`${d.id}\0${name}`, macOf(di + 1, ii + 1))));
+  // A VLAN has its parent's MAC, a bond its first member's.
+  for (const [d, list] of net.ifaceState) {
+    for (const i of list) {
+      const base = i.vlan?.parent ?? i.members?.[0];
+      if (base !== undefined) macs.set(`${d}\0${i.name}`, macs.get(`${d}\0${base}`) ?? "00:00:00:00:00:00");
+    }
+  }
   const macFor = (d: string, iface: string): string => macs.get(`${d}\0${iface}`) ?? "00:00:00:00:00:00";
   const latency = (link: number | null): number => (link === null ? 0 : topology.links[link]!.latencyUs);
 
@@ -100,8 +113,20 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
 
   return {
     ifaces: (): IfaceView[] =>
-      (net.ifaceState.get(dev) ?? []).map((i) => ({ name: i.name, admin: i.admin, oper: i.oper, mtu: i.mtu, addrs: i.addrs, mac: macFor(dev, i.name), marginal: i.oper && (opts.marginal?.has(i.name) ?? false) })),
+      (net.ifaceState.get(dev) ?? []).map((i) => ({
+        name: i.name,
+        admin: i.admin,
+        oper: i.oper,
+        mtu: i.mtu,
+        addrs: i.addrs,
+        mac: macFor(dev, i.name),
+        marginal: i.oper && (opts.marginal?.has(i.name) ?? false),
+        ...(i.vlan && { kind: "vlan" as const, parent: i.vlan.parent }),
+        ...(i.members && { kind: "bond" as const }),
+        ...(i.master !== undefined && { master: i.master }),
+      })),
     routes: () => net.rib.get(dev) ?? [],
+    kernel: () => net.kernel.get(dev) ?? [],
     sessions: (): SessionView[] =>
       net.sessions
         .filter((s) => s.dev === dev)
@@ -110,6 +135,8 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
           state: s.state,
           info: sessionInfo(s.info),
           ...(s.info.code === "limit" && s.info.side === "local" && { limit: { dir: s.info.dir, action: s.info.action, trips: s.info.trips, fresh: s.info.fresh } }),
+          ...(s.passive && { passive: true as const }),
+          ...(s.info.code === "badPeerAs" && { badPeerAs: true as const }),
           ...(s.flaps > 0 && { flaps: s.flaps }),
           neighborId: s.peerRouterId,
           localAs: s.localAs,
@@ -119,14 +146,17 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
     ospfNeighbors: () =>
       net.ospfNeighbors
         .filter((n) => n.dev === dev)
-        .map((n) => {
-          const peer = net.ifaceState.get(dev)?.find((i) => i.name === n.iface)?.peer;
-          const addr = n.version === 3 && peer ? linkLocal(macFor(peer.dev, peer.iface)) : n.addr;
-          return { version: n.version, routerId: n.routerId, iface: n.iface, addr: addr ?? 0, state: n.state };
-        }),
+        .map((n) => ({ version: n.version, routerId: n.routerId, iface: n.iface, addr: (n.version === 3 ? linkLocal(macFor(n.neighbor, n.neighborIface)) : n.addr) ?? 0, state: n.state, priority: n.priority, role: n.role })),
+    ospfIfaces: () => {
+      // OSPFv3 routers know each other by link-local address.
+      const ll = (r: OspfSegmentRouter | null): OspfSegmentRouter | null => r && { ...r, addr: linkLocal(macFor(r.dev, r.iface)) };
+      return net.ospfIfaces.filter((i) => i.dev === dev).map((i) => (i.version === 2 ? i : { ...i, dr: ll(i.dr), bdr: ll(i.bdr) }));
+    },
+    ospfLsdb: () => net.ospfLsdb.filter((d) => d.dev === dev),
     trace,
     rpki: () => net.rpki.filter((s) => s.dev === dev),
     roaTables: () => net.roa.get(dev) ?? new Map(),
     filtered: () => net.filtered.get(dev) ?? [],
+    filterLog: () => net.filterLog.get(dev) ?? newFilterLog(),
   };
 }

@@ -56,6 +56,7 @@ OSPF 在路由器之间承载 loopback，iBGP 承载互联网路由。在 br1（
 router id 185.232.112.1;
 
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
 
 protocol ospf v2 core {
   area 0 {

@@ -22,9 +22,14 @@ const TABLES = new Map<string, Table>([
   [
     "birdc",
     (a, _w, host) => {
+      const names = (appliedBird(host)?.protocols ?? []).map((p) => p.name);
       if (a.length === 0) return ["show", "configure", "enable", "disable", "restart", "reload", "down"];
-      if (a.length === 1 && a[0] === "show") return ["protocols", "route", "status", "interfaces", "memory"];
-      if (a.length === 1 && BIRDC_PROTOCOL_VERBS.has(a[0]!)) return (appliedBird(host)?.protocols ?? []).map((p) => p.name);
+      if (a.length === 1 && a[0] === "show") return ["protocols", "route", "status", "interfaces", "ospf", "memory"];
+      if (a.length === 2 && a[0] === "show" && a[1] === "ospf") return ["interface", "neighbors", "state", "topology"];
+      if (a.length === 2 && a[0] === "show" && a[1] === "interfaces") return ["summary"];
+      if (a.length === 1 && a[0] === "reload") return ["in", "out", ...names];
+      if (a.length === 2 && a[0] === "reload" && (a[1] === "in" || a[1] === "out")) return names;
+      if (a.length === 1 && BIRDC_PROTOCOL_VERBS.has(a[0]!)) return names;
       return null;
     },
   ],
@@ -34,7 +39,7 @@ const TABLES = new Map<string, Table>([
     (a) => {
       const words = a.filter((x) => !x.startsWith("-"));
       if (words.length === 0) return ["addr", "link", "route", "neigh"];
-      if (words.length === 1) return words[0] === "route" ? ["show", "get"] : ["show"];
+      if (words.length === 1) return words[0] === "route" ? ["show", "get", "add", "del", "replace"] : ["show"];
       return null;
     },
   ],
@@ -42,7 +47,7 @@ const TABLES = new Map<string, Table>([
     "networkctl",
     (a, _w, host) => {
       if (a.length === 0) return ["list", "status", "reload", "reconfigure"];
-      if (a.length === 1 && (a[0] === "status" || a[0] === "reconfigure")) return ["lo", ...host.ifaces];
+      if (a.length === 1 && (a[0] === "status" || a[0] === "reconfigure")) return ["lo", ...host.ifaces, ...(host.applied?.interfaces ?? []).filter((i) => i.vlan || i.bond).map((i) => i.name)];
       return null;
     },
   ],

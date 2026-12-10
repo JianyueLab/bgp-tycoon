@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { formatPrefix } from "@bgp-tycoon/net";
 import { describeInterfaces } from "../testing/describe.ts";
 import { BIRD_CONF, ETH1_NETWORK, stubNet } from "../testing/fixture.ts";
+import { KERNEL_WARNING, kernelWarning } from "./apply.ts";
 import { newSession, type LinuxHost } from "./host.ts";
 import { runShell } from "./shell.ts";
 
@@ -162,6 +163,19 @@ describe("birdc configure", () => {
     expect(run("birdc show protocols").output.split("\n").slice(2).map((l) => l.split(/\s+/)[0])).toEqual(["device1", "direct1"]);
     // A new configure has no address to take a router id from.
     expect(run("birdc configure").output.split("\n").at(-1)).toBe("/etc/bird/bird.conf:1:1 Cannot determine router ID, please configure it manually");
+  });
+
+  test("a configuration with BGP and no kernel protocol warns in the BIRD log", () => {
+    const host = blank();
+    const run = sh(host);
+    run("networkctl reload");
+    run("birdc configure");
+    expect(host.fs["/var/log/bird.log"]!.trimEnd().split("\n").at(-1)).toBe(KERNEL_WARNING);
+    expect(kernelWarning(host)).toBe(KERNEL_WARNING);
+    host.fs["/etc/bird/bird.conf"] += "protocol kernel { ipv4 { export all; }; }\n";
+    run("birdc configure");
+    expect(host.fs["/var/log/bird.log"]!.trimEnd().split("\n").at(-1)).toBe("<INFO> Reconfigured");
+    expect(kernelWarning(host)).toBeNull();
   });
 });
 

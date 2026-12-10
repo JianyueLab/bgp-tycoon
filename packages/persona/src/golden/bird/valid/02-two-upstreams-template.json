@@ -1,12 +1,19 @@
 {
   "routerId": "203.0.113.1",
   "protocols": [
+    "kernel1 Kernel",
+    "kernel2 Kernel",
     "device1 Device",
     "static1 Static",
     "static2 Static",
     "upstream_a BGP",
     "upstream_b BGP"
   ],
+  "device": true,
+  "kernel": {
+    "ipv4": "all",
+    "ipv6": "all"
+  },
   "statics": [
     "203.0.113.0/24 blackhole",
     "2001:db8:100::/48 blackhole"
@@ -23,71 +30,27 @@
         "families": [
           {
             "af": 4,
-            "import": {
-              "rules": [
-                {
-                  "match": [],
-                  "actions": [
-                    "bgp_local_pref = 100"
-                  ],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            },
-            "export": {
-              "rules": [
-                {
-                  "match": [
-                    "net ~ [203.0.113.0/24{24,24}]"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                },
-                {
-                  "match": [
-                    "net ~ [2001:db8:100::/48{48,48}]"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            }
+            "import": [
+              "bgp_local_pref = 100",
+              "accept"
+            ],
+            "export": [
+              "if ((net ~ [203.0.113.0/24{24,24}]) || (net ~ [2001:db8:100::/48{48,48}])) then",
+              "  accept",
+              "reject"
+            ]
           },
           {
             "af": 6,
-            "import": {
-              "rules": [
-                {
-                  "match": [],
-                  "actions": [
-                    "bgp_local_pref = 100"
-                  ],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            },
-            "export": {
-              "rules": [
-                {
-                  "match": [
-                    "net ~ [203.0.113.0/24{24,24}]"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                },
-                {
-                  "match": [
-                    "net ~ [2001:db8:100::/48{48,48}]"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            }
+            "import": [
+              "bgp_local_pref = 100",
+              "accept"
+            ],
+            "export": [
+              "if ((net ~ [203.0.113.0/24{24,24}]) || (net ~ [2001:db8:100::/48{48,48}])) then",
+              "  accept",
+              "reject"
+            ]
           }
         ]
       },
@@ -99,71 +62,27 @@
         "families": [
           {
             "af": 4,
-            "import": {
-              "rules": [
-                {
-                  "match": [],
-                  "actions": [
-                    "bgp_local_pref = 200"
-                  ],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            },
-            "export": {
-              "rules": [
-                {
-                  "match": [
-                    "net ~ [203.0.113.0/24{24,24}]"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                },
-                {
-                  "match": [
-                    "net ~ [2001:db8:100::/48{48,48}]"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            }
+            "import": [
+              "bgp_local_pref = 200",
+              "accept"
+            ],
+            "export": [
+              "if ((net ~ [203.0.113.0/24{24,24}]) || (net ~ [2001:db8:100::/48{48,48}])) then",
+              "  accept",
+              "reject"
+            ]
           },
           {
             "af": 6,
-            "import": {
-              "rules": [
-                {
-                  "match": [],
-                  "actions": [
-                    "bgp_local_pref = 200"
-                  ],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            },
-            "export": {
-              "rules": [
-                {
-                  "match": [
-                    "net ~ [203.0.113.0/24{24,24}]"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                },
-                {
-                  "match": [
-                    "net ~ [2001:db8:100::/48{48,48}]"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            }
+            "import": [
+              "bgp_local_pref = 200",
+              "accept"
+            ],
+            "export": [
+              "if ((net ~ [203.0.113.0/24{24,24}]) || (net ~ [2001:db8:100::/48{48,48}])) then",
+              "  accept",
+              "reject"
+            ]
           }
         ]
       }

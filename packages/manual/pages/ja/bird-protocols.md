@@ -23,7 +23,7 @@ ipv4 {
 };
 ```
 
-フィルターを取るのは BGP のチャネルだけです。`direct`、`static`、`ospf` のチャネルでは `all` と `none` だけが使えます。`table master4;` と `table master6;` は受け付けますが、ほかのテーブルはサポートされていません。
+フィルターを取るのは BGP と kernel のチャネルだけです。`direct`、`static`、`ospf` のチャネルでは `all` と `none` だけが使えます。`table master4;` と `table master6;` は受け付けますが、ほかのテーブルはサポートされていません。
 
 ## device {#device}
 
@@ -31,7 +31,7 @@ ipv4 {
 protocol device {}
 ```
 
-カーネルからインターフェースの一覧を読み込みます。実際の BIRD では必要です。ゲームではどんなオプション（`scan time`、`interface`）付きでも受け付け、オプションは無視します。
+カーネルからインターフェースの一覧を読み込みます。これがないと BIRD はインターフェースを 1 つも知りません。BGP セッションは `Neighbor address … not reachable` で `Idle` のままになり、OSPF はどのインターフェースでも動かず、ゲートウェイ `via` の static 経路はインストールされず、`birdc show interfaces` は空になります。オプション（`scan time`、`interface`）は受け付けますが無視されます。
 
 ## direct {#direct}
 
@@ -55,9 +55,18 @@ protocol direct {
 protocol kernel {
   ipv4 { export all; };
 }
+
+protocol kernel {
+  ipv6 { export where source != RTS_DEVICE; };
+}
 ```
 
-実際の BIRD では、kernel プロトコルが経路を Linux のルーティングテーブルにコピーします。ゲームではルーターは常に BIRD の最適経路に沿って転送するため、`protocol kernel` は受け付けられますが効果はありません。オプション（`persist`、`scan time`、`learn`、`merge paths`、`metric`）は無視されます。
+kernel プロトコルは BIRD の最適経路を、ルーターが転送に使う Linux のルーティングテーブルにコピーします。入るのは `export` フィルターが受け入れた経路だけで、`ip route` では `proto bird metric 32` と表示されます。kernel プロトコルがなくても BIRD は経路の学習と広報を続けますが、ルーターはそれに沿って転送しません。
+
+- kernel プロトコルのチャネルはちょうど 1 つです。IPv4 用と IPv6 用に 1 つずつ書いてください。
+- `export` の既定値は `none` で、どんなフィルターも使えます。`import` は受け付けますが無視されます。ゲームの BIRD はカーネル自身の経路を学習しません。
+- BGP か OSPF があり kernel プロトコルがない設定は警告をログに書きます。[kernel プロトコルがない場合](bird-overview.md#no-kernel-protocol) を参照してください。
+- オプション（`persist`、`scan time`、`learn`、`merge paths`、`metric`）は無視されます。
 
 ## static {#static}
 
@@ -104,10 +113,12 @@ protocol ospf v3 core6 {
 - `interface` には 1 つ以上のパターンを指定し、任意でブロックを付けます。
   - `cost N;` リンクのコストで、既定値は 10 です。OSPF は合計コストが最も低い経路を選びます。
   - `stub;` または `stub yes;` はインターフェースのプレフィックスを広報しますが、そのインターフェースではネイバーを作りません。`lo` は `stub no;` と書かない限り stub です。
-  - `type`、`hello`、`dead`、`retransmit`、`wait`、`priority` などのタイマー系オプションは受け付けますが無視されます。
+  - `priority N;` スイッチ上の DR 選出でのルーターの優先度で、既定値は 1 です。`priority 0` は DR になりません。[OSPF](ospf.md#broadcast-segments) を参照してください。
+  - `type`、`hello`、`dead`、`retransmit`、`wait` などのタイマー系オプションは受け付けますが無視されます。
+- `area` ブロックが複数あり、その 1 つがエリア 0 なら、ルーターはエリア境界ルーターになり、エリア間で経路を要約します。[OSPF](ospf.md#areas) を参照してください。
 - 前のパターンやエリアにすでに一致したインターフェースは、最初の一致が有効です。
 - インポートフィルターは `all` のみです。エクスポートフィルターは `none` のみで、ほかの経路を OSPF に再配布することはサポートされていません。ループバックとリンクのプレフィックスは OSPF で、それ以外はすべて BGP で運んでください。
 
-OSPF の経路は BIRD のテーブルに入るため、BGP のエクスポートフィルターで `source = RTS_OSPF` により選択できます。
+OSPF の経路は BIRD のテーブルに入るため、BGP のエクスポートフィルターで `source = RTS_OSPF`（エリア内）と `source = RTS_OSPF_IA`（別のエリアから）により選択できます。
 
 サポートされていないもの: 認証、BFD、`neighbors` リスト、仮想リンク、stub エリアと NSSA エリア、`stubnet`、`networks` ブロック、`external` ブロック。

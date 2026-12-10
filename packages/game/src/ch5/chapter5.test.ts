@@ -243,18 +243,16 @@ protocol bgp ibgp { local as 64500; neighbor 10.0.0.9 as 64500; ipv4 { import al
     const net = netOf(g);
     const gap = limitGap(s, net);
     expect(gap?.why).toBe("none");
+    // A save loads its BIRD routers from their /run snapshots, so the limits go into the config files.
+    const rewrite = (x: GameState, f: (conf: string) => string) => {
+      for (const d of x.world.devices) for (const p of ["/etc/bird/bird.conf", "/run/bird/bird.conf"]) if (d.fs[p] !== undefined) d.fs[p] = f(d.fs[p]);
+    };
     edit(g, (x) => {
-      for (const d of x.world.devices) {
-        for (const ses of d.applied?.bgp?.sessions ?? []) {
-          if (!x.business.customers.some((c) => c.asn === ses.peerAs)) continue;
-          for (const f of ses.families) Object.assign(f, { limits: { import: { max: 10, action: "block" } } });
-        }
-      }
+      const customers = new Set(x.business.customers.map((c) => c.asn));
+      rewrite(x, (conf) => withLimits(conf, (peerAs) => (customers.has(peerAs) ? 10 : null)) ?? conf);
     });
     expect(limitGap(state(g), netOf(g))).toBeNull();
-    edit(g, (x) => {
-      for (const d of x.world.devices) for (const ses of d.applied?.bgp?.sessions ?? []) for (const f of ses.families) if ("limits" in f) Object.assign(f, { limits: { import: { max: 10, action: "warn" } } });
-    });
+    edit(g, (x) => rewrite(x, (conf) => conf.replaceAll("import limit 10 action block;", "import limit 10 action warn;")));
     expect(limitGap(state(g), netOf(g))?.why).toBe("none");
   }, 90_000);
 });

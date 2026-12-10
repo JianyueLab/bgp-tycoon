@@ -6,6 +6,8 @@ $ birdc show protocols
 BIRD 2.15 ready.
 Name        Proto      Table      State  Since         Info
 device1     Device     ---        up     00:00:00
+kernel1     Kernel     ---        up     00:00:00
+kernel2     Kernel     ---        up     00:00:00
 direct1     Direct     ---        up     00:00:00
 static1     Static     ---        up     00:00:00
 static6     Static     ---        up     00:00:00

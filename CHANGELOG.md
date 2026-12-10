@@ -1,5 +1,20 @@
 # Changelog
 
+## v27.6.0 — 2026-12-07
+
+Saves from 27.5.x and earlier (save format version 8) load as version 9: a BIRD router whose configuration has no `protocol kernel` gains one for IPv4 and IPv6 in `/etc/bird/bird.conf` and its running copy, so its routes stay in the kernel. In a version 9 save, a BIRD configuration with BGP or OSPF and no `protocol kernel` logs `Warning: no kernel protocol, routes are not exported to the kernel` on load, and its routes stay out of the kernel until a kernel protocol is added.
+
+- **BIRD's kernel and device protocols matter.** Only routes a kernel protocol exports reach the kernel table and the FIB (`ip route` shows `proto kernel`, `static` and `bird` with metrics); without `protocol device` BIRD sees no interfaces.
+- **A real BIRD filter language:** reading `net.len`, `bgp_path.first`/`last`/`len`, `bgp_med`, `bgp_origin`, `gw`, `ifname`; comparisons; writing `bgp_next_hop`, `bgp_origin`, `-empty-`; `case`; local variables; functions with typed arguments; community wildcards and ranges; `defined()`; `print`/`printn` to the BIRD log; BIRD 2.15's type errors and runtime errors.
+- **Well-known communities** NO_EXPORT, NO_ADVERTISE and NO_EXPORT_SUBCONFED are honoured by every router.
+- **BGP options:** `passive`, `allow local as [N]` and `disable after error` now work.
+- **OSPF areas and switches:** per-area SPF with ABR summaries (intra-area routes win), DR/BDR election by priority on switch segments, `2-Way` neighbours.
+- **birdc:** `disable`, `restart`, `reload [in|out]`, `show interfaces [summary]`, `show ospf interface|state|topology`, `show route PREFIX` and `count`; the Since column tracks restarts.
+- **ip route:** selectors (`dev`, `via`, `proto`, `scope`, `table`, `exact`/`match`/`root`) and `add`, `del`, `replace` of runtime static routes.
+- **systemctl restart bird** restarts every protocol; `restart systemd-networkd` drops runtime routes.
+- **systemd-networkd:** `Gateway=`, `[Address]`, `[Route]`, and `.netdev` VLANs and bonds.
+- **Manual:** BIRD protocols, filters, BGP, birdc, ip, systemctl, networkd and OSPF pages updated in all four languages.
+
 ## v27.5.0 — 2026-12-07
 
 Saves from 27.4.x load unchanged (save format version 8).

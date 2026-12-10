@@ -18,6 +18,8 @@ roa4 table r4;
 roa6 table r6;
 
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
+protocol kernel { ipv6 { export all; }; }
 protocol direct { ipv4; ipv6; interface "lo"; }
 protocol static { ipv4; route 203.0.113.0/24 blackhole; }
 protocol static static6 { ipv6; route 2001:db8:100::/48 blackhole; }
@@ -119,6 +121,8 @@ export const LIMITS_BIRD_CONF = `router id 203.0.113.1;
 roa4 table r4;
 
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
+protocol kernel { ipv6 { export all; }; }
 protocol direct { ipv4; ipv6; interface "lo"; }
 protocol static { ipv4; route 203.0.113.0/24 blackhole; }
 protocol static static6 { ipv6; route 2001:db8:100::/48 blackhole; }
@@ -162,8 +166,9 @@ describe("BIRD route limits", () => {
     world.host.fs["/etc/bird/bird.conf"] = LIMITS_BIRD_CONF;
     runShell(world.host, newSession(), "birdc configure", world.view());
     expect(birdEvents(world.host.applied, world.view())).toEqual({
-      state: ["<WARN> Protocol upstream_a hits route import limit (3), action: block", "<ERR> filters, line 17: Table type must be either ROA4 or ROA6"],
+      state: ["<WARN> Protocol upstream_a hits route import limit (3), action: block", "<ERR> filters, line 19: Table type must be either ROA4 or ROA6"],
       events: ["<WARN> Protocol upstream_a6 hits route import limit (1), action: disable", "<WARN> upstream_a6: Route limit exceeded, shutting down"],
+      prints: [],
     });
   });
 
@@ -194,6 +199,18 @@ describe("BIRD route limits", () => {
   test("restart.txt: a restart limit waits its error wait, longer after each trip in a row", () => {
     const conf = LIMITS_BIRD_CONF.replace("import limit 1;", "import limit 1 action restart;");
     transcript("restart.txt", conf, { bgpLimits: [{ dev: "r1", name: "upstream_a6", flaps: 3, down: { dir: "import", action: "restart", trips: 3 }, hold: true }] });
+  });
+});
+
+describe("birdc show route count on ROA tables", () => {
+  test("networks count every ROA in the table, whichever cache is named", () => {
+    const world = labNetwork();
+    world.host.fs["/etc/bird/bird.conf"] = RPKI_BIRD_CONF;
+    const session = newSession();
+    runShell(world.host, session, "birdc configure", world.view());
+    expect(runShell(world.host, session, "birdc show route table r4 count", world.view()).output).toBe("BIRD 2.15 ready.\n3 of 3 routes for 3 networks in table r4");
+    // rpki2 is on the wrong port and supplied nothing.
+    expect(runShell(world.host, session, "birdc show route protocol rpki2 count", world.view()).output).toBe("BIRD 2.15 ready.\n0 of 3 routes for 3 networks in table r4");
   });
 });
 

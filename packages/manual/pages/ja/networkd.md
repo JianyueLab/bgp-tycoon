@@ -4,7 +4,7 @@ section: networkd reference
 order: 1
 topics: networkd, systemd.network, systemd-networkd
 ---
-`linux-bird` ルーターでは、インターフェースのアドレス、MTU、管理状態は systemd-networkd で設定します。ファイルは `/etc/systemd/network/*.network` です。経路はここには書きません。static 経路、OSPF、BGP は [BIRD](bird-overview.md) に書きます。
+`linux-bird` ルーターでは、インターフェースのアドレス、MTU、管理状態、VLAN、ボンディングは systemd-networkd が決めます。ファイルは `/etc/systemd/network/*.network` と `*.netdev` です。カーネルに static 経路を入れることもできます（`Gateway=`、`[Route]`）。動的ルーティング（OSPF と BGP）は [BIRD](bird-overview.md) に書きます。
 
 ## 適用 {#applying}
 
@@ -62,10 +62,42 @@ ActivationPolicy=down
 
 |キー|意味|
 |---|---|
-|`Address=`|プレフィックス長付きのアドレス（例: `212.103.28.49/31`）。複数のアドレスにはキーを繰り返します。長さがなければ IPv4 は /32、IPv6 は /128 になります。空の `Address=` でリストを消去します。|
-|`Description=`|受け付けるが無視されます。|
+|`Address=`|プレフィックス長付きのアドレス（例: `212.103.28.49/31`）。複数のアドレスにはキーを繰り返します。長さがなければ IPv4 は /32、IPv6 は /128 です。空の `Address=` は一覧を消します。|
+|`Gateway=`|そのアドレスを通るデフォルト経路（ファミリーに応じて `0.0.0.0/0` か `::/0`）。両方のファミリーに繰り返して書きます。|
+|`VLAN=`|`.netdev` ファイルが定義する VLAN をこのインターフェース上に作ります。複数の VLAN には繰り返します。|
+|`Bond=`|このインターフェースを、`.netdev` ファイルが定義するボンディングのメンバーにします。メンバーは自分のアドレスを持ちません。|
+|`Description=`|受け付けて無視します。|
 
-サポートされていないもの: `Gateway=`、`DNS=`、`Domains=`、`DHCP=`、`IPv6AcceptRA=`、`LinkLocalAddressing=`、`IPForward=`、VLAN・ブリッジ・ボンディング・VRF・トンネルのキー、LLDP など。キャリアのあるインターフェースには、IPv6 のリンクローカルアドレスが常にあります。
+サポートされていないもの: `DNS=`、`Domains=`、`DHCP=`、`IPv6AcceptRA=`、`LinkLocalAddressing=`、`IPForward=`、ブリッジ・VRF・トンネルのキー、LLDP など、そして `Gateway=_dhcp4` と `_ipv6ra`。キャリアのあるインターフェースには、IPv6 のリンクローカルアドレスが常にあります。
+
+## [Address] {#address}
+
+`[Address]` セクションはそれぞれ、`[Network]` と同じ書き方の `Address=` でアドレスを 1 つ追加します。ほかのキー（`Peer=`、`Scope=`、`PreferredLifetime=` など）はサポートされていません。
+
+## [Route] {#route}
+
+`[Route]` セクションはそれぞれ、インターフェースにカーネルの経路を 1 つ入れます（`ip route` では `proto static`）。
+
+|キー|意味|
+|---|---|
+|`Destination=`|プレフィックス。なければ、ゲートウェイのファミリーのデフォルト経路。|
+|`Gateway=`|直結ネットワーク上のネクストホップ。なければ、経路はインターフェースから直接出ます。|
+|`Metric=`|メトリック。既定値は IPv4 で 0、IPv6 で 1024。メトリックが低ければ BIRD の経路（`metric 32`）に勝ちます。|
+
+セクションには `Destination=` か `Gateway=` が必要です。ほかの経路のキーはサポートされていません。`ip route` で追加した経路は networkd の reload で消えますが、これらは残ります。
+
+```networkd 40-eth4.network
+[Match]
+Name=eth4
+
+[Network]
+Address=192.0.2.1/24
+
+[Route]
+Destination=198.51.100.0/24
+Gateway=192.0.2.254
+Metric=100
+```
 
 ## [Link] {#link}
 
@@ -77,9 +109,40 @@ ActivationPolicy=down
 
 `ActivationPolicy=manual` と `bound`、`MACAddress=` などほかのリンクキーはサポートされていません。
 
+## VLAN とボンディング {#vlans-and-bonds}
+
+`.netdev` ファイルは仮想インターフェースを作ります。`[NetDev]` で `Name=` と `Kind=` を決めます: `vlan`（`[VLAN]` の `Id=`、0〜4094）か `bond`（`[Bond]` の `Mode=`: 既定の `balance-rr`、`active-backup`、`balance-xor`、`broadcast`、`802.3ad`、`balance-tlb`、`balance-alb`）。VLAN は、親の `.network` ファイルが `VLAN=` でその名前を書いたときに生まれます。ボンディングは、`.network` ファイルに `Bond=` と書いたインターフェースを束ねます。新しいインターフェースは専用の `.network` ファイルで設定してください。
+
+```networkd 30-eth1.100.netdev
+[NetDev]
+Name=eth1.100
+Kind=vlan
+
+[VLAN]
+Id=100
+```
+
+```networkd 31-eth1.network
+[Match]
+Name=eth1
+
+[Network]
+VLAN=eth1.100
+```
+
+```networkd 32-eth1.100.network
+[Match]
+Name=eth1.100
+
+[Network]
+Address=212.103.28.49/31
+```
+
+`ip link` は VLAN を `eth1.100@eth1`、ボンディングを `MASTER` 付き、そのメンバーを `SLAVE` と `master bond0` 付きで表示し、`networkctl` は種類を一覧します。どの `.netdev` ファイルも定義していない名前を `VLAN=` や `Bond=` に書くと、エラー `VLAN= 'x': no .netdev file defines it` になります。VLAN とボンディングは 2 台のルーターを結ぶケーブル上で動きます。スイッチにつないだポートではキャリアがありません。ほかの種類（`bridge`、`vxlan`、`wireguard` など）はサポートされていません。
+
 ## サポートされていないセクション {#sections-not-supported}
 
-`[Address]`、`[Route]`、`[RoutingPolicyRule]`、`[DHCP]`、`[DHCPv4]`、`[DHCPv6]`、`[DHCPServer]`、`[IPv6AcceptRA]`、`[IPv6SendRA]`、`[Neighbor]`、`[Bridge]`、`[BridgeVLAN]`、`[CAN]`、`[QDisc]`、`[NextHop]`、`[SR-IOV]`、`[LLDP]`。アドレスはそれぞれ `[Network]` の `Address=` キーとして書いてください。
+`[RoutingPolicyRule]`、`[DHCP]`、`[DHCPv4]`、`[DHCPv6]`、`[DHCPServer]`、`[IPv6AcceptRA]`、`[IPv6SendRA]`、`[Neighbor]`、`[Bridge]`、`[BridgeVLAN]`、`[CAN]`、`[QDisc]`、`[NextHop]`、`[SR-IOV]`、`[LLDP]`。
 
 ```networkd 30-eth2.network unsupported
 [Match]
@@ -87,7 +150,7 @@ Name=eth2
 
 [Network]
 Address=213.187.63.49/31
-Gateway=213.187.63.48
+DHCP=yes
 ```
 
-上の例は `Gateway=` があるため拒否されます。代わりに BIRD の static 経路か BGP を使ってください。
+上の例は `DHCP=` があるため拒否されます。ゲームには DHCP がありません。アドレスはそれぞれ `Address=` で書いてください。

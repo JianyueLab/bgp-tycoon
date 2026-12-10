@@ -74,6 +74,16 @@ Reading configuration from /etc/bird/bird.conf
 
 `birdc configure` reads the included files when it runs and keeps a copy of each with the applied configuration, so editing an included file changes nothing until the next `birdc configure`.
 
+## No kernel protocol
+
+A configuration with BGP or OSPF but no `protocol kernel` makes BIRD write this line to `/var/log/bird.log` after `Reconfigured`, and again when a saved game loads:
+
+```text
+<WARN> Warning: no kernel protocol, routes are not exported to the kernel
+```
+
+BIRD still learns and announces routes, but none of them reaches the kernel's routing table, so the router does not forward along them: `ip route` shows only connected networks. Add one kernel protocol per address family, as in the example below. See [kernel](bird-protocols.md#kernel).
+
 ## Router id
 
 ```bird

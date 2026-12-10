@@ -1,10 +1,79 @@
 import { computeBgp, type BgpLimitMemory, type BgpResult, type SessionState } from "./bgp.ts";
+import type { Policy } from "./config.ts";
 import { buildFib, selectRoutes, type Fib } from "./fib.ts";
-import { computeL2, connectedRoutes, staticRoutes, type Configs, type IfaceState, type L2 } from "./l2.ts";
-import { computeOspf, type OspfNeighbor } from "./ospf.ts";
-import type { Route } from "./route.ts";
+import { cloneAttrs, emptyAttrs, FILTER_LOG_CAP, newFilterLog, policyRoute, type FilterLog } from "./filter.ts";
+import { afOf, comparePrefix, prefixKey, prefixOf } from "./ip.ts";
+import { computeL2, connectedIface, connectedRoutes, staticRoutes, type Configs, type IfaceState, type L2 } from "./l2.ts";
+import { Lpm } from "./lpm.ts";
+import { computeOspf, type OspfIfaceState, type OspfLsdb, type OspfNeighbor } from "./ospf.ts";
+import { runPolicy } from "./policy.ts";
+import { PREFERENCE, type Route } from "./route.ts";
 import { computeRpki, type RoaDb, type RpkiCarry, type RpkiSessionState } from "./rpki.ts";
 import type { Topology } from "./topology.ts";
+
+/** A route in a device's kernel table (`ip route`), with `proto` and `metric` as iproute2 shows them. */
+export interface KernelRoute {
+  route: Route;
+  proto: "kernel" | "static" | "bird";
+  metric: number;
+}
+
+/** BIRD's kernel protocol `metric` default. */
+export const BIRD_KERNEL_METRIC = 32;
+const PROTO_ORDER: Record<KernelRoute["proto"], number> = { kernel: 0, static: 1, bird: 2 };
+const ALL: Policy = { kind: "all" };
+
+/** The kernel's own routes: installed while their interface has carrier and holds the gateway's network. */
+function kernelStatics(l2: L2, dev: string): KernelRoute[] {
+  const out: KernelRoute[] = [];
+  for (const k of l2.configs[dev]?.kernelRoutes ?? []) {
+    let iface: IfaceState | undefined;
+    if (k.via === null) iface = l2.ifaces.get(dev)?.find((i) => i.name === k.dev && i.oper);
+    else {
+      iface = connectedIface(l2, dev, k.via);
+      if (iface && k.dev !== null && iface.name !== k.dev) iface = undefined;
+    }
+    if (!iface) continue;
+    const route: Route = { prefix: prefixOf(k.net.addr, k.net.len), source: "static", proto: "kernel", nexthop: { kind: "iface", iface: iface.name, via: k.via }, metric: k.metric, pref: PREFERENCE.static, best: true, ospf: null, bgp: null };
+    out.push({ route, proto: "static", metric: k.metric });
+  }
+  return out;
+}
+
+/**
+ * A device's kernel table from its routes (`best` marks BIRD's choice): its connected routes, the BIRD routes its
+ * kernel protocols export (every best route on a device without BIRD's `kernel` setting) and the kernel's own routes,
+ * by prefix, then metric.
+ */
+function kernelOf(l2: L2, dev: string, routes: readonly Route[], log?: FilterLog): KernelRoute[] {
+  const cfg = l2.configs[dev];
+  const out: KernelRoute[] = [];
+  for (const r of routes) {
+    if (!r.best) continue;
+    const af = afOf(r.prefix.addr);
+    if (r.source === "direct") {
+      out.push({ route: r, proto: "kernel", metric: af === 4 ? 0 : 256 });
+      continue;
+    }
+    const ch = cfg?.kernel === undefined ? { export: ALL } : cfg.kernel[af];
+    if (ch && runPolicy(ch.export, policyRoute(r, r.bgp ? cloneAttrs(r.bgp) : emptyAttrs()), undefined, log)) out.push({ route: r, proto: "bird", metric: BIRD_KERNEL_METRIC });
+  }
+  out.push(...kernelStatics(l2, dev));
+  return out.sort((a, b) => comparePrefix(a.route.prefix, b.route.prefix) || a.metric - b.metric);
+}
+
+/** The FIB: per prefix the kernel route with the lowest metric (ties: connected, then static, then BIRD). */
+export function fibOf(kernel: readonly KernelRoute[]): Fib {
+  const chosen = new Map<string, KernelRoute>();
+  for (const k of kernel) {
+    const key = prefixKey(k.route.prefix);
+    const cur = chosen.get(key);
+    if (!cur || k.metric < cur.metric || (k.metric === cur.metric && PROTO_ORDER[k.proto] < PROTO_ORDER[cur.proto])) chosen.set(key, k);
+  }
+  const fib: Fib = new Lpm();
+  for (const k of chosen.values()) fib.set(k.route.prefix, k.route);
+  return fib;
+}
 
 /** Network state derived from a topology and running configs. Not serialisable (holds tries); recompute instead. */
 export interface NetState {
@@ -12,9 +81,16 @@ export interface NetState {
   /** Per device, same as `l2.ifaces`. */
   ifaceState: Map<string, IfaceState[]>;
   ospfNeighbors: OspfNeighbor[];
+  /** OSPF interfaces of every device. */
+  ospfIfaces: OspfIfaceState[];
+  /** Per device, version and area: the link-state database it holds. */
+  ospfLsdb: OspfLsdb[];
   sessions: SessionState[];
   /** Per device: every route, ordered by prefix then preference; `best` marks the FIB entry. */
   rib: Map<string, Route[]>;
+  /** Per device: the kernel table (`ip route`); `fib` holds its winners. */
+  kernel: Map<string, KernelRoute[]>;
+  /** Per device: the forwarding table, from `kernel`. */
   fib: Map<string, Fib>;
   /** BGP did not converge within the round cap. */
   oscillating: boolean;
@@ -24,6 +100,8 @@ export interface NetState {
   roa: Map<string, RoaDb>;
   /** M6: per device, BGP routes its import policies rejected. */
   filtered: Map<string, Route[]>;
+  /** Per device, the `print` output and runtime errors of its program filters over the converged routes. */
+  filterLog: Map<string, FilterLog>;
 }
 
 /** Inputs that carry over from earlier computations. */
@@ -46,36 +124,47 @@ export function computeNet(topology: Topology, configs: Configs, memory: NetMemo
   const ospf = computeOspf(l2);
   const igpRoutes = new Map<string, Route[]>();
   const igpFibs = new Map<string, Fib>();
+  /** BGP's TCP sessions reach their neighbours through the kernel, which holds what BIRD exported to it. */
+  const igpKernel = new Map<string, Fib>();
   for (const dev of l2.ifaces.keys()) {
     const routes = selectRoutes([...connectedRoutes(l2, dev), ...staticRoutes(l2, dev), ...(ospf.routes.get(dev) ?? [])]);
     igpRoutes.set(dev, routes);
     igpFibs.set(dev, buildFib(routes));
+    igpKernel.set(dev, fibOf(kernelOf(l2, dev, routes)));
   }
   const tables = (bgp: BgpResult) => {
     const rib = new Map<string, Route[]>();
+    const kernel = new Map<string, KernelRoute[]>();
     const fib = new Map<string, Fib>();
+    const filterLog = new Map(bgp.filterLog);
     for (const dev of l2.ifaces.keys()) {
       const routes = selectRoutes([...igpRoutes.get(dev)!, ...(bgp.routes.get(dev) ?? [])]);
+      const log = newFilterLog();
+      const k = kernelOf(l2, dev, routes, log);
       rib.set(dev, routes);
-      fib.set(dev, buildFib(routes));
+      kernel.set(dev, k);
+      fib.set(dev, fibOf(k));
+      if (log.prints.length === 0 && log.errors.length === 0) continue;
+      const b = filterLog.get(dev);
+      filterLog.set(dev, b ? { prints: [...b.prints, ...log.prints].slice(0, FILTER_LOG_CAP), errors: [...b.errors, ...log.errors].slice(0, FILTER_LOG_CAP) } : log);
     }
-    return { rib, fib };
+    return { rib, kernel, fib, filterLog };
   };
   const carried = memory.rpkiCarry?.length ? computeRpki(l2, new Map(), memory.rpkiCarry).dbs : undefined;
-  let bgp = computeBgp(l2, igpFibs, igpRoutes, carried, memory.bgpLimits);
-  let { rib, fib } = tables(bgp);
-  let rpki = computeRpki(l2, fib, memory.rpkiCarry);
+  let bgp = computeBgp(l2, igpFibs, igpRoutes, carried, memory.bgpLimits, undefined, igpKernel);
+  let t = tables(bgp);
+  let rpki = computeRpki(l2, t.fib, memory.rpkiCarry);
   if (carried || [...rpki.dbs.values()].some((db) => [...db.values()].some((t) => t.roas.length > 0))) {
     // Each pass that connects another cache brings its ROAs; there are only so many caches, so this ends.
     for (;;) {
-      bgp = computeBgp(l2, igpFibs, igpRoutes, rpki.dbs, memory.bgpLimits);
-      ({ rib, fib } = tables(bgp));
+      bgp = computeBgp(l2, igpFibs, igpRoutes, rpki.dbs, memory.bgpLimits, undefined, igpKernel);
+      t = tables(bgp);
       const up = new Map(rpki.sessions.filter((s) => s.server !== null).map((s) => [`${s.dev}\0${s.name}`, s.server!]));
-      const next = computeRpki(l2, fib, memory.rpkiCarry, up);
+      const next = computeRpki(l2, t.fib, memory.rpkiCarry, up);
       const more = next.sessions.filter((s) => s.server !== null).length > up.size;
       rpki = next;
       if (!more) break;
     }
   }
-  return { l2, ifaceState: l2.ifaces, ospfNeighbors: ospf.neighbors, sessions: bgp.sessions, rib, fib, oscillating: bgp.oscillating, rpki: rpki.sessions, roa: rpki.dbs, filtered: bgp.filtered };
+  return { l2, ifaceState: l2.ifaces, ospfNeighbors: ospf.neighbors, ospfIfaces: ospf.ifaces, ospfLsdb: ospf.lsdb, sessions: bgp.sessions, rib: t.rib, kernel: t.kernel, fib: t.fib, oscillating: bgp.oscillating, rpki: rpki.sessions, roa: rpki.dbs, filtered: bgp.filtered, filterLog: t.filterLog };
 }

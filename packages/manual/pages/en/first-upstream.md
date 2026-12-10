@@ -58,6 +58,8 @@ Routing lives in `/etc/bird/bird.conf`. This configuration announces your prefix
 router id 185.232.112.1;
 
 protocol device {}
+protocol kernel { ipv4 { export all; }; }
+protocol kernel { ipv6 { export all; }; }
 
 # Hold your aggregates in the routing table so BGP has something to announce.
 protocol static {
@@ -107,6 +109,9 @@ With a second provider on `eth2`, add two more sessions. To prefer one provider 
 
 ```bird
 router id 185.232.112.1;
+
+protocol device {}
+protocol kernel { ipv4 { export all; }; }
 
 protocol static {
   ipv4;

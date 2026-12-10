@@ -20,7 +20,7 @@ export interface Sample {
   day: number;
   /** Keyed `dev:iface|dev:iface` (topology order) for links touching player devices. */
   links: Record<string, LinkSample>;
-  /** BGP `bgp:dev:protocol` and OSPF `ospf:dev:iface:vN`: state name, or `Down` once gone. */
+  /** BGP `bgp:dev:protocol` and OSPF `ospf:dev:iface:neighbour:vN`: state name, or `Down` once gone. */
   sessions: Record<string, string>;
   /** Keyed `rack:feed`. */
   feeds: Record<string, { w: number; maxW: number; live: boolean }>;
@@ -99,7 +99,7 @@ export function takeSample({ day, net, dc, power, devices, names, flows = [] }: 
   });
   const sessions: Record<string, string> = {};
   for (const s of net.sessions) if (devices.has(s.dev)) sessions[`bgp:${s.dev}:${s.name}`] = s.state;
-  for (const n of net.ospfNeighbors) if (devices.has(n.dev)) sessions[`ospf:${n.dev}:${n.iface}:v${n.version}`] = n.state;
+  for (const n of net.ospfNeighbors) if (devices.has(n.dev)) sessions[`ospf:${n.dev}:${n.iface}:${n.neighbor}:v${n.version}`] = n.state;
   const feeds: Sample["feeds"] = {};
   for (const f of power.feeds) feeds[`${f.rack}:${f.feed}`] = { w: Math.round(f.w), maxW: f.maxW, live: f.live };
   const rx: Record<string, number> = {};
@@ -115,6 +115,9 @@ interface Condition {
   detail: Text;
 }
 
+/** Session states that are up: BGP Established; OSPF Full, or 2-Way between two routers of a segment that are neither DR nor BDR. */
+const UP_STATES: ReadonlySet<string> = new Set(["Established", "Full", "2-Way"]);
+
 /** Conditions true in this sample. `seen` lists sessions that were up before. */
 export function evaluate(sample: Sample, net: NetState, dc: DcState, power: PowerReport, seen: ReadonlySet<string>): Condition[] {
   const out: Condition[] = [];
@@ -124,7 +127,7 @@ export function evaluate(sample: Sample, net: NetState, dc: DcState, power: Powe
   }
   for (const key of seen) {
     const st = sample.sessions[key] ?? "Down";
-    if (st !== "Established" && st !== "Full") out.push({ rule: "session-down", target: key, detail: tx("common.verbatim", { text: st }) });
+    if (!UP_STATES.has(st)) out.push({ rule: "session-down", target: key, detail: tx("common.verbatim", { text: st }) });
   }
   // Interface admin state from the running configs, as the network core reads it.
   const adminUp = (dev: string, port: string) => net.l2.configs[dev]?.interfaces.some((i) => i.name === port && i.up) ?? false;
@@ -151,10 +154,11 @@ export function evaluate(sample: Sample, net: NetState, dc: DcState, power: Powe
 
 /**
  * The session behind a `sessions` key is still in its device's running config: a BGP protocol, or an
- * OSPF interface (not stub) of that version. Removed sessions are dropped from `seen` so they never alert.
+ * OSPF interface (not stub) of that version. Removed sessions are dropped from `seen` so they never alert;
+ * so are older saves' `ospf:dev:iface:vN` keys, which name no neighbour.
  */
 function configured(net: NetState, key: string): boolean {
-  const [kind, dev, name, v] = key.split(":");
+  const [kind, dev, name, , v] = key.split(":");
   const cfg = net.l2.configs[dev!];
   if (!cfg) return false;
   if (kind === "bgp") return cfg.bgp?.sessions.some((s) => s.name === name) ?? false;
@@ -171,7 +175,7 @@ export function monitorDay(m: MonitorState, input: SampleInput): Alert[] {
   if (m.samples.length > SAMPLE_DAYS) m.samples.splice(0, m.samples.length - SAMPLE_DAYS);
   const seen = new Set(m.seen.filter((k) => configured(input.net, k)));
   const conditions = evaluate(sample, input.net, input.dc, input.power, seen);
-  for (const [k, st] of Object.entries(sample.sessions)) if (st === "Established" || st === "Full") seen.add(k);
+  for (const [k, st] of Object.entries(sample.sessions)) if (UP_STATES.has(st)) seen.add(k);
   m.seen = [...seen].sort();
   const now = new Map(conditions.map((c) => [`${c.rule}\0${c.target}`, c]));
   const fired: Alert[] = [];

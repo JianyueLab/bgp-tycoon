@@ -1,4 +1,4 @@
-import { afOf, prefixKey, prefixOf, type IpAddr, type Prefix } from "./ip.ts";
+import { afOf, comparePrefix, prefixKey, prefixOf, type IpAddr, type Prefix } from "./ip.ts";
 import type { IfaceState, L2 } from "./l2.ts";
 import { PREFERENCE, type Route } from "./route.ts";
 
@@ -7,54 +7,155 @@ export interface OspfNeighbor {
   version: 2 | 3;
   iface: string;
   area: number;
-  /** Neighbour device id. */
+  /** Neighbour device id and the interface it has on the link or segment. */
   neighbor: string;
+  neighborIface: string;
   routerId: number;
   /** Neighbour's interface address (v3: its global address, if any). */
   addr: IpAddr | null;
-  /** `ExStart` when the interface MTUs differ: the adjacency never forms. */
-  state: "Full" | "ExStart";
+  /** The neighbour's interface priority. */
+  priority: number;
+  /** The neighbour's position: point-to-point, or DR / BDR / other router of a broadcast segment. */
+  role: "PtP" | "DR" | "BDR" | "Other";
+  /** `2-Way`: two routers of a segment that are neither DR nor BDR; `ExStart`: MTUs differ, the adjacency never forms. */
+  state: "Full" | "ExStart" | "2-Way";
 }
 
 export interface OspfResult {
   neighbors: OspfNeighbor[];
   /** OSPF routes per device (one per prefix). */
   routes: Map<string, Route[]>;
+  ifaces: OspfIfaceState[];
+  lsdb: OspfLsdb[];
 }
 
-interface Enabled {
+/** The DR or BDR of a segment: its router id and the device, interface and address it has there. */
+export interface OspfSegmentRouter {
+  id: number;
+  addr: IpAddr | null;
+  dev: string;
+  iface: string;
+}
+
+/** An OSPF interface as `birdc show ospf interface` shows it (BIRD 2.15 proto/ospf/iface.c). */
+export interface OspfIfaceState {
+  dev: string;
+  version: 2 | 3;
+  iface: string;
+  area: number;
+  cost: number;
+  priority: number;
+  /** Sends no hellos: passive, a loopback, or (v2) a host address. */
+  stub: boolean;
+  /** `nbma`: a loopback, which has no multicast. Adjacency-forming interfaces follow the cabling: `broadcast` on a switch, `ptp` on a cable. */
+  type: "ptp" | "broadcast" | "nbma";
+  /** `Waiting`: a non-ptp stub, which has no wait timer to end it. */
+  state: "PtP" | "DR" | "Backup" | "DROther" | "Waiting";
+  dr: OspfSegmentRouter | null;
+  bdr: OspfSegmentRouter | null;
+  /** v2: the interface's network. */
+  prefix: Prefix | null;
+}
+
+/**
+ * A link of a router in the link-state database. `network`: a transit segment, named by its prefix (v2) or by its DR
+ * and the DR's interface index (v3). `xnetwork`: a summary an ABR advertises into the area.
+ */
+export type OspfLink = { kind: "router"; id: number; metric: number } | { kind: "network"; prefix: Prefix | null; dr: number; drIface: number; metric: number } | { kind: "stubnet" | "xnetwork"; prefix: Prefix; metric: number };
+
+/** The link-state database of one area as device `dev` holds it: the routers and transit segments it reaches. */
+export interface OspfLsdb {
+  dev: string;
+  version: 2 | 3;
+  area: number;
+  /** By router id; `distance` from `dev`. */
+  routers: { id: number; distance: number; links: OspfLink[] }[];
+  /**
+   * By DR address (v2) or DR and interface (v3). `routers`: the DR, then the routers adjacent to it; `addresses` (v3):
+   * the prefixes of the link.
+   */
+  networks: { prefix: Prefix | null; dr: number; drIface: number; distance: number; routers: number[]; addresses: Prefix[] }[];
+}
+
+export const BACKBONE = 0;
+
+export interface Enabled {
   iface: IfaceState;
   area: number;
   cost: number;
   passive: boolean;
+  priority: number;
 }
 
-interface Edge {
+export interface Edge {
   to: string;
   cost: number;
   iface: string;
   via: IpAddr | null;
+  area: number;
+  /** The broadcast segment the edge crosses; null for a point-to-point link. */
+  seg: string | null;
 }
 
-interface Stub {
+export interface Stub {
   prefix: Prefix;
   cost: number;
   area: number;
 }
 
-/**
- * OSPF; v2 carries IPv4, v3 IPv6. M1 limitation: all areas form one SPF graph (adjacencies only within an
- * area) with no ABR or backbone rules; `inter` only labels prefixes from areas this router is not in.
- */
+/** A route candidate: its metric, first hop and advertising router, and the area it was learned in. */
+interface Cand {
+  prefix: Prefix;
+  metric: number;
+  hop: { iface: string; via: IpAddr | null };
+  router: number;
+  area: number;
+}
+
+/** Lower metric wins, then the lower advertising router id; an earlier candidate keeps a tie. */
+const better = (a: Cand, b: Cand | undefined): boolean => !b || a.metric < b.metric || (a.metric === b.metric && a.router < b.router);
+
+/** Dijkstra from `src` over the edges of `area`; ties keep the first path found, scanning devices in order. */
+export function spf(devs: readonly string[], edges: ReadonlyMap<string, Edge[]>, src: string, area: number): { dist: Map<string, number>; first: Map<string, { iface: string; via: IpAddr | null }> } {
+  const dist = new Map<string, number>([[src, 0]]);
+  const first = new Map<string, { iface: string; via: IpAddr | null }>();
+  const done = new Set<string>();
+  for (;;) {
+    let cur: string | null = null;
+    for (const d of devs) if (!done.has(d) && dist.has(d) && (cur === null || dist.get(d)! < dist.get(cur)!)) cur = d;
+    if (cur === null) break;
+    done.add(cur);
+    for (const e of edges.get(cur) ?? []) {
+      if (e.area !== area) continue;
+      const nd = dist.get(cur)! + e.cost;
+      if (done.has(e.to) || (dist.has(e.to) && dist.get(e.to)! <= nd)) continue;
+      dist.set(e.to, nd);
+      first.set(e.to, cur === src ? { iface: e.iface, via: e.via } : first.get(cur)!);
+    }
+  }
+  return { dist, first };
+}
+
+/** OSPF; v2 carries IPv4, v3 IPv6. SPF per area; ABRs summarise between areas through the backbone (RFC 2328 §16). */
 export function computeOspf(l2: L2): OspfResult {
   const neighbors: OspfNeighbor[] = [];
   const routes = new Map<string, Route[]>();
   for (const dev of l2.ifaces.keys()) routes.set(dev, []);
-  for (const version of [2, 3] as const) runVersion(l2, version, neighbors, routes);
-  return { neighbors, routes };
+  const ifaces: OspfIfaceState[] = [];
+  const lsdb: OspfLsdb[] = [];
+  for (const version of [2, 3] as const) runVersion(l2, version, neighbors, routes, ifaces, lsdb);
+  return { neighbors, routes, ifaces, lsdb };
 }
 
-function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: Map<string, Route[]>): void {
+/** A router's interface on a broadcast segment. */
+interface Member {
+  dev: string;
+  e: Enabled;
+  rid: number;
+  addr: IpAddr | null;
+}
+
+function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: Map<string, Route[]>, ifaces: OspfIfaceState[], lsdb: OspfLsdb[]): void {
   const af = version === 2 ? 4 : 6;
   const devs = [...l2.ifaces.keys()];
   const enabled = new Map<string, Map<string, Enabled>>();
@@ -62,12 +163,13 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
   for (const dev of devs) {
     const cfg = l2.configs[dev];
     const map = new Map<string, Enabled>();
-    for (const inst of cfg?.ospf ?? []) {
+    // BIRD without a device protocol runs OSPF on no interface.
+    for (const inst of cfg?.device === false ? [] : (cfg?.ospf ?? [])) {
       if (inst.version !== version) continue;
       for (const area of inst.areas) {
         for (const oi of area.ifaces) {
           const iface = l2.ifaces.get(dev)!.find((i) => i.name === oi.name);
-          if (iface?.oper && !map.has(oi.name)) map.set(oi.name, { iface, area: area.id, cost: oi.cost, passive: oi.passive });
+          if (iface?.oper && !map.has(oi.name)) map.set(oi.name, { iface, area: area.id, cost: oi.cost, passive: oi.passive, priority: oi.priority ?? 1 });
         }
       }
     }
@@ -81,8 +183,10 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
   for (const dev of devs) {
     const own: Stub[] = [];
     for (const e of enabled.get(dev)!.values()) {
-      for (const a of famAddrs(e.iface)) own.push({ prefix: prefixOf(a.addr, a.len), cost: e.cost, area: e.area });
-      if (e.passive || !e.iface.peer) continue;
+      // A host address (/32, /128) is a stub of metric 0 (topology.c, IA_HOST); a subnet has the interface cost.
+      for (const a of famAddrs(e.iface)) own.push({ prefix: prefixOf(a.addr, a.len), cost: a.len === (af === 4 ? 32 : 128) ? 0 : e.cost, area: e.area });
+      // Interfaces on a switch form a broadcast segment, handled below.
+      if (e.passive || !e.iface.peer || l2.bridges.has(e.iface.peer.dev)) continue;
       const far = enabled.get(e.iface.peer.dev)?.get(e.iface.peer.iface);
       if (!far || far.passive || far.area !== e.area) continue;
       let addr: IpAddr | null = null;
@@ -94,55 +198,200 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
         addr = famAddrs(far.iface)[0]?.addr ?? null;
       }
       const full = e.iface.mtu === far.iface.mtu;
-      neighbors.push({ dev, version, iface: e.iface.name, area: e.area, neighbor: e.iface.peer.dev, routerId: routerId.get(e.iface.peer.dev)!, addr, state: full ? "Full" : "ExStart" });
-      if (full) edges.get(dev)!.push({ to: e.iface.peer.dev, cost: e.cost, iface: e.iface.name, via: addr });
+      neighbors.push({ dev, version, iface: e.iface.name, area: e.area, neighbor: e.iface.peer.dev, neighborIface: e.iface.peer.iface, routerId: routerId.get(e.iface.peer.dev)!, addr, priority: far.priority, role: "PtP", state: full ? "Full" : "ExStart" });
+      if (full) edges.get(dev)!.push({ to: e.iface.peer.dev, cost: e.cost, iface: e.iface.name, via: addr, area: e.area, seg: null });
     }
     stubs.set(dev, own);
   }
 
+  // Broadcast segments: the interfaces in one area on one switch (v2: on one subnet). DR and BDR by priority, then
+  // router id; every router is adjacent to them, the others stay 2-Way; transit crosses the segment from any router
+  // Full with the DR to any other (RFC 2328 network-LSA).
+  const segments = new Map<string, Member[]>();
+  for (const dev of devs) {
+    for (const e of enabled.get(dev)!.values()) {
+      if (e.passive || !e.iface.peer || !l2.bridges.has(e.iface.peer.dev)) continue;
+      const a = famAddrs(e.iface)[0];
+      if (version === 2 && !a) continue;
+      const key = `${e.iface.peer.dev}\0${e.area}\0${version === 2 ? prefixKey(prefixOf(a!.addr, a!.len)) : ""}`;
+      const list = segments.get(key) ?? [];
+      list.push({ dev, e, rid: routerId.get(dev)!, addr: a?.addr ?? null });
+      segments.set(key, list);
+    }
+  }
+  /** `attached`: the DR, then by router id the routers Full with it (same MTU); a transit network needs two of them. */
+  const segmentOf = new Map<string, { prefix: Prefix | null; dr: Member | null; bdr: Member | null; attached: Member[] }>();
+  for (const [key, list] of segments) {
+    const elect = list.filter((m) => m.e.priority > 0).sort((x, y) => y.e.priority - x.e.priority || y.rid - x.rid);
+    const dr = elect[0] ?? null;
+    const bdr = elect[1] ?? null;
+    const first = famAddrs(list[0]!.e.iface)[0];
+    const full = dr ? list.filter((m) => m.e.iface.mtu === dr.e.iface.mtu) : [];
+    const info = { prefix: version === 2 && first ? prefixOf(first.addr, first.len) : null, dr, bdr, attached: dr ? [dr, ...full.filter((m) => m !== dr).sort((x, y) => x.rid - y.rid)] : [] };
+    for (const m of list) segmentOf.set(`${m.dev}\0${m.e.iface.name}`, info);
+    for (const m of list) {
+      for (const n of list) {
+        if (m === n) continue;
+        const adjacent = m === dr || m === bdr || n === dr || n === bdr;
+        const full = m.e.iface.mtu === n.e.iface.mtu;
+        const role = n === dr ? "DR" : n === bdr ? "BDR" : "Other";
+        neighbors.push({ dev: m.dev, version, iface: m.e.iface.name, area: m.e.area, neighbor: n.dev, neighborIface: n.e.iface.name, routerId: n.rid, addr: n.addr, priority: n.e.priority, role, state: adjacent ? (full ? "Full" : "ExStart") : "2-Way" });
+      }
+    }
+    for (const m of full) for (const n of full) if (m !== n) edges.get(m.dev)!.push({ to: n.dev, cost: m.e.cost, iface: m.e.iface.name, via: n.addr, area: m.e.area, seg: key });
+  }
+
+  const areasOf = (dev: string): Set<number> => new Set([...enabled.get(dev)!.values()].map((e) => e.area));
+  const ownKeys = new Map(devs.map((d) => [d, new Set(stubs.get(d)!.map((s) => prefixKey(s.prefix)))]));
+  const isAbr = (dev: string): boolean => {
+    const a = areasOf(dev);
+    return a.has(BACKBONE) && a.size > 1;
+  };
+
+  // Intra-area routes: an SPF tree per area the router is in; a stub counts in its own area only.
+  const trees = new Map<string, Map<number, ReturnType<typeof spf>>>();
+  const intra = new Map<string, Map<string, Cand>>();
   for (const src of devs) {
-    if (enabled.get(src)!.size === 0) continue;
-    const srcAreas = new Set([...enabled.get(src)!.values()].map((e) => e.area));
-    const ownKeys = new Set(stubs.get(src)!.map((s) => prefixKey(s.prefix)));
-    // Dijkstra; ties keep the first path found, scanning nodes in device order.
-    const dist = new Map<string, number>([[src, 0]]);
-    const first = new Map<string, { iface: string; via: IpAddr | null }>();
-    const done = new Set<string>();
-    for (;;) {
-      let cur: string | null = null;
-      for (const d of devs) if (!done.has(d) && dist.has(d) && (cur === null || dist.get(d)! < dist.get(cur)!)) cur = d;
-      if (cur === null) break;
-      done.add(cur);
-      for (const e of edges.get(cur)!) {
-        const nd = dist.get(cur)! + e.cost;
-        if (done.has(e.to) || (dist.has(e.to) && dist.get(e.to)! <= nd)) continue;
-        dist.set(e.to, nd);
-        first.set(e.to, cur === src ? { iface: e.iface, via: e.via } : first.get(cur)!);
+    const byArea = new Map<number, ReturnType<typeof spf>>();
+    const best = new Map<string, Cand>();
+    for (const area of areasOf(src)) {
+      const tree = spf(devs, edges, src, area);
+      byArea.set(area, tree);
+      for (const [r, d] of tree.dist) {
+        if (r === src) continue;
+        for (const s of stubs.get(r)!) {
+          const key = prefixKey(s.prefix);
+          if (s.area !== area || ownKeys.get(src)!.has(key)) continue;
+          const c: Cand = { prefix: s.prefix, metric: d + s.cost, hop: tree.first.get(r)!, router: routerId.get(r)!, area };
+          if (better(c, best.get(key))) best.set(key, c);
+        }
       }
     }
-    const best = new Map<string, Route>();
-    for (const [r, d] of dist) {
-      if (r === src) continue;
-      for (const s of stubs.get(r)!) {
-        const key = prefixKey(s.prefix);
-        if (ownKeys.has(key)) continue;
-        const metric = d + s.cost;
-        const prev = best.get(key);
-        if (prev && (prev.metric < metric || (prev.metric === metric && prev.ospf!.router <= routerId.get(r)!))) continue;
-        const hop = first.get(r)!;
-        best.set(key, {
-          prefix: s.prefix,
-          source: "ospf",
-          proto: `ospf${version}`,
-          nexthop: { kind: "iface", iface: hop.iface, via: hop.via },
-          metric,
-          pref: PREFERENCE.ospf,
-          best: false,
-          ospf: { version, area: s.area, type: srcAreas.has(s.area) ? "intra" : "inter", router: routerId.get(r)! },
-          bgp: null,
+    trees.set(src, byArea);
+    intra.set(src, best);
+  }
+
+  /**
+   * What ABR `b` advertises into `area`: its own prefixes and intra-area routes of its other areas, and, into a
+   * non-backbone area, the inter-area routes it learned from the backbone (`inter`).
+   */
+  const memo = new Map<string, Map<string, { prefix: Prefix; cost: number }>>();
+  const summaries = (b: string, area: number, inter: Map<string, Cand> | undefined): Map<string, { prefix: Prefix; cost: number }> => {
+    const key = `${b}\0${area}`;
+    const hit = memo.get(key);
+    if (hit) return hit;
+    const out = new Map<string, { prefix: Prefix; cost: number }>();
+    const add = (prefix: Prefix, cost: number): void => {
+      const k = prefixKey(prefix);
+      const cur = out.get(k);
+      if (!cur || cost < cur.cost) out.set(k, { prefix, cost });
+    };
+    for (const s of stubs.get(b)!) if (s.area !== area) add(s.prefix, s.cost);
+    for (const c of intra.get(b)!.values()) if (c.area !== area) add(c.prefix, c.metric);
+    if (area !== BACKBONE) for (const c of inter?.values() ?? []) add(c.prefix, c.metric);
+    memo.set(key, out);
+    return out;
+  };
+
+  /** Inter-area routes of `src` from the summaries the ABRs it reaches advertise into its areas (`backboneOnly`: area 0's). */
+  const interOf = (src: string, backboneOnly: boolean, into: (b: string, area: number) => Map<string, { prefix: Prefix; cost: number }>): Map<string, Cand> => {
+    const best = new Map<string, Cand>();
+    for (const [area, tree] of trees.get(src)!) {
+      if (backboneOnly && area !== BACKBONE) continue;
+      for (const [b, d] of tree.dist) {
+        if (b === src || !isAbr(b)) continue;
+        for (const s of into(b, area).values()) {
+          const key = prefixKey(s.prefix);
+          if (ownKeys.get(src)!.has(key) || intra.get(src)!.has(key)) continue;
+          const c: Cand = { prefix: s.prefix, metric: d + s.cost, hop: tree.first.get(b)!, router: routerId.get(b)!, area };
+          if (better(c, best.get(key))) best.set(key, c);
+        }
+      }
+    }
+    return best;
+  };
+
+  // ABRs consider only the backbone's summaries (RFC 2328 §16.2); every other router takes those of its ABRs.
+  const abrInter = new Map<string, Map<string, Cand>>();
+  for (const dev of devs) if (isAbr(dev)) abrInter.set(dev, interOf(dev, true, (b) => summaries(b, BACKBONE, undefined)));
+  const route = (c: Cand, type: "intra" | "inter"): Route => ({
+    prefix: c.prefix,
+    source: "ospf",
+    proto: `ospf${version}`,
+    nexthop: { kind: "iface", iface: c.hop.iface, via: c.hop.via },
+    metric: c.metric,
+    pref: PREFERENCE.ospf,
+    best: false,
+    ospf: { version, area: c.area, type, router: c.router },
+    bgp: null,
+  });
+  for (const dev of devs) {
+    if (enabled.get(dev)!.size === 0) continue;
+    const inter = abrInter.get(dev) ?? interOf(dev, false, (b, area) => summaries(b, area, abrInter.get(b)));
+    const out = routes.get(dev)!;
+    for (const c of intra.get(dev)!.values()) out.push(route(c, "intra"));
+    for (const c of inter.values()) out.push(route(c, "inter"));
+  }
+  const who = (m: Member | null | undefined): OspfSegmentRouter | null => (m ? { id: m.rid, addr: m.addr, dev: m.dev, iface: m.e.iface.name } : null);
+  for (const dev of devs) {
+    for (const e of enabled.get(dev)!.values()) {
+      const a = famAddrs(e.iface)[0];
+      // An OSPFv2 interface is one of the interface's addresses (iface.c ospf_ifa_notify2): none without one.
+      if (version === 2 && !a) continue;
+      const seg = segmentOf.get(`${dev}\0${e.iface.name}`);
+      const bridged = e.iface.peer !== null && l2.bridges.has(e.iface.peer.dev);
+      // iface.c ospf_iface_stubby: a host address on a multi-access interface is a stub too.
+      const stub = e.passive || e.iface.loopback || (version === 2 && a!.len === 32);
+      // iface.c ospf_iface_classify: an address with an opposite end (/30, /31) is ptp, a loopback (no multicast) nbma.
+      const type = e.iface.loopback ? "nbma" : !stub ? (bridged ? "broadcast" : "ptp") : version === 2 && (a!.len === 30 || a!.len === 31) ? "ptp" : "broadcast";
+      // iface.c ospf_iface_sm: priority 0 is DROther at once; a stub sends no hellos and starts no wait timer.
+      const state = type === "ptp" ? "PtP" : stub || !seg?.dr ? (e.priority === 0 ? "DROther" : "Waiting") : seg.dr.dev === dev ? "DR" : seg.bdr?.dev === dev ? "Backup" : "DROther";
+      ifaces.push({ dev, version, iface: e.iface.name, area: e.area, cost: e.cost, priority: e.priority, stub, type, state, dr: stub ? null : who(seg?.dr), bdr: stub ? null : who(seg?.bdr), prefix: version === 2 ? prefixOf(a!.addr, a!.len) : null });
+    }
+  }
+
+  const phys = new Map(l2.topology.devices.map((d) => [d.id, d.ifaces.filter((n) => n !== "lo")]));
+  /** The kernel interface index (`ip link`), which names a v3 network: `lo` is 1, the topology's interfaces follow. */
+  const ifIndex = (m: Member): number => (m.e.iface.name === "lo" ? 1 : phys.get(m.dev)!.indexOf(m.e.iface.name) + 2);
+  // lsa_compare_for_state: v2 networks by the network-LSA's id, the DR's address; v3 by DR, then the DR's interface.
+  const transit = [...new Set(segmentOf.values())]
+    .filter((s) => s.attached.length > 1)
+    .sort((s, t) => (version === 2 ? (s.dr!.addr as number) - (t.dr!.addr as number) : s.dr!.rid - t.dr!.rid || ifIndex(s.dr!) - ifIndex(t.dr!)));
+  for (const dev of devs) {
+    for (const [area, tree] of trees.get(dev)!) {
+      const here = transit.filter((s) => s.dr!.e.area === area);
+      const reached = [...tree.dist.keys()].sort((x, y) => routerId.get(x)! - routerId.get(y)!);
+      const routers = reached.map((r) => {
+        const links: OspfLink[] = [];
+        for (const e of edges.get(r)!) if (e.area === area && e.seg === null) links.push({ kind: "router", id: routerId.get(e.to)!, metric: e.cost });
+        const covered = new Set<string>();
+        for (const s of here) {
+          const m = s.attached.find((x) => x.dev === r);
+          if (!m) continue;
+          links.push({ kind: "network", prefix: s.prefix, dr: s.dr!.rid, drIface: ifIndex(s.dr!), metric: m.e.cost });
+          // The DR advertises the link's prefixes (v3: but for host addresses) in the network (topology.c).
+          if (s.prefix) covered.add(prefixKey(s.prefix));
+          else for (const x of famAddrs(m.e.iface)) if (x.len < 128) covered.add(prefixKey(prefixOf(x.addr, x.len)));
+        }
+        for (const st of stubs.get(r)!) if (st.area === area && !covered.has(prefixKey(st.prefix))) links.push({ kind: "stubnet", prefix: st.prefix, metric: st.cost });
+        if (isAbr(r)) for (const s of [...summaries(r, area, abrInter.get(r)).values()].sort((x, y) => comparePrefix(x.prefix, y.prefix))) links.push({ kind: "xnetwork", prefix: s.prefix, metric: s.cost });
+        return { id: routerId.get(r)!, distance: tree.dist.get(r)!, links };
+      });
+      const networks = here
+        .filter((s) => s.attached.some((m) => tree.dist.has(m.dev)))
+        .map((s) => {
+          const addresses = new Map<string, Prefix>();
+          if (version === 3) for (const m of s.attached) for (const x of famAddrs(m.e.iface)) addresses.set(prefixKey(prefixOf(x.addr, x.len)), prefixOf(x.addr, x.len));
+          return {
+            prefix: s.prefix,
+            dr: s.dr!.rid,
+            drIface: ifIndex(s.dr!),
+            distance: Math.min(...s.attached.filter((m) => tree.dist.has(m.dev)).map((m) => tree.dist.get(m.dev)! + m.e.cost)),
+            routers: s.attached.map((m) => m.rid),
+            addresses: [...addresses.values()],
+          };
         });
-      }
+      lsdb.push({ dev, version, area, routers, networks });
     }
-    routes.get(src)!.push(...best.values());
   }
 }

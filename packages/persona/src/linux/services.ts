@@ -1,5 +1,5 @@
 import { afOf, formatIp } from "@bgp-tycoon/net";
-import { appliedNetworkFiles, birdConfigure, limitDisabled, networkdReload } from "./apply.ts";
+import { appliedNetworkFiles, birdConfigure, birdRestart, limitDisabled, networkdReload } from "./apply.ts";
 import { BIRD_LOG, type Files } from "./fs.ts";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import { linkLocal, type IfaceView } from "./netview.ts";
@@ -7,7 +7,7 @@ import { linkLocal, type IfaceView } from "./netview.ts";
 interface LinkRow {
   idx: number;
   name: string;
-  type: "loopback" | "ether";
+  type: "loopback" | "ether" | "vlan" | "bond";
   oper: string;
   setup: "configured" | "unmanaged";
   view: IfaceView | undefined;
@@ -15,17 +15,21 @@ interface LinkRow {
 
 function linkRows(ctx: CommandCtx): LinkRow[] {
   const views = new Map(ctx.net.ifaces().map((v) => [v.name, v]));
-  const managed = new Set(ctx.host.applied?.interfaces.map((i) => i.name) ?? []);
+  const files = appliedNetworkFiles(ctx.host);
+  // A VLAN or bond no .network matches exists but is unmanaged.
+  const managed = new Set((ctx.host.applied?.interfaces ?? []).filter((i) => !(i.vlan || i.bond) || i.name in files).map((i) => i.name));
   const operOf = (v: IfaceView | undefined, loopback: boolean): string => {
     if (loopback) return v && v.addrs.length > 0 ? "routable" : "carrier";
     if (!v?.admin) return "off";
     if (!v.oper) return "no-carrier";
+    if (v.master !== undefined) return "enslaved";
     return v.addrs.length > 0 ? "routable" : "carrier";
   };
-  return ["lo", ...ctx.host.ifaces].map((name, i) => ({
+  const virtual = ctx.net.ifaces().filter((v) => v.kind).map((v) => v.name);
+  return ["lo", ...ctx.host.ifaces, ...virtual].map((name, i) => ({
     idx: i + 1,
     name,
-    type: name === "lo" ? "loopback" : "ether",
+    type: name === "lo" ? "loopback" : (views.get(name)?.kind ?? "ether"),
     oper: operOf(views.get(name), name === "lo"),
     setup: managed.has(name) ? "configured" : "unmanaged",
     view: views.get(name),
@@ -105,7 +109,7 @@ function unitStatus(fs: Files, unit: string): string[] {
   ];
 }
 
-/** `systemctl status UNIT`; reload/restart are added with the apply logic. */
+/** `systemctl status|reload|restart UNIT`: reload re-reads the configuration; restarting bird also restarts every protocol. */
 export function systemctl(args: string[], ctx: CommandCtx): CommandOut {
   const [verb, unitArg] = args;
   if (verb === undefined) return fail(["systemctl: listing units is not supported by the game; try systemctl status bird"]);
@@ -118,7 +122,8 @@ export function systemctl(args: string[], ctx: CommandCtx): CommandOut {
       const res = networkdReload(ctx.host, ctx.effects);
       return res.ok ? ok(res.out) : fail(res.out);
     }
-    const res = birdConfigure(ctx.host, ctx.effects, false, limitDisabled(ctx.net));
+    const restart = verb === "restart" || verb === "try-restart";
+    const res = restart ? birdRestart(ctx.host, ctx.effects, ctx.clock.day, limitDisabled(ctx.net)) : birdConfigure(ctx.host, ctx.effects, false, limitDisabled(ctx.net));
     if (res.ok) return ok();
     return fail([
       `Job for bird.service failed because the control process exited with error code.`,

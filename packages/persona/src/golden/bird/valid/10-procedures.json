@@ -1,10 +1,17 @@
 {
   "routerId": "203.0.113.1",
   "protocols": [
+    "device1 Device",
+    "kernel1 Kernel",
     "announce Static",
     "customer BGP",
     "lab BGP"
   ],
+  "device": true,
+  "kernel": {
+    "ipv4": "all",
+    "ipv6": null
+  },
   "statics": [
     "203.0.113.0/24 blackhole"
   ],
@@ -20,26 +27,17 @@
         "families": [
           {
             "af": 4,
-            "import": {
-              "rules": [
-                {
-                  "match": [
-                    "!net ~ [203.0.113.0/24{24,24}]"
-                  ],
-                  "actions": [],
-                  "terminal": "reject"
-                },
-                {
-                  "match": [],
-                  "actions": [
-                    "community add (64512,100)",
-                    "bgp_local_pref = 300"
-                  ],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            },
+            "import": [
+              "only_ours()",
+              "tag_customer()",
+              "accept",
+              "function only_ours/0:",
+              "  if (net !~ [203.0.113.0/24{24,24}]) then",
+              "    reject",
+              "function tag_customer/0:",
+              "  bgp_community.add((clist (64512,100)))",
+              "  bgp_local_pref = 300"
+            ],
             "export": "all"
           }
         ]
@@ -53,18 +51,10 @@
           {
             "af": 4,
             "import": "none",
-            "export": {
-              "rules": [
-                {
-                  "match": [
-                    "source = static"
-                  ],
-                  "actions": [],
-                  "terminal": "accept"
-                }
-              ],
-              "default": "reject"
-            }
+            "export": [
+              "if (source ~ [static]) then",
+              "  accept"
+            ]
           }
         ]
       }

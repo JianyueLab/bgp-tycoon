@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { computeNet } from "./compute.ts";
+import { forward } from "./forward.ts";
 import { formatPrefix } from "./ip.ts";
 import { computeL2, connectedRoutes, ifaceOf, staticRoutes } from "./l2.ts";
 import { ip, Lab } from "./scenarios/lab.ts";
@@ -99,5 +101,62 @@ describe("static routes", () => {
     lab.static("r1", "0.0.0.0/0", "198.51.100.1");
     lab.topology.links[0]!.up = false;
     expect(staticRoutes(computeL2(lab.topology, lab.configs), "r1")).toEqual([]);
+  });
+});
+
+describe("VLAN and bond interfaces (spec 3.3)", () => {
+  const vlans = (lab: Lab, ids: [number, number] = [100, 100]): void => {
+    lab.iface("r1:eth1.100", "10.1.0.0/31").vlan = { parent: "eth1", id: ids[0] };
+    lab.iface("r2:eth1.100", "10.1.0.1/31").vlan = { parent: "eth1", id: ids[1] };
+  };
+
+  test("a VLAN on a cabled port reaches the far end's VLAN with the same id", () => {
+    const lab = pair();
+    vlans(lab);
+    const l2 = computeL2(lab.topology, lab.configs);
+    expect(ifaceOf(l2, "r1", "eth1.100")).toMatchObject({ admin: true, oper: true, link: 0, phys: "eth1", peer: { dev: "r2", iface: "eth1.100" }, vlan: { parent: "eth1", id: 100 } });
+    expect(connectedRoutes(l2, "r1").map((r) => formatPrefix(r.prefix))).toContain("10.1.0.0/31");
+    const t = forward(computeNet(lab.topology, lab.configs), "r1", ip("10.1.0.1"));
+    expect(t.outcome).toBe("delivered");
+    expect(t.hops[0]).toMatchObject({ outIface: "eth1.100", link: 0, aToB: true });
+  });
+
+  test("different ids: carrier, but nobody answers", () => {
+    const lab = pair();
+    vlans(lab, [100, 200]);
+    expect(ifaceOf(computeL2(lab.topology, lab.configs), "r1", "eth1.100")).toMatchObject({ oper: true, peer: null });
+  });
+
+  test("a VLAN on a port cabled to a switch has no carrier", () => {
+    const lab = new Lab();
+    lab.device("sw", 0);
+    lab.topology.devices[0]!.bridge = true;
+    lab.device("r1");
+    lab.link("sw:p1", "r1:eth1");
+    lab.iface("r1:eth1");
+    lab.iface("r1:eth1.100", "10.1.0.0/24").vlan = { parent: "eth1", id: 100 };
+    delete lab.configs.sw;
+    expect(ifaceOf(computeL2(lab.topology, lab.configs), "r1", "eth1.100")).toMatchObject({ admin: true, oper: false });
+  });
+
+  test("a bond over two cables stays up while a member has carrier; members carry no addresses", () => {
+    const lab = new Lab();
+    lab.device("r1");
+    lab.device("r2");
+    lab.link("r1:eth1", "r2:eth1");
+    lab.link("r1:eth2", "r2:eth2");
+    for (const d of ["r1", "r2"]) {
+      lab.iface(`${d}:eth1`).master = "bond0";
+      lab.iface(`${d}:eth2`).master = "bond0";
+      lab.iface(`${d}:bond0`, d === "r1" ? "10.2.0.0/31" : "10.2.0.1/31").bond = { mode: "active-backup" };
+    }
+    let l2 = computeL2(lab.topology, lab.configs);
+    expect(ifaceOf(l2, "r1", "bond0")).toMatchObject({ oper: true, link: 0, phys: "eth1", peer: { dev: "r2", iface: "bond0" }, members: ["eth1", "eth2"] });
+    expect(ifaceOf(l2, "r1", "eth1")).toMatchObject({ master: "bond0", addrs: [] });
+    lab.topology.links[0]!.up = false;
+    l2 = computeL2(lab.topology, lab.configs);
+    expect(ifaceOf(l2, "r1", "bond0")).toMatchObject({ oper: true, link: 1, phys: "eth2" });
+    lab.topology.links[1]!.up = false;
+    expect(ifaceOf(computeL2(lab.topology, lab.configs), "r1", "bond0")?.oper).toBe(false);
   });
 });

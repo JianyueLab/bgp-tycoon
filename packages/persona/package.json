@@ -1,6 +1,6 @@
 {
   "name": "@bgp-tycoon/persona",
-  "version": "27.5.0",
+  "version": "27.6.0",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts", "./fs": "./src/linux/fs.ts", "./regex": "./src/linux/regex.ts" },

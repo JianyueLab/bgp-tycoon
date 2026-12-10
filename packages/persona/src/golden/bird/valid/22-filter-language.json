@@ -1,0 +1,62 @@
+{
+  "routerId": "203.0.113.1",
+  "protocols": [
+    "device1 Device",
+    "kernel1 Kernel",
+    "upstream_a BGP"
+  ],
+  "device": true,
+  "kernel": {
+    "ipv4": "all",
+    "ipv6": null
+  },
+  "statics": [],
+  "ospf": [],
+  "bgp": {
+    "localAs": 64512,
+    "sessions": [
+      {
+        "name": "upstream_a",
+        "peer": "198.51.100.0 AS64600",
+        "source": null,
+        "flags": [],
+        "families": [
+          {
+            "af": 4,
+            "import": [
+              "$0 = 0",
+              "$0 = 3",
+              "$1 = net",
+              "if (long_path(bgp_path, $0) || ($1.len > 24)) then",
+              "  reject",
+              "if (bgp_community ~ [(64600,*)]) then",
+              "  reject",
+              "case bgp_path.first",
+              "  [64600]:",
+              "    bgp_local_pref = 200",
+              "  [64601..64610]:",
+              "    bgp_local_pref = 150",
+              "  else:",
+              "    bgp_local_pref = 100",
+              "if (defined(bgp_med) && (bgp_med > 100)) then",
+              "  bgp_med = 100",
+              "if (bgp_community ~ [(64512,100..199)]) then",
+              "  bgp_origin = ORIGIN_IGP",
+              "bgp_community.delete([(65000,*)])",
+              "printn \"in \", net",
+              "accept",
+              "function long_path/2:",
+              "  return ($0.len > $1)"
+            ],
+            "export": [
+              "if ((source = RTS_STATIC) && (net.len <= 24)) then",
+              "  accept"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "originate": [],
+  "originateOspf": false
+}

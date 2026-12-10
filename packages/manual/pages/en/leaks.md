@@ -24,4 +24,4 @@ Limit every customer session's import to the prefixes registered to that custome
 
 ## Fixing it
 
-Add the missing filter, or tighten it, and run `birdc configure`. `birdc show route protocol <name>` shows what you accept from the customer, and `birdc show route 212.103.174.0/25` where the traffic would go.
+Add the missing filter, or tighten it, and run `birdc configure`. `birdc show route protocol <name>` shows what you accept from the customer, and `birdc show route for 212.103.174.0/25` where the traffic would go.

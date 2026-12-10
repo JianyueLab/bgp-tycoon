@@ -1,1 +1,0 @@
-7:35 [unsupported] a statement after changing bgp_path or bgp_community under an 'if' that tests it: not supported by the game; end the branch with accept or reject right after the change, or test again in a separate if

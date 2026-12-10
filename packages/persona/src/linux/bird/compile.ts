@@ -6,26 +6,35 @@ import {
   hasHostBits,
   prefixKey,
   prefixOf,
-  type Action,
   type AsPathToken,
+  type Attr,
   type BgpSession,
+  type FExpr as IrExpr,
+  type FFunction,
+  type FilterProgram,
+  type FSet,
+  type FStmt as IrStmt,
+  type FType,
+  type FValue,
   type Interface,
   type IpAddr,
+  type KernelChannels,
   type LargeCommunity,
-  type LargeCommunityPattern,
-  type Match,
+  type Origin,
   type OspfInstance,
   type Policy,
   type Prefix,
   type PrefixRange,
+  type Range,
   type RoaTable,
   type RouteLimits,
   type RpkiCache,
-  type Rule,
+  type SourceName,
   type StaticRoute,
+  type WritableAttr,
 } from "@bgp-tycoon/net";
 import { BirdError, fail, type Diagnostic, type IncludeSource, type Pos } from "./lexer.ts";
-import { lookup, parseBird, parseBirdCond, ROA_STATES, type ChannelOpt, type Cond, type FStmt, type IpExpr, type NumExpr, type PairSet, type PathTok, type PolicyExpr, type PrefixItem, type ProtoItem, type ProtoType, type Stmt, type Value } from "./parser.ts";
+import { lookup, parseBird, parseBirdCond, ROA_STATES, type ChannelOpt, type Expr, type FStmt, type IpExpr, type NumExpr, type PathTok, type PolicyExpr, type PrefixItem, type ProtoItem, type ProtoType, type SetItem, type SetPart, type Stmt, type Value } from "./parser.ts";
 
 export interface BirdContext {
   /** Physical interface names of the device. */
@@ -37,6 +46,8 @@ export interface BirdContext {
    * more: the running daemon keeps its id, only a new configure needs one.
    */
   runningRouterId?: number | undefined;
+  /** Protocols running disabled (`/run/bird/disabled`): they contribute no routes, adjacencies or ROAs. */
+  disabled?: readonly string[];
 }
 
 export interface ProtocolInfo {
@@ -44,6 +55,8 @@ export interface ProtocolInfo {
   proto: "Device" | "Direct" | "Kernel" | "Static" | "OSPF" | "BGP" | "RPKI";
   /** OSPF version; `null` for other protocols. */
   version: 2 | 3 | null;
+  /** Running disabled. */
+  disabled?: true;
   /** Static protocols: the routes they installed, so `birdc show route` names the right protocol. */
   nets?: Prefix[];
   /** BGP protocols: channels with `import keep filtered`. */
@@ -63,43 +76,26 @@ export interface BirdConfig {
   /** ROA tables in declaration order, and the RPKI caches filling them. */
   roaTables: RoaTable[];
   rpki: RpkiCache[];
+  /** Kernel protocols per family: only routes their export filter accepts enter the FIB. */
+  kernel: KernelChannels;
+  /** A `protocol device` runs. */
+  device: boolean;
   protocols: ProtocolInfo[];
 }
 
 /** `included`: the files `include` read, in first-read order. */
 export type BirdResult = { ok: true; config: BirdConfig; included: string[] } | { ok: false; error: Diagnostic };
 
-type Source = "bgp" | "static" | "direct" | "ospf";
-type Clause = Match[];
-type Dnf = Clause[];
-/** Route attributes a filter can both test and change. */
-type AttrKind = "path" | "comm";
-/** See `Compiler.rules`. */
-interface Track {
-  stale: Set<AttrKind>;
-  changed: Set<AttrKind>;
-}
-
-const SOURCES: Source[] = ["bgp", "static", "direct", "ospf"];
-const RTS: Record<string, Source> = {
-  RTS_STATIC: "static",
-  RTS_STATIC_DEVICE: "static",
-  RTS_DEVICE: "direct",
-  RTS_BGP: "bgp",
-  RTS_OSPF: "ospf",
-  RTS_OSPF_IA: "ospf",
-  RTS_OSPF_EXT1: "ospf",
-  RTS_OSPF_EXT2: "ospf",
-};
-const MAX_CLAUSES = 64;
 const LABEL: Record<ProtoType, ProtocolInfo["proto"]> = { device: "Device", direct: "Direct", kernel: "Kernel", static: "Static", ospf: "OSPF", bgp: "BGP", rpki: "RPKI" };
 
 type ProtoStmt = Stmt & { k: "protocol" };
 
-interface FunctionDef {
-  /** Predicate functions return a condition; procedures are inlined as statements. */
-  pred: Cond | null;
-  body: FStmt[];
+/** A compiled function: argument types, return type (null: it returns no value), the code and the functions it calls. */
+interface FnInfo {
+  params: FType[];
+  ret: FType | null;
+  fn: FFunction;
+  calls: Set<string>;
 }
 
 interface ChannelSettings {
@@ -111,8 +107,95 @@ interface ChannelSettings {
   limits: RouteLimits;
 }
 
+/** An expression with its static type. */
+interface Typed {
+  x: IrExpr;
+  t: FType;
+}
+
+/** Route attributes by name: their program attribute, type, and whether a filter may set them. */
+const ATTRS: Record<string, { a: Attr; t: FType; write: boolean }> = {
+  net: { a: "net", t: "prefix", write: false },
+  bgp_path: { a: "bgp_path", t: "path", write: true },
+  bgp_local_pref: { a: "bgp_local_pref", t: "int", write: true },
+  bgp_med: { a: "bgp_med", t: "int", write: true },
+  bgp_origin: { a: "bgp_origin", t: "origin", write: true },
+  bgp_next_hop: { a: "bgp_next_hop", t: "ip", write: true },
+  bgp_community: { a: "bgp_community", t: "clist", write: true },
+  bgp_large_community: { a: "bgp_large_community", t: "lclist", write: true },
+  gw: { a: "gw", t: "ip", write: false },
+  ifname: { a: "ifname", t: "string", write: false },
+  source: { a: "source", t: "source", write: false },
+};
+
+/** BIRD's route source constants (Resolution 19: exact kinds). */
+const RTS: Record<string, SourceName> = {
+  RTS_STATIC: "static",
+  RTS_STATIC_DEVICE: "static_device",
+  RTS_DEVICE: "device",
+  RTS_BGP: "bgp",
+  RTS_OSPF: "ospf",
+  RTS_OSPF_IA: "ospf_ia",
+  RTS_OSPF_EXT1: "ospf_ext1",
+  RTS_OSPF_EXT2: "ospf_ext2",
+};
+const ORIGINS: Record<string, Origin> = { ORIGIN_IGP: "igp", ORIGIN_EGP: "egp", ORIGIN_INCOMPLETE: "incomplete" };
+const LOCAL_TYPE: Record<string, FType> = { int: "int", bool: "bool", ip: "ip", prefix: "prefix", pair: "pair", quad: "quad", string: "string", clist: "clist", lclist: "lclist", bgppath: "path" };
+/** BIRD's `f_type_name`. */
+const TYPE_NAME: Record<FType, string> = {
+  void: "void",
+  bool: "bool",
+  int: "int",
+  quad: "quad",
+  ip: "ip",
+  prefix: "prefix",
+  pair: "pair",
+  lc: "lc",
+  string: "string",
+  path: "bgppath",
+  clist: "clist",
+  lclist: "lclist",
+  origin: "enum bgp_origin",
+  source: "enum rts",
+  roa: "enum roa",
+};
+const MODIFIERS = new Set(["add", "delete", "filter", "prepend"]);
+
 const unsupported = (pos: Pos, what: string, hint?: string): never =>
   fail(pos, `${what}: not supported by the game${hint ? `; ${hint}` : ""}`, "unsupported");
+
+const cnst = (v: FValue): Typed => ({ x: { k: "const", v }, t: v.t });
+
+/** The value a declared variable starts with. */
+function zeroOf(t: FType): FValue {
+  switch (t) {
+    case "bool":
+      return { t, v: false };
+    case "int":
+    case "quad":
+      return { t, v: 0 };
+    case "ip":
+      return { t, v: 0 };
+    case "prefix":
+      return { t, v: { addr: 0, len: 0 } };
+    case "pair":
+      return { t, v: [0, 0] };
+    case "lc":
+      return { t, v: [0, 0, 0] };
+    case "string":
+      return { t, v: "" };
+    case "path":
+      return { t, v: [] };
+    case "clist":
+      return { t, v: [] };
+    case "lclist":
+      return { t, v: [] };
+    default:
+      return { t: "void" };
+  }
+}
+
+const exprText = (e: Expr): string => (e.k === "sym" ? e.name : e.k === "dot" ? `${exprText(e.e)}.${e.name}` : "value");
 
 /** BIRD interface patterns: `*` and `?` are wildcards, every other character is literal. */
 function globRegex(pattern: string): RegExp {
@@ -120,57 +203,50 @@ function globRegex(pattern: string): RegExp {
   return new RegExp(`^${body}$`);
 }
 
-function terminates(stmts: FStmt[], fns: Map<string, FunctionDef>): boolean {
-  return stmts.some((s) => {
-    if (s.k === "term") return true;
-    if (s.k === "if") return s.else !== null && terminates(s.then, fns) && terminates(s.else, fns);
-    if (s.k === "call") return terminates(fns.get(s.name)?.body ?? [], fns);
-    return false;
-  });
+interface Local {
+  slot: number;
+  t: FType;
 }
 
-function clauseKinds(clause: Clause): Set<AttrKind> {
-  const out = new Set<AttrKind>();
-  for (const m of clause) {
-    if (m.kind === "asPath") out.add("path");
-    else if (m.kind === "community" || m.kind === "largeCommunity") out.add("comm");
+/** One filter or function body being compiled: its scopes, frame size and the functions it calls. */
+class Body {
+  readonly scopes: Map<string, Local>[] = [new Map()];
+  frame = 0;
+  readonly calls = new Set<string>();
+  /** In a function: its name, declared return type, the type of the first value returned, whether returns carry values. */
+  constructor(readonly fn: { name: string; ret: FType | null; seen: FType | null; values: boolean | null } | null) {}
+
+  local(name: string): Local | undefined {
+    for (let i = this.scopes.length - 1; i >= 0; i--) {
+      const l = this.scopes[i]!.get(name);
+      if (l) return l;
+    }
+    return undefined;
   }
-  return out;
-}
 
-function actionKinds(stmts: FStmt[], fns: Map<string, FunctionDef>, out = new Set<"path" | "comm" | "other">()): Set<"path" | "comm" | "other"> {
-  for (const s of stmts) {
-    if (s.k === "prepend") out.add("path");
-    else if (s.k === "comm") out.add("comm");
-    else if (s.k === "set") out.add("other");
-    else if (s.k === "if") {
-      actionKinds(s.then, fns, out);
-      actionKinds(s.else ?? [], fns, out);
-    } else if (s.k === "call") actionKinds(fns.get(s.name)?.body ?? [], fns, out);
+  declare(name: string, t: FType, pos: Pos): number {
+    const top = this.scopes.at(-1)!;
+    if (top.has(name)) fail(pos, `Symbol '${name}' already defined (as a variable)`);
+    const slot = this.frame++;
+    top.set(name, { slot, t });
+    return slot;
   }
-  return out;
-}
 
-function condKinds(c: Cond, fns: Map<string, FunctionDef>, out = new Set<string>()): Set<string> {
-  if (c.k === "and" || c.k === "or") {
-    condKinds(c.a, fns, out);
-    condKinds(c.b, fns, out);
-  } else if (c.k === "not") condKinds(c.a, fns, out);
-  else if (c.k === "call") {
-    const p = fns.get(c.name)?.pred;
-    if (p) condKinds(p, fns, out);
-  } else out.add(c.k);
-  return out;
-}
-
-function hasValueReturn(stmts: FStmt[]): boolean {
-  return stmts.some((s) => (s.k === "return" && s.value !== null) || (s.k === "if" && (hasValueReturn(s.then) || hasValueReturn(s.else ?? []))));
+  /** Runs `f` in a new scope. */
+  scoped<T>(f: () => T): T {
+    this.scopes.push(new Map());
+    try {
+      return f();
+    } finally {
+      this.scopes.pop();
+    }
+  }
 }
 
 class Compiler {
   readonly defines = new Map<string, Value>();
   readonly filters = new Map<string, Policy>();
-  readonly functions = new Map<string, FunctionDef>();
+  readonly functions = new Map<string, FnInfo>();
   readonly templates = new Map<string, ProtoStmt>();
   readonly symbols = new Map<string, string>();
   /** All protocol names and types (pass 1), for `proto = "name"`. */
@@ -182,7 +258,7 @@ class Compiler {
   readonly roaTables = new Map<string, RoaTable>();
 
   constructor(
-    readonly stmts: Stmt[],
+    stmts: Stmt[],
     readonly ctx: BirdContext,
   ) {
     const counters = new Map<string, number>();
@@ -271,129 +347,318 @@ class Compiler {
     return out;
   }
 
-  /** The entries of a community set: `(a, b)` when `!large`, `(a, b, c)` when `large`; `*` only where `wildcard`. */
-  communityEntries(set: PairSet, large: boolean, wildcard: boolean): (number | null)[][] {
-    if (set.k === "sym") {
-      const v = this.define(set.name, set.pos);
-      if (v.k !== "pairSet") fail(set.pos, `Community expected, '${set.name}' is not a community`);
-      return this.communityEntries({ k: "pairs", pairs: (v as Value & { k: "pairSet" }).pairs, pos: set.pos }, large, wildcard);
-    }
-    return set.pairs.map((p) => {
-      if (p.nums.length !== (large ? 3 : 2)) fail(p.pos, large ? "Large community expected: (ASN, data1, data2)" : "Community expected: (ASN, value); use bgp_large_community for (a, b, c)");
-      if (!wildcard && p.nums.includes(null)) fail(p.pos, "Wildcard '*' is only allowed when matching");
-      if (!large && p.nums.includes(null)) unsupported(p.pos, "community wildcards", "use a large community set, or list the values");
-      const nums = p.nums.map((e) => (e === null ? null : this.num(e)));
-      const max = large ? 0xffffffff : 0xffff;
-      if (nums.some((n) => n !== null && n > max)) fail(p.pos, large ? `Large community value out of range: (${nums.join(",")})` : `Community value out of range: (${nums.join(",")}); a 32-bit AS number needs bgp_large_community`);
-      return nums;
-    });
-  }
-
-  pairs(set: PairSet): [number, number][] {
-    return this.communityEntries(set, false, false) as [number, number][];
-  }
-
-  path(pattern: PathTok[] | { name: string; pos: Pos }): AsPathToken[] {
-    if (!Array.isArray(pattern)) {
-      const v = this.define(pattern.name, pattern.pos);
-      if (v.k !== "path") fail(pattern.pos, `AS path mask expected, '${pattern.name}' is not a path mask`);
-      return this.path((v as Value & { k: "path" }).pattern);
-    }
+  /** BIRD AS path mask → net pattern. */
+  path(pattern: PathTok[]): AsPathToken[] {
     return pattern.map((t) => (t.k === "asn" ? { kind: "asn", asn: this.asn(t.e) } : { kind: t.k }));
   }
 
-  // ------------------------------------------------ conditions → DNF
+  /** A number written as a literal or a `define`d constant. */
+  constInt(e: Expr): number {
+    if (e.k === "num") return e.v;
+    if (e.k === "sym") return this.num({ k: "sym", name: e.name, pos: e.pos });
+    return fail(e.pos, "Constant expression required");
+  }
 
-  and(a: Dnf, b: Dnf, pos: Pos): Dnf {
-    const out: Dnf = [];
-    for (const x of a) {
-      for (const y of b) {
-        const c = [...x, ...y];
-        const sources = new Set(c.flatMap((m) => (m.kind === "source" ? [m.source] : [])));
-        if (sources.size > 1) continue;
-        out.push(c.filter((m, i) => m.kind !== "source" || c.findIndex((n) => n.kind === "source") === i));
+  isConst(e: Expr): boolean {
+    return e.k === "num" || (e.k === "sym" && this.defines.get(e.name)?.k === "num");
+  }
+
+  /**
+   * Community tuples as ranges per part: `(a, b)` when `!large`, `(a, b, c)` when `large`. `*` and `lo..hi` only when
+   * `matching` (Resolution 11).
+   */
+  communityRanges(tuples: { parts: SetPart[]; pos: Pos }[], large: boolean, matching: boolean): Range[][] {
+    const max = large ? 0xffffffff : 0xffff;
+    return tuples.map(({ parts, pos }) => {
+      if (parts.length !== (large ? 3 : 2)) fail(pos, large ? "Large community expected: (ASN, data1, data2)" : "Community expected: (ASN, value); use bgp_large_community for (a, b, c)");
+      if (!matching && parts.some((p) => p.k !== "expr")) fail(pos, "Wildcard '*' is only allowed when matching");
+      const ranges = parts.map((p): Range => {
+        if (p.k === "any") return { lo: 0, hi: max };
+        if (p.k === "range") return { lo: this.constInt(p.lo), hi: this.constInt(p.hi) };
+        const n = this.constInt(p.e);
+        return { lo: n, hi: n };
+      });
+      if (ranges.some((r) => r.hi > max || r.lo > r.hi)) {
+        const text = parts.map((p, i) => (p.k === "any" ? "*" : p.k === "range" ? `${ranges[i]!.lo}..${ranges[i]!.hi}` : String(ranges[i]!.lo))).join(",");
+        fail(pos, large ? `Large community value out of range: (${text})` : `Community value out of range: (${text}); a 32-bit AS number needs bgp_large_community`);
       }
+      return ranges;
+    });
+  }
+
+  communitySet(tuples: { parts: SetPart[]; pos: Pos }[], large: boolean): FSet {
+    const ranges = this.communityRanges(tuples, large, true);
+    return large ? { k: "lcs", items: ranges as [Range, Range, Range][] } : { k: "pairs", items: ranges as [Range, Range][] };
+  }
+
+  // ------------------------------------------------ expressions
+
+  typeError(pos: Pos, n: number, inst: string, want: FType, got: FType): never {
+    return fail(pos, `Argument ${n} of ${inst} must be of type ${TYPE_NAME[want]}, got type ${TYPE_NAME[got]}`);
+  }
+
+  expect(b: Body, e: Expr, want: FType, n: number, inst: string, stack: string[]): IrExpr {
+    const v = this.expr(b, e, stack);
+    if (v.t !== want) this.typeError(e.pos, n, inst, want, v.t);
+    return v.x;
+  }
+
+  /** A name in an expression: local variable, constant, attribute, enum constant or boolean. */
+  symbol(b: Body, name: string, pos: Pos): Typed {
+    const l = b.local(name);
+    if (l) return { x: { k: "var", slot: l.slot }, t: l.t };
+    const d = this.defines.get(name);
+    if (d) {
+      if (d.k === "num") return cnst({ t: "int", v: d.v });
+      if (d.k === "ip") return cnst({ t: "ip", v: d.v });
+      if (d.k === "prefix") return cnst({ t: "prefix", v: this.checkPrefix(d.addr, d.len, pos) });
+      return fail(pos, `'${name}' is a set, not a value; use it after '~'`);
     }
-    if (out.length > MAX_CLAUSES) unsupported(pos, "conditions this complex");
-    return out;
+    const attr = lookup(ATTRS, name);
+    if (attr) return { x: { k: "attr", a: attr.a }, t: attr.t };
+    if (name === "proto") return unsupported(pos, "proto outside a comparison with a string");
+    const src = lookup(RTS, name);
+    if (src) return cnst({ t: "source", v: src });
+    if (name.startsWith("RTS_")) return unsupported(pos, name);
+    const origin = lookup(ORIGINS, name);
+    if (origin) return cnst({ t: "origin", v: origin });
+    const roa = lookup(ROA_STATES, name);
+    if (roa) return cnst({ t: "roa", v: roa });
+    if (name === "true" || name === "false") return cnst({ t: "bool", v: name === "true" });
+    const kind = this.symbols.get(name);
+    return fail(pos, kind ? `'${name}' is a ${kind}, not a constant` : `Undefined symbol '${name}'`);
   }
 
-  sources(list: Source[], negate: boolean): Dnf {
-    return (negate ? SOURCES.filter((s) => !list.includes(s)) : list).map((source) => [{ kind: "source", source }]);
-  }
-
-  /** Disjunctive normal form of `c` (negated when `neg`); `pos` locates "too complex" errors. */
-  dnf(c: Cond, neg: boolean, stack: string[], pos: Pos): Dnf {
-    switch (c.k) {
-      case "and":
-      case "or": {
-        const a = this.dnf(c.a, neg, stack, pos);
-        const b = this.dnf(c.b, neg, stack, pos);
-        return (c.k === "and") !== neg ? this.and(a, b, pos) : [...a, ...b];
-      }
+  expr(b: Body, e: Expr, stack: string[]): Typed {
+    switch (e.k) {
+      case "num":
+        return cnst({ t: "int", v: e.v });
+      case "ip":
+        return cnst({ t: "ip", v: e.v });
+      case "prefix":
+        return cnst({ t: "prefix", v: this.checkPrefix(e.addr, e.len, e.pos) });
+      case "str":
+        return cnst({ t: "string", v: e.v });
+      case "empty":
+        return cnst(e.list === "path" ? { t: "path", v: [] } : { t: "clist", v: [] });
+      case "sym":
+        return this.symbol(b, e.name, e.pos);
+      case "dot":
+        return this.method(b, e, stack);
+      case "tuple":
+        return this.tuple(b, e.parts, e.pos, stack);
+      case "set":
+      case "mask":
+        return fail(e.pos, "Sets and AS path masks are only allowed after '~', in case labels and in delete/filter");
       case "not":
-        return this.dnf(c.a, !neg, stack, pos);
-      case "const":
-        return c.v !== neg ? [[]] : [];
-      case "net": {
-        let set: PrefixRange[];
-        if (c.set.k === "items") set = this.ranges(c.set.items);
-        else {
-          const v = this.define(c.set.name, c.set.pos);
-          if (v.k === "prefix") {
-            const p = this.checkPrefix(v.addr, v.len, c.set.pos);
-            set = [{ prefix: p, ge: p.len, le: afOf(p.addr) === 4 ? 32 : 128 }];
-          } else if (v.k === "prefixSet") set = this.ranges(v.items);
-          else return fail(c.set.pos, `Prefix set expected, '${c.set.name}' is not a prefix set`);
-        }
-        return [[{ kind: "prefix", set, negate: c.negate !== neg }]];
-      }
-      case "path":
-        return [[{ kind: "asPath", pattern: this.path(c.pattern), negate: c.negate !== neg }]];
-      case "comm":
-        return c.large
-          ? [[{ kind: "largeCommunity", values: this.communityEntries(c.set, true, true) as LargeCommunityPattern[], negate: c.negate !== neg }]]
-          : [[{ kind: "community", values: this.pairs(c.set), negate: c.negate !== neg }]];
-      case "source": {
-        const list = c.sources.map((s) => {
-          const src = lookup(RTS, s.name);
-          if (src) return src;
-          if (s.name.startsWith("RTS_")) return unsupported(s.pos, s.name);
-          return fail(s.pos, `Undefined symbol '${s.name}'`);
-        });
-        return this.sources(list, c.negate !== neg);
-      }
-      case "proto": {
-        const type = this.protoTypes.get(c.name);
-        const negate = c.negate !== neg;
-        if (type === "bgp") unsupported(c.pos, `proto = "${c.name}" for a BGP protocol`, "match on bgp_path or communities instead");
-        const several = [...this.protoTypes.values()].filter((t) => t === type).length > 1;
-        if (type === "ospf" && several) unsupported(c.pos, `proto = "${c.name}" with several OSPF protocols`);
-        if (type === "ospf" || ((type === "static" || type === "direct") && !several)) return this.sources([type], negate);
-        if (type === "static" || type === "direct") {
-          // source = type AND net is one of this protocol's routes.
-          const set = this.protoPrefixes.get(c.name) ?? [];
-          if (set.length === 0) return negate ? [[]] : [];
-          const routes: Match = { kind: "prefix", set, negate };
-          return negate ? [...this.sources([type], true), [routes]] : this.and(this.sources([type], false), [[routes]], c.pos);
-        }
-        // Device and kernel protocols originate no routes; unknown names never match (BIRD compares strings).
-        return negate ? [[]] : [];
-      }
-      case "call": {
-        const fn = this.callee(c.name, c.pos, stack);
-        if (!fn.pred) return fail(c.pos, `Function ${c.name}() does not return a value`);
-        return this.dnf(fn.pred, neg, [...stack, c.name], pos);
-      }
-      case "roa": {
-        // BIRD accepts any table here; roa_check on a routing table fails each time the filter runs.
-        const bad = c.table.name === "master4" || c.table.name === "master6";
-        const table = bad ? c.table.name : this.roaTable(c.table).name;
-        const states = c.states.map((s) => lookup(ROA_STATES, s.name) ?? fail(s.pos, `Undefined symbol '${s.name}'`));
-        const origin = c.origin === null || c.origin === "last" ? null : this.num(c.origin);
-        return [[{ kind: "roa", tables: [table], origin, states, negate: c.negate !== neg, ...(c.origin === null && { needsPath: true as const }), ...(bad && { badTable: true as const }), line: c.pos.line }]];
+        return { x: { k: "not", a: this.expect(b, e.a, "bool", 1, "NOT", stack) }, t: "bool" };
+      case "bin":
+        return this.binary(b, e, stack);
+      case "call":
+        return this.callExpr(b, e, stack);
+    }
+  }
+
+  method(b: Body, e: Expr & { k: "dot" }, stack: string[]): Typed {
+    const base = this.expr(b, e.e, stack);
+    const m = e.name;
+    if (m === "len" && (base.t === "prefix" || base.t === "path" || base.t === "clist" || base.t === "lclist")) return { x: { k: "method", m, e: base.x, line: e.pos.line }, t: "int" };
+    if (m === "ip" && base.t === "prefix") return { x: { k: "method", m, e: base.x, line: e.pos.line }, t: "ip" };
+    if ((m === "first" || m === "last") && base.t === "path") return { x: { k: "method", m, e: base.x, line: e.pos.line }, t: "int" };
+    if (m === "len" || m === "ip" || m === "first" || m === "last") return fail(e.pos, `Method '${m}' is not defined for type ${TYPE_NAME[base.t]}`);
+    return unsupported(e.pos, `${exprText(e.e)}.${m}`);
+  }
+
+  /** A pair or large community value; constant ones are folded. */
+  tuple(b: Body, parts: SetPart[], pos: Pos, stack: string[]): Typed {
+    if (parts.some((p) => p.k !== "expr")) return fail(pos, "Wildcard '*' is only allowed when matching");
+    const inst = parts.length === 2 ? "PAIR_CONSTRUCT" : "LC_CONSTRUCT";
+    const xs = parts.map((p, i) => this.expect(b, (p as SetPart & { k: "expr" }).e, "int", i + 1, inst, stack));
+    if (xs.every((x) => x.k === "const")) {
+      const [range] = this.communityRanges([{ parts, pos }], parts.length === 3, false);
+      const nums = range!.map((r) => r.lo);
+      return cnst(parts.length === 2 ? { t: "pair", v: [nums[0]!, nums[1]!] } : { t: "lc", v: [nums[0]!, nums[1]!, nums[2]!] });
+    }
+    return parts.length === 2 ? { x: { k: "pair", a: xs[0]!, b: xs[1]!, line: pos.line }, t: "pair" } : { x: { k: "lc", a: xs[0]!, b: xs[1]!, c: xs[2]!, line: pos.line }, t: "lc" };
+  }
+
+  binary(b: Body, e: Expr & { k: "bin" }, stack: string[]): Typed {
+    if (e.op === "&&" || e.op === "||") {
+      const inst = e.op === "&&" ? "AND" : "OR";
+      return { x: { k: e.op === "&&" ? "and" : "or", a: this.expect(b, e.a, "bool", 1, inst, stack), b: this.expect(b, e.b, "bool", 2, inst, stack) }, t: "bool" };
+    }
+    if (e.op === "~" || e.op === "!~") {
+      if (e.a.k === "sym" && e.a.name === "proto" && !b.local("proto")) return unsupported(e.a.pos, "proto outside a comparison with a string");
+      return { x: this.match(b, e.a, e.b, e.op === "!~", e.pos, stack), t: "bool" };
+    }
+    if ((e.op === "=" || e.op === "!=") && e.a.k === "sym" && e.a.name === "proto" && !b.local("proto")) {
+      if (e.b.k !== "str") return unsupported(e.a.pos, "proto outside a comparison with a string");
+      return { x: this.protoCond(e.b.v, e.op === "!=", e.a.pos), t: "bool" };
+    }
+    const op = e.op;
+    return { x: { k: "cmp", op, a: this.expr(b, e.a, stack).x, b: this.expr(b, e.b, stack).x, line: e.pos.line }, t: "bool" };
+  }
+
+  /** `left ~ right`, negated for `!~`. */
+  match(b: Body, left: Expr, right: Expr, negate: boolean, pos: Pos, stack: string[]): IrExpr {
+    const line = pos.line;
+    // A community on the left of a list: a constant pattern (`(64600, *) ~ bgp_community`) or a computed member.
+    if (left.k === "tuple") {
+      const list = this.expr(b, right, stack);
+      if (list.t === "clist" || list.t === "lclist") {
+        if (left.parts.every((p) => p.k !== "expr" || this.isConst(p.e))) return { k: "in", e: list.x, set: this.communitySet([{ parts: left.parts, pos: left.pos }], list.t === "lclist"), negate, line };
+        return { k: "contains", list: list.x, item: this.tuple(b, left.parts, left.pos, stack).x, negate, line };
       }
     }
+    const l = this.expr(b, left, stack);
+    const named = right.k === "sym" && !b.local(right.name) && this.defines.has(right.name) && !["num", "ip"].includes(this.defines.get(right.name)!.k);
+    if (right.k === "set" || right.k === "mask" || right.k === "tuple" || right.k === "prefix" || named) return { k: "in", e: l.x, set: this.setFor(right, l.t, pos), negate, line };
+    const r = this.expr(b, right, stack);
+    if ((r.t === "clist" && l.t === "pair") || (r.t === "lclist" && l.t === "lc") || (r.t === "path" && l.t === "int")) return { k: "contains", list: r.x, item: l.x, negate, line };
+    return fail(pos, `~ applied on unknown type pair (${TYPE_NAME[l.t]}, ${TYPE_NAME[r.t]})`);
+  }
+
+  /** The right side of `~` as a set of `elem` values. */
+  setFor(right: Expr, elem: FType, pos: Pos): FSet {
+    const large = elem === "lc" || elem === "lclist";
+    const subnet = (p: Prefix): FSet => ({ k: "prefixes", ranges: [{ prefix: p, ge: p.len, le: afOf(p.addr) === 4 ? 32 : 128 }] });
+    switch (right.k) {
+      case "set":
+        return this.setOf(right.items, elem, right.pos);
+      case "mask":
+        if (elem !== "path") return fail(right.pos, `AS path mask needs a bgppath, got type ${TYPE_NAME[elem]}`);
+        return { k: "mask", pattern: this.path(right.toks) };
+      case "prefix":
+        if (elem !== "prefix" && elem !== "ip") return fail(right.pos, `Prefix needs a prefix on the left, got type ${TYPE_NAME[elem]}`);
+        return subnet(this.checkPrefix(right.addr, right.len, right.pos));
+      case "tuple":
+        if (elem !== "pair" && elem !== "clist" && !large) return fail(right.pos, `Community pattern needs a clist or lclist, got type ${TYPE_NAME[elem]}`);
+        return this.communitySet([{ parts: right.parts, pos: right.pos }], large);
+      case "sym": {
+        const v = this.defines.get(right.name)!;
+        if (elem === "prefix" || elem === "ip") {
+          if (v.k === "prefix") return subnet(this.checkPrefix(v.addr, v.len, right.pos));
+          if (v.k === "prefixSet") return { k: "prefixes", ranges: this.ranges(v.items) };
+          return fail(right.pos, `Prefix set expected, '${right.name}' is not a prefix set`);
+        }
+        if (elem === "path") {
+          if (v.k === "path") return { k: "mask", pattern: this.path(v.pattern) };
+          return fail(right.pos, `AS path mask expected, '${right.name}' is not a path mask`);
+        }
+        if (v.k !== "pairSet") return fail(right.pos, `Community expected, '${right.name}' is not a community`);
+        return this.communitySet(v.tuples, large);
+      }
+      default:
+        return fail(pos, "~ applied on unknown type pair");
+    }
+  }
+
+  /** `[ … ]` as a set of `elem` values. */
+  setOf(items: SetItem[], elem: FType, pos: Pos): FSet {
+    switch (elem) {
+      case "prefix":
+        return { k: "prefixes", ranges: this.ranges(items.map((i): PrefixItem => (i.k === "prefix" ? i.item : fail(i.pos, "Prefix expected in a prefix set")))) };
+      case "pair":
+      case "clist":
+      case "lc":
+      case "lclist": {
+        const large = elem === "lc" || elem === "lclist";
+        return this.communitySet(
+          items.map((i) => (i.k === "tuple" ? { parts: i.parts, pos: i.pos } : fail(i.pos, large ? "Large community expected: (ASN, data1, data2)" : "Community expected: (ASN, value)"))),
+          large,
+        );
+      }
+      case "int":
+        return {
+          k: "ints",
+          items: items.map((i): Range => {
+            if (i.k === "range") return { lo: this.constInt(i.lo), hi: this.constInt(i.hi) };
+            if (i.k !== "value") return fail(i.pos, "Integer expected in an integer set");
+            const n = this.constInt(i.e);
+            return { lo: n, hi: n };
+          }),
+        };
+      case "origin":
+      case "source":
+      case "roa":
+        return { k: "enums", t: elem, values: items.map((i) => this.enumValue(i, elem)) };
+      default:
+        return unsupported(pos, `sets of ${TYPE_NAME[elem]} values`);
+    }
+  }
+
+  enumValue(i: SetItem, t: "origin" | "source" | "roa"): string {
+    if (i.k !== "value" || i.e.k !== "sym") return fail(i.pos, `Constant of type ${TYPE_NAME[t]} expected`);
+    const name = i.e.name;
+    const v = t === "source" ? lookup(RTS, name) : t === "origin" ? lookup(ORIGINS, name) : lookup(ROA_STATES, name);
+    if (v) return v;
+    if (t === "source" && name.startsWith("RTS_")) return unsupported(i.pos, name);
+    return fail(i.pos, `Undefined symbol '${name}'`);
+  }
+
+  /** `proto = "NAME"` (negated for `!=`): the protocol's routes, told apart by type and, for several, by prefix. */
+  protoCond(name: string, negate: boolean, pos: Pos): IrExpr {
+    const line = pos.line;
+    const type = this.protoTypes.get(name);
+    if (type === "bgp") unsupported(pos, `proto = "${name}" for a BGP protocol`, "match on bgp_path or communities instead");
+    const several = [...this.protoTypes.values()].filter((t) => t === type).length > 1;
+    if (type === "ospf" && several) unsupported(pos, `proto = "${name}" with several OSPF protocols`);
+    const maybeNot = (x: IrExpr): IrExpr => (negate ? { k: "not", a: x } : x);
+    const source = (values: SourceName[]): IrExpr => ({ k: "in", e: { k: "attr", a: "source" }, set: { k: "enums", t: "source", values }, negate: false, line });
+    if (type === "ospf") return maybeNot(source(["ospf", "ospf_ia", "ospf_ext1", "ospf_ext2"]));
+    if (type === "static" || type === "direct") {
+      const src = source([type === "static" ? "static" : "device"]);
+      if (!several) return maybeNot(src);
+      const set = this.protoPrefixes.get(name) ?? [];
+      if (set.length === 0) return { k: "const", v: { t: "bool", v: negate } };
+      return maybeNot({ k: "and", a: src, b: { k: "in", e: { k: "attr", a: "net" }, set: { k: "prefixes", ranges: set }, negate: false, line } });
+    }
+    // Device and kernel protocols originate no routes; unknown names never match (BIRD compares strings).
+    return { k: "const", v: { t: "bool", v: negate } };
+  }
+
+  callExpr(b: Body, e: Expr & { k: "call" }, stack: string[]): Typed {
+    if (e.name === "defined") {
+      if (e.args.length !== 1) fail(e.pos, `Function call 'defined' got ${e.args.length} arguments, need 1 arguments`);
+      return { x: { k: "defined", e: this.expr(b, e.args[0]!, stack).x }, t: "bool" };
+    }
+    if (e.name === "roa_check") return this.roaCheck(b, e, stack);
+    if (MODIFIERS.has(e.name) && !this.functions.has(e.name)) return unsupported(e.pos, `${e.name}() outside an assignment to its first argument`);
+    const { info, args } = this.callArgs(b, e.name, e.args, e.pos, stack);
+    if (info.ret === null) return fail(e.pos, `Function ${e.name}() does not return a value`);
+    return { x: { k: "call", fn: e.name, args }, t: info.ret };
+  }
+
+  callArgs(b: Body, name: string, args: Expr[], pos: Pos, stack: string[]): { info: FnInfo; args: IrExpr[] } {
+    if (stack.includes(name)) unsupported(pos, "recursive functions");
+    const info = this.functions.get(name);
+    if (!info) return fail(pos, this.symbols.has(name) ? `'${name}' is a ${this.symbols.get(name)}, not a function` : `Undefined function '${name}'`);
+    if (args.length !== info.params.length) fail(pos, `Function call '${name}' got ${args.length} arguments, need ${info.params.length} arguments`);
+    const xs = args.map((a, i) => {
+      const want = info.params[i]!;
+      if (a.k === "empty" && (want === "clist" || want === "lclist" || want === "path")) return cnst(zeroOf(want)).x;
+      const v = this.expr(b, a, stack);
+      if (v.t !== want) fail(a.pos, `Argument ${i + 1} of function ${name} must be of type ${TYPE_NAME[want]}, got type ${TYPE_NAME[v.t]}`);
+      return v.x;
+    });
+    b.calls.add(name);
+    return { info, args: xs };
+  }
+
+  /** `roa_check(table)` or `roa_check(table, net, ORIGIN)`; ORIGIN `bgp_path.last` is the path's last AS. */
+  roaCheck(b: Body, e: Expr & { k: "call" }, stack: string[]): Typed {
+    const [t, net, origin, ...extra] = e.args;
+    if (!t || t.k !== "sym" || extra.length > 0 || (net !== undefined && origin === undefined)) return fail(e.pos, "roa_check takes (table) or (table, net, origin)");
+    if (net !== undefined && !(net.k === "sym" && net.name === "net")) unsupported(net.pos, "roa_check with a prefix other than net");
+    // BIRD accepts any table here; roa_check on a routing table fails each time the filter runs.
+    const bad = t.name === "master4" || t.name === "master6";
+    const table = bad ? t.name : this.roaTable({ name: t.name, pos: t.pos }).name;
+    let o: IrExpr | null = null;
+    if (origin !== undefined) {
+      const last = origin.k === "dot" && origin.e.k === "sym" && origin.e.name === "bgp_path" && (origin.name === "last" || origin.name === "last_nonaggregated");
+      if (!last) o = this.expect(b, origin, "int", 3, "ROA_CHECK", stack);
+    }
+    return { x: { k: "roa", tables: [table], origin: o, needsPath: net === undefined, badTable: bad, line: e.pos.line }, t: "roa" };
   }
 
   /** A ROA table named in a filter or a channel. */
@@ -404,112 +669,189 @@ class Compiler {
     return fail(ref.pos, kind ? `'${ref.name}' is a ${kind}, not a table` : `Undefined symbol '${ref.name}'`);
   }
 
-  callee(name: string, pos: Pos, stack: string[]): FunctionDef {
-    const fn = this.functions.get(name);
-    if (!fn) return fail(pos, this.symbols.has(name) ? `'${name}' is a ${this.symbols.get(name)}, not a function` : `Undefined function '${name}'`);
-    if (stack.includes(name)) unsupported(pos, "recursive functions");
-    return fn;
+  // ------------------------------------------------ statements
+
+  stmts(b: Body, list: FStmt[], stack: string[]): IrStmt[] {
+    return list.flatMap((s) => this.stmt(b, s, stack));
   }
 
-  // ------------------------------------------------ statements → rules
-
-  /**
-   * Appends rules for `stmts` evaluated when `clause` holds. Stops after an unconditional accept/reject.
-   *
-   * net re-tests a rule's whole match on the route as earlier rules left it, while BIRD tested the enclosing `if`
-   * conditions once, before the branch changed the route. So once a branch has changed bgp_path or bgp_community, a
-   * later rule whose clause carries a test of that attribute would be judged on the changed route: `track.stale`
-   * holds the attributes inherited clause tests went stale on, `track.changed` what this branch changed so far.
-   */
-  rules(stmts: FStmt[], clause: Clause, out: Rule[], stack: string[], track: Track = { stale: new Set(), changed: new Set() }): void {
-    const tested = clauseKinds(clause);
-    const push = (action: Action | null, terminal: Rule["terminal"], pos: Pos): void => {
-      const last = out[out.length - 1];
-      if (last && last.match === clause && last.terminal === null) {
-        if (action) last.actions.push(action);
-        last.terminal = terminal;
-      } else {
-        if ([...tested].some((k) => track.stale.has(k) || track.changed.has(k))) {
-          unsupported(pos, "a statement after changing bgp_path or bgp_community under an 'if' that tests it", "end the branch with accept or reject right after the change, or test again in a separate if");
-        }
-        out.push({ match: clause, actions: action ? [action] : [], terminal });
+  stmt(b: Body, s: FStmt, stack: string[]): IrStmt[] {
+    switch (s.k) {
+      case "if": {
+        const cond = this.expect(b, s.cond, "bool", 1, "CONDITION", stack);
+        const then = b.scoped(() => this.stmts(b, s.then, stack));
+        const els = s.else;
+        return [{ k: "if", cond, then, else: els ? b.scoped(() => this.stmts(b, els, stack)) : [] }];
       }
-      if (action?.kind === "prepend") track.changed.add("path");
-      if (action?.kind === "communityAdd" || action?.kind === "communityDelete" || action?.kind === "largeCommunityAdd" || action?.kind === "largeCommunityDelete") track.changed.add("comm");
-    };
-    /**
-     * Compiles a nested block under `sub`. Tests `sub` shares with `clause` are stale for what this block changed so
-     * far; what the nested block changes carries on to later statements unless the block always ends the filter.
-     */
-    const nested = (body: FStmt[], sub: Clause): void => {
-      const t: Track = { stale: new Set([...track.stale, ...[...tested].filter((k) => track.changed.has(k))]), changed: new Set() };
-      this.rules(body, sub, out, stack, t);
-      if (!terminates(body, this.functions)) for (const k of t.changed) track.changed.add(k);
-    };
-    for (const s of stmts) {
-      switch (s.k) {
-        case "term":
-          push(null, s.v, s.pos);
-          return;
-        case "set": {
-          const value = this.num(s.value);
-          push({ kind: s.attr, value }, null, s.pos);
-          break;
-        }
-        case "prepend":
-          push({ kind: "prepend", asn: this.asn(s.asn), count: 1 }, null, s.pos);
-          break;
-        case "comm":
-          if (s.large) for (const value of this.communityEntries(s.set, true, false) as LargeCommunity[]) push({ kind: s.op === "add" ? "largeCommunityAdd" : "largeCommunityDelete", value }, null, s.pos);
-          else for (const value of this.pairs(s.set)) push({ kind: s.op === "add" ? "communityAdd" : "communityDelete", value }, null, s.pos);
-          break;
-        case "return":
-          return unsupported(s.pos, "return outside a function that returns a value");
-        case "call": {
-          const fn = this.callee(s.name, s.pos, stack);
-          if (fn.pred) return fail(s.pos, `Function ${s.name}() returns a value; use it in a condition`);
-          this.rules(fn.body, clause, out, [...stack, s.name], track);
-          if (terminates(fn.body, this.functions)) return;
-          break;
-        }
-        case "if": {
-          const fns = this.functions;
-          const branch = (body: FStmt[], ctx: Dnf): void => {
-            if (ctx.length > 1 && !terminates(body, fns) && actionKinds(body, fns).size > 0) {
-              unsupported(s.pos, "changing the route under an 'if' that needs '||'", "split it into separate if statements");
-            }
-            // Each disjunct gets its own copy; safe because the copy either ends the filter or only accepts/rejects.
-            for (const c of ctx) nested(body, c);
-          };
-          branch(s.then, this.and([clause], this.dnf(s.cond, false, stack, s.pos), s.pos));
-          if (s.else === null) break;
-          if (terminates(s.then, fns)) {
-            // Routes reach these rules only when the then branch did not end them, i.e. when the condition failed.
-            nested(s.else, clause);
-          } else {
-            const changed = actionKinds(s.then, fns);
-            const condTested = condKinds(s.cond, fns);
-            if ((changed.has("path") && condTested.has("path")) || (changed.has("comm") && condTested.has("comm"))) {
-              unsupported(s.pos, "an else branch after the then branch changed the attributes the condition tests");
-            }
-            branch(s.else, this.and([clause], this.dnf(s.cond, true, stack, s.pos), s.pos));
-          }
-          if (terminates([s], fns)) return;
-          break;
-        }
+      case "case": {
+        const e = this.expr(b, s.e, stack);
+        const arms = s.arms.map((a) => ({ set: this.caseSet(a.labels, e.t, a.pos), body: b.scoped(() => this.stmts(b, a.body, stack)) }));
+        const els = s.else;
+        return [{ k: "case", e: e.x, arms, else: els ? b.scoped(() => this.stmts(b, els, stack)) : [] }];
       }
+      case "term":
+        return [{ k: s.v }];
+      case "decl": {
+        const t = lookup(LOCAL_TYPE, s.type) ?? unsupported(s.pos, `local variables of type ${s.type}`);
+        const init = s.init ? this.assignable(b, s.init, t, "VAR_SET", stack) : cnst(zeroOf(t)).x;
+        return [{ k: "let", slot: b.declare(s.name, t, s.pos), e: init }];
+      }
+      case "assign":
+        return [this.assign(b, s, stack)];
+      case "method":
+        return [this.methodStmt(b, s, stack)];
+      case "call":
+        return [{ k: "call", fn: s.name, args: this.callArgs(b, s.name, s.args, s.pos, stack).args }];
+      case "return":
+        return [this.returnStmt(b, s, stack)];
+      case "print":
+        return [{ k: "print", args: s.args.map((a) => this.expr(b, a, stack).x), flush: s.newline }];
     }
   }
 
-  filterPolicy(body: FStmt[]): Policy {
-    const out: Rule[] = [];
-    this.rules(body, [], out, []);
-    const bare = (r: Rule | undefined, t: Rule["terminal"]): boolean => !!r && r.match.length === 0 && r.actions.length === 0 && r.terminal === t;
-    // Falling off the end rejects, so a final bare `reject;` adds nothing.
-    if (bare(out[out.length - 1], "reject")) out.pop();
-    if (out.length === 0) return { kind: "none" };
-    if (bare(out[0], "accept")) return { kind: "all" };
-    return { kind: "rules", rules: out, default: "reject" };
+  /** Case labels as a set; labels must be constants of the expression's type. */
+  caseSet(labels: SetItem[], t: FType, pos: Pos): FSet {
+    for (const l of labels) {
+      if (l.k !== "value") continue;
+      const v = this.expr(new Body(null), l.e, []);
+      if (v.x.k !== "const") fail(l.pos, "Constant expression required");
+      if (v.t !== t) fail(l.pos, `Case label of type ${TYPE_NAME[v.t]} does not match the case expression of type ${TYPE_NAME[t]}`);
+    }
+    return this.setOf(labels, t, pos);
+  }
+
+  /** `e` as a value of type `t` (`-empty-` and `+empty+` for lists). */
+  assignable(b: Body, e: Expr, t: FType, inst: string, stack: string[]): IrExpr {
+    if (e.k === "empty" && (t === "clist" || t === "lclist" || t === "path")) return cnst(zeroOf(t)).x;
+    const v = this.expr(b, e, stack);
+    if (v.t !== t) this.typeError(e.pos, 1, inst, t, v.t);
+    return v.x;
+  }
+
+  assign(b: Body, s: FStmt & { k: "assign" }, stack: string[]): IrStmt {
+    const l = b.local(s.name);
+    if (l) return this.modifyCall(b, s, { slot: l.slot }, l.t, stack) ?? { k: "let", slot: l.slot, e: this.assignable(b, s.e, l.t, "VAR_SET", stack) };
+    const attr = lookup(ATTRS, s.name);
+    if (!attr) {
+      const kind = this.symbols.get(s.name);
+      return fail(s.pos, kind ? `'${s.name}' is a ${kind}, not a variable` : `Undefined symbol '${s.name}'`);
+    }
+    if (!attr.write) return unsupported(s.pos, `setting ${s.name}`);
+    if (attr.t === "path" || attr.t === "clist" || attr.t === "lclist") {
+      const mod = this.modifyCall(b, s, { attr: attr.a as "bgp_path" | "bgp_community" | "bgp_large_community" }, attr.t, stack);
+      if (mod) return mod;
+    }
+    return { k: "set", a: attr.a as WritableAttr, e: this.assignable(b, s.e, attr.t, "EA_SET", stack), line: s.pos.line };
+  }
+
+  /** BIRD's older `A = add(A, X)`, `delete(A, X)`, `filter(A, X)`, `prepend(A, N)`; null for any other value. */
+  modifyCall(b: Body, s: FStmt & { k: "assign" }, target: (IrStmt & { k: "modify" })["target"], t: FType, stack: string[]): IrStmt | null {
+    const e = s.e;
+    if (e.k !== "call" || !MODIFIERS.has(e.name) || this.functions.has(e.name)) return null;
+    const [first, arg, ...extra] = e.args;
+    if (!first || first.k !== "sym" || first.name !== s.name || !arg || extra.length > 0) return unsupported(e.pos, `${e.name}() outside an assignment to its first argument`);
+    return this.modifyOp(b, target, t, e.name, arg, e.pos, stack);
+  }
+
+  methodStmt(b: Body, s: FStmt & { k: "method" }, stack: string[]): IrStmt {
+    const l = b.local(s.target);
+    const attr = lookup(ATTRS, s.target);
+    if (!l && !attr) {
+      const kind = this.symbols.get(s.target);
+      return fail(s.pos, kind ? `'${s.target}' is a ${kind}, not a variable` : `Undefined symbol '${s.target}'`);
+    }
+    const t = l ? l.t : attr!.t;
+    const listAttr = attr && (attr.t === "path" || attr.t === "clist" || attr.t === "lclist") ? (attr.a as "bgp_path" | "bgp_community" | "bgp_large_community") : null;
+    const target = l ? { slot: l.slot } : listAttr ? { attr: listAttr } : null;
+    if (!target || !MODIFIERS.has(s.m) || s.args.length !== 1) return unsupported(s.mpos, `${s.target}.${s.m}`);
+    return this.modifyOp(b, target, t, s.m, s.args[0]!, s.pos, stack);
+  }
+
+  /** Community tuples written as a pattern: `(a, b)`, `[ (…), … ]`, or a `define`d set; null for anything else. */
+  patternTuples(arg: Expr): { parts: SetPart[]; pos: Pos }[] | null {
+    if (arg.k === "tuple") return [{ parts: arg.parts, pos: arg.pos }];
+    if (arg.k === "set") return arg.items.map((i) => (i.k === "tuple" ? { parts: i.parts, pos: i.pos } : fail(i.pos, "Community expected: (ASN, value)")));
+    if (arg.k === "sym") {
+      const v = this.defines.get(arg.name);
+      if (v?.k === "pairSet") return v.tuples;
+      if (v) fail(arg.pos, `Community expected, '${arg.name}' is not a community`);
+    }
+    return null;
+  }
+
+  modifyOp(b: Body, target: (IrStmt & { k: "modify" })["target"], t: FType, op: string, arg: Expr, pos: Pos, stack: string[]): IrStmt {
+    const line = pos.line;
+    if (op === "prepend") {
+      if (t !== "path") return unsupported(pos, `prepend on a ${TYPE_NAME[t]}`);
+      return { k: "modify", target, op, arg: this.expect(b, arg, "int", 1, "PATH_PREPEND", stack), set: null, line };
+    }
+    if (t !== "clist" && t !== "lclist") return unsupported(pos, `${op} on a ${TYPE_NAME[t]}`);
+    const large = t === "lclist";
+    if (op === "add") {
+      // Constant members: a pair or large community, a `[ … ]` list of them, or a constant naming them.
+      const constant = !(arg.k === "tuple" && arg.parts.some((p) => p.k === "expr" && !this.isConst(p.e)));
+      const tuples = constant ? this.patternTuples(arg) : null;
+      if (tuples) {
+        const members = this.communityRanges(tuples, large, false).map((rs) => rs.map((r) => r.lo));
+        return { k: "modify", target, op, arg: cnst(large ? { t: "lclist", v: members as LargeCommunity[] } : { t: "clist", v: members as [number, number][] }).x, set: null, line };
+      }
+      const v = this.expr(b, arg, stack);
+      if (large ? v.t !== "lc" && v.t !== "lclist" : v.t !== "pair" && v.t !== "clist") this.typeError(arg.pos, 1, large ? "LC_ADD" : "CLIST_ADD", large ? "lc" : "pair", v.t);
+      return { k: "modify", target, op, arg: v.x, set: null, line };
+    }
+    const kind = op as "delete" | "filter";
+    const tuples = this.patternTuples(arg);
+    if (tuples) return { k: "modify", target, op: kind, arg: null, set: this.communitySet(tuples, large), line };
+    const v = this.expr(b, arg, stack);
+    if (large ? v.t !== "lc" : v.t !== "pair") this.typeError(arg.pos, 1, large ? "LC_DEL" : "CLIST_DEL", large ? "lc" : "pair", v.t);
+    return { k: "modify", target, op: kind, arg: v.x, set: null, line };
+  }
+
+  returnStmt(b: Body, s: FStmt & { k: "return" }, stack: string[]): IrStmt {
+    const fn = b.fn;
+    if (!fn) return unsupported(s.pos, "return outside a function that returns a value");
+    const valued = s.e !== null;
+    if (fn.values !== null && fn.values !== valued) fail(s.pos, `Function ${fn.name}() returns a value elsewhere; 'return;' needs one too`);
+    fn.values = valued;
+    if (s.e === null) return { k: "return", e: null };
+    const want = fn.ret ?? fn.seen;
+    if (want) return { k: "return", e: this.assignable(b, s.e, want, "RETURN", stack) };
+    const v = this.expr(b, s.e, stack);
+    fn.seen = v.t;
+    return { k: "return", e: v.x };
+  }
+
+  // ------------------------------------------------ filters and functions
+
+  functionDef(s: Stmt & { k: "function" }): FnInfo {
+    const params = s.params.map((p) => lookup(LOCAL_TYPE, p.type) ?? unsupported(p.pos, `local variables of type ${p.type}`));
+    const ret = s.ret === null ? null : (lookup(LOCAL_TYPE, s.ret.type) ?? unsupported(s.ret.pos, `functions returning ${s.ret.type}`));
+    const fn = { name: s.name, ret, seen: null as FType | null, values: null as boolean | null };
+    const b = new Body(fn);
+    s.params.forEach((p, i) => b.declare(p.name, params[i]!, p.pos));
+    const body = this.stmts(b, s.body, [s.name]);
+    return { params, ret: ret ?? (fn.values ? fn.seen : null), fn: { params: params.length, frame: b.frame, body }, calls: b.calls };
+  }
+
+  /** A program for `body`, with every function it may call. */
+  programOf(b: Body, body: IrStmt[]): FilterProgram {
+    const functions: Record<string, FFunction> = {};
+    const visit = (name: string): void => {
+      if (Object.hasOwn(functions, name)) return;
+      const f = this.functions.get(name)!;
+      functions[name] = f.fn;
+      for (const n of f.calls) visit(n);
+    };
+    for (const n of b.calls) visit(n);
+    return { frame: b.frame, body, functions };
+  }
+
+  filterPolicy(body: FStmt[], name?: string): Policy {
+    const b = new Body(null);
+    const ir = this.stmts(b, body, []);
+    if (ir.length === 1 && ir[0]!.k === "reject") return { kind: "none" };
+    if (ir[0]?.k === "accept") return { kind: "all" };
+    return { kind: "program", program: { ...this.programOf(b, ir), ...(name !== undefined && { name }) } };
   }
 
   policy(p: PolicyExpr): Policy {
@@ -527,21 +869,6 @@ class Compiler {
         return f;
       }
     }
-  }
-
-  predicate(name: string, pos: Pos, stmts: FStmt[]): Cond {
-    const [s, ...rest] = stmts;
-    if (!s) return fail(pos, `Function ${name}() can end without returning a value`);
-    if (s.k === "return") {
-      if (s.value === null) return fail(s.pos, `Function ${name}() returns a value elsewhere; 'return;' needs one too`);
-      return s.value;
-    }
-    if (s.k === "if") {
-      const yes = this.predicate(name, pos, [...s.then, ...rest]);
-      const no = this.predicate(name, pos, [...(s.else ?? []), ...rest]);
-      return { k: "or", a: { k: "and", a: s.cond, b: yes }, b: { k: "and", a: { k: "not", a: s.cond }, b: no } };
-    }
-    return unsupported(s.pos, "functions that both return a value and change the route");
   }
 
   // ------------------------------------------------ protocols
@@ -625,6 +952,10 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
   const originate = new Map<string, Prefix>();
   const protocols: ProtocolInfo[] = [];
   const rpki: RpkiCache[] = [];
+  const kernel: KernelChannels = { 4: null, 6: null };
+  const off = new Set(ctx.disabled ?? []);
+  const kernelSeen = new Set<4 | 6>();
+  let device = false;
   const addOrigin = (p: Prefix): void => {
     originate.set(prefixKey(p), p);
   };
@@ -647,20 +978,12 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
         break;
       case "filter":
         c.declare(s.name, "filter", s.pos);
-        c.filters.set(s.name, c.filterPolicy(s.body));
+        c.filters.set(s.name, c.filterPolicy(s.body, s.name));
         break;
-      case "function": {
+      case "function":
         c.declare(s.name, "function", s.pos);
-        if (hasValueReturn(s.body)) {
-          const pred = c.predicate(s.name, s.pos, s.body);
-          c.dnf(pred, false, [s.name], s.pos);
-          c.functions.set(s.name, { pred, body: s.body });
-        } else {
-          c.rules(s.body, [], [], [s.name]);
-          c.functions.set(s.name, { pred: null, body: s.body });
-        }
+        c.functions.set(s.name, c.functionDef(s));
         break;
-      }
       case "protocol": {
         if (s.template) {
           c.declare(s.name!, "template", s.namePos);
@@ -674,18 +997,27 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
         }
         const name = c.autoNames.get(s)!;
         c.declare(name, "protocol", s.namePos);
-        protocols.push({ name, proto: LABEL[s.proto], version: s.proto === "ospf" ? s.version : null });
+        const disabled = off.has(name);
+        protocols.push({ name, proto: LABEL[s.proto], version: s.proto === "ospf" ? s.version : null, ...(disabled && { disabled: true as const }) });
         const items = [...(s.from ? c.template(s.from, s.proto) : []), ...s.items];
         const channels = c.channels(items);
         switch (s.proto) {
           case "device":
+            if (!disabled) device = true;
             break;
-          case "kernel":
-            for (const ch of channels.values()) {
-              if (ch.import) c.policy(ch.import);
-              if (ch.export) c.policy(ch.export);
-            }
+          case "kernel": {
+            const list = [...channels];
+            if (list.length === 0) fail(s.namePos, "Channel not specified");
+            if (list.length > 1) fail(list[1]![1].pos, "Multiple channels not supported");
+            const [af, ch] = list[0]!;
+            // Learning kernel routes is not modelled: the import filter is checked and ignored.
+            if (ch.import) c.policy(ch.import);
+            if (kernelSeen.has(af)) unsupported(ch.pos, `several kernel protocols for ipv${af}`);
+            kernelSeen.add(af);
+            const exp: Policy = ch.export ? c.policy(ch.export) : { kind: "none" };
+            if (!disabled) kernel[af] = { export: exp };
             break;
+          }
           case "direct": {
             const patterns = items.flatMap((i) => (i.k === "interfaces" ? i.patterns : []));
             const names = patterns.length > 0 ? c.matchIfaces(patterns) : ["lo", ...ctx.ifaces];
@@ -694,7 +1026,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
               c.simplePolicy(ch.export, "none", "export filters on direct protocols");
               for (const i of ctx.interfaces) {
                 if (!names.includes(i.name)) continue;
-                for (const a of i.addrs) if (afOf(a.addr) === af) addOrigin(prefixOf(a.addr, a.len));
+                for (const a of i.addrs) if (afOf(a.addr) === af && !disabled) addOrigin(prefixOf(a.addr, a.len));
               }
             }
             break;
@@ -715,7 +1047,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
                 via = c.ip(it.via);
                 if (afOf(via) !== af) fail(it.via.pos, `Next hop ${formatIp(via)} does not match the address family of ${formatPrefix(net)}`);
               }
-              if (imports.get(af) === "none") continue;
+              if (imports.get(af) === "none" || disabled) continue;
               statics.push({ net, via, blackhole: it.kind === "blackhole" });
               (protocols.at(-1)!.nets ??= []).push(net);
               addOrigin(net);
@@ -739,24 +1071,24 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
               for (const iface of it.ifaces) {
                 for (const n of c.matchIfaces(iface.patterns)) {
                   if (areas.some((a) => a.ifaces.some((x) => x.name === n))) continue;
-                  area.ifaces.push({ name: n, cost: iface.cost ?? 10, passive: iface.stub ?? n === "lo" });
+                  area.ifaces.push({ name: n, cost: iface.cost ?? 10, passive: iface.stub ?? n === "lo", ...(iface.priority !== null && { priority: iface.priority }) });
                 }
               }
             }
-            ospf.push({ version: s.version, areas });
+            if (!disabled) ospf.push({ version: s.version, areas });
             break;
           }
           case "bgp": {
             const session = bgpSession(c, s, name, items, channels);
             sessionAses.push(session.localAs);
-            sessions.push(session.session);
+            sessions.push(disabled ? { ...session.session, disabled: true } : session.session);
             const keep = [...channels].filter(([, ch]) => ch.keepFiltered).map(([af]) => af);
             if (keep.length > 0) protocols.at(-1)!.keepFiltered = keep;
             break;
           }
           case "rpki": {
             const cache = rpkiCache(c, s, name, items);
-            rpki.push(cache.cache);
+            if (!disabled) rpki.push(cache.cache);
             protocols.at(-1)!.rpki = cache.info;
             break;
           }
@@ -791,6 +1123,8 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
       originateOspf: ospf.length > 0,
       roaTables: [...c.roaTables.values()],
       rpki,
+      kernel,
+      device,
       protocols,
     },
     compiler: c,
@@ -836,6 +1170,9 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   let multihop: boolean | null = null;
   let rrClient = false;
   let rsClient = false;
+  let passive = false;
+  let allowLocalAs: number | "all" | null = null;
+  let disableAfterError = false;
   for (const it of items) {
     if (it.k === "local") {
       if (it.as) localAs = c.asn(it.as);
@@ -845,6 +1182,9 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
     else if (it.k === "multihop") multihop = it.on;
     else if (it.k === "rrClient") rrClient = it.on;
     else if (it.k === "rsClient") rsClient = it.on;
+    else if (it.k === "passive") passive = it.on;
+    else if (it.k === "allowLocalAs") allowLocalAs = it.n ?? "all";
+    else if (it.k === "disableAfterError") disableAfterError = it.on;
   }
   const pos = s.namePos;
   if (localAs === null) return fail(pos, "Local AS number must be set");
@@ -882,6 +1222,9 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
       multihop: multihop ?? !ebgp,
       rrClient,
       ...(rsClient && { rsClient: true as const }),
+      ...(passive && { passive: true as const }),
+      ...(allowLocalAs !== null && { allowLocalAs }),
+      ...(disableAfterError && { disableAfterError: true as const }),
       families,
     },
   };
