@@ -1,5 +1,27 @@
 # Changelog
 
+## v27.4.0 — 2026-12-05
+
+Saves from 27.3.x load unchanged (save format version 8; devices gain an optional install day, read as day 1 when absent).
+
+- **The router shell is a small bash.** Command lists with `;`, `&&` and `||`; redirection (`>`, `>>`, `<`, `2>`,
+  `2>>`, `2>&1`, `&>`, `/dev/null`); variables, `export`, `unset`, `set`, `env`, `printenv`, `$?`; `~`, `$VAR`,
+  `${VAR}`, `$(…)` and backquotes; globs on the router's files; history expansion (`!!`, `!n`, `!-n`, `!text`, `!$`);
+  `cd -`. Every command reads a pipe. Background jobs, subshells, here-documents, `if`/`for`/`while`/`case` and
+  functions say they are not supported. Messages are bash's.
+- **birdc `where` filters need quotes.** The shell reads the line first, so `(`, `<`, `>`, `|`, `&` and `*` in a filter
+  mean what they mean in bash (an unquoted `(` says `'(' is not supported by the game`). Quote the filter, as on a real
+  router: `birdc 'show route where bgp_path ~ [= * 64600 * =]'`.
+- **grep uses regular expressions** (basic by default, `-E`, `-F`) with GNU's options `-iwxolLqshHrR`, `-e`,
+  `-A/-B/-C`, `--color`.
+- **New text tools:** `wc`, `sort`, `uniq`, `tee`, `cut`, `tr`, a subset of `awk` and `sed`, `less` and `more` on
+  files and pipes, `find`. `head`/`tail` take `-n +N`, `-n -N` and `-c`; `cat` reads standard input and takes `-n`.
+- **New commands and flags:** `which`, `type`, `whoami`, `id`, `uname`, `date` and `uptime` on the game clock,
+  `true`, `false`, `sudo`; `echo -n -e -E`, `hostname -s -f -i -I`, `ls -h -R -t -d -1 -F`, `cp -a -p`, `mv -n -f`.
+  `cp`/`mv`/`rm -i` say they are not supported yet.
+- **Manual:** Shell basics, Text tools, awk and sed, System information and File commands rewritten in all four
+  languages; every command has `--help`.
+
 ## v27.3.0 — 2026-12-04
 
 Saves from 27.2.x are refused (save format version 8).

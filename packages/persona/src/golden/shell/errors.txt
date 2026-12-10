@@ -5,16 +5,17 @@ rm: it is dangerous to operate recursively on '/'
 rm: use --no-preserve-root to override this failsafe
 $ chmod 600 /etc/hostname
 bash: chmod: not supported by the game
-$ echo hi > /etc/hostname
-bash: '>' is not supported by the game
+$ echo hi > /run/hostname
+bash: /run/hostname: Read-only file system
 $ ls; pwd
-bash: ';' is not supported by the game
+notes.txt
+/root
 $ echo "unterminated
 bash: syntax error: unexpected end of file
 $ ls |
 bash: syntax error near unexpected token `|'
-$ ls | sort
-bash: sort: only grep, head and tail can read a pipe in this game
+$ echo hi | pwd
+/root
 $ cat
 cat: reading from the terminal is not supported by the game
 $ grep
@@ -22,6 +23,7 @@ Usage: grep [OPTION]... PATTERNS [FILE]...
 Try 'grep --help' for more information.
 $ head -x
 head: invalid option -- 'x'
+Try 'head --help' for more information.
 $ hostname newname
 hostname: setting the host name is not supported by the game; edit /etc/hostname
 $ ip addr add 10.0.0.1/24 dev eth2

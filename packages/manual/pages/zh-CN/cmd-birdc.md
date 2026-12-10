@@ -42,7 +42,7 @@ bit BGP        ---        up     00:00:00      Established
 - `export NAME` 列出 BIRD 经过导出过滤器后发给 BGP 邻居 NAME 的路由，也就是这个邻居从你这里收到的内容。
 - `table NAME` 只列出一个表，例如 ROA 表：`show route table r4`。
 - `filtered` 列出被导入过滤器拒绝的路由，只适用于配置了 `import keep filtered` 的 channel。
-- `where CONDITION` 列出满足某个过滤器条件的路由，例如 `where roa_check(r4, net, bgp_path.last) = ROA_INVALID`。它必须写在行尾。
+- `where CONDITION` 列出满足某个过滤器条件的路由，例如 `birdc 'show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID'`。它必须写在行尾。shell 不接受没有引号的 `(`，所以要用引号把整条命令括起来；birdc 会把各个参数拼成一行命令。
 - `all` 会显示属性：`BGP.as_path`、`BGP.next_hop`、`BGP.local_pref`、`BGP.med`、`BGP.community` 以及 OSPF metric。
 
 ## show ospf neighbors {#show-ospf-neighbors}

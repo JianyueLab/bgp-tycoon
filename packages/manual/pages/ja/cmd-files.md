@@ -2,9 +2,9 @@
 title: ファイル操作コマンド
 section: Command reference
 order: 3
-topics: files, touch, mkdir, rmdir, rm, cp, mv, diff
+topics: files, touch, mkdir, rmdir, rm, cp, mv, diff, find
 ---
-これらのコマンドは、ルーター上のファイルやディレクトリを作成・コピー・移動・削除します。メッセージは GNU coreutils と同じです。ファイルの内容を書くには [vi](cmd-vi.md) か [nano](cmd-nano.md) を使います。
+これらのコマンドは、ルーター上のファイルやディレクトリを作成・コピー・移動・削除します。メッセージは GNU coreutils と同じです。ファイルの内容を書くには [vi](cmd-vi.md)、[nano](cmd-nano.md)、または `echo … > file` のようなリダイレクトを使います（[シェルの基本](cmd-shell.md#redirection) を参照）。
 
 `/run`（最後に適用した設定）と `/var/log` はシステムのものです。これらを変更しようとする操作はすべて `Read-only file system` で失敗します。システムディレクトリ（`/etc`、`/etc/bird`、`/etc/systemd/network`、`/root` など）は常に存在し、`rm -r` を実行しても中身が空になるだけです。
 
@@ -40,24 +40,44 @@ Remove empty directories.
 ```
 
 ```help rm
-Usage: rm [-r] [-f] FILE...
+Usage: rm [-r] [-f] [-i] FILE...
 Remove files. A directory needs -r.
   -r, -R  remove directories and their contents
   -f      ignore files that do not exist
+  -i      ask before each removal (not supported yet)
 ```
 
 ```help cp
-Usage: cp [-r] SOURCE DEST
-  or:  cp [-r] SOURCE... DIRECTORY
+Usage: cp [-r] [-a] [-p] [-i] SOURCE DEST
+  or:  cp [-r] [-a] [-p] [-i] SOURCE... DIRECTORY
 Copy SOURCE to DEST, or each SOURCE into DIRECTORY.
   -r, -R  copy directories and their contents
+  -a      same as -r (every file has the same owner and time)
+  -p      accepted
+  -i      ask before replacing a file (not supported yet)
 ```
 
 ```help mv
-Usage: mv [-f] SOURCE DEST
-  or:  mv [-f] SOURCE... DIRECTORY
+Usage: mv [-f] [-n] [-i] SOURCE DEST
+  or:  mv [-f] [-n] [-i] SOURCE... DIRECTORY
 Rename SOURCE to DEST, or move each SOURCE into DIRECTORY.
-  -f  accepted; mv never asks before replacing a file
+  -f  replace without asking (the default)
+  -n  never replace an existing file
+  -i  ask before replacing a file (not supported yet)
+```
+
+## ファイルの検索 {#finding-files}
+
+`find` はディレクトリをたどり、すべてのテストに合格したパスを、指定されたパスの形のまま表示します。
+
+```help find
+Usage: find [PATH]... [-name GLOB] [-iname GLOB] [-type f|d] [-maxdepth N] [-mindepth N]
+Print the files and directories below each PATH (default .) that match every test.
+```
+
+```text
+root@br1:~# find /etc -name '*.network'
+root@br1:~# find /etc/bird -type f
 ```
 
 ## ファイルの比較 {#comparing-files}

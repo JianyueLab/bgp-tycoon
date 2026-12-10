@@ -364,8 +364,12 @@ function enable(ctx: CommandCtx, target: string | undefined): CommandOut {
   return ok(out);
 }
 
-/** `birdc <command>`: BIRD control, non-interactive. Commands and keywords accept unambiguous prefixes. */
-export function birdc(args: string[], ctx: CommandCtx): CommandOut {
+/**
+ * `birdc <command>`: BIRD control, non-interactive. Commands and keywords accept unambiguous prefixes.
+ * Like real birdc, the arguments are joined into one command line and split again, so `birdc 'show route where …'` works.
+ */
+export function birdc(argv: string[], ctx: CommandCtx): CommandOut {
+  const args = argv.join(" ").split(/\s+/).filter((a) => a !== "");
   if (args.length === 0) return fail(["birdc: interactive mode is not supported by the game; run birdc <command>, e.g. birdc show protocols"]);
   const top = keyword(args[0], ["show", "configure", "enable", "help"]);
   if (top === "help") return ok([READY, ...(shortHelp("birdc", ctx.session.locale) ?? "").split("\n")]);

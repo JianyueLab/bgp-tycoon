@@ -1,6 +1,6 @@
 import { TextError, tx, type Locale } from "@bgp-tycoon/i18n";
 import type { NetState } from "@bgp-tycoon/net";
-import { appendLog, BIRD_LOG, birdEvents, COMMAND_NAMES, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type LinuxHost, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
+import { appendLog, BIRD_LOG, birdEvents, COMMAND_NAMES, continueShell, hostnameOf, isDir, isWritable, listDir, netView, newSession, newVxSession, prompt, resolvePath, runShell, runVx, vxComplete, vxFilePath, vxPrompt, type Effect, type LinuxHost, type ListItem, type ShellResult, type ShellSession, type VxSession } from "@bgp-tycoon/persona";
 import { vendorxMorning, vxDevice } from "./vendorx.ts";
 import { decodeState, encodeState } from "./codec.ts";
 import { closeDay, STARTING_CASH } from "./day.ts";
@@ -75,6 +75,10 @@ export interface GameShellResult {
   effects: GameEffect[];
   /** The session's prompt after the command. */
   prompt: string;
+  /** The output ends without a newline (`echo -n`): the prompt follows on the same line. */
+  noNewline?: boolean;
+  /** The line stopped at the editor or pager it opened (the last effect): `shellContinue` runs the rest once it is closed. */
+  more?: true;
 }
 
 /** The simulation behind the desktop's worker RPC (implements the desktop's `GameApi`). */
@@ -85,6 +89,8 @@ export interface GameEngine extends RegistryFinanceApi {
   save(): string;
   /** Runs one line in a device session; `""` opens the session and returns its prompt. */
   shell(devId: string, sessionId: string, line: string): GameShellResult;
+  /** Runs the rest of the line an editor or pager stopped (`more`), once it is closed; empty when there is none. */
+  shellContinue(devId: string, sessionId: string): GameShellResult;
   /** Completions of the last word of `line`: command names for the first word, paths (directories end in `/`) after it. */
   complete(devId: string, sessionId: string, line: string): string[];
   readFile(devId: string, path: string): string | null;
@@ -321,6 +327,8 @@ export function createGame(): GameEngine {
   let locale: Locale = "en";
   /** M4 Task 3: CLI sessions on vendor-x devices, keyed like `sessions`. */
   let vxSessions = new Map<string, VxSession>();
+  /** Per session, the rest of a line an editor or pager stopped; `shellContinue` runs it, a new line drops it. */
+  let paused = new Map<string, ListItem[]>();
 
   const current = (): GameState => {
     if (!state) throw new TextError(tx("error.noGame"));
@@ -339,7 +347,7 @@ export function createGame(): GameEngine {
   const sessionOf = (devId: string, sessionId: string): ShellSession => {
     const key = `${devId}\0${sessionId}`;
     let s = sessions.get(key);
-    if (!s) sessions.set(key, (s = newSession(locale)));
+    if (!s) sessions.set(key, (s = newSession(locale, hostnameOf(deviceOf(devId).fs).split(".")[0])));
     s.locale = locale;
     return s;
   };
@@ -394,6 +402,7 @@ export function createGame(): GameEngine {
     logged = new Map([...birdLines(s, n)].map(([id, l]) => [id, l.state]));
     sessions = new Map();
     vxSessions = new Map();
+    paused = new Map();
     return v;
   };
 
@@ -457,59 +466,99 @@ export function createGame(): GameEngine {
     return view();
   }
 
-  return {
-    newGame: (seed, company) => reset(newState(seed, company)),
-    load: (data) => reset(decodeState(data)),
-    save: () => encodeState(current()),
-    shell(devId, sessionId, line) {
-      const s = current();
-      const device = deviceOf(devId);
-      const view = netView(network(), devId, { synthetic: faultSynthetic(s, { ...synthetic(s.names), ...citySynthetic(s), ...acqSynthetic(s) }), marginal: marginalPorts(s, devId) });
-      let res: ShellResult;
-      let promptText: () => string;
+  /** Runs `line` in a device session, or with `null` the rest of the line an editor or pager stopped there. */
+  function shellRun(devId: string, sessionId: string, line: string | null): GameShellResult {
+    const s = current();
+    const device = deviceOf(devId);
+    const key = `${devId}\0${sessionId}`;
+    const rest = line === null ? paused.get(key) : undefined;
+    paused.delete(key);
+    const before = device.applied;
+    const viewNow = () => netView(network(), devId, { synthetic: faultSynthetic(s, { ...synthetic(s.names), ...citySynthetic(s), ...acqSynthetic(s) }), marginal: marginalPorts(s, devId) });
+    let check = false;
+    /** Applies a command's network effects; the network is recomputed when next asked for. */
+    const netEffects = (fx: readonly Effect[]): void => {
+      for (const e of fx) {
+        if (e.kind !== "applied" && e.kind !== "enable" && e.kind !== "clearBgp") continue;
+        if (e.kind === "enable") enableProtocol(s, devId, e.proto);
+        else if (e.kind === "clearBgp") clearSession(s, devId, e.proto);
+        net = null;
+        check = true;
+      }
+    };
+    let res: ShellResult = { output: "", effects: [] };
+    let promptText: () => string;
+    try {
       // The device's personality (M4 plan decision 4) decides who reads the line.
       if (device.persona === "vendor-x") {
         const dev = vxDevice(s, device);
         const session = vxSessionOf(devId, sessionId);
-        res = runVx(dev, session, line, view, s.day);
-        device.applied = dev.applied;
+        try {
+          if (line !== null) res = runVx(dev, session, line, viewNow(), s.day);
+        } finally {
+          device.applied = dev.applied;
+        }
+        netEffects(res.effects);
         promptText = () => vxPrompt(dev, session);
       } else {
         const host = hostOf(device);
         const session = sessionOf(devId, sessionId);
-        res = runShell(host, session, line, view);
-        device.applied = host.applied;
+        const clock = { day: s.day, installedDay: device.installedDay ?? 1 };
+        // Later commands of the line see the network as an earlier one left it.
+        const refresh = (fx: Effect[]) => {
+          device.applied = host.applied;
+          netEffects(fx);
+          return viewNow();
+        };
+        try {
+          if (line !== null) res = runShell(host, session, line, viewNow(), clock, refresh);
+          else if (rest) res = continueShell(host, session, rest, viewNow(), clock, refresh);
+        } finally {
+          device.applied = host.applied;
+        }
         promptText = () => prompt(host, session);
       }
-      const effects: GameEffect[] = [];
-      let check = false;
-      for (const e of res.effects) {
-        if (e.kind === "openEditor") effects.push({ kind: "openEditor", devId, path: e.path, name: e.name, readOnly: e.readOnly, editor: e.editor });
-        else if (e.kind === "clear" || e.kind === "exit") effects.push({ kind: e.kind });
-        else if (e.kind === "pager") effects.push({ kind: "pager", title: e.title, text: e.text });
-        else if (e.kind === "applied") {
-          net = null;
-          check = true;
-        } else if (e.kind === "enable" || e.kind === "clearBgp") {
-          if (e.kind === "enable") enableProtocol(s, devId, e.proto);
-          else clearSession(s, devId, e.proto);
-          net = null;
-          check = true;
-        } else if (e.kind === "trace") {
-          onTrace(s, devId, e.dst, e.reached);
-          ch5Trace(s, e.dst);
-        }
+    } catch (e) {
+      // A command threw: what was applied before it is the device's running config, and the story sees it.
+      if (device.applied !== before) {
+        net = null;
+        check = true;
       }
       if (check) {
         checkScenario(s, network());
         businessCheck(s, network());
       }
-      if (effects.some((e) => e.kind === "exit")) {
-        sessions.delete(`${devId}\0${sessionId}`);
-        vxSessions.delete(`${devId}\0${sessionId}`);
+      throw e;
+    }
+    const effects: GameEffect[] = [];
+    for (const e of res.effects) {
+      if (e.kind === "openEditor") effects.push({ kind: "openEditor", devId, path: e.path, name: e.name, readOnly: e.readOnly, editor: e.editor });
+      else if (e.kind === "clear" || e.kind === "exit") effects.push({ kind: e.kind });
+      else if (e.kind === "pager") effects.push({ kind: "pager", title: e.title, text: e.text });
+      else if (e.kind === "trace") {
+        onTrace(s, devId, e.dst, e.reached);
+        ch5Trace(s, e.dst);
       }
-      return { output: res.output, effects, prompt: promptText() };
-    },
+      if ((e.kind === "openEditor" || e.kind === "pager") && e.rest) paused.set(key, e.rest);
+    }
+    if (check) {
+      checkScenario(s, network());
+      businessCheck(s, network());
+    }
+    if (effects.some((e) => e.kind === "exit")) {
+      sessions.delete(key);
+      vxSessions.delete(key);
+      paused.delete(key);
+    }
+    return { output: res.output, effects, prompt: promptText(), ...(res.noNewline ? { noNewline: true } : {}), ...(paused.has(key) ? { more: true } : {}) };
+  }
+
+  return {
+    newGame: (seed, company) => reset(newState(seed, company)),
+    load: (data) => reset(decodeState(data)),
+    save: () => encodeState(current()),
+    shell: (devId, sessionId, line) => shellRun(devId, sessionId, line),
+    shellContinue: (devId, sessionId) => shellRun(devId, sessionId, null),
     complete(devId, sessionId, line) {
       const device = deviceOf(devId);
       if (device.persona === "vendor-x") return vxComplete(vxDevice(current(), device), vxSessionOf(devId, sessionId), line);

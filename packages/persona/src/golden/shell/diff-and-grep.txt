@@ -42,13 +42,7 @@ $ grep -nv Name 10-eth1.network
 5:Address=198.51.100.1/31
 6:Address=2001:db8:ffff::1/127
 $ grep -q x 10-eth1.network
-grep: invalid option -- 'q'
-Usage: grep [OPTION]... PATTERNS [FILE]...
-Try 'grep --help' for more information.
 $ grep --color x 10-eth1.network
-grep: unrecognized option '--color'
-Usage: grep [OPTION]... PATTERNS [FILE]...
-Try 'grep --help' for more information.
 $ birdc show route export upstream_a
 BIRD 2.15 ready.
 Table master4:

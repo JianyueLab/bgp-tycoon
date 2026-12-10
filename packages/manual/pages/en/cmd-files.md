@@ -2,9 +2,9 @@
 title: File commands
 section: Command reference
 order: 3
-topics: files, touch, mkdir, rmdir, rm, cp, mv, diff
+topics: files, touch, mkdir, rmdir, rm, cp, mv, diff, find
 ---
-These commands create, copy, move and delete files and directories on the router, with the same messages as GNU coreutils. To write a file's contents, use [vi](cmd-vi.md) or [nano](cmd-nano.md).
+These commands create, copy, move and delete files and directories on the router, with the same messages as GNU coreutils. To write a file's contents, use [vi](cmd-vi.md), [nano](cmd-nano.md) or a redirection such as `echo … > file` (see [Shell basics](cmd-shell.md#redirection)).
 
 `/run` (the last applied configuration) and `/var/log` belong to the system. Anything that would change them fails with `Read-only file system`. The system directories (`/etc`, `/etc/bird`, `/etc/systemd/network`, `/root` and so on) always exist: `rm -r` on one only empties it.
 
@@ -40,24 +40,44 @@ Remove empty directories.
 ```
 
 ```help rm
-Usage: rm [-r] [-f] FILE...
+Usage: rm [-r] [-f] [-i] FILE...
 Remove files. A directory needs -r.
   -r, -R  remove directories and their contents
   -f      ignore files that do not exist
+  -i      ask before each removal (not supported yet)
 ```
 
 ```help cp
-Usage: cp [-r] SOURCE DEST
-  or:  cp [-r] SOURCE... DIRECTORY
+Usage: cp [-r] [-a] [-p] [-i] SOURCE DEST
+  or:  cp [-r] [-a] [-p] [-i] SOURCE... DIRECTORY
 Copy SOURCE to DEST, or each SOURCE into DIRECTORY.
   -r, -R  copy directories and their contents
+  -a      same as -r (every file has the same owner and time)
+  -p      accepted
+  -i      ask before replacing a file (not supported yet)
 ```
 
 ```help mv
-Usage: mv [-f] SOURCE DEST
-  or:  mv [-f] SOURCE... DIRECTORY
+Usage: mv [-f] [-n] [-i] SOURCE DEST
+  or:  mv [-f] [-n] [-i] SOURCE... DIRECTORY
 Rename SOURCE to DEST, or move each SOURCE into DIRECTORY.
-  -f  accepted; mv never asks before replacing a file
+  -f  replace without asking (the default)
+  -n  never replace an existing file
+  -i  ask before replacing a file (not supported yet)
+```
+
+## Finding files
+
+`find` walks directories and prints every path that passes all the tests, as the paths were given.
+
+```help find
+Usage: find [PATH]... [-name GLOB] [-iname GLOB] [-type f|d] [-maxdepth N] [-mindepth N]
+Print the files and directories below each PATH (default .) that match every test.
+```
+
+```text
+root@br1:~# find /etc -name '*.network'
+root@br1:~# find /etc/bird -type f
 ```
 
 ## Comparing files

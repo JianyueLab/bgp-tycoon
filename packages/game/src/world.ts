@@ -165,7 +165,7 @@ protocol device {
 `;
 
 /** A new linux-bird player device. */
-export function linuxDevice(id: string, hostname: string): PlayerDevice {
+export function linuxDevice(id: string, hostname: string, installedDay = 1): PlayerDevice {
   return {
     id,
     hostname,
@@ -176,6 +176,7 @@ export function linuxDevice(id: string, hostname: string): PlayerDevice {
       "/var/log/bird.log": "<INFO> Started\n",
     },
     applied: null,
+    installedDay,
   };
 }
 

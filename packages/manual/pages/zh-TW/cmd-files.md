@@ -2,9 +2,9 @@
 title: 檔案指令
 section: Command reference
 order: 3
-topics: files, touch, mkdir, rmdir, rm, cp, mv, diff
+topics: files, touch, mkdir, rmdir, rm, cp, mv, diff, find
 ---
-這些指令用來在路由器上建立、複製、移動和刪除檔案與目錄，訊息與 GNU coreutils 相同。要寫入檔案內容，請使用 [vi](cmd-vi.md) 或 [nano](cmd-nano.md)。
+這些指令用來在路由器上建立、複製、移動和刪除檔案與目錄，訊息與 GNU coreutils 相同。要寫入檔案內容，請使用 [vi](cmd-vi.md)、[nano](cmd-nano.md) 或 `echo … > file` 這類重新導向（請參閱 [Shell 基礎](cmd-shell.md#redirection)）。
 
 `/run`（最後一次套用的設定）和 `/var/log` 屬於系統。任何會更動它們的操作都會以 `Read-only file system` 失敗。系統目錄（`/etc`、`/etc/bird`、`/etc/systemd/network`、`/root` 等）永遠存在：對它們執行 `rm -r` 只會清空其中的內容。
 
@@ -40,24 +40,44 @@ Remove empty directories.
 ```
 
 ```help rm
-Usage: rm [-r] [-f] FILE...
+Usage: rm [-r] [-f] [-i] FILE...
 Remove files. A directory needs -r.
   -r, -R  remove directories and their contents
   -f      ignore files that do not exist
+  -i      ask before each removal (not supported yet)
 ```
 
 ```help cp
-Usage: cp [-r] SOURCE DEST
-  or:  cp [-r] SOURCE... DIRECTORY
+Usage: cp [-r] [-a] [-p] [-i] SOURCE DEST
+  or:  cp [-r] [-a] [-p] [-i] SOURCE... DIRECTORY
 Copy SOURCE to DEST, or each SOURCE into DIRECTORY.
   -r, -R  copy directories and their contents
+  -a      same as -r (every file has the same owner and time)
+  -p      accepted
+  -i      ask before replacing a file (not supported yet)
 ```
 
 ```help mv
-Usage: mv [-f] SOURCE DEST
-  or:  mv [-f] SOURCE... DIRECTORY
+Usage: mv [-f] [-n] [-i] SOURCE DEST
+  or:  mv [-f] [-n] [-i] SOURCE... DIRECTORY
 Rename SOURCE to DEST, or move each SOURCE into DIRECTORY.
-  -f  accepted; mv never asks before replacing a file
+  -f  replace without asking (the default)
+  -n  never replace an existing file
+  -i  ask before replacing a file (not supported yet)
+```
+
+## 尋找檔案 {#finding-files}
+
+`find` 走訪目錄，依給定路徑時的寫法，印出通過所有測試的每個路徑。
+
+```help find
+Usage: find [PATH]... [-name GLOB] [-iname GLOB] [-type f|d] [-maxdepth N] [-mindepth N]
+Print the files and directories below each PATH (default .) that match every test.
+```
+
+```text
+root@br1:~# find /etc -name '*.network'
+root@br1:~# find /etc/bird -type f
 ```
 
 ## 比較檔案 {#comparing-files}

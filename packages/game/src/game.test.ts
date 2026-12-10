@@ -84,6 +84,12 @@ describe("new game", () => {
 });
 
 describe("shell, files and completion", () => {
+  test("a session's HOSTNAME is the device's short host name", () => {
+    const g = createGame();
+    g.newGame(1);
+    expect(sh(g, "set").output).toContain(`HOSTNAME=${r1(g).split(".")[0]}`);
+  });
+
   test("empty line opens a session and returns the prompt; vi opens the editor with the device id", () => {
     const g = createGame();
     g.newGame(1);
@@ -148,6 +154,71 @@ describe("shell, files and completion", () => {
     sh(g, "cd /etc");
     expect(g.complete(r1(g), "t1", "vi ho")).toEqual(["hostname"]);
     expect(g.complete(r1(g), "t1", "vi nowhere/x")).toEqual([]);
+  });
+
+  test("echo -n: the result says the output has no final newline", () => {
+    const g = createGame();
+    g.newGame(1);
+    expect(sh(g, "echo -n hi")).toMatchObject({ output: "hi", noNewline: true });
+    expect(sh(g, "echo hi")).not.toHaveProperty("noNewline");
+  });
+
+  test("later commands on a line see the network after an earlier apply", () => {
+    const g = createGame();
+    g.newGame(7);
+    const k = kit(g);
+    for (const [path, text] of Object.entries({ "/etc/systemd/network/05-lo.network": k.LO_NETWORK, "/etc/systemd/network/10-eth1.network": k.ETH1_NETWORK, "/etc/bird/bird.conf": k.birdA() })) g.writeFile(r1(g), path, text);
+    const out = sh(g, "networkctl reload && birdc configure && birdc show protocols && ip -br addr").output;
+    expect(step(g)).toBe(3);
+    const after = sh(g, "birdc show protocols && ip -br addr").output;
+    expect(after).toMatch(new RegExp(`${ups(g)[0].id}6\\s+BGP\\s+---\\s+up`));
+    expect(out.endsWith(`\n${after}`)).toBe(true);
+  });
+
+  test("an editor stops the line; shellContinue runs the rest once it is closed; a new line drops it", () => {
+    const g = createGame();
+    g.newGame(7);
+    const prompt = `root@${r1(g).split(".")[0]}:~# `;
+    const r = sh(g, "nano /etc/bird/bird.conf && birdc configure");
+    expect(r).toEqual({ output: "", effects: [{ kind: "openEditor", devId: r1(g), path: "/etc/bird/bird.conf", name: "/etc/bird/bird.conf", readOnly: false, editor: "nano" }], prompt, more: true });
+    g.writeFile(r1(g), "/etc/bird/bird.conf", kit(g).birdA());
+    expect(g.shellContinue(r1(g), "t1").output).toContain("Reconfigured");
+    expect(g.shellContinue(r1(g), "t1")).toEqual({ output: "", effects: [], prompt });
+    expect(sh(g, "man ls; echo late").more).toBe(true);
+    sh(g, "pwd");
+    expect(g.shellContinue(r1(g), "t1")).toEqual({ output: "", effects: [], prompt });
+  });
+
+  test("a command that throws leaves the applied config and the story in step", () => {
+    const g = createGame();
+    g.newGame(7);
+    const k = kit(g);
+    for (const [path, text] of Object.entries({ "/etc/systemd/network/05-lo.network": k.LO_NETWORK, "/etc/systemd/network/10-eth1.network": k.ETH1_NETWORK, "/etc/bird/bird.conf": k.birdA() })) g.writeFile(r1(g), path, text);
+    // An unknown locale makes `--help` throw: a stand-in for any bug in a command.
+    g.setLocale("xx" as "en");
+    expect(() => sh(g, "networkctl reload; birdc configure; ls --help")).toThrow();
+    g.setLocale("en");
+    expect(step(g)).toBe(3);
+    expect(sh(g, "birdc show protocols").output).toMatch(new RegExp(`${ups(g)[0].id}6\\s+BGP\\s+---\\s+up`));
+  });
+
+  test("date and uptime follow the game clock; saves without install days load as racked on day 1", () => {
+    const g = createGame();
+    g.newGame(1);
+    expect(sh(g, "date").output).toBe("Mon Jan  5 09:00:00 UTC 2026");
+    expect(sh(g, "uptime").output).toBe(" 09:00:00 up 0 min,  1 user,  load average: 0.00, 0.01, 0.00");
+    g.endDay();
+    expect(sh(g, "date +%F").output).toBe("2026-01-06");
+    const upOneDay = " 09:00:00 up 1 day, 0 min,  1 user,  load average: 0.00, 0.01, 0.00";
+    expect(sh(g, "uptime").output).toBe(upOneDay);
+    const saved = JSON.parse(g.save()) as { world: { devices: { installedDay?: number }[] } };
+    expect(saved.world.devices[0]!.installedDay).toBe(1);
+    for (const d of saved.world.devices) delete d.installedDay;
+    const old = createGame();
+    old.load(JSON.stringify(saved));
+    expect(old.shell(r1(old), "t1", "uptime").output).toBe(upOneDay);
+    saved.world.devices[0]!.installedDay = 0;
+    expect(() => createGame().load(JSON.stringify(saved))).toThrow();
   });
 });
 

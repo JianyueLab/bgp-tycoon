@@ -1,4 +1,4 @@
-import type { Client, DeviceView, Effect } from "../../rpc.ts";
+import type { Client, DeviceView, Effect, ShellResult } from "../../rpc.ts";
 import { applyCompletion, completionWord, editLine, EMPTY_LINE, formatCandidates, parseKeys, type Key, type Line } from "./line.ts";
 import { Pager } from "./pager.ts";
 
@@ -49,9 +49,11 @@ export class TermSession {
   #queue: Promise<void> = Promise.resolve();
   /** The `man` pager while it is open; it takes every key. */
   #pager: Pager | null = null;
+  /** Once the pager is closed: the rest of the line that opened it. */
+  #afterPager: (() => Promise<void>) | null = null;
 
   constructor(
-    private readonly client: Pick<Client, "shell" | "complete">,
+    private readonly client: Pick<Client, "shell" | "shellContinue" | "complete">,
     private readonly devices: () => readonly DeviceView[],
     private readonly prefix: string,
     private readonly io: TermIO,
@@ -77,7 +79,10 @@ export class TermSession {
       this.io.write(out);
       if (done) {
         this.#pager = null;
-        this.#showPrompt();
+        const next = this.#afterPager;
+        this.#afterPager = null;
+        if (next) await next();
+        else this.#showPrompt();
       }
       return;
     }
@@ -156,26 +161,36 @@ export class TermSession {
   async #run(line: string, echo: boolean): Promise<void> {
     this.#redraw(echo ? { buf: line, cur: line.length } : { ...this.#line, cur: this.#line.buf.length });
     this.io.write("\n");
-    if (this.#remote) await this.#runRemote(this.#remote, line);
-    else await this.#runLocal(line);
+    if (this.#remote) {
+      const { dev, session } = this.#remote;
+      await this.#runRemote(this.#remote, () => this.client.shell(dev.id, session, line));
+    } else await this.#runLocal(line);
   }
 
-  async #runRemote(remote: { dev: DeviceView; session: string }, line: string): Promise<void> {
+  /** Shows a device session's reply; a line stopped at an editor or pager goes on (`shellContinue`) once it is closed. */
+  async #runRemote(remote: { dev: DeviceView; session: string }, call: () => Promise<ShellResult>): Promise<void> {
+    let more = false;
     try {
-      const res = await this.client.shell(remote.dev.id, remote.session, line);
-      this.#print(res.output);
+      const res = await call();
+      // `clear; ls`: the screen is cleared first, then what the line printed after `clear` is shown.
+      if (res.effects.some((e) => e.kind === "clear")) this.io.write(CLEAR);
+      this.#print(res.output, res.noNewline === true);
       this.#prompt = res.prompt;
       for (const e of res.effects) {
-        if (e.kind === "clear") this.io.write(CLEAR);
-        else if (e.kind === "exit") this.#disconnect(`Connection to ${remote.dev.hostname} closed.`);
+        if (e.kind === "exit") this.#disconnect(`Connection to ${remote.dev.hostname} closed.`);
         else if (e.kind === "pager") this.#pager = new Pager(e.title, e.text, this.io.cols(), this.io.rows());
         // Input waits in the queue until the editor is closed, as a shell waits for vi.
-        else await this.hooks.onEdit(e);
+        else if (e.kind === "openEditor") await this.hooks.onEdit(e);
       }
+      more = res.more === true;
     } catch (e) {
       this.#print(`error: ${e instanceof Error ? e.message : String(e)}`);
     }
-    if (this.#pager) this.io.write(this.#pager.open());
+    const next = more ? () => this.#runRemote(remote, () => this.client.shellContinue(remote.dev.id, remote.session)) : null;
+    if (this.#pager) {
+      this.#afterPager = next;
+      this.io.write(this.#pager.open());
+    } else if (next) await next();
     else this.#showPrompt();
   }
 
@@ -244,8 +259,8 @@ export class TermSession {
     this.hooks.onTitle(LOCAL_TITLE);
   }
 
-  #print(text: string): void {
-    if (text) this.io.write(text.endsWith("\n") ? text : `${text}\n`);
+  #print(text: string, noNewline = false): void {
+    if (text) this.io.write(noNewline || text.endsWith("\n") ? text : `${text}\n`);
   }
 
   async #complete(): Promise<void> {

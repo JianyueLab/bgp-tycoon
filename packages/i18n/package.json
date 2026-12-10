@@ -1,6 +1,6 @@
 {
   "name": "@bgp-tycoon/i18n",
-  "version": "27.3.0",
+  "version": "27.4.0",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts", "./all": "./src/all.ts", "./lazy": "./src/lazy.ts" }

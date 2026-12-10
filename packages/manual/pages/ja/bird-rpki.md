@@ -83,7 +83,7 @@ filter from_upstream6 {
 BIRD は経路に invalid の印を付けません。インポートフィルターが拒否した経路は、単に `show route` に出てこないだけです。検証の結果を確認するには：
 
 - チャネルに `import keep filtered;` を書くと、拒否された経路が別に保持されます。`birdc show route filtered` で一覧でき、`birdc show protocols all NAME` で数えられます（`3 imported, 1 filtered, …`）。
-- `birdc show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID` は、テーブルにまだ残っている invalid な経路を一覧します。検証を有効にする前などに使います。
+- `birdc 'show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID'` は、テーブルにまだ残っている invalid な経路を一覧します。検証を有効にする前などに使います。引用符があるので、シェルが `(` を拒否しません。
 - `birdc show route table r4` は ROA を一覧します。引数なしの `birdc show route` は、`master4` と `master6` のあとに ROA テーブルを一覧します。2 台のキャッシュが 1 つのテーブルを埋めている場合、各 ROA はキャッシュごとに 1 回ずつ表示されます。最初のキャッシュの経路が優先経路（`*`）で、`show route protocol rpki2` は 1 台分だけを表示します。
 - `birdc show protocols` は各キャッシュを表示します。動いていれば `up` と `Established`、動いていなければ `start` と `Connecting`（応答なし）または `Transport-Error`（拒否された、または経路がない）です。`show protocols all rpki1` では、キャッシュのシリアル番号、タイマー、ROA 数も表示されます。
 

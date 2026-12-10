@@ -204,12 +204,12 @@ Table r6:
 	Type: RPKI univ
 2001:db8:ffff::/48-127 AS64600  [rpki1 00:00:00] * (100)
 	Type: RPKI univ
-$ birdc show route where roa_check(r4, net, bgp_path.last) = ROA_VALID
+$ birdc 'show route where roa_check(r4, net, bgp_path.last) = ROA_VALID'
 BIRD 2.15 ready.
 Table master4:
 192.0.2.0/24         unicast [upstream_a 00:00:00] * (100) [AS64600?]
 	via 198.51.100.0 on eth1
-$ birdc show route where roa_check(r6) ~ [ROA_UNKNOWN, ROA_VALID]
+$ birdc 'show route where roa_check(r6) ~ [ROA_UNKNOWN, ROA_VALID]'
 BIRD 2.15 ready.
 Table master4:
 0.0.0.0/2            unicast [upstream_a 00:00:00] * (100) [AS64600?]
@@ -224,7 +224,7 @@ Table master6:
 	via 2001:db8:ffff:: on eth1
 2001:db8:ffff::/127  unicast [upstream_a6 00:00:00] (100) [AS64600?]
 	via 2001:db8:ffff:: on eth1
-$ birdc show route where roa_check(r9, net, bgp_path.last) = ROA_INVALID
+$ birdc 'show route where roa_check(r9, net, bgp_path.last) = ROA_INVALID'
 BIRD 2.15 ready.
 Undefined symbol 'r9'
 $ birdc show route table r9

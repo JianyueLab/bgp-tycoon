@@ -1,185 +1,50 @@
 import { manPage, plainText, shortHelp } from "@bgp-tycoon/manual";
+import { echo, hostname, ls } from "./basic.ts";
 import { birdc } from "./birdc.ts";
+import { cd, exportCmd, set, unset } from "./builtins.ts";
+import { DEFAULT_CLOCK, type ShellClock } from "./clock.ts";
 import { diff } from "./diff.ts";
 import { FILE_COMMANDS } from "./files.ts";
-import { HOME, isDir, isFile, isWritable, listDir, resolvePath } from "./fs.ts";
-import { fail, hostnameOf, ok, type Command, type CommandCtx, type CommandOut, type LinuxHost, type ShellResult, type ShellSession } from "./host.ts";
+import { HOME, isDir, isFile, isWritable, resolvePath } from "./fs.ts";
+import { fail, hostnameOf, ok, splitOptions, type Command, type CommandCtx, type CommandOut, type LinuxHost, type PromptResume, type Refresh, type ShellResult, type ShellSession, type Stdin } from "./host.ts";
+import { date, env, falseCmd, id, printenv, trueCmd, uname, uptime, whoami } from "./info.ts";
 import { ip } from "./iproute.ts";
 import type { NetView } from "./netview.ts";
 import { networkctl, systemctl } from "./services.ts";
+import type { ListItem } from "./sh/ast.ts";
+import { Exec } from "./sh/exec.ts";
+import { expandHistory } from "./sh/history.ts";
+import { parse } from "./sh/parse.ts";
+import { awk } from "./text/awk.ts";
+import { cat } from "./text/cat.ts";
+import { find } from "./text/find.ts";
+import { grep } from "./text/grep.ts";
+import { headTail } from "./text/headtail.ts";
+import { pager } from "./text/pager.ts";
+import { sed } from "./text/sed.ts";
+import { cut, sort, tee, tr, uniq, wc } from "./text/tools.ts";
 import { mtr, ping, traceroute } from "./trace.ts";
 
 /** Real commands the game deliberately leaves out. */
 const NOT_SUPPORTED = new Set(
-  "chmod chown ln sudo su apt apt-get dnf yum nano emacs less more ssh scp curl wget tcpdump ifconfig route netstat ss dig nslookup host whois reboot shutdown top ps kill journalctl vtysh".split(" "),
+  "chmod chown ln su apt apt-get dnf yum emacs ssh scp curl wget tcpdump ifconfig route netstat ss dig nslookup host whois reboot shutdown top ps kill journalctl vtysh".split(" "),
 );
-
-type Token = { kind: "word"; text: string } | { kind: "pipe" };
-
-/** Splits a command line into words and pipes; returns an error message for unsupported shell syntax. */
-function lex(line: string): Token[] | string {
-  const out: Token[] = [];
-  let word: string | null = null;
-  const flush = (): void => {
-    if (word !== null) out.push({ kind: "word", text: word });
-    word = null;
-  };
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i]!;
-    if (c === " " || c === "\t") {
-      flush();
-    } else if (c === "'") {
-      const end = line.indexOf("'", i + 1);
-      if (end === -1) return "bash: syntax error: unexpected end of file";
-      word = (word ?? "") + line.slice(i + 1, end);
-      i = end;
-    } else if (c === '"') {
-      let text = "";
-      let j = i + 1;
-      for (; j < line.length && line[j] !== '"'; j++) {
-        if (line[j] === "\\" && (line[j + 1] === '"' || line[j + 1] === "\\")) j++;
-        text += line[j];
-      }
-      if (j >= line.length) return "bash: syntax error: unexpected end of file";
-      word = (word ?? "") + text;
-      i = j;
-    } else if (c === "\\" && i + 1 < line.length) {
-      word = (word ?? "") + line[++i];
-    } else if (c === "#" && word === null) {
-      break;
-    } else if (c === "|" && line[i + 1] !== "|") {
-      flush();
-      out.push({ kind: "pipe" });
-    } else if ("|><;&`".includes(c) || (c === "$" && line[i + 1] === "(")) {
-      const op = c === "$" ? "$(" : line.slice(i, i + (line[i + 1] === c ? 2 : 1));
-      return `bash: '${op}' is not supported by the game`;
-    } else {
-      word = (word ?? "") + c;
-    }
-  }
-  flush();
-  return out;
-}
-
-const fileLines = (text: string): string[] => (text === "" ? [] : text.replace(/\n$/, "").split("\n"));
-
-interface Source {
-  name: string;
-  lines: string[];
-}
-
-/** Reads files named by `args` (for cat/grep/head/tail); errors are reported as `cmd: path: …`. */
-function readFiles(cmd: string, args: string[], ctx: CommandCtx): { sources: Source[]; errors: string[] } {
-  const sources: Source[] = [];
-  const errors: string[] = [];
-  for (const a of args) {
-    const path = resolvePath(ctx.session.cwd, a);
-    const text = ctx.host.fs[path];
-    if (text !== undefined) sources.push({ name: a, lines: fileLines(text) });
-    else errors.push(`${cmd}: ${a}: ${isDir(ctx.host.fs, path) ? "Is a directory" : "No such file or directory"}`);
-  }
-  return { sources, errors };
-}
-
-/** Filters (`grep`, `head`, `tail`) read files or the previous pipeline stage. */
-type Filter = (args: string[], ctx: CommandCtx, input: string[] | null) => CommandOut;
-
-function inputOf(cmd: string, files: string[], ctx: CommandCtx, input: string[] | null): { sources: Source[]; errors: string[] } | string {
-  if (files.length > 0) return readFiles(cmd, files, ctx);
-  if (input === null) return `${cmd}: reading from the terminal is not supported by the game`;
-  return { sources: [{ name: "(standard input)", lines: input }], errors: [] };
-}
-
-/** GNU grep's reply to a bad option or a missing pattern (exit status 2). */
-const grepUsage = (first: string[]): CommandOut => ({ out: [], err: [...first, "Usage: grep [OPTION]... PATTERNS [FILE]...", "Try 'grep --help' for more information."], code: 2 });
-
-const grep: Filter = (args, ctx, input) => {
-  let invert = false;
-  let icase = false;
-  let regex = false;
-  let count = false;
-  let numbers = false;
-  const rest: string[] = [];
-  for (const a of args) {
-    if (/^-[ivEcn]+$/.test(a)) {
-      invert ||= a.includes("v");
-      icase ||= a.includes("i");
-      regex ||= a.includes("E");
-      count ||= a.includes("c");
-      numbers ||= a.includes("n");
-    } else if (a.startsWith("--") && a.length > 2 && rest.length === 0) return grepUsage([`grep: unrecognized option '${a}'`]);
-    else if (a.startsWith("-") && a.length > 1 && rest.length === 0) return grepUsage([`grep: invalid option -- '${[...a.slice(1)].find((c) => !"ivEcn".includes(c))}'`]);
-    else rest.push(a);
-  }
-  const pattern = rest.shift();
-  if (pattern === undefined) return grepUsage([]);
-  let test: (s: string) => boolean;
-  if (regex) {
-    let re: RegExp;
-    try {
-      re = new RegExp(pattern, icase ? "i" : "");
-    } catch {
-      return fail(["grep: Invalid regular expression"]);
-    }
-    test = (s) => re.test(s);
-  } else {
-    const p = icase ? pattern.toLowerCase() : pattern;
-    test = (s) => (icase ? s.toLowerCase() : s).includes(p);
-  }
-  const src = inputOf("grep", rest, ctx, input);
-  if (typeof src === "string") return fail([src]);
-  // Like grep, prefix file names whenever several files were named, even if some could not be read; -n adds the line number.
-  const label = (s: Source): string => (rest.length > 1 ? `${s.name}:` : "");
-  let total = 0;
-  const out = src.sources.flatMap((s) => {
-    const hits = s.lines.flatMap((l, i) => (test(l) !== invert ? [`${label(s)}${numbers ? `${i + 1}:` : ""}${l}`] : []));
-    total += hits.length;
-    return count ? [`${label(s)}${hits.length}`] : hits;
-  });
-  return { out, err: src.errors, code: total > 0 ? 0 : 1 };
-};
-
-function headTail(cmd: "head" | "tail"): Filter {
-  return (args, ctx, input) => {
-    let n = 10;
-    const files: string[] = [];
-    for (let i = 0; i < args.length; i++) {
-      const a = args[i]!;
-      const m = /^-(?:n)?(\d+)$/.exec(a);
-      if (m) n = Number(m[1]);
-      else if (a === "-n" && /^\d+$/.test(args[i + 1] ?? "")) n = Number(args[++i]);
-      else if (a.startsWith("-")) return fail([`${cmd}: invalid option -- '${a.slice(1)}'`]);
-      else files.push(a);
-    }
-    const src = inputOf(cmd, files, ctx, input);
-    if (typeof src === "string") return fail([src]);
-    const many = files.length > 1;
-    const out = src.sources.flatMap((s, i) => [
-      ...(many ? [...(i > 0 ? [""] : []), `==> ${s.name} <==`] : []),
-      ...(cmd === "head" ? s.lines.slice(0, n) : n === 0 ? [] : s.lines.slice(-n)),
-    ]);
-    return { out, err: src.errors, code: src.errors.length > 0 ? 1 : 0 };
-  };
-}
-
-const FILTERS = new Map<string, Filter>([
-  ["grep", grep],
-  ["head", headTail("head")],
-  ["tail", headTail("tail")],
-]);
 
 const HELP = [
   "Commands:",
-  "  ls [-la] [path]        list a directory",
-  "  cd [dir], pwd          change or show the working directory",
-  "  cat <file>             print a file",
+  "  ls [-lahRtd1F] [path]  list a directory",
+  "  cd [dir|-], pwd        change or show the working directory",
+  "  cat [-n] [file]        print files or standard input",
+  "  less, more [file]      page through a file or standard input",
   "  diff [-u] <a> <b>      compare two files",
   "  vi <file>              edit a file (vim)",
   "  nano <file>            edit a file (nano; also: editor)",
-  "  echo <text>            print text",
+  "  echo [-neE] <text>     print text",
   "  cp, mv, rm [-r] <path> copy, move or remove files",
   "  touch, mkdir, rmdir    create a file or directory, remove an empty directory",
-  "  hostname               show the host name (/etc/hostname)",
+  "  find [path] [-name x]  search for files",
+  "  grep, head, tail, wc, sort, uniq, cut, tr, tee, awk, sed: text tools",
+  "  hostname [-sfiI]       show the host name (/etc/hostname)",
   "  ip addr|link|route     show interfaces and the kernel routing table",
   "  ping <address>         send ICMP echo requests",
   "  traceroute <address>   show the forwarding path",
@@ -187,86 +52,22 @@ const HELP = [
   "  networkctl [status|reload]   systemd-networkd links; reload applies /etc/systemd/network",
   "  systemctl reload|status bird|systemd-networkd",
   "  birdc <command>        BIRD control: configure, show protocols, show route, show ospf neighbors",
+  "  export, unset, set, env, printenv   shell and environment variables",
+  "  which, type, whoami, id, uname, date, uptime, true, false, sudo",
   "  history, clear, exit",
   "  man <topic>            manual page, e.g. man birdc, man bird-bgp, man ospf",
-  "Pipes: <command> | grep|head|tail",
+  "Syntax: a; b   a && b   a || b   a | b   > >> < 2> 2>&1 &>   $VAR $(cmd) ~ *.conf   !! !$",
   "Short help: <command> --help",
 ];
 
-/** `man TOPIC`: the manual page goes to the terminal pager. */
+/** `man TOPIC`: the manual page goes to the terminal pager, or as text into a pipe or file. */
 function man(args: string[], ctx: CommandCtx): CommandOut {
   if (args.length === 0) return fail(["What manual page do you want?", "For example, try 'man man'."]);
   if (args.length > 1) return fail(["man: give one topic, e.g. man birdc"]);
   const page = manPage(args[0]!, ctx.session.locale);
   if (!page) return { out: [], err: [`No manual entry for ${args[0]}`], code: 16 };
+  if (!ctx.tty) return ok(plainText(page).split("\n"));
   ctx.effects.push({ kind: "pager", title: page.title, text: plainText(page) });
-  return ok();
-}
-
-function ls(args: string[], ctx: CommandCtx): CommandOut {
-  let long = false;
-  let all = false;
-  const paths: string[] = [];
-  for (const a of args) {
-    if (/^-[la1]+$/.test(a)) {
-      long ||= a.includes("l");
-      all ||= a.includes("a");
-    } else if (a.startsWith("-")) return fail([`ls: invalid option -- '${a.slice(1)}'`]);
-    else paths.push(a);
-  }
-  if (paths.length === 0) paths.push(".");
-  const fs = ctx.host.fs;
-  const row = (name: string, dir: boolean, size: number): string =>
-    long ? `${dir ? "drwxr-xr-x 2" : "-rw-r--r-- 1"} root root ${String(size).padStart(5)} Jan  1 00:00 ${name}` : name;
-  const render = (entries: { name: string; dir: boolean; size: number }[]): string[] => {
-    if (long) return [`total ${entries.length * 4}`, ...entries.map((e) => row(e.name, e.dir, e.size))];
-    return entries.length === 0 ? [] : [entries.map((e) => e.name).join("  ")];
-  };
-  const out: string[] = [];
-  const errors: string[] = [];
-  const files: { name: string; dir: boolean; size: number }[] = [];
-  const dirs: string[] = [];
-  for (const p of paths) {
-    const path = resolvePath(ctx.session.cwd, p);
-    if (isFile(fs, path)) files.push({ name: p, dir: false, size: fs[path]!.length });
-    else if (isDir(fs, path)) dirs.push(p);
-    else errors.push(`ls: cannot access '${p}': No such file or directory`);
-  }
-  out.push(...(files.length > 0 ? render(files) : []));
-  for (const p of dirs) {
-    const path = resolvePath(ctx.session.cwd, p);
-    const entries = listDir(fs, path)
-      .filter((e) => all || !e.name.startsWith("."))
-      .map((e) => ({ ...e, size: e.dir ? 4096 : fs[`${path === "/" ? "" : path}/${e.name}`]!.length }));
-    if (all) entries.unshift({ name: ".", dir: true, size: 4096 }, { name: "..", dir: true, size: 4096 });
-    if (paths.length > 1) out.push(...(out.length > 0 ? [""] : []), `${p}:`);
-    out.push(...render(entries));
-  }
-  return { out, err: errors, code: errors.length > 0 ? 2 : 0 };
-}
-
-function cat(args: string[], ctx: CommandCtx): CommandOut {
-  if (args.length === 0) return fail(["cat: reading from the terminal is not supported by the game"]);
-  const res: Required<CommandOut> = { out: [], err: [], code: 0, terminal: [] };
-  // File by file, so an error shows up between the contents around it.
-  for (const a of args) {
-    const { sources, errors } = readFiles("cat", [a], ctx);
-    const lines = sources.flatMap((s) => s.lines);
-    res.out.push(...lines);
-    res.err.push(...errors);
-    res.terminal.push(...lines, ...errors);
-  }
-  if (res.err.length > 0) res.code = 1;
-  return res;
-}
-
-function cd(args: string[], ctx: CommandCtx): CommandOut {
-  if (args.length > 1) return fail(["bash: cd: too many arguments"]);
-  const target = args[0] ?? HOME;
-  const path = resolvePath(ctx.session.cwd, target);
-  if (isFile(ctx.host.fs, path)) return fail([`bash: cd: ${target}: Not a directory`]);
-  if (!isDir(ctx.host.fs, path)) return fail([`bash: cd: ${target}: No such file or directory`]);
-  ctx.session.cwd = path;
   return ok();
 }
 
@@ -293,6 +94,90 @@ function history(args: string[], ctx: CommandCtx): CommandOut {
   return ok(ctx.session.history.map((l, i) => `${String(i + 1).padStart(5)}  ${l}`));
 }
 
+/** Commands bash runs itself (`type` says "shell builtin"). */
+const BUILTINS = new Set(["cd", "pwd", "echo", "export", "unset", "set", "history", "help", "exit", "logout", "true", "false", "type"]);
+/** Builtins with no program in PATH: `which` finds nothing, `sudo` cannot run them. */
+const SHELL_ONLY = new Set(["cd", "export", "unset", "set", "history", "help", "exit", "logout", "type"]);
+const SBIN = new Set(["ip", "birdc"]);
+const binPath = (name: string): string | null => (COMMANDS.has(name) && !SHELL_ONLY.has(name) ? `/usr/${SBIN.has(name) ? "sbin" : "bin"}/${name}` : null);
+
+/** debianutils which: `-a` (every match; there is one) and `-s` (status only). */
+const which: Command = (args) => {
+  const [opts, operands] = splitOptions(args);
+  let silent = false;
+  const names: string[] = [];
+  for (const a of opts) {
+    if (!a.startsWith("-") || a === "-") {
+      names.push(a);
+      continue;
+    }
+    const bad = [...a.slice(1)].find((c) => c !== "a" && c !== "s");
+    if (bad !== undefined) return { out: [], err: [`Illegal option -${bad}`, "Usage: /usr/bin/which [-as] args"], code: 2 };
+    if (a.includes("s")) silent = true;
+  }
+  names.push(...operands);
+  const out = names.flatMap((n) => {
+    const p = binPath(n);
+    return p ? [p] : [];
+  });
+  return { out: silent ? [] : out, err: [], code: names.length > 0 && out.length === names.length ? 0 : 1 };
+};
+
+/** bash `type [-afptP] name…`: -t prints the kind, -p/-P the path, -a every way the name runs. */
+const type: Command = (args) => {
+  const [opts, operands] = splitOptions(args);
+  const flags = new Set<string>();
+  const names: string[] = [];
+  for (const a of opts) {
+    if (!a.startsWith("-") || a === "-" || names.length > 0) {
+      names.push(a);
+      continue;
+    }
+    const bad = [...a.slice(1)].find((c) => !"afptP".includes(c));
+    if (bad !== undefined) return { out: [], err: [`bash: type: -${bad}: invalid option`, "type: usage: type [-afptP] name [name ...]"], code: 2 };
+    for (const c of a.slice(1)) flags.add(c);
+  }
+  names.push(...operands);
+  // -t, -p and -P say nothing about a name they cannot find.
+  const quiet = flags.has("t") || flags.has("p") || flags.has("P");
+  const res = { out: [] as string[], err: [] as string[], terminal: [] as string[], code: 0 };
+  for (const n of names) {
+    const builtin = BUILTINS.has(n);
+    const p = binPath(n);
+    let lines: string[];
+    if (flags.has("P")) lines = p ? [p] : [];
+    else if (flags.has("t")) lines = builtin ? ["builtin"] : p ? ["file"] : [];
+    else if (flags.has("p")) lines = !builtin && p ? [p] : [];
+    else lines = [...(builtin ? [`${n} is a shell builtin`] : []), ...(p && (flags.has("a") || !builtin) ? [`${n} is ${p}`] : [])];
+    if (!flags.has("a")) lines = lines.slice(0, 1);
+    if (!builtin && p === null) {
+      res.code = 1;
+      if (!quiet) lines = [`bash: type: ${n}: not found`];
+      res.err.push(...lines);
+    } else res.out.push(...lines);
+    res.terminal.push(...lines);
+  }
+  return res;
+};
+
+const SUDO_USAGE = [
+  "usage: sudo -h | -K | -k | -V",
+  "usage: sudo -v [-ABkNnS] [-g group] [-h host] [-p prompt] [-u user]",
+  "usage: sudo -l [-ABkNnS] [-g group] [-h host] [-p prompt] [-U user] [-u user] [command [arg ...]]",
+  "usage: sudo [-ABbEHkNnPS] [-r role] [-t type] [-C num] [-D directory] [-g group] [-h host] [-p prompt] [-R directory] [-T timeout] [-u user] [VAR=value] [-i | -s] [command [arg ...]]",
+  "usage: sudo -e [-ABkNnS] [-r role] [-t type] [-C num] [-D directory] [-g group] [-h host] [-p prompt] [-R directory] [-T timeout] [-u user] file ...",
+];
+
+/** We are root already: sudo just runs the command. */
+const sudo: Command = (args, ctx, input) => {
+  const [name, ...rest] = args;
+  if (name === undefined) return { out: [], err: SUDO_USAGE, code: 1 };
+  if (name.startsWith("-")) return fail(["sudo: options are not supported by the game"]);
+  if (NOT_SUPPORTED.has(name)) return fail([`sudo: ${name}: not supported by the game`]);
+  if (!COMMANDS.has(name) || SHELL_ONLY.has(name)) return fail([`sudo: ${name}: command not found`]);
+  return ctx.exec(name, rest, input);
+};
+
 const COMMANDS = new Map<string, Command>(Object.entries({
   help: () => ok(HELP),
   ...FILE_COMMANDS,
@@ -300,14 +185,16 @@ const COMMANDS = new Map<string, Command>(Object.entries({
   cat,
   diff,
   cd,
+  export: exportCmd,
+  unset,
+  set,
   pwd: (_, ctx) => ok([ctx.session.cwd]),
-  echo: (args) => ok([(args[0] === "-n" ? args.slice(1) : args).join(" ")]),
+  echo,
   vi: edit("vi", "vim"),
   vim: edit("vim", "vim"),
   nano: edit("nano", "nano"),
   editor: edit("editor", "nano"),
-  hostname: (args, ctx) =>
-    args.length > 0 ? fail(["hostname: setting the host name is not supported by the game; edit /etc/hostname"]) : ok([hostnameOf(ctx.host.fs)]),
+  hostname,
   ip,
   ping,
   ping6: (args, ctx) => ping(["-6", ...args], ctx),
@@ -318,61 +205,96 @@ const COMMANDS = new Map<string, Command>(Object.entries({
   systemctl,
   birdc,
   clear: (_, ctx) => {
-    ctx.effects.push({ kind: "clear" });
+    // On the terminal only: the shell then drops what the line printed before it.
+    if (ctx.tty) ctx.effects.push({ kind: "clear" });
     return ok();
   },
   exit: (_, ctx) => {
+    if (ctx.subst) return ok();
     ctx.effects.push({ kind: "exit" });
     return ok(["logout"]);
   },
   logout: (_, ctx) => {
+    if (ctx.subst) return ok();
     ctx.effects.push({ kind: "exit" });
     return ok(["logout"]);
   },
+  grep,
+  head: headTail("head"),
+  tail: headTail("tail"),
+  wc,
+  sort,
+  uniq,
+  tee,
+  cut,
+  tr,
+  awk,
+  sed,
+  less: pager("less"),
+  more: pager("more"),
+  find,
   history,
   man,
+  which,
+  type,
+  sudo,
+  whoami,
+  id,
+  uname,
+  env,
+  printenv,
+  true: trueCmd,
+  false: falseCmd,
+  date,
+  uptime,
 } satisfies Record<string, Command>));
 
 /** Command names for completion. */
-export const COMMAND_NAMES: readonly string[] = [...COMMANDS.keys(), ...FILTERS.keys()].sort();
+export const COMMAND_NAMES: readonly string[] = [...COMMANDS.keys()].sort();
 
-function runCommand(name: string, args: string[], ctx: CommandCtx, input: string[] | null): CommandOut {
-  // `--help` anywhere prints the manual's short help; echo prints it as text, as in bash.
-  const help = name !== "echo" && args.includes("--help") ? shortHelp(name, ctx.session.locale) : undefined;
-  if (help !== undefined && (FILTERS.has(name) || COMMANDS.has(name))) return ok(help.split("\n"));
-  const filter = FILTERS.get(name);
-  if (filter) return filter(args, ctx, input);
-  if (input !== null) return fail([`bash: ${name}: only grep, head and tail can read a pipe in this game`]);
+function runCommand(name: string, args: string[], ctx: CommandCtx, input: Stdin | null): CommandOut {
   const cmd = COMMANDS.get(name);
-  if (cmd) return cmd(args, ctx);
+  // `--help` anywhere prints the manual's short help; echo prints it as text, as in bash; sudo's own options come
+  // first (`sudo ls --help` is ls's help).
+  const help = cmd && name !== "echo" && (name === "sudo" ? args[0] === "--help" : args.includes("--help")) ? shortHelp(name, ctx.session.locale) : undefined;
+  if (help !== undefined) return ok(help.split("\n"));
+  if (cmd) return cmd(args, ctx, input);
   if (NOT_SUPPORTED.has(name)) return { out: [], err: [`bash: ${name}: not supported by the game`], code: 127 };
   return { out: [], err: [`bash: ${name}: command not found`], code: 127 };
 }
 
-/** Runs one command line. Mutates `host` (files, applied config) and `session` (cwd, history). */
-export function runShell(host: LinuxHost, session: ShellSession, line: string, net: NetView): ShellResult {
-  const ctx: CommandCtx = { host, session, net, effects: [] };
+/**
+ * Runs one command line. Mutates `host` (files, applied config) and `session` (cwd, history, variables, `$?`).
+ * `refresh` gives later commands of the line the network after one changed it.
+ */
+export function runShell(host: LinuxHost, session: ShellSession, line: string, net: NetView, clock: ShellClock = DEFAULT_CLOCK, refresh?: Refresh): ShellResult {
   const trimmed = line.trim();
   if (trimmed === "") return { output: "", effects: [] };
-  session.history.push(trimmed);
-  const tokens = lex(trimmed);
-  if (typeof tokens === "string") return { output: tokens, effects: [] };
-  const stages: string[][] = [[]];
-  for (const t of tokens) {
-    if (t.kind === "pipe") stages.push([]);
-    else stages[stages.length - 1]!.push(t.text);
-  }
-  if (stages.some((s) => s.length === 0)) {
-    return { output: tokens.length === 0 ? "" : "bash: syntax error near unexpected token `|'", effects: [] };
-  }
-  let errors: string[] = [];
-  let last: CommandOut = { out: [], err: [], code: 0 };
-  for (const [i, [name, ...args]] of stages.entries()) {
-    last = runCommand(name!, args, ctx, i === 0 ? null : last.out);
-    // Standard error of every stage goes to the terminal; standard output feeds the next stage.
-    if (i < stages.length - 1) errors = [...errors, ...last.err];
-  }
-  return { output: [...errors, ...(last.terminal ?? [...last.err, ...last.out])].join("\n"), effects: ctx.effects };
+  const hist = expandHistory(trimmed, session.history);
+  if ("error" in hist) return { output: hist.error, effects: [] };
+  session.history.push(hist.line);
+  const ex = new Exec(host, session, net, clock, runCommand, refresh);
+  if (hist.changed) ex.echo(hist.line);
+  const list = parse(hist.line);
+  if (list !== null && "error" in list) {
+    ex.echo(list.error);
+    session.lastStatus = 2;
+  } else if (list !== null) ex.run(list);
+  return ex.result();
+}
+
+/** Goes on with a `-i` command once its question is answered (`answer` starting with y or Y is yes). */
+export function resumeShell(host: LinuxHost, session: ShellSession, resume: PromptResume, answer: string, net: NetView, clock: ShellClock = DEFAULT_CLOCK, refresh?: Refresh): ShellResult {
+  const ex = new Exec(host, session, net, clock, runCommand, refresh);
+  ex.resume(resume, /^[yY]/.test(answer.trim()));
+  return ex.result();
+}
+
+/** Runs the `rest` of a line an editor or pager stopped (its effect's `rest`), once the player closed it. */
+export function continueShell(host: LinuxHost, session: ShellSession, rest: ListItem[], net: NetView, clock: ShellClock = DEFAULT_CLOCK, refresh?: Refresh): ShellResult {
+  const ex = new Exec(host, session, net, clock, runCommand, refresh);
+  ex.continue(rest);
+  return ex.result();
 }
 
 /** Bash prompt, e.g. `root@r1:~# `. */

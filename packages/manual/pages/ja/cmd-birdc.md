@@ -42,7 +42,7 @@ BIRD の経路をテーブル（`master4`、`master6`、続いて種類ごとの
 - `export NAME` は、BIRD が BGP ネイバー NAME にエクスポートフィルターを通して送る経路を一覧します。そのネイバーがあなたから受け取るものです。
 - `table NAME` は 1 つのテーブルだけを一覧します。たとえば ROA テーブル: `show route table r4`。
 - `filtered` は、インポートフィルターが拒否した経路を一覧します。`import keep filtered` を設定したチャネルが対象です。
-- `where CONDITION` は、フィルター条件が成り立つ経路を一覧します。例: `where roa_check(r4, net, bgp_path.last) = ROA_INVALID`。行の最後に書きます。
+- `where CONDITION` は、フィルター条件が成り立つ経路を一覧します。例: `birdc 'show route where roa_check(r4, net, bgp_path.last) = ROA_INVALID'`。行の最後に書きます。シェルは引用符のない `(` を受け付けないので、コマンド全体を引用符で囲みます。birdc は引数をつなげて 1 行のコマンドにします。
 - `all` は属性を加えます: `BGP.as_path`、`BGP.next_hop`、`BGP.local_pref`、`BGP.med`、`BGP.community`、OSPF のメトリック。
 
 ## show ospf neighbors {#show-ospf-neighbors}
