@@ -78,7 +78,6 @@ function man(args: string[], ctx: CommandCtx): CommandOut {
 function history(args: string[], ctx: CommandCtx): CommandOut {
   if (args[0] === "-c") {
     ctx.session.history.length = 0;
-    ctx.effects.push({ kind: "historyClear" });
     return ok();
   }
   return ok(ctx.session.history.map((l, i) => `${String(i + 1).padStart(5)}  ${l}`));

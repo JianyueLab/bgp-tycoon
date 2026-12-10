@@ -33,8 +33,15 @@ export interface ShellSession {
 export interface PromptResume {
   cmd: string;
   args: string[];
+  /** Where the command's standard output and error went, and what it read: the answer keeps its redirects. */
+  stdout: Sink;
+  stderr: Sink;
+  stdin: Stdin | null;
   rest: ListItem[];
 }
+
+/** Where a stream goes. `capture`: the output of the `$(…)` being run. */
+export type Sink = { kind: "tty" } | { kind: "pipe" } | { kind: "capture" } | { kind: "null" } | { kind: "file"; path: string };
 
 /** The rest of a line stopped by an editor or pager; `continueShell` runs it once that is closed. Absent when nothing is left. */
 type Rest = { rest?: ListItem[] };
@@ -63,9 +70,7 @@ export type Effect =
    * cp/mv/rm -i, while `session.interactive`: show `text` and read a line; `resumeShell` with that line goes on from
    * the operand asked about.
    */
-  | { kind: "prompt"; text: string; resume: PromptResume }
-  /** `history -c`: the terminal drops its copy of this host's history. */
-  | { kind: "historyClear" };
+  | { kind: "prompt"; text: string; resume: PromptResume };
 
 /**
  * Called after a command changed what the network sees (its `applied`, `enable` and `clearBgp` effects): the game

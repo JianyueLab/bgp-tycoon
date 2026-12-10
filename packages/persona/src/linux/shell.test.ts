@@ -334,7 +334,7 @@ describe("history -c", () => {
   test("clears the session's history and tells the terminal", () => {
     const { res, s } = sh();
     res("echo one");
-    expect(res("history -c")).toEqual({ output: "", effects: [{ kind: "historyClear" }] });
+    expect(res("history -c")).toEqual({ output: "", effects: [] });
     expect(s.history).toEqual([]);
   });
 });
