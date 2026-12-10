@@ -1,5 +1,9 @@
 # Changelog
 
+## v27.6.1 — 2026-12-10
+
+- The acquisition generation test has a 30 s timeout.
+
 ## v27.6.0 — 2026-12-07
 
 Saves from 27.5.x and earlier (save format version 8) load as version 9: a BIRD router whose configuration has no `protocol kernel` gains one for IPv4 and IPv6 in `/etc/bird/bird.conf` and its running copy, so its routes stay in the kernel. In a version 9 save, a BIRD configuration with BGP or OSPF and no `protocol kernel` logs `Warning: no kernel protocol, routes are not exported to the kernel` on load, and its routes stay out of the kernel until a kernel protocol is added.

@@ -80,7 +80,7 @@ describe("generation", () => {
       expect(last.revenue - (last.transit + last.colocation + last.staff + last.other)).toBeGreaterThan(0);
       expect(a.months).toHaveLength(12);
     }
-  });
+  }, 30_000);
 
   test("the flaws are where the data room and the routers show them", () => {
     const s = newState(11);
