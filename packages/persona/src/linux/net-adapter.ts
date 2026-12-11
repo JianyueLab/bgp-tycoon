@@ -35,6 +35,8 @@ export function sessionInfo(info: SessionInfo): string {
       return `Neighbor address ${formatIp(info.addr)} not reachable`;
     case "passive":
       return "";
+    case "holdTimer":
+      return info.side === "local" ? "Error: Hold timer expired" : "Received: Hold timer expired";
     case "disabled":
       return info.side === "local" ? "" : "Received: Administrative shutdown";
     case "limit":
@@ -137,6 +139,7 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
           ...(s.info.code === "limit" && s.info.side === "local" && { limit: { dir: s.info.dir, action: s.info.action, trips: s.info.trips, fresh: s.info.fresh } }),
           ...(s.passive && { passive: true as const }),
           ...(s.info.code === "badPeerAs" && { badPeerAs: true as const }),
+          ...(s.info.code === "holdTimer" && { holdTimer: true as const }),
           ...(s.flaps > 0 && { flaps: s.flaps }),
           neighborId: s.peerRouterId,
           localAs: s.localAs,

@@ -22,6 +22,8 @@ export type SessionStateName = "Idle" | "Connect" | "Active" | "Established";
  *   administrative shutdown).
  * - `waiting` (Idle): BIRD runs no device protocol, so it knows no interface to reach `addr` through.
  * - `passive` (Idle): BIRD `passive`, and the neighbour did not connect.
+ * - `holdTimer` (Active): an UPDATE larger than the path MTU never arrives; the receiver's hold timer expires
+ *   (`local`), the sender gets its NOTIFICATION (`remote`); the session comes up and goes down again.
  */
 export type SessionInfo =
   | { code: "established" }
@@ -33,6 +35,7 @@ export type SessionInfo =
   | { code: "badPeerAs"; side: "local" | "remote"; as: number }
   | { code: "waiting"; addr: IpAddr }
   | { code: "passive" }
+  | { code: "holdTimer"; side: "local" | "remote" }
   /**
    * A route limit with action `restart` or `disable` took the session down. `local`: our limit in direction `dir`;
    * `remote`: the neighbour's (it sent a Cease NOTIFICATION). `trips`: times in a row the limit took it down;
@@ -107,12 +110,52 @@ export interface BgpResult {
 
 export const BGP_ROUND_CAP = 64;
 
+/** What takes an established session down for a whole computation: a route limit, or a stalled UPDATE. */
+type DownInfo = Extract<SessionInfo, { code: "limit" | "holdTimer" }>;
+
 /** RFC 1997 well-known communities. */
 export const NO_EXPORT: [number, number] = [65535, 65281];
 export const NO_ADVERTISE: [number, number] = [65535, 65282];
 export const NO_EXPORT_SUBCONFED: [number, number] = [65535, 65283];
 
 const carries = (attrs: BgpAttrs, [a, b]: [number, number]): boolean => attrs.communities.some(([x, y]) => x === a && y === b);
+
+/** BGP's largest message (RFC 4271). */
+const MAX_MESSAGE = 4096;
+
+/** A path attribute on the wire: flags, type, length (two bytes past 255), value. */
+const attrBytes = (value: number): number => (value > 255 ? 4 : 3) + value;
+
+/**
+ * The largest UPDATE packet a session sends for `adv` (routes of family `af`), with `headers` bytes of IP and TCP:
+ * routes with identical attributes share an UPDATE (split at 4096 bytes); attributes are counted as encoded (IPv6
+ * routes in MP_REACH_NLRI), each prefix as `1 + ceil(len / 8)` bytes. 0 when nothing is sent.
+ */
+export function updatePacketSize(adv: readonly { prefix: Prefix; attrs: BgpAttrs }[], af: Af, ibgp: boolean, headers: number): number {
+  const groups = new Map<string, { attrs: BgpAttrs; nlri: number }>();
+  for (const a of adv) {
+    const x = a.attrs;
+    const key = [x.asPath.join(" "), x.confed?.join(" ") ?? "", x.origin, x.med, ibgp ? x.localPref : "", x.communities.join(" "), x.largeCommunities.join(" "), x.nextHop === null ? "" : formatIp(x.nextHop), x.originatorId, x.clusterList.join(" ")].join("|");
+    const g = groups.get(key) ?? { attrs: x, nlri: 0 };
+    g.nlri += 1 + Math.ceil(a.prefix.len / 8);
+    groups.set(key, g);
+  }
+  let largest = 0;
+  for (const { attrs: x, nlri } of groups.values()) {
+    const segments = (x.asPath.length > 0 ? 2 + 4 * x.asPath.length : 0) + (x.confed?.length ? 2 + 4 * x.confed.length : 0);
+    let attrs = attrBytes(1) + attrBytes(segments);
+    if (x.med !== null) attrs += attrBytes(4);
+    if (ibgp) attrs += attrBytes(4);
+    if (x.communities.length > 0) attrs += attrBytes(4 * x.communities.length);
+    if (x.largeCommunities.length > 0) attrs += attrBytes(12 * x.largeCommunities.length);
+    if (x.originatorId !== null) attrs += attrBytes(4);
+    if (x.clusterList.length > 0) attrs += attrBytes(4 * x.clusterList.length);
+    // IPv4: NEXT_HOP and NLRI after the attributes; IPv6: both inside MP_REACH_NLRI (AFI, SAFI, next hop, reserved).
+    const body = af === 4 ? attrs + attrBytes(4) + nlri : attrs + attrBytes(5 + 16 + nlri);
+    largest = Math.max(largest, Math.min(MAX_MESSAGE, 23 + body));
+  }
+  return largest === 0 ? 0 : largest + headers;
+}
 
 const STATE_OF: Record<Exclude<SessionInfo["code"], "disabled">, SessionStateName> = {
   established: "Established",
@@ -124,6 +167,7 @@ const STATE_OF: Record<Exclude<SessionInfo["code"], "disabled">, SessionStateNam
   limit: "Idle",
   waiting: "Idle",
   passive: "Idle",
+  holdTimer: "Active",
 };
 
 const stateOf = (info: SessionInfo): SessionStateName => (info.code === "disabled" ? (info.side === "local" ? "Idle" : "Active") : STATE_OF[info.code]);
@@ -223,13 +267,13 @@ export function computeBgp(
   igpRoutes: ReadonlyMap<string, Route[]>,
   roaDbs?: ReadonlyMap<string, RoaDb>,
   memory: readonly BgpLimitMemory[] = [],
-  /** Sessions route limits took down, by `dev\0name`: computed by rerunning until no new limit trips. */
-  tripped: ReadonlyMap<string, SessionInfo & { code: "limit" }> = new Map(),
+  /** Sessions route limits or stalled UPDATEs took down, by `dev\0name`: computed by rerunning until none is new. */
+  tripped: ReadonlyMap<string, DownInfo> = new Map(),
   /** Kernel FIBs: BGP's TCP connections follow the kernel's routes (default: BIRD's own). */
   kernelFibs: ReadonlyMap<string, Fib> = igpFibs,
 ): BgpResult {
   const mem = new Map(memory.map((m) => [`${m.dev}\0${m.name}`, m]));
-  const down = new Map(tripped);
+  const down = new Map<string, DownInfo>(tripped);
   for (const [key, m] of mem) {
     if (m.hold && m.down && !down.has(key)) down.set(key, { code: "limit", side: "local", dir: m.down.dir, action: m.down.action, trips: m.down.trips, fresh: 0 });
   }
@@ -582,6 +626,30 @@ export function computeBgp(
   }
   if (trips.size > 0) return computeBgp(l2, igpFibs, igpRoutes, roaDbs, memory, new Map([...down, ...trips]), kernelFibs);
 
+  // MTU: TCP sends an UPDATE in segments of up to the sender's MTU; one larger than the smallest MTU on the path never
+  // arrives, and the receiver's hold timer expires.
+  const mtuOf = (dev: string, iface: string | null): number => l2.ifaces.get(dev)?.find((i) => i.name === iface)?.mtu ?? Number.POSITIVE_INFINITY;
+  /** The largest packet that crosses the path from `dev` to `to` and the MTU of `dev`'s egress interface. */
+  const pathMtu = (dev: string, to: IpAddr): { path: number; egress: number } => {
+    const t = traceFrom(l2, kernelFibs, dev, to);
+    let path = Number.POSITIVE_INFINITY;
+    t.hops.forEach((h, i) => {
+      if (h.outIface !== null) path = Math.min(path, mtuOf(h.dev, h.outIface), t.hops[i + 1] ? mtuOf(t.hops[i + 1]!.dev, t.hops[i + 1]!.inIface) : Number.POSITIVE_INFINITY);
+    });
+    return { path, egress: mtuOf(dev, t.hops[0]?.outIface ?? null) };
+  };
+  const stalled = new Map<string, DownInfo>();
+  for (const p of pairs.values()) {
+    const receiver = sk(p.peerDev, p.t.name);
+    if (!pairs.has(receiver) || stalled.has(receiver)) continue;
+    const headers = afOf(p.s.peer) === 4 ? 40 : 60;
+    const size = Math.max(0, ...p.afs.map((af) => updatePacketSize(advertise(p, af), af, !p.ebgp, headers)));
+    if (size === 0) continue;
+    const mtu = pathMtu(p.dev, p.s.peer);
+    if (Math.min(size, mtu.egress) > mtu.path) stalled.set(receiver, { code: "holdTimer", side: "local" });
+  }
+  if (stalled.size > 0) return computeBgp(l2, igpFibs, igpRoutes, roaDbs, memory, new Map([...down, ...stalled]), kernelFibs);
+
   // Outputs.
   const routes = new Map<string, Route[]>();
   const filteredRoutes = new Map<string, Route[]>();
@@ -601,6 +669,10 @@ export function computeBgp(
       const flaps = mem.get(sk(dev, s.name))?.flaps ?? 0;
       if (!p) {
         const lim = down.get(sk(dev, s.name));
+        if (lim?.code === "holdTimer") {
+          sessions.push({ dev, name: s.name, state: "Active", info: lim, ebgp, peer: s.peer, peerAs: s.peerAs, localAs: myAs, localAddr: c.local, peerDev: null, peerRouterId: null, families: [], flaps });
+          continue;
+        }
         if (lim) {
           const local = lim.side === "local";
           sessions.push({ dev, name: s.name, state: local ? "Idle" : "Active", info: lim, ebgp, peer: s.peer, peerAs: s.peerAs, localAs: myAs, localAddr: c.local, peerDev: null, peerRouterId: null, families: [], flaps: flaps + (local ? lim.fresh : 0) });

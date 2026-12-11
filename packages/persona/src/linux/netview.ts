@@ -71,6 +71,8 @@ export interface SessionView {
   passive?: true;
   /** The session failed on a Bad peer AS (either side): an error for `disable after error`. */
   badPeerAs?: true;
+  /** A stalled UPDATE takes the session down on the hold timer (either side): an error for `disable after error`. */
+  holdTimer?: true;
   /** Times route limits took the session down (vendor-x `Flaps`); absent when none. */
   flaps?: number;
   /** M7: the AS this side runs the session as, and the local address of the connection (absent on stub views). */

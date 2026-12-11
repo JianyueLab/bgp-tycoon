@@ -48,6 +48,8 @@ export type Origin = "igp" | "egp" | "incomplete";
 
 export interface BgpAttrs {
   asPath: number[];
+  /** AS_CONFED_SEQUENCE inside a confederation (RFC 5065), leftmost first; absent or empty outside one. */
+  confed?: number[];
   origin: Origin;
   localPref: number;
   med: number | null;
