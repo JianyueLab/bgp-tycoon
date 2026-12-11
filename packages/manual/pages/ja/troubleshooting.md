@@ -79,6 +79,7 @@ topics: troubleshooting, fault, diagnosis
 
 - `ping -M do` と最大サイズのパケットで顧客のリンクアドレスに ping し、応答が戻るまで `-s` を下げていきます。通ったサイズから、経路上のどこかの MTU がわかります。[パケットサイズと MTU](cmd-ping.md#packet-size-and-mtu) を参照してください。
 - `ip link` で自社ポートの MTU を確認します。自社側が取り決めどおりなら、相手側を誰が変えたのか尋ねます。
+- Monitor の **Traffic** タブでは、両端の MTU が違うリンクに失われる割合が表示されます。そこを通る BGP セッションが `Hold timer expired` で落ち続けるのも同じ問題です。[パケットサイズと MTU](cmd-ping.md#packet-size-and-mtu) を参照してください。
 
 ## ポートが埋まっている、攻撃を受けている {#the-port-is-full-or-under-attack}
 

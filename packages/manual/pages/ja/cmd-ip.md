@@ -62,6 +62,8 @@ root@br1:~# ip route show proto bird
 root@br1:~# ip -6 route
 ```
 
+等コストの next hop を複数持つ経路は iproute2 と同じように表示されます。経路が 1 行、続いて next hop ごとに `nexthop via … dev … weight …` の行です。[OSPF](ospf.md#equal-cost-paths) を参照してください。
+
 ## ip route add, del, replace {#ip-route-add-del-replace}
 
 `ip route add PREFIX via ADDRESS` は static 経路（`proto static`）を追加します。`dev IFACE` はゲートウェイなしでインターフェースから出し、`metric N` はメトリックを決めます（既定値は IPv4 で 0、IPv6 で 1024）。`ip route replace` は経路を追加するか、同じプレフィックスとメトリックの経路を上書きします。`ip route del PREFIX` は経路を 1 つ削除します。これらの経路は systemd-networkd が reload か restart するまで残ります。残し続けたい経路は networkd のファイルに書いてください（[networkd の経路](networkd.md#route) を参照）。BIRD からは見えません。
@@ -78,6 +80,8 @@ root@br1:~# ip -6 route
 root@br1:~# ip route add 198.18.0.0/15 via 212.103.28.48
 root@br1:~# ip route del 198.18.0.0/15
 ```
+
+`ip route add PREFIX nexthop via A [dev IFACE] [weight N] nexthop via B …` は 1 本のマルチパス経路を追加します。どのゲートウェイも直結ネットワーク上になければならず、重みは 1〜256 です。
 
 ## ip route get {#ip-route-get}
 

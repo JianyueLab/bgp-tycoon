@@ -66,7 +66,8 @@ kernel プロトコルは BIRD の最適経路を、ルーターが転送に使�
 - kernel プロトコルのチャネルはちょうど 1 つです。IPv4 用と IPv6 用に 1 つずつ書いてください。
 - `export` の既定値は `none` で、どんなフィルターも使えます。`import` は受け付けますが無視されます。ゲームの BIRD はカーネル自身の経路を学習しません。
 - BGP か OSPF があり kernel プロトコルがない設定は警告をログに書きます。[kernel プロトコルがない場合](bird-overview.md#no-kernel-protocol) を参照してください。
-- オプション（`persist`、`scan time`、`learn`、`merge paths`、`metric`）は無視されます。
+- `merge paths yes [limit N];`（プロトコルまたはそのチャネルに書きます）は、BGP の最適経路を、それと同等の BGP 経路（ローカルプリファレンス、AS パス長、origin、MED、セッションの種類が同じもの）の next hop とまとめてカーネルに送ります。`ip route` には 1 本のマルチパス経路として現れます。[OSPF](ospf.md#equal-cost-paths) を参照してください。
+- そのほかのオプション（`persist`、`scan time`、`learn`、`metric`）は無視されます。
 
 ## static {#static}
 
@@ -82,11 +83,12 @@ protocol static {
 |経路の種類|意味|
 |---|---|
 |`route P via ADDRESS;`|next hop へ転送します。next hop は直結ネットワーク上になければなりません|
+|`route P via A via B weight 2;`|等コストマルチパス: トラフィックを重み（既定値 1）に応じて next hop 間で分け合います。BIRD 1 の `multipath via A via B` も使えます|
 |`route P blackhole;`|トラフィックを黙って捨てます|
 |`route P unreachable;`|トラフィックを捨て、ICMP unreachable を返します|
 |`route P prohibit;`|`unreachable` として扱われます|
 
-static プロトコルが運ぶのは 1 つのアドレスファミリーです。ファミリーはチャネルで決まり、チャネルがなければ経路から決まります。別のファミリーの経路はエラーになるため、IPv6 には 2 つ目の static プロトコルを使ってください。サポートされていないもの: `via "eth1"`（インターフェース経路）、複数の `via`（マルチパス）、`recursive`、`{ … }` による経路ごとの属性、`igp table`。
+static プロトコルが運ぶのは 1 つのアドレスファミリーです。ファミリーはチャネルで決まり、チャネルがなければ経路から決まります。別のファミリーの経路はエラーになるため、IPv6 には 2 つ目の static プロトコルを使ってください。サポートされていないもの: `via "eth1"`（インターフェース経路）、`recursive`、`{ … }` による経路ごとの属性、`igp table`。
 
 ## ospf {#ospf}
 
@@ -115,10 +117,14 @@ protocol ospf v3 core6 {
   - `stub;` または `stub yes;` はインターフェースのプレフィックスを広報しますが、そのインターフェースではネイバーを作りません。`lo` は `stub no;` と書かない限り stub です。
   - `priority N;` スイッチ上の DR 選出でのルーターの優先度で、既定値は 1 です。`priority 0` は DR になりません。[OSPF](ospf.md#broadcast-segments) を参照してください。
   - `type`、`hello`、`dead`、`retransmit`、`wait` などのタイマー系オプションは受け付けますが無視されます。
+  - `ecmp weight N;` 等コスト経路でのこのインターフェースの next hop の重みで、1〜256、既定値は 1 です。
+  - `authentication none|simple|cryptographic;` と `password "TEXT";` で OSPF パケットを認証します。両端の種類とパスワードが同じでなければ、ネイバーは `Init` のままです。OSPFv3 に `simple` はありません。[OSPF](ospf.md#authentication) を参照してください。
 - `area` ブロックが複数あり、その 1 つがエリア 0 なら、ルーターはエリア境界ルーターになり、エリア間で経路を要約します。[OSPF](ospf.md#areas) を参照してください。
 - 前のパターンやエリアにすでに一致したインターフェースは、最初の一致が有効です。
-- インポートフィルターは `all` のみです。エクスポートフィルターは `none` のみで、ほかの経路を OSPF に再配布することはサポートされていません。ループバックとリンクのプレフィックスは OSPF で、それ以外はすべて BGP で運んでください。
+- `ecmp yes|no [limit N];` 等コストマルチパスです。既定で有効で、next hop は最大 16 個です。[OSPF](ospf.md#equal-cost-paths) を参照してください。
+- エリアのオプション: `stub;`、`nssa;`、`summary yes;`、`default cost N;`、`translator yes;`、そしてエリア 0 以外での `virtual link ROUTER-ID;`。[OSPF](ospf.md#stub-and-nssa-areas) を参照してください。
+- インポートフィルターは `all` だけです。エクスポートフィルターは経路を OSPF へ再配布します。受け入れた static 経路と `protocol direct` のプレフィックスが外部経路（タイプ 2、メトリック 10000）になります。[OSPF](ospf.md#external-routes) を参照してください。
 
-OSPF の経路は BIRD のテーブルに入るため、BGP のエクスポートフィルターで `source = RTS_OSPF`（エリア内）と `source = RTS_OSPF_IA`（別のエリアから）により選択できます。
+OSPF の経路は BIRD のテーブルに入るため、BGP のエクスポートフィルターで `source = RTS_OSPF`（エリア内）と `source = RTS_OSPF_IA`（別のエリアから）により選択できます。外部経路は `source = RTS_OSPF_EXT2` です。
 
-サポートされていないもの: 認証、BFD、`neighbors` リスト、仮想リンク、stub エリアと NSSA エリア、`stubnet`、`networks` ブロック、`external` ブロック。
+サポートされていないもの: BFD、`neighbors` リスト、`stubnet`、`networks` ブロック、`external` ブロック、`default nssa`、`default cost2`、フィルターでの `ospf_metric1`・`ospf_metric2` の設定。

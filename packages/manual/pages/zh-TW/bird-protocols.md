@@ -66,7 +66,8 @@ kernel 協定會把 BIRD 的最佳路由複製到 Linux 路由表，也就是路
 - 每個 kernel 協定恰好有一個 channel：IPv4 與 IPv6 各寫一個。
 - `export` 預設為 `none`，可使用任何過濾器。`import` 會被接受但忽略：遊戲中的 BIRD 不學習核心自己的路由。
 - 有 BGP 或 OSPF 卻沒有 kernel 協定的設定會記錄一則警告，請參閱 [沒有 kernel 協定](bird-overview.md#no-kernel-protocol)。
-- 它的選項（`persist`、`scan time`、`learn`、`merge paths`、`metric`）都會被忽略。
+- `merge paths yes [limit N];`（寫在協定或其 channel 中）會把 BGP 最佳路由連同與它相當的 BGP 路由（本地優先權、AS 路徑長度、origin、MED 與工作階段類型都相同）的 next hop 一起送進核心：在 `ip route` 中是一條多路徑路由。請參閱 [OSPF](ospf.md#equal-cost-paths)。
+- 其他選項（`persist`、`scan time`、`learn`、`metric`）都會被忽略。
 
 ## static {#static}
 
@@ -82,11 +83,12 @@ protocol static {
 |路由類型|意義|
 |---|---|
 |`route P via ADDRESS;`|轉送到 next hop（下一跳），它必須位於直連網路上|
+|`route P via A via B weight 2;`|等價多路徑：流量依權重（預設 1）在各 next hop 之間分攤。BIRD 1 的 `multipath via A via B` 也能用|
 |`route P blackhole;`|默默丟棄流量|
 |`route P unreachable;`|丟棄流量並送出 ICMP unreachable|
 |`route P prohibit;`|視同 `unreachable`|
 
-一個 static 協定只承載一個位址族。位址族由其 channel 決定，沒有 channel 時則由其路由決定。另一個位址族的路由屬於錯誤，所以 IPv6 請用第二個 static 協定。不支援：`via "eth1"`（介面路由）、多個 `via`（多路徑）、`recursive`、`{ … }` 中的單條路由屬性，以及 `igp table`。
+一個 static 協定只承載一個位址族。位址族由其 channel 決定，沒有 channel 時則由其路由決定。另一個位址族的路由屬於錯誤，所以 IPv6 請用第二個 static 協定。不支援：`via "eth1"`（介面路由）、`recursive`、`{ … }` 中的單條路由屬性，以及 `igp table`。
 
 ## ospf {#ospf}
 
@@ -115,10 +117,14 @@ protocol ospf v3 core6 {
   - `stub;` 或 `stub yes;` 會宣告該介面的前綴，但不在上面建立鄰居。除非寫 `stub no;`，否則 `lo` 一律是 stub。
   - `priority N;` 路由器在交換器上 DR 選舉中的優先權，預設 1；`priority 0` 永遠不會成為 DR。請參閱 [OSPF](ospf.md#broadcast-segments)。
   - `type`、`hello`、`dead`、`retransmit`、`wait` 及其他計時器選項會被接受但忽略。
+  - `ecmp weight N;` 此介面的 next hop 在等價路由中的權重，1 到 256，預設 1。
+  - `authentication none|simple|cryptographic;` 與 `password "TEXT";` 為 OSPF 封包做驗證。兩端的類型與密碼必須相同，否則鄰居會停在 `Init`。OSPFv3 沒有 `simple`。請參閱 [OSPF](ospf.md#authentication)。
 - 有多個 `area` 區塊且其中一個是 area 0 時，路由器成為區域邊界路由器：它在各區域之間彙總路由。請參閱 [OSPF](ospf.md#areas)。
 - 已被前面的樣式或區域比對到的介面，保留第一次的比對結果。
-- 匯入過濾器只能是 `all`，匯出過濾器只能是 `none`：不支援把其他路由重新分配進 OSPF。回環位址和鏈路前綴放在 OSPF，其他一切放在 BGP。
+- `ecmp yes|no [limit N];` 等價多路徑，預設開啟，最多 16 個 next hop。請參閱 [OSPF](ospf.md#equal-cost-paths)。
+- 區域選項：`stub;`、`nssa;`、`summary yes;`、`default cost N;`、`translator yes;`，以及在區域 0 以外的 `virtual link ROUTER-ID;`。請參閱 [OSPF](ospf.md#stub-and-nssa-areas)。
+- 匯入過濾器只能是 `all`。匯出過濾器會把路由重分發進 OSPF：它接受的 static 路由與 `protocol direct` 的前綴會成為外部路由（類型 2，度量 10000）。請參閱 [OSPF](ospf.md#external-routes)。
 
-OSPF 路由位於 BIRD 的路由表中，所以 BGP 匯出過濾器可以用 `source = RTS_OSPF`（區域內）與 `source = RTS_OSPF_IA`（來自其他區域）選取它們。
+OSPF 路由位於 BIRD 的路由表中，所以 BGP 匯出過濾器可以用 `source = RTS_OSPF`（區域內）與 `source = RTS_OSPF_IA`（來自其他區域）選取它們。外部路由是 `source = RTS_OSPF_EXT2`。
 
-不支援：驗證、BFD、`neighbors` 清單、虛擬鏈路、stub 與 NSSA 區域、`stubnet`、`networks` 與 `external` 區塊。
+不支援：BFD、`neighbors` 清單、`stubnet`、`networks` 與 `external` 區塊、`default nssa`、`default cost2`，以及在過濾器中設定 `ospf_metric1` 或 `ospf_metric2`。

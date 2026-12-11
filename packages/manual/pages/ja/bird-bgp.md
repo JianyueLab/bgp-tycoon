@@ -131,6 +131,62 @@ protocol bgp cr1 from ibgp {
 
 プロトコル内のオプションは、テンプレートのオプションに追加されます。テンプレート自体も、同じ種類の別のテンプレートを `from` で使えます。
 
+## コンフェデレーション {#confederations}
+
+大きな AS は、互いに eBGP を話しながら外からは 1 つの AS に見えるメンバー AS に分けられます。各ルーターは `local as` に自分のメンバー AS を、`confederation` に公開の AS を設定し、別のメンバー AS とのセッションには `confederation member yes;` を加えます。コンフェデレーションの中では、ローカルプリファレンス、MED、next hop はそのまま渡り、メンバー AS は括弧付きでパスに現れます（`BGP.as_path: (65002) 64600`）。外ではコンフェデレーションの AS だけが見えます。`NO_EXPORT` はコンフェデレーションの中に、`NO_EXPORT_SUBCONFED` はメンバー AS の中にとどまります。1 台のルーターのすべてのプロトコルは同じコンフェデレーションを指定します。
+
+```bird
+protocol bgp core2 {
+  local as 65001;
+  confederation 207257;
+  confederation member yes;
+  neighbor 10.0.12.1 as 65002;
+  ipv4 { import all; export all; };
+}
+```
+
+## add paths {#add-paths}
+
+通常、ルーターは各ネイバーにプレフィックスごとの最適経路しか送りません。チャネルオプション `add paths` を使うと、両端は複数の経路を送受信することに合意します。`tx` はすべての経路を送り、`rx` はそれを受け取り、`on` は両方です。`add paths tx;` のルートリフレクターと `add paths rx;` のクライアントなら、クライアントはすべての経路をそれぞれ固有のパス ID 付きで受け取ります（`show route all` の `BGP.path_id`）。`show protocols all` には ADD-PATH の機能が表示されます。
+
+```bird
+protocol bgp client1 {
+  local as 207257;
+  neighbor 10.0.12.1 as 207257;
+  rr client;
+  ipv4 { import all; export all; add paths tx; };
+}
+```
+
+## 動的ネイバー {#dynamic-neighbours}
+
+`neighbor range PREFIX as N;` はプロトコルを待ち受け専用にします。自分からは接続せず、範囲内のアドレスから AS N で接続してきたネイバーごとに専用のセッションを作ります。名前は `dynbgp1`、`dynbgp2` のように付きます（`dynamic name "TEXT";` で接頭辞を変えられます）。作られたセッションは待ち受けプロトコルのチャネルを引き継ぎ、`show protocols` では設定したプロトコルの後に並びます。
+
+```bird
+protocol bgp customers {
+  local as 207257;
+  neighbor range 10.0.12.0/24 as 64600;
+  dynamic name "cust";
+  ipv4 { import all; export none; };
+}
+```
+
+## リンクローカルのネイバー {#link-local-neighbours}
+
+IPv6 のセッションはリンクローカルアドレスの間でも張れます。`neighbor fe80::1%eth1 as N;` と書くか、ネイバーの横に `interface "eth1";` を書きます。インターフェースは必須で、セッションは常に直結です。`multihop` はエラーになります。このセッションで学んだ経路の next hop は、そのインターフェース上のネイバーのリンクローカルアドレスです。このセッションが運ぶのは `ipv6` チャネルだけです。
+
+```bird
+protocol bgp peer6 {
+  local as 207257;
+  neighbor fe80::5054:ff:fe00:201%eth1 as 25834;
+  ipv6 { import all; export none; };
+}
+```
+
+## default bgp_local_pref {#default-bgp-local-pref}
+
+`default bgp_local_pref N;` は、インポートフィルターが動く前に、eBGP ネイバーからの経路のローカルプリファレンスを 100 ではなく N にします。
+
 ## サポートされていないもの {#not-supported}
 
-`password`、`bfd`、コンフェデレーション、`neighbor range`（動的ネイバー）、リンクローカルのネイバー（`%eth1`）、`port`、`vrf`、`disabled`、プロトコルごとの `router id`、`default bgp_med` と `default bgp_local_pref`、`add paths`、`gateway`、`igp table`、ルートリフレクターのクラスタオプション。`neighbor … external`（任意のリモート AS）もサポートされていません。
+`password`、`bfd`、`port`、`vrf`、`disabled`、プロトコルごとの `router id`、`default bgp_med`、`gateway`、`igp table`、ルートリフレクターのクラスタオプション、リンクローカルのセッションでの `ipv4` チャネル。`neighbor … external`（任意のリモート AS）もサポートされていません。

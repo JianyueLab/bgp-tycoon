@@ -62,6 +62,8 @@ root@br1:~# ip route show proto bird
 root@br1:~# ip -6 route
 ```
 
+A route with several equal-cost next hops is printed as iproute2 prints it: the route on one line, then a `nexthop via … dev … weight …` line per next hop. See [OSPF](ospf.md#equal-cost-paths).
+
 ## ip route add, del, replace
 
 `ip route add PREFIX via ADDRESS` adds a static route (`proto static`); `dev IFACE` sends it out of an interface without a gateway, and `metric N` sets its metric (default 0 for IPv4, 1024 for IPv6). `ip route replace` adds the route or overwrites the one with the same prefix and metric; `ip route del PREFIX` removes one. These routes last until systemd-networkd reloads or restarts; write a lasting route in a networkd file (see [networkd routes](networkd.md#route)). BIRD does not see them.
@@ -78,6 +80,8 @@ root@br1:~# ip -6 route
 root@br1:~# ip route add 198.18.0.0/15 via 212.103.28.48
 root@br1:~# ip route del 198.18.0.0/15
 ```
+
+`ip route add PREFIX nexthop via A [dev IFACE] [weight N] nexthop via B …` adds one multipath route; every gateway must be on a connected network, weights run from 1 to 256.
 
 ## ip route get
 

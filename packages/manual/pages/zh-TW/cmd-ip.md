@@ -62,6 +62,8 @@ root@br1:~# ip route show proto bird
 root@br1:~# ip -6 route
 ```
 
+有多個等價 next hop 的路由會以 iproute2 的方式顯示：路由占一行，接著每個 next hop 一行 `nexthop via … dev … weight …`。請參閱 [OSPF](ospf.md#equal-cost-paths)。
+
 ## ip route add, del, replace {#ip-route-add-del-replace}
 
 `ip route add PREFIX via ADDRESS` 新增一條靜態路由（`proto static`）；`dev IFACE` 讓它不經閘道直接從介面出去，`metric N` 設定度量（IPv4 預設 0，IPv6 預設 1024）。`ip route replace` 新增該路由，或覆寫前綴與度量相同的那條；`ip route del PREFIX` 刪除一條。這些路由在 systemd-networkd reload 或 restart 之前一直有效；要長期保留的路由請寫進 networkd 檔案（請參閱 [networkd 路由](networkd.md#route)）。BIRD 看不到它們。
@@ -78,6 +80,8 @@ root@br1:~# ip -6 route
 root@br1:~# ip route add 198.18.0.0/15 via 212.103.28.48
 root@br1:~# ip route del 198.18.0.0/15
 ```
+
+`ip route add PREFIX nexthop via A [dev IFACE] [weight N] nexthop via B …` 會新增一條多路徑路由；每個閘道都必須在直連網路上，權重為 1 到 256。
 
 ## ip route get {#ip-route-get}
 
