@@ -74,7 +74,7 @@ export function disableAfterErrors(host: LinuxHost, net: NetView): boolean {
   for (const s of host.applied?.bgp?.sessions ?? []) {
     if (!s.disableAfterError || s.disabled) continue;
     const v = views.get(s.name);
-    if (v?.badPeerAs || v?.limit?.action === "restart") added.push({ name: s.name, message: v.info });
+    if (v?.badPeerAs || v?.holdTimer || v?.limit?.action === "restart") added.push({ name: s.name, message: v.info });
   }
   if (added.length === 0) return false;
   setDisabled(host.fs, [...off, ...added]);

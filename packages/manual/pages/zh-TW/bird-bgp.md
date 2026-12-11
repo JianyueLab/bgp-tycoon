@@ -131,6 +131,62 @@ protocol bgp cr1 from ibgp {
 
 協定中的選項會加在範本的選項之上。範本本身也可以 `from` 另一個同類型的範本。
 
+## 聯盟 {#confederations}
+
+大型 AS 可以拆成若干成員 AS，它們之間跑 eBGP，但從外面看是一個 AS。每台路由器把 `local as` 設為自己的成員 AS，把 `confederation` 設為公開的 AS；與其他成員 AS 的工作階段再加上 `confederation member yes;`。在聯盟內部，本地優先權、MED 與 next hop 原樣傳遞，成員 AS 以括號形式出現在路徑中（`BGP.as_path: (65002) 64600`）；在聯盟外部只看得到聯盟的 AS。`NO_EXPORT` 留在聯盟內，`NO_EXPORT_SUBCONFED` 留在成員 AS 內。一台路由器的所有協定必須寫同一個聯盟。
+
+```bird
+protocol bgp core2 {
+  local as 65001;
+  confederation 207257;
+  confederation member yes;
+  neighbor 10.0.12.1 as 65002;
+  ipv4 { import all; export all; };
+}
+```
+
+## add paths {#add-paths}
+
+通常路由器對每個前綴只會把最佳路徑送給鄰居。使用 channel 選項 `add paths`，兩端會約定收送多條路徑：`tx` 送出所有路徑，`rx` 接收它們，`on` 兩者都做。路由反射器寫 `add paths tx;`、用戶端寫 `add paths rx;` 時，用戶端會收到所有路徑，每條都有自己的路徑 ID（`show route all` 中的 `BGP.path_id`）；`show protocols all` 會列出 ADD-PATH 能力。
+
+```bird
+protocol bgp client1 {
+  local as 207257;
+  neighbor 10.0.12.1 as 207257;
+  rr client;
+  ipv4 { import all; export all; add paths tx; };
+}
+```
+
+## 動態鄰居 {#dynamic-neighbours}
+
+`neighbor range PREFIX as N;` 會把協定變成監聽者：它從不主動連線，每個從該範圍內的位址、以 AS N 連進來的鄰居都會得到自己的工作階段，名稱為 `dynbgp1`、`dynbgp2` 等（`dynamic name "TEXT";` 可以改前綴）。衍生出的工作階段沿用監聽者的 channel，並在 `show protocols` 中排在設定的協定之後。
+
+```bird
+protocol bgp customers {
+  local as 207257;
+  neighbor range 10.0.12.0/24 as 64600;
+  dynamic name "cust";
+  ipv4 { import all; export none; };
+}
+```
+
+## link-local 鄰居 {#link-local-neighbours}
+
+IPv6 工作階段可以在 link-local 位址之間建立：寫 `neighbor fe80::1%eth1 as N;`，或在鄰居旁邊寫 `interface "eth1";`。介面是必要的，工作階段一律是直連的，寫 `multihop` 是錯誤。透過它學到的路由，其 next hop 是該介面上鄰居的 link-local 位址。這種工作階段只承載 `ipv6` channel。
+
+```bird
+protocol bgp peer6 {
+  local as 207257;
+  neighbor fe80::5054:ff:fe00:201%eth1 as 25834;
+  ipv6 { import all; export none; };
+}
+```
+
+## default bgp_local_pref {#default-bgp-local-pref}
+
+`default bgp_local_pref N;` 讓來自 eBGP 鄰居的路由在匯入過濾器執行前的本地優先權為 N，而不是 100。
+
 ## 不支援 {#not-supported}
 
-`password`、`bfd`、聯盟（confederation）、`neighbor range`（動態鄰居）、link-local 鄰居（`%eth1`）、`port`、`vrf`、`disabled`、各協定獨立的 `router id`、`default bgp_med` 與 `default bgp_local_pref`、`add paths`、`gateway`、`igp table`，以及路由反射器的 cluster 選項。`neighbor … external`（任意遠端 AS）也不支援。
+`password`、`bfd`、`port`、`vrf`、`disabled`、各協定獨立的 `router id`、`default bgp_med`、`gateway`、`igp table`、路由反射器的 cluster 選項，以及 link-local 工作階段上的 `ipv4` channel。`neighbor … external`（任意遠端 AS）也不支援。

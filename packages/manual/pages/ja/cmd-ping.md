@@ -57,6 +57,8 @@ root@br1:~# ping -c 2 -M do -s 1472 212.103.28.48
 root@br1:~# ping -c 2 -M do -s 1372 212.103.28.48
 ```
 
+この食い違いが困らせるのは ping だけではありません。そのようなリンクでは、小さい MTU の側へ向かう大きすぎるフレームが失われるため、その方向の TCP トラフィックは 3 分の 1 ほどしか届きません。Monitor には損失と落ちたスループットが表示されます。そこを通る BGP セッションは up しますが、UPDATE が小さい方の MTU より大きくなった途端に止まります。受信側のホールドタイマーが切れ（`Error: Hold timer expired`、相手側は `Received: Hold timer expired`）、セッションは落ち、つながり直し、また落ちます。小さな経路表なら影響はありません。
+
 自社ポートの MTU は、`.network` ファイルの [Link] セクションの `MTUBytes=` で設定します。[systemd.network](networkd.md#link) を参照してください。`ip link` で確認できます。
 
 ## 特定のインターフェースから送る {#sending-from-one-interface}

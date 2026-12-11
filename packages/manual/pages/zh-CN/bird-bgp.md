@@ -131,6 +131,62 @@ protocol bgp cr1 from ibgp {
 
 protocol 中的选项会叠加到模板的选项上。模板本身也可以 `from` 另一个同类型的模板。
 
+## 联盟 {#confederations}
+
+大型 AS 可以拆分成若干成员 AS，它们之间运行 eBGP，但从外部看是一个 AS。每台路由器把 `local as` 设为自己的成员 AS，把 `confederation` 设为公开的 AS；与其他成员 AS 的会话再加上 `confederation member yes;`。在联盟内部，本地优先级、MED 和 next hop 原样传递，成员 AS 以括号形式出现在路径中（`BGP.as_path: (65002) 64600`）；在联盟外部只看得到联盟的 AS。`NO_EXPORT` 留在联盟内，`NO_EXPORT_SUBCONFED` 留在成员 AS 内。一台路由器的所有协议必须写同一个联盟。
+
+```bird
+protocol bgp core2 {
+  local as 65001;
+  confederation 207257;
+  confederation member yes;
+  neighbor 10.0.12.1 as 65002;
+  ipv4 { import all; export all; };
+}
+```
+
+## add paths {#add-paths}
+
+通常路由器对每个前缀只向邻居发送最优路径。使用 channel 选项 `add paths`，两端约定收发多条路径：`tx` 发送所有路径，`rx` 接收它们，`on` 两者都做。路由反射器写 `add paths tx;`、客户端写 `add paths rx;` 时，客户端会收到所有路径，每条都有自己的路径 ID（`show route all` 中的 `BGP.path_id`）；`show protocols all` 会列出 ADD-PATH 能力。
+
+```bird
+protocol bgp client1 {
+  local as 207257;
+  neighbor 10.0.12.1 as 207257;
+  rr client;
+  ipv4 { import all; export all; add paths tx; };
+}
+```
+
+## 动态邻居 {#dynamic-neighbours}
+
+`neighbor range PREFIX as N;` 把协议变成监听者：它从不主动连接，每个从该范围内的地址、以 AS N 连接进来的邻居都会得到自己的会话，名为 `dynbgp1`、`dynbgp2` 等（`dynamic name "TEXT";` 可以改前缀）。派生出的会话继承监听者的 channel，并在 `show protocols` 中排在配置的协议之后。
+
+```bird
+protocol bgp customers {
+  local as 207257;
+  neighbor range 10.0.12.0/24 as 64600;
+  dynamic name "cust";
+  ipv4 { import all; export none; };
+}
+```
+
+## 链路本地邻居 {#link-local-neighbours}
+
+IPv6 会话可以在链路本地地址之间建立：写 `neighbor fe80::1%eth1 as N;`，或在邻居旁边写 `interface "eth1";`。接口是必需的，会话始终是直连的，写 `multihop` 是错误。通过它学到的路由，其 next hop 是该接口上邻居的链路本地地址。这种会话只承载 `ipv6` channel。
+
+```bird
+protocol bgp peer6 {
+  local as 207257;
+  neighbor fe80::5054:ff:fe00:201%eth1 as 25834;
+  ipv6 { import all; export none; };
+}
+```
+
+## default bgp_local_pref {#default-bgp-local-pref}
+
+`default bgp_local_pref N;` 让来自 eBGP 邻居的路由在 import 过滤器运行前的本地优先级为 N，而不是 100。
+
 ## 不支持 {#not-supported}
 
-`password`、`bfd`、联盟（confederation）、`neighbor range`（动态邻居）、链路本地邻居（`%eth1`）、`port`、`vrf`、`disabled`、每个 protocol 单独的 `router id`、`default bgp_med` 和 `default bgp_local_pref`、`add paths`、`gateway`、`igp table`，以及路由反射器的 cluster 选项。`neighbor … external`（任意远端 AS）也不支持。
+`password`、`bfd`、`port`、`vrf`、`disabled`、每个 protocol 单独的 `router id`、`default bgp_med`、`gateway`、`igp table`、路由反射器的 cluster 选项，以及链路本地会话上的 `ipv4` channel。`neighbor … external`（任意远端 AS）也不支持。

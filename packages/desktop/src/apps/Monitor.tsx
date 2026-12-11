@@ -77,6 +77,8 @@ function TrafficChart({ linkKey, samples }: { linkKey: string; samples: Sample[]
         <span className="legend ba">
           {t("monitorApp.direction", { from: b, to: a, mbps: now?.ba ?? 0 })}
         </span>
+        {now?.loss && now.loss.ab > 0 && <span className="legend loss">{t("monitorApp.loss", { from: a, to: b, pct: now.loss.ab })}</span>}
+        {now?.loss && now.loss.ba > 0 && <span className="legend loss">{t("monitorApp.loss", { from: b, to: a, pct: now.loss.ba })}</span>}
         <span className="legend p95">{t("monitorApp.p95", { mbps: p95 })}</span>
         {now && <span className="muted">{t("monitorApp.of", { mbps: now.capacity })}</span>}
       </figcaption>

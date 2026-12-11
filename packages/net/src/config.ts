@@ -13,7 +13,8 @@ export interface RunningConfig {
   interfaces: Interface[];
   statics: StaticRoute[];
   ospf: OspfInstance[];
-  bgp: { localAs: number; sessions: BgpSession[] } | null;
+  /** `confederation`: the confederation AS when `localAs` is a member AS of a BGP confederation (RFC 5065). */
+  bgp: { localAs: number; sessions: BgpSession[]; confederation?: number } | null;
   /**
    * Prefixes offered to BGP from non-BGP routes (static/direct/OSPF), resolved by the personality.
    * An entry is advertised only while the device has a non-BGP route for exactly that prefix;
@@ -44,6 +45,8 @@ export interface RunningConfig {
 
 export interface KernelChannel {
   export: Policy;
+  /** BIRD `merge paths yes limit N`: a BGP best route reaches the kernel with the next hops of the equal BGP routes. */
+  mergePaths?: number;
 }
 
 export interface KernelChannels {
@@ -60,6 +63,8 @@ export interface KernelStatic {
   metric: number;
   /** Added with `ip route`: a networkd reload drops it. */
   runtime?: true;
+  /** `ip route add … nexthop via A [dev X] [weight N] …`: every next hop (`via`/`dev` are the first one's). */
+  nexthops?: { via: IpAddr; dev: string | null; weight: number }[];
 }
 
 /** Route origin authorisation as a validator hands it to routers: `prefix` up to `maxLen` may be originated by `asn`. */
@@ -118,12 +123,46 @@ export interface StaticRoute {
   via: IpAddr | null;
   /** Discard silently. A route with neither `via` nor `blackhole` is an unreachable route. */
   blackhole: boolean;
+  /** BIRD `via A via B …`: every gateway with its weight (`via` is the first); unresolved ones are skipped. */
+  multipath?: { via: IpAddr; weight: number }[];
 }
 
 export interface OspfInstance {
   /** 2 carries IPv4, 3 carries IPv6. */
   version: 2 | 3;
-  areas: { id: number; ifaces: OspfIface[] }[];
+  areas: OspfArea[];
+  /** BIRD `ecmp yes limit N`: next hops per route at most (absent or 1: a single path). */
+  ecmp?: number;
+  /** The BIRD protocol name, for log lines. */
+  name?: string;
+  /**
+   * Redistribution (BIRD's OSPF channel `export`): the device's static routes and the connected prefixes it
+   * originates that this policy accepts become external routes (type 2, metric 10000). Absent: none.
+   */
+  export?: Policy;
+}
+
+export interface OspfArea {
+  id: number;
+  ifaces: OspfIface[];
+  /** Absent: a normal area. Stub areas carry no externals; NSSAs carry their own as type 7. */
+  type?: "stub" | "nssa";
+  /** BIRD `summary yes`: inter-area summaries go into the stub area or NSSA too (default: only a default route). */
+  summary?: true;
+  /** BIRD `default cost`: cost of the default route an ABR injects into the stub area or NSSA (default 1000). */
+  defaultCost?: number;
+  /** BIRD `translator yes`: this ABR translates the NSSA's type-7 routes (default: elected, highest router id). */
+  translator?: true;
+  /** BIRD `virtual link RID`: virtual links through this (transit) area to the routers with these ids. */
+  vlinks?: number[];
+}
+
+/** OSPF packet authentication of an interface (absent: none). */
+export interface OspfAuth {
+  type: "simple" | "cryptographic";
+  /** The first configured password, and its id. */
+  password: string;
+  id: number;
 }
 
 export interface OspfIface {
@@ -132,6 +171,9 @@ export interface OspfIface {
   passive: boolean;
   /** BIRD `priority`: DR election on a broadcast segment (default 1; 0 never DR). */
   priority?: number;
+  /** BIRD `ecmp weight`: this interface's next hops weigh N (default 1). */
+  weight?: number;
+  auth?: OspfAuth;
 }
 
 export interface BgpSession {
@@ -154,8 +196,23 @@ export interface BgpSession {
   allowLocalAs?: number | "all";
   /** BIRD `disable after error`: a session error disables the protocol (the personality applies it). */
   disableAfterError?: true;
+  /** BIRD `confederation member`: the neighbour is in another member AS of our confederation. */
+  confedMember?: true;
+  /** A link-local neighbour (BIRD `neighbor fe80::1%eth1`): the interface it is reached on; the session is single-hop. */
+  iface?: string;
+  /**
+   * BIRD `neighbor range PREFIX as N`: a listener that never connects; each remote session from an address in the
+   * range with AS `peerAs` spawns a passive session `<dynamicName><N>` (default `dynbgp`). `peer` is the range's address.
+   */
+  range?: Prefix;
+  dynamicName?: string;
+  /** A spawned dynamic session: the listener's name. */
+  dynamic?: string;
+  /** BIRD `default bgp_local_pref N`: eBGP-received routes start with this local-pref instead of 100. */
+  defaultLocalPref?: number;
   /** Per family; `nextHopSelf` rewrites the next hop of every route exported over iBGP, reflected ones included. */
-  families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean; limits?: RouteLimits; keepFiltered?: true }[];
+  /** `addPaths`: BIRD `add paths rx|tx|on` (RFC 7911): received with `rx`, sent with `tx`, `both` for on. */
+  families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean; limits?: RouteLimits; keepFiltered?: true; addPaths?: "rx" | "tx" | "both" }[];
   /**
    * M7: the AS this session runs as when it is not the router's own (`bgp.localAs`).
    *

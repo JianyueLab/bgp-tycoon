@@ -79,6 +79,7 @@ topics: troubleshooting, fault, diagnosis
 
 - 用 `ping -M do` 和最大尺寸封包 ping 客戶的鏈路位址，再逐步調低 `-s`，直到出現回應。能通的大小告訴你路徑上某處的 MTU。請參閱[封包大小與 MTU](cmd-ping.md#packet-size-and-mtu)。
 - 用 `ip link` 檢查你自己埠的 MTU。如果你這邊和約定一致，就去問問是誰改了他們那邊。
+- 在 Monitor 的 **Traffic** 分頁中，兩端 MTU 不同的鏈路會顯示它遺失的比例。經過它的 BGP 工作階段反覆因 `Hold timer expired` 斷開，也是同一個問題。請參閱 [封包大小與 MTU](cmd-ping.md#packet-size-and-mtu)。
 
 ## 埠滿載，或遭到攻擊 {#the-port-is-full-or-under-attack}
 

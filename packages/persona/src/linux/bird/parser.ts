@@ -92,7 +92,11 @@ export type ChannelOpt =
   | { k: "nextHopSelf"; pos: Pos }
   | { k: "keepFiltered"; on: boolean; pos: Pos }
   /** `receive|import|export limit (N [action A] | off)`; `max` null for off. BIRD's default action is disable. */
-  | { k: "limit"; dir: LimitDir; max: NumExpr | null; action: LimitAction; pos: Pos };
+  | { k: "limit"; dir: LimitDir; max: NumExpr | null; action: LimitAction; pos: Pos }
+  /** `add paths switch|rx|tx` (BGP channels); `mode` null for off. */
+  | { k: "addPaths"; mode: "rx" | "tx" | "both" | null; pos: Pos }
+  /** `merge paths [switch] [limit N]` (kernel channels only); `limit` null for the default. */
+  | { k: "merge"; on: boolean; limit: number | null; pos: Pos };
 
 export interface OspfIfaceAst {
   pos: Pos;
@@ -100,15 +104,34 @@ export interface OspfIfaceAst {
   cost: number | null;
   stub: boolean | null;
   priority: number | null;
+  /** `ecmp weight N`. */
+  weight: number | null;
+  /** `authentication none|simple|cryptographic`. */
+  auth: { type: "none" | "simple" | "cryptographic"; pos: Pos } | null;
+  /** `password "TEXT" [{ id N; … }]`, in order. */
+  passwords: { v: string; id: number | null }[];
 }
 
 export type ProtoItem =
   | { k: "channel"; af: 4 | 6; pos: Pos; opts: ChannelOpt[] }
   | { k: "interfaces"; pos: Pos; patterns: { v: string; pos: Pos }[] }
-  | { k: "route"; pos: Pos; net: { addr: IpAddr; len: number; pos: Pos }; kind: "via" | "blackhole" | "unreachable"; via: IpExpr | null }
-  | { k: "area"; pos: Pos; id: number; ifaces: OspfIfaceAst[] }
+  /** `vias`: every gateway of a `via` route with its `weight` (null: the default). */
+  | { k: "route"; pos: Pos; net: { addr: IpAddr; len: number; pos: Pos }; kind: "via" | "blackhole" | "unreachable"; vias: { via: IpExpr; weight: number | null }[] }
+  /** OSPF `ecmp switch [limit N]`. */
+  | { k: "ecmp"; pos: Pos; on: boolean; limit: number | null }
+  /** Kernel protocol `merge paths switch [limit N]`. */
+  | { k: "merge"; pos: Pos; on: boolean; limit: number | null }
+  /** `type` null: a normal area. */
+  | { k: "area"; pos: Pos; id: number; ifaces: OspfIfaceAst[]; type: "stub" | "nssa" | null; summary: boolean; defaultCost: number | null; translator: boolean; vlinks: { id: number; pos: Pos }[] }
   | { k: "local"; pos: Pos; addr: IpExpr | null; as: NumExpr | null }
-  | { k: "neighbor"; pos: Pos; addr: IpExpr; as: NumExpr | null; kind: "as" | "internal" | "external" | null }
+  /** `range`: `neighbor range PREFIX` (then `addr` is the range's address); `iface`: `neighbor ADDR%IFACE`. */
+  | { k: "neighbor"; pos: Pos; addr: IpExpr; as: NumExpr | null; kind: "as" | "internal" | "external" | null; range: { addr: IpAddr; len: number; pos: Pos } | null; iface: string | null }
+  /** BGP `interface "NAME"`. */
+  | { k: "iface"; pos: Pos; name: string }
+  /** BGP `dynamic name "TEXT"`. */
+  | { k: "dynamicName"; pos: Pos; name: string }
+  /** BGP `default bgp_local_pref N`. */
+  | { k: "defaultLocalPref"; pos: Pos; value: number }
   | { k: "source"; pos: Pos; addr: IpExpr }
   | { k: "multihop"; pos: Pos; on: boolean }
   | { k: "rrClient"; pos: Pos; on: boolean }
@@ -117,6 +140,9 @@ export type ProtoItem =
   /** `allow local as [n]`; `n` null without a number. */
   | { k: "allowLocalAs"; pos: Pos; n: number | null }
   | { k: "disableAfterError"; pos: Pos; on: boolean }
+  /** `confederation ASN`. */
+  | { k: "confederation"; pos: Pos; as: NumExpr }
+  | { k: "confedMember"; pos: Pos; on: boolean }
   /** RPKI: `roa4 [{ table T; }]`; `table: null` uses the first table of that type. */
   | { k: "roaChannel"; af: 4 | 6; pos: Pos; table: { name: string; pos: Pos } | null }
   | { k: "remote"; pos: Pos; addr: IpExpr; port: number | null }
@@ -225,20 +251,16 @@ const BGP_UNSUPPORTED: Record<string, string> = {
   password: "BGP passwords",
   bfd: "BFD",
   igp: "igp table",
-  confederation: "BGP confederations",
-  dynamic: "dynamic BGP neighbors",
   vrf: "VRFs",
   disabled: "disabled protocols",
   router: "per-protocol router id",
-  default: "default bgp_med / bgp_local_pref options",
   route: "route limits",
-  add: "add paths",
   gateway: "gateway selection",
 };
-const CHANNEL_IGNORED = new Set(["gateway", "extended", "missing", "secondary", "merge", "rpki", "aigp", "mandatory", "require"]);
-const OSPF_IFACE_IGNORED = new Set(["type", "hello", "dead", "retransmit", "wait", "poll", "transmit", "ecmp", "rx", "tx", "link", "real", "check", "strict"]);
-const OSPF_IFACE_UNSUPPORTED: Record<string, string> = { authentication: "OSPF authentication", password: "OSPF authentication", bfd: "BFD", neighbors: "OSPF neighbor lists" };
-const OSPF_IGNORED = new Set(["rfc1583compat", "rfc5838", "tick", "ecmp", "merge", "instance", "stub", "graceful"]);
+const CHANNEL_IGNORED = new Set(["gateway", "extended", "missing", "secondary", "rpki", "aigp", "mandatory", "require"]);
+const OSPF_IFACE_IGNORED = new Set(["type", "hello", "dead", "retransmit", "wait", "poll", "transmit", "rx", "tx", "link", "real", "check", "strict"]);
+const OSPF_IFACE_UNSUPPORTED: Record<string, string> = { bfd: "BFD", neighbors: "OSPF neighbor lists" };
+const OSPF_IGNORED = new Set(["rfc1583compat", "rfc5838", "tick", "merge", "instance", "stub", "graceful"]);
 
 // ---------------------------------------------------------------- parser
 
@@ -322,6 +344,27 @@ class Parser {
     if (this.optW("yes") || this.optW("on")) return true;
     if (this.optW("no") || this.optW("off")) return false;
     return true;
+  }
+  /**
+   * `merge paths [switch] [limit N]` (`merge`: BIRD checks 1–255) or `ecmp [switch] [limit N]`, after the keyword(s),
+   * up to `;` (not consumed).
+   */
+  switchLimit(merge: boolean): { on: boolean; limit: number | null } {
+    const on = this.yesNo();
+    let limit: number | null = null;
+    if (this.optW("limit")) {
+      const t = this.peek();
+      limit = this.rawNum();
+      if (merge && (limit < 1 || limit > 255)) fail(t, "Merge paths limit must be in range 1-255");
+    }
+    return { on, limit };
+  }
+  /** `weight N` of an ECMP next hop (BIRD: 1–256). */
+  weight(what: string): number {
+    const t = this.peek();
+    const v = this.rawNum();
+    if (v < 1 || v > 256) fail(t, `${what} must be in range 1-256`);
+    return v;
   }
 
   num(): NumExpr {
@@ -535,7 +578,14 @@ class Parser {
         }
         return this.unexpected(t);
       case "kernel":
-        if (["persist", "scan", "learn", "device", "kernel", "graceful", "merge", "metric"].includes(t.v)) {
+        if (t.v === "merge" && this.isW("paths", 1)) {
+          this.next();
+          this.next();
+          const m = this.switchLimit(true);
+          this.punct(";");
+          return { k: "merge", pos: t, ...m };
+        }
+        if (["persist", "scan", "learn", "device", "kernel", "graceful", "metric"].includes(t.v)) {
           this.skipOption();
           return null;
         }
@@ -562,6 +612,12 @@ class Parser {
         return this.unexpected(t);
       case "ospf":
         if (t.v === "area") return this.area();
+        if (t.v === "ecmp") {
+          this.next();
+          const m = this.switchLimit(false);
+          this.punct(";");
+          return { k: "ecmp", pos: t, ...m };
+        }
         if (OSPF_IGNORED.has(t.v)) {
           this.skipOption();
           return null;
@@ -726,6 +782,22 @@ class Parser {
         opts.push({ k: "limit", dir: o.text as LimitDir, max, action, pos: o });
       } else if (o.text === "import" && this.isW("table", 1)) {
         this.skipOption();
+      } else if (o.text === "merge" && this.isW("paths", 1)) {
+        this.next();
+        this.next();
+        if (proto !== "kernel") this.unsupported(o, "merge paths outside a kernel protocol");
+        const m = this.switchLimit(true);
+        this.punct(";");
+        opts.push({ k: "merge", pos: o, ...m });
+      } else if (o.text === "add" && this.isW("paths", 1) && proto === "bgp") {
+        this.next();
+        this.next();
+        let mode: "rx" | "tx" | "both" | null;
+        if (this.optW("rx")) mode = "rx";
+        else if (this.optW("tx")) mode = "tx";
+        else mode = this.yesNo() ? "both" : null;
+        this.punct(";");
+        opts.push({ k: "addPaths", mode, pos: o });
       } else if (["preference", "add", "igp", "next"].includes(o.text)) {
         this.unsupported(o, o.text === "add" ? "add paths" : o.text === "igp" ? "igp table" : o.text === "preference" ? "channel preference" : `next ${this.peek(1).text}`);
       } else if (o.text === "import" && this.isW("keep", 1)) {
@@ -765,12 +837,19 @@ class Parser {
     const net = { addr: n.addr, len: n.len, pos: n as Pos };
     const k = this.peek();
     let item: ProtoItem;
-    if (this.optW("via")) {
-      if (this.peek().t === "str") this.unsupported(this.peek(), "interface routes (via \"iface\")");
-      item = { k: "route", pos: t, net, kind: "via", via: this.ip() };
-      if (this.isW("via")) this.unsupported(this.peek(), "multipath static routes");
-    } else if (this.optW("blackhole")) item = { k: "route", pos: t, net, kind: "blackhole", via: null };
-    else if (this.optW("unreachable") || this.optW("prohibit")) item = { k: "route", pos: t, net, kind: "unreachable", via: null };
+    if (this.isW("via") || this.isW("multipath")) {
+      // BIRD 2: `via A [weight N] via B …`; BIRD 1's `multipath via A via B` is still accepted.
+      this.optW("multipath");
+      const vias: { via: IpExpr; weight: number | null }[] = [];
+      while (this.optW("via")) {
+        if (this.peek().t === "str") this.unsupported(this.peek(), "interface routes (via \"iface\")");
+        const via = this.ip();
+        vias.push({ via, weight: this.optW("weight") ? this.weight("Weight") : null });
+      }
+      if (vias.length === 0) this.unexpected(this.peek(), "VIA");
+      item = { k: "route", pos: t, net, kind: "via", vias };
+    } else if (this.optW("blackhole")) item = { k: "route", pos: t, net, kind: "blackhole", vias: [] };
+    else if (this.optW("unreachable") || this.optW("prohibit")) item = { k: "route", pos: t, net, kind: "unreachable", vias: [] };
     else if (this.isW("recursive")) return this.unsupported(k, "recursive static routes");
     else return this.unexpected(k, "VIA, BLACKHOLE, UNREACHABLE or PROHIBIT");
     if (this.isP("{")) this.unsupported(this.peek(), "per-route attributes");
@@ -789,12 +868,17 @@ class Parser {
     } else return this.unexpected(idTok, "area id");
     this.punct("{");
     const ifaces: OspfIfaceAst[] = [];
+    let type: "stub" | "nssa" | null = null;
+    let summary = false;
+    let defaultCost: number | null = null;
+    let translator = false;
+    const vlinks: { id: number; pos: Pos }[] = [];
     while (!this.isP("}")) {
       const o = this.peek();
       if (o.t !== "sym") this.unexpected(o);
       if (o.text === "interface") {
         this.next();
-        const iface: OspfIfaceAst = { pos: o, patterns: this.patterns(), cost: null, stub: null, priority: null };
+        const iface: OspfIfaceAst = { pos: o, patterns: this.patterns(), cost: null, stub: null, priority: null, weight: null, auth: null, passwords: [] };
         if (this.optP("{")) {
           while (!this.isP("}")) {
             const x = this.peek();
@@ -811,6 +895,34 @@ class Parser {
               this.next();
               iface.stub = this.yesNo();
               this.punct(";");
+            } else if (x.text === "authentication") {
+              this.next();
+              const a = this.peek();
+              if (!this.isW("none") && !this.isW("simple") && !this.isW("cryptographic")) this.unexpected(a, "NONE, SIMPLE or CRYPTOGRAPHIC");
+              this.next();
+              iface.auth = { type: a.text as "none" | "simple" | "cryptographic", pos: a };
+              this.punct(";");
+            } else if (x.text === "password") {
+              this.next();
+              const v = this.str().v;
+              let id: number | null = null;
+              // nest/config.Y password_item_params: only `id` matters to the game; times and algorithms are skipped.
+              if (this.optP("{")) {
+                while (!this.isP("}")) {
+                  if (this.optW("id")) {
+                    id = this.rawNum();
+                    this.punct(";");
+                  } else this.skipOption();
+                }
+                this.punct("}");
+              }
+              this.punct(";");
+              iface.passwords.push({ v, id });
+            } else if (x.text === "ecmp" && this.isW("weight", 1)) {
+              this.next();
+              this.next();
+              iface.weight = this.weight("ECMP weight");
+              this.punct(";");
             } else if (lookup(OSPF_IFACE_UNSUPPORTED, x.text)) this.unsupported(x, OSPF_IFACE_UNSUPPORTED[x.text]!);
             else if (OSPF_IFACE_IGNORED.has(x.text)) this.skipOption();
             else this.unexpected(x);
@@ -819,13 +931,54 @@ class Parser {
           this.optP(";");
         } else this.punct(";");
         ifaces.push(iface);
-      } else if (["stub", "nssa", "stubnet", "networks", "external", "virtual", "summary", "default"].includes(o.text)) {
-        this.unsupported(o, o.text === "virtual" ? "OSPF virtual links" : o.text === "stubnet" ? "OSPF stubnets" : `OSPF area option '${o.text}'`);
+      } else if (o.text === "stub" || o.text === "nssa") {
+        this.next();
+        const on = this.yesNo();
+        this.punct(";");
+        if (on && id === 0) fail(o, "Backbone area cannot be stub/NSSA");
+        if (on) type = o.text;
+        else if (type === o.text) type = null;
+      } else if (o.text === "summary" || o.text === "translator") {
+        this.next();
+        if (o.text === "translator" && this.isW("stability")) {
+          this.skipOption();
+          continue;
+        }
+        const on = this.yesNo();
+        this.punct(";");
+        if (o.text === "summary") summary = on;
+        else translator = on;
+      } else if (o.text === "default") {
+        this.next();
+        const w = this.peek();
+        if (this.isW("cost")) {
+          this.next();
+          defaultCost = this.rawNum();
+          this.punct(";");
+        } else if (this.isW("cost2") || this.isW("nssa")) this.unsupported(w, `default ${w.text}`);
+        else this.unexpected(w, "COST, COST2 or NSSA");
+      } else if (o.text === "virtual" && this.isW("link", 1)) {
+        this.next();
+        this.next();
+        if (id === 0) fail(o, "Virtual link cannot be in backbone");
+        const r = this.peek();
+        let rid: number;
+        if (r.t === "ip" && typeof r.v === "number") {
+          this.next();
+          rid = r.v;
+        } else rid = this.rawNum();
+        if (this.optW("instance")) this.rawNum();
+        // The block holds timers and authentication of the virtual link; the game does not model them.
+        if (this.isP("{")) this.skipOption();
+        else this.punct(";");
+        vlinks.push({ id: rid, pos: o });
+      } else if (["stubnet", "networks", "external"].includes(o.text)) {
+        this.unsupported(o, o.text === "stubnet" ? "OSPF stubnets" : `OSPF area option '${o.text}'`);
       } else this.unexpected(o);
     }
     this.punct("}");
     this.optP(";");
-    return { k: "area", pos: t, id, ifaces };
+    return { k: "area", pos: t, id, ifaces, type, summary, defaultCost, translator, vlinks };
   }
 
   bgpItem(): ProtoItem | null {
@@ -842,9 +995,22 @@ class Parser {
       }
       case "neighbor": {
         this.next();
-        if (this.isW("range")) this.unsupported(this.peek(), "dynamic BGP neighbors");
-        const addr = this.ip();
-        if (this.isP("%")) this.unsupported(this.peek(), "link-local neighbors");
+        let range: { addr: IpAddr; len: number; pos: Pos } | null = null;
+        let addr: IpExpr;
+        if (this.optW("range")) {
+          const p = this.peek();
+          if (p.t !== "prefix") return this.unexpected(p, "prefix");
+          this.next();
+          range = { addr: p.addr, len: p.len, pos: p };
+          addr = { k: "ip", v: p.addr, pos: p };
+        } else addr = this.ip();
+        let iface: string | null = null;
+        if (this.optP("%")) {
+          const n = this.peek();
+          if (n.t !== "sym" && n.t !== "str") this.unexpected(n, "interface name");
+          this.next();
+          iface = n.t === "str" ? n.v : n.text;
+        }
         if (this.isW("port")) this.unsupported(this.peek(), "BGP ports");
         let as: NumExpr | null = null;
         let kind: "as" | "internal" | "external" | null = null;
@@ -853,7 +1019,7 @@ class Parser {
           kind = "as";
         } else if (this.isW("internal") || this.isW("external")) kind = this.next().text as "internal" | "external";
         this.punct(";");
-        return { k: "neighbor", pos: t, addr, as, kind };
+        return { k: "neighbor", pos: t, addr, as, kind, range, iface };
       }
       case "source": {
         this.next();
@@ -900,6 +1066,46 @@ class Parser {
         }
         this.skipOption();
         return null;
+      case "interface": {
+        this.next();
+        const name = this.str().v;
+        this.punct(";");
+        return { k: "iface", pos: t, name };
+      }
+      case "dynamic": {
+        this.next();
+        this.word("name");
+        if (this.optW("digits")) {
+          this.rawNum();
+          this.punct(";");
+          return null;
+        }
+        const name = this.str().v;
+        this.punct(";");
+        return { k: "dynamicName", pos: t, name };
+      }
+      case "default": {
+        this.next();
+        const w = this.peek();
+        if (this.optW("bgp_local_pref")) {
+          const value = this.rawNum();
+          this.punct(";");
+          return { k: "defaultLocalPref", pos: t, value };
+        }
+        if (this.isW("bgp_med")) this.unsupported(w, "default bgp_med");
+        return this.unexpected(w, "BGP_LOCAL_PREF or BGP_MED");
+      }
+      case "confederation": {
+        this.next();
+        if (this.optW("member")) {
+          const on = this.yesNo();
+          this.punct(";");
+          return { k: "confedMember", pos: t, on };
+        }
+        const as = this.num();
+        this.punct(";");
+        return { k: "confederation", pos: t, as };
+      }
       case "rs":
         if (this.isW("client", 1)) {
           this.next();
@@ -921,6 +1127,9 @@ class Parser {
     }
     if (t.text === "next") {
       return fail(t, "'next hop self' is a channel option in BIRD 2; put it inside ipv4 { … } or ipv6 { … }", "semantic");
+    }
+    if (t.text === "add" && this.isW("paths", 1)) {
+      return fail(t, "'add paths' is a channel option in BIRD 2; put it inside ipv4 { … } or ipv6 { … }", "semantic");
     }
     if (BGP_IGNORED.has(t.text)) {
       this.skipOption();

@@ -1,5 +1,16 @@
 # Changelog
 
+## v27.7.0 — 2026-12-11
+
+Saves from 27.6.x load unchanged (save format version 9).
+
+- **Equal-cost multipath:** OSPF keeps every equal-cost path (`ecmp yes|no [limit N]`, `ecmp weight N`), static routes take several `via` with weights, and the kernel protocol's `merge paths` merges equal BGP routes. `ip route` prints `nexthop` lines and accepts `ip route add … nexthop via …`; `birdc show route` prints one `via` line per next hop. Traffic splits over the next hops by weight and moves at once when one fails; ping and traceroute follow one path per flow.
+- **OSPF areas:** external routes through the OSPF channel's export filter (type 2, ` E2` in birdc, `RTS_OSPF_EXT2`), `stub` and `nssa` areas with the ABR's default route, `summary`, `default cost` and NSSA translation (`translator`); a mismatched area type forms no adjacency and is logged.
+- **OSPF virtual links and authentication:** `virtual link ROUTER-ID` through a transit area; `authentication simple|cryptographic` with `password`, a mismatch leaving the neighbour in `Init` with BIRD's log line.
+- **MTU:** on a link whose MTUs differ, large frames towards the smaller MTU are lost and throughput drops (Monitor shows the loss); a BGP session whose UPDATEs do not fit stalls on `Hold timer expired`. The customer-mtu fault and the slow-internet story run on this model; their outcome is unchanged.
+- **Advanced BGP:** confederations (`confederation`, `confederation member`), `add paths rx|tx|on`, dynamic neighbours (`neighbor range`, `dynamic name`), link-local neighbours (`neighbor fe80::…%eth1`, `interface`) and `default bgp_local_pref`.
+- **Manual:** OSPF, BIRD protocols, BGP in BIRD, ip, ping and troubleshooting pages updated in all four languages.
+
 ## v27.6.1 — 2026-12-10
 
 - The acquisition generation test has a 30 s timeout.

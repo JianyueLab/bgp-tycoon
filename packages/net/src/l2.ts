@@ -1,6 +1,6 @@
 import type { RunningConfig } from "./config.ts";
 import { prefixContains, prefixOf, type IpAddr } from "./ip.ts";
-import { PREFERENCE, type Route } from "./route.ts";
+import { MAX_PATHS, PREFERENCE, withHops, type EcmpHop, type Route } from "./route.ts";
 import { linkIndex, type LinkEnd, type Topology } from "./topology.ts";
 
 /** Running config per device id; a missing or `null` entry is a device with nothing configured. */
@@ -26,6 +26,8 @@ export interface IfaceState {
   master?: string;
   /** VLAN or bond: the port its frames leave by now (`link` is that port's cable). */
   phys?: string;
+  /** IPv6 link-local address (EUI-64 of the port's MAC; a VLAN has its parent's, a bond its first member's). */
+  ll?: bigint;
 }
 
 export interface L2 {
@@ -45,10 +47,10 @@ export function computeL2(topology: Topology, configs: Configs): L2 {
   const bridges = new Set(topology.devices.filter((d) => d.bridge).map((d) => d.id));
   // A switch port has no config: it is up whenever cabled.
   const adminUp = (dev: string, iface: string): boolean => bridges.has(dev) || (configs[dev]?.interfaces.some((i) => i.name === iface && i.up) ?? false);
-  for (const device of topology.devices) {
+  topology.devices.forEach((device, di) => {
     const cfg = configs[device.id];
     const list: IfaceState[] = [];
-    for (const name of device.ifaces) {
+    device.ifaces.forEach((name, ii) => {
       const c = cfg?.interfaces.find((i) => i.name === name);
       const linkNo = links.get(device.id)!.get(name) ?? null;
       const link = linkNo === null ? null : topology.links[linkNo]!;
@@ -64,14 +66,15 @@ export function computeL2(topology: Topology, configs: Configs): L2 {
         peer,
         loopback: false,
         ...(c?.master !== undefined && { master: c.master }),
+        ll: linkLocal(macOf(di + 1, ii + 1)),
       });
-    }
+    });
     const lo = cfg?.interfaces.find((i) => i.name === "lo");
     if (lo && !device.ifaces.includes("lo")) {
       list.push({ name: "lo", admin: lo.up, oper: lo.up, mtu: lo.mtu, addrs: lo.addrs.map((a) => ({ ...a })), link: null, peer: null, loopback: true });
     }
     ifaces.set(device.id, list);
-  }
+  });
   // VLANs and bonds (systemd-networkd .netdev), after every port is known: bonds first, a VLAN may sit on one.
   for (const device of topology.devices) {
     const cfg = configs[device.id];
@@ -97,6 +100,7 @@ export function computeL2(topology: Topology, configs: Configs): L2 {
         loopback: false,
         members: members.map((m) => m.name),
         ...(first && { phys: first.name }),
+        ...(members[0]?.ll !== undefined && { ll: members[0].ll }),
       });
     }
     for (const c of cfg.interfaces) {
@@ -117,6 +121,7 @@ export function computeL2(topology: Topology, configs: Configs): L2 {
         loopback: false,
         vlan: { ...c.vlan },
         ...(parent && { phys: parent.phys ?? parent.name }),
+        ...(parent?.ll !== undefined && { ll: parent.ll }),
       });
     }
     const loAt = list.findIndex((i) => i.loopback);
@@ -138,7 +143,7 @@ export function computeL2(topology: Topology, configs: Configs): L2 {
  */
 export function resolveOnLink(l2: L2, i: IfaceState, addr: IpAddr): LinkEnd | null {
   if (!i.peer) return null;
-  const owns = (dev: string) => l2.ifaces.get(dev)?.some((x) => x.admin && x.addrs.some((a) => a.addr === addr)) ?? false;
+  const owns = (dev: string) => l2.ifaces.get(dev)?.some((x) => x.admin && (x.ll === addr || x.addrs.some((a) => a.addr === addr))) ?? false;
   if (!l2.bridges.has(i.peer.dev)) return owns(i.peer.dev) ? i.peer : null;
   for (const port of l2.ifaces.get(i.peer.dev) ?? []) {
     if (port.oper && port.peer && port.name !== i.peer.iface && owns(port.peer.dev)) return port.peer;
@@ -177,20 +182,38 @@ export function connectedIface(l2: L2, dev: string, addr: IpAddr): IfaceState | 
   return l2.ifaces.get(dev)?.find((i) => i.oper && i.addrs.some((a) => prefixContains(prefixOf(a.addr, a.len), addr)));
 }
 
-/** Installed static routes: blackhole, unreachable, or via a gateway in a connected prefix. */
+/** Installed static routes: blackhole, unreachable, or via gateways in connected prefixes (every one that resolves). */
 export function staticRoutes(l2: L2, dev: string): Route[] {
   const out: Route[] = [];
   for (const s of l2.configs[dev]?.statics ?? []) {
-    let nexthop: Route["nexthop"];
-    if (s.blackhole) nexthop = { kind: "blackhole" };
-    else if (s.via === null) nexthop = { kind: "unreachable" };
+    let hops: Pick<Route, "nexthop"> & { multipath?: EcmpHop[] };
+    if (s.blackhole) hops = { nexthop: { kind: "blackhole" } };
+    else if (s.via === null) hops = { nexthop: { kind: "unreachable" } };
     else {
       // BIRD without a device protocol knows no interface to reach a gateway through.
-      const via = l2.configs[dev]?.device === false ? undefined : connectedIface(l2, dev, s.via);
-      if (!via) continue;
-      nexthop = { kind: "iface", iface: via.name, via: s.via };
+      if (l2.configs[dev]?.device === false) continue;
+      const list: EcmpHop[] = [];
+      for (const g of s.multipath ?? [{ via: s.via, weight: 1 }]) {
+        const via = connectedIface(l2, dev, g.via);
+        if (via) list.push({ iface: via.name, via: g.via, weight: g.weight });
+      }
+      if (list.length === 0) continue;
+      hops = withHops(list, MAX_PATHS);
     }
-    out.push({ prefix: prefixOf(s.net.addr, s.net.len), source: "static", proto: "static", nexthop, metric: 0, pref: PREFERENCE.static, best: false, ospf: null, bgp: null });
+    out.push({ prefix: prefixOf(s.net.addr, s.net.len), source: "static", proto: "static", ...hops, metric: 0, pref: PREFERENCE.static, best: false, ospf: null, bgp: null });
   }
   return out;
+}
+
+/** QEMU-style MAC of a device's interface: device number and interface number (1-based, `lo` excluded). */
+export function macOf(devIndex: number, ifaceIndex: number): string {
+  const hex = (n: number) => (n & 0xff).toString(16).padStart(2, "0");
+  return `52:54:00:${hex(devIndex >> 8)}:${hex(devIndex)}:${hex(ifaceIndex)}`;
+}
+
+/** EUI-64 IPv6 link-local address of a MAC (`fe80::5054:ff:fe00:102`). */
+export function linkLocal(mac: string): bigint {
+  const b = mac.split(":").map((x) => Number.parseInt(x, 16));
+  const bytes = [b[0]! ^ 0x02, b[1]!, b[2]!, 0xff, 0xfe, b[3]!, b[4]!, b[5]!];
+  return (0xfe80n << 112n) | bytes.reduce((acc, x) => (acc << 8n) | BigInt(x), 0n);
 }

@@ -79,6 +79,7 @@ topics: troubleshooting, fault, diagnosis
 
 - 用 `ping -M do` 和满尺寸报文 ping 客户的链路地址，然后逐步减小 `-s`，直到出现回复。能通的大小告诉你路径上某处的 MTU。参见[报文大小与 MTU](cmd-ping.md#packet-size-and-mtu)。
 - 用 `ip link` 检查你自己端口的 MTU。如果你这边和约定一致，就去问问是谁改了他们那边。
+- 在 Monitor 的 **Traffic** 标签页中，两端 MTU 不同的链路会显示它丢失的比例。经过它的 BGP 会话反复因 `Hold timer expired` 断开，也是同一个问题。参见 [报文大小与 MTU](cmd-ping.md#packet-size-and-mtu)。
 
 ## 端口跑满，或遭到攻击 {#the-port-is-full-or-under-attack}
 

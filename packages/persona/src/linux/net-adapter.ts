@@ -1,5 +1,5 @@
-import { afOf, formatIp, forward, newFilterLog, sourceFor, type IpAddr, type NetState, type OspfSegmentRouter, type SessionInfo } from "@bgp-tycoon/net";
-import { linkLocal, macOf, type IfaceView, type NetView, type SessionView, type TraceView } from "./netview.ts";
+import { afOf, formatIp, forward, linkLocal, macOf, newFilterLog, sourceFor, type IpAddr, type NetState, type OspfSegmentRouter, type SessionInfo } from "@bgp-tycoon/net";
+import type { IfaceView, NetView, SessionView, TraceView } from "./netview.ts";
 
 /** A router of the abstract Internet that traceroute shows before reaching a device. */
 export interface SyntheticHop {
@@ -35,6 +35,8 @@ export function sessionInfo(info: SessionInfo): string {
       return `Neighbor address ${formatIp(info.addr)} not reachable`;
     case "passive":
       return "";
+    case "holdTimer":
+      return info.side === "local" ? "Error: Hold timer expired" : "Received: Hold timer expired";
     case "disabled":
       return info.side === "local" ? "" : "Received: Administrative shutdown";
     case "limit":
@@ -136,23 +138,26 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
           info: sessionInfo(s.info),
           ...(s.info.code === "limit" && s.info.side === "local" && { limit: { dir: s.info.dir, action: s.info.action, trips: s.info.trips, fresh: s.info.fresh } }),
           ...(s.passive && { passive: true as const }),
+          ...(s.dynamic !== undefined && { dynamic: { listener: s.dynamic, peer: s.peer } }),
           ...(s.info.code === "badPeerAs" && { badPeerAs: true as const }),
+          ...(s.info.code === "holdTimer" && { holdTimer: true as const }),
           ...(s.flaps > 0 && { flaps: s.flaps }),
           neighborId: s.peerRouterId,
           localAs: s.localAs,
           localAddr: s.localAddr,
-          routes: s.families.map((f) => ({ af: f.af, imported: f.imported, filtered: f.filtered, exported: f.exported, preferred: f.preferred, limitHit: f.limitHit })),
+          routes: s.families.map((f) => ({ af: f.af, imported: f.imported, filtered: f.filtered, exported: f.exported, preferred: f.preferred, limitHit: f.limitHit, ...(f.addPaths && { addPaths: f.addPaths }) })),
         })),
     ospfNeighbors: () =>
       net.ospfNeighbors
         .filter((n) => n.dev === dev)
-        .map((n) => ({ version: n.version, routerId: n.routerId, iface: n.iface, addr: (n.version === 3 ? linkLocal(macFor(n.neighbor, n.neighborIface)) : n.addr) ?? 0, state: n.state, priority: n.priority, role: n.role })),
+        .map((n) => ({ version: n.version, routerId: n.routerId, iface: n.iface, addr: (n.version === 3 && !n.iface.startsWith("vlink") ? linkLocal(macFor(n.neighbor, n.neighborIface)) : n.addr) ?? 0, state: n.state, priority: n.priority, role: n.role })),
     ospfIfaces: () => {
       // OSPFv3 routers know each other by link-local address.
       const ll = (r: OspfSegmentRouter | null): OspfSegmentRouter | null => r && { ...r, addr: linkLocal(macFor(r.dev, r.iface)) };
       return net.ospfIfaces.filter((i) => i.dev === dev).map((i) => (i.version === 2 ? i : { ...i, dr: ll(i.dr), bdr: ll(i.bdr) }));
     },
     ospfLsdb: () => net.ospfLsdb.filter((d) => d.dev === dev),
+    ospfProblems: () => net.ospfProblems.filter((p) => p.dev === dev),
     trace,
     rpki: () => net.rpki.filter((s) => s.dev === dev),
     roaTables: () => net.roa.get(dev) ?? new Map(),

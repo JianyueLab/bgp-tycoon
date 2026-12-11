@@ -2,12 +2,12 @@ import { computeBgp, type BgpLimitMemory, type BgpResult, type SessionState } fr
 import type { Policy } from "./config.ts";
 import { buildFib, selectRoutes, type Fib } from "./fib.ts";
 import { cloneAttrs, emptyAttrs, FILTER_LOG_CAP, newFilterLog, policyRoute, type FilterLog } from "./filter.ts";
-import { afOf, comparePrefix, prefixKey, prefixOf } from "./ip.ts";
+import { afOf, comparePrefix, prefixKey, prefixOf, type IpAddr } from "./ip.ts";
 import { computeL2, connectedIface, connectedRoutes, staticRoutes, type Configs, type IfaceState, type L2 } from "./l2.ts";
 import { Lpm } from "./lpm.ts";
-import { computeOspf, type OspfIfaceState, type OspfLsdb, type OspfNeighbor } from "./ospf.ts";
+import { computeOspf, type OspfIfaceState, type OspfLsdb, type OspfNeighbor, type OspfProblem } from "./ospf.ts";
 import { runPolicy } from "./policy.ts";
-import { PREFERENCE, type Route } from "./route.ts";
+import { hopsOf, MAX_PATHS, PREFERENCE, unionHops, withHops, type EcmpHop, type Route } from "./route.ts";
 import { computeRpki, type RoaDb, type RpkiCarry, type RpkiSessionState } from "./rpki.ts";
 import type { Topology } from "./topology.ts";
 
@@ -26,28 +26,50 @@ const ALL: Policy = { kind: "all" };
 /** The kernel's own routes: installed while their interface has carrier and holds the gateway's network. */
 function kernelStatics(l2: L2, dev: string): KernelRoute[] {
   const out: KernelRoute[] = [];
+  const resolve = (via: IpAddr | null, name: string | null): IfaceState | undefined => {
+    if (via === null) return l2.ifaces.get(dev)?.find((i) => i.name === name && i.oper);
+    const iface = connectedIface(l2, dev, via);
+    return iface && name !== null && iface.name !== name ? undefined : iface;
+  };
   for (const k of l2.configs[dev]?.kernelRoutes ?? []) {
-    let iface: IfaceState | undefined;
-    if (k.via === null) iface = l2.ifaces.get(dev)?.find((i) => i.name === k.dev && i.oper);
-    else {
-      iface = connectedIface(l2, dev, k.via);
-      if (iface && k.dev !== null && iface.name !== k.dev) iface = undefined;
+    const hops: EcmpHop[] = [];
+    for (const h of k.nexthops ?? [{ via: k.via, dev: k.dev, weight: 1 }]) {
+      const iface = resolve(h.via, h.dev);
+      if (iface) hops.push({ iface: iface.name, via: h.via, weight: h.weight });
     }
-    if (!iface) continue;
-    const route: Route = { prefix: prefixOf(k.net.addr, k.net.len), source: "static", proto: "kernel", nexthop: { kind: "iface", iface: iface.name, via: k.via }, metric: k.metric, pref: PREFERENCE.static, best: true, ospf: null, bgp: null };
+    if (hops.length === 0) continue;
+    const route: Route = { prefix: prefixOf(k.net.addr, k.net.len), source: "static", proto: "kernel", ...(k.nexthops ? withHops(hops, MAX_PATHS) : { nexthop: { kind: "iface", iface: hops[0]!.iface, via: hops[0]!.via } }), metric: k.metric, pref: PREFERENCE.static, best: true, ospf: null, bgp: null };
     out.push({ route, proto: "static", metric: k.metric });
   }
   return out;
 }
 
+/** BIRD's `bgp_rte_mergable`: equal local-pref, AS-path length, origin and MED, the same kind of session, the same IGP metric. */
+function mergeable(a: Route, b: Route): boolean {
+  const x = a.bgp!;
+  const y = b.bgp!;
+  return x.localPref === y.localPref && x.asPath.length === y.asPath.length && x.origin === y.origin && x.med === y.med && x.ebgp === y.ebgp && x.igpMetric === y.igpMetric;
+}
+
 /**
  * A device's kernel table from its routes (`best` marks BIRD's choice): its connected routes, the BIRD routes its
  * kernel protocols export (every best route on a device without BIRD's `kernel` setting) and the kernel's own routes,
- * by prefix, then metric.
+ * by prefix, then metric. With `merge paths`, a BGP best route carries the next hops of the BGP routes equal to it.
  */
 function kernelOf(l2: L2, dev: string, routes: readonly Route[], log?: FilterLog): KernelRoute[] {
   const cfg = l2.configs[dev];
   const out: KernelRoute[] = [];
+  const merging = cfg?.kernel !== undefined && (cfg.kernel[4]?.mergePaths !== undefined || cfg.kernel[6]?.mergePaths !== undefined);
+  const bgpByPrefix = new Map<string, Route[]>();
+  if (merging) {
+    for (const r of routes) {
+      if (r.source !== "bgp" || r.bgp?.igpMetric == null || r.nexthop.kind !== "iface") continue;
+      const key = prefixKey(r.prefix);
+      const list = bgpByPrefix.get(key);
+      if (list) list.push(r);
+      else bgpByPrefix.set(key, [r]);
+    }
+  }
   for (const r of routes) {
     if (!r.best) continue;
     const af = afOf(r.prefix.addr);
@@ -56,7 +78,15 @@ function kernelOf(l2: L2, dev: string, routes: readonly Route[], log?: FilterLog
       continue;
     }
     const ch = cfg?.kernel === undefined ? { export: ALL } : cfg.kernel[af];
-    if (ch && runPolicy(ch.export, policyRoute(r, r.bgp ? cloneAttrs(r.bgp) : emptyAttrs()), undefined, log)) out.push({ route: r, proto: "bird", metric: BIRD_KERNEL_METRIC });
+    if (!ch || !runPolicy(ch.export, policyRoute(r, r.bgp ? cloneAttrs(r.bgp) : emptyAttrs()), undefined, log)) continue;
+    let route = r;
+    const limit = "mergePaths" in ch ? ch.mergePaths : undefined;
+    if (limit !== undefined && r.source === "bgp") {
+      let hops = hopsOf(r);
+      for (const o of bgpByPrefix.get(prefixKey(r.prefix)) ?? []) if (o !== r && mergeable(r, o)) hops = unionHops(hops, hopsOf(o));
+      if (hops.length > 1) route = { ...r, ...withHops(hops, limit) };
+    }
+    out.push({ route, proto: "bird", metric: BIRD_KERNEL_METRIC });
   }
   out.push(...kernelStatics(l2, dev));
   return out.sort((a, b) => comparePrefix(a.route.prefix, b.route.prefix) || a.metric - b.metric);
@@ -85,6 +115,8 @@ export interface NetState {
   ospfIfaces: OspfIfaceState[];
   /** Per device, version and area: the link-state database it holds. */
   ospfLsdb: OspfLsdb[];
+  /** Why OSPF neighbours form no adjacency (area type, authentication), as each side's BIRD logs it. */
+  ospfProblems: OspfProblem[];
   sessions: SessionState[];
   /** Per device: every route, ordered by prefix then preference; `best` marks the FIB entry. */
   rib: Map<string, Route[]>;
@@ -166,5 +198,5 @@ export function computeNet(topology: Topology, configs: Configs, memory: NetMemo
       if (!more) break;
     }
   }
-  return { l2, ifaceState: l2.ifaces, ospfNeighbors: ospf.neighbors, ospfIfaces: ospf.ifaces, ospfLsdb: ospf.lsdb, sessions: bgp.sessions, rib: t.rib, kernel: t.kernel, fib: t.fib, oscillating: bgp.oscillating, rpki: rpki.sessions, roa: rpki.dbs, filtered: bgp.filtered, filterLog: t.filterLog };
+  return { l2, ifaceState: l2.ifaces, ospfNeighbors: ospf.neighbors, ospfIfaces: ospf.ifaces, ospfLsdb: ospf.lsdb, ospfProblems: ospf.problems, sessions: bgp.sessions, rib: t.rib, kernel: t.kernel, fib: t.fib, oscillating: bgp.oscillating, rpki: rpki.sessions, roa: rpki.dbs, filtered: bgp.filtered, filterLog: t.filterLog };
 }

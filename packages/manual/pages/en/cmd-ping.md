@@ -57,6 +57,8 @@ root@br1:~# ping -c 2 -M do -s 1472 212.103.28.48
 root@br1:~# ping -c 2 -M do -s 1372 212.103.28.48
 ```
 
+The same mismatch hurts more than pings. On such a link the frames towards the smaller MTU that are too large for it are lost, so TCP traffic in that direction gets only about a third through; Monitor shows the loss and the lower throughput. A BGP session across it comes up, but stalls as soon as an UPDATE is larger than the smaller MTU: the receiver's hold timer expires (`Error: Hold timer expired`, the other end shows `Received: Hold timer expired`), the session drops, reconnects and drops again. Small tables are unaffected.
+
 The MTU of your own ports is set by `MTUBytes=` in the [Link] section of a `.network` file; see [systemd.network](networkd.md#link). `ip link` shows it.
 
 ## Sending from one interface

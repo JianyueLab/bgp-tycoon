@@ -66,7 +66,8 @@ The kernel protocol copies BIRD's best routes into the Linux routing table, the 
 - A kernel protocol has exactly one channel: write one for IPv4 and one for IPv6.
 - `export` defaults to `none` and takes any filter. `import` is accepted and ignored: the game's BIRD does not learn the kernel's own routes.
 - A configuration with BGP or OSPF and no kernel protocol logs a warning; see [No kernel protocol](bird-overview.md#no-kernel-protocol).
-- Its options (`persist`, `scan time`, `learn`, `merge paths`, `metric`) are ignored.
+- `merge paths yes [limit N];` (in the protocol or its channel) sends a BGP best route to the kernel together with the next hops of the BGP routes equal to it (same local preference, AS path length, origin, MED and session type): one multipath route in `ip route`. See [OSPF](ospf.md#equal-cost-paths).
+- Its other options (`persist`, `scan time`, `learn`, `metric`) are ignored.
 
 ## static
 
@@ -82,11 +83,12 @@ protocol static {
 |Route type|Meaning|
 |---|---|
 |`route P via ADDRESS;`|Forward to a next hop, which must be on a connected network|
+|`route P via A via B weight 2;`|Equal-cost multipath: the traffic is shared between the next hops by weight (default 1). BIRD 1's `multipath via A via B` works too|
 |`route P blackhole;`|Drop the traffic silently|
 |`route P unreachable;`|Drop the traffic and send ICMP unreachable|
 |`route P prohibit;`|Treated as `unreachable`|
 
-A static protocol carries one address family. The family is set by its channel, or by its routes when there is no channel. A route of the other family is an error, so use a second static protocol for IPv6. Not supported: `via "eth1"` (interface routes), several `via` (multipath), `recursive`, per-route attributes in `{ … }`, and `igp table`.
+A static protocol carries one address family. The family is set by its channel, or by its routes when there is no channel. A route of the other family is an error, so use a second static protocol for IPv6. Not supported: `via "eth1"` (interface routes), `recursive`, per-route attributes in `{ … }`, and `igp table`.
 
 ## ospf
 
@@ -115,10 +117,14 @@ protocol ospf v3 core6 {
   - `stub;` or `stub yes;` advertises the interface's prefixes but forms no neighbours on it. `lo` is a stub unless you say `stub no;`.
   - `priority N;` the router's priority in the DR election on a switch, default 1; `priority 0` never becomes DR. See [OSPF](ospf.md#broadcast-segments).
   - `type`, `hello`, `dead`, `retransmit`, `wait` and other timer options are accepted and ignored.
+  - `ecmp weight N;` the weight of this interface's next hops in equal-cost routes, 1 to 256, default 1.
+  - `authentication none|simple|cryptographic;` and `password "TEXT";` authenticate OSPF packets. Both ends need the same type and password, or the neighbour stays `Init`. OSPFv3 has no `simple`. See [OSPF](ospf.md#authentication).
 - Several `area` blocks make the router an area border router when one of them is area 0: it summarises routes between its areas. See [OSPF](ospf.md#areas).
 - An interface matched by an earlier pattern or area keeps its first match.
-- The import filter can only be `all`. The export filter can only be `none`: redistributing other routes into OSPF is not supported. Carry loopbacks and link prefixes in OSPF, and everything else in BGP.
+- `ecmp yes|no [limit N];` equal-cost multipath, on by default with up to 16 next hops. See [OSPF](ospf.md#equal-cost-paths).
+- Area options: `stub;`, `nssa;`, `summary yes;`, `default cost N;`, `translator yes;`, and `virtual link ROUTER-ID;` in an area other than 0. See [OSPF](ospf.md#stub-and-nssa-areas).
+- The import filter can only be `all`. The export filter redistributes routes into OSPF: the static routes and `protocol direct` prefixes it accepts become external routes (type 2, metric 10000). See [OSPF](ospf.md#external-routes).
 
-OSPF routes are in BIRD's table, so a BGP export filter can select them with `source = RTS_OSPF` (inside the area) and `source = RTS_OSPF_IA` (from another area).
+OSPF routes are in BIRD's table, so a BGP export filter can select them with `source = RTS_OSPF` (inside the area) and `source = RTS_OSPF_IA` (from another area). External routes are `source = RTS_OSPF_EXT2`.
 
-Not supported: authentication, BFD, `neighbors` lists, virtual links, stub and NSSA areas, `stubnet`, `networks` and `external` blocks.
+Not supported: BFD, `neighbors` lists, `stubnet`, `networks` and `external` blocks, `default nssa`, `default cost2`, and setting `ospf_metric1` or `ospf_metric2` in a filter.

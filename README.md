@@ -340,6 +340,12 @@ communities; OSPF runs per area with ABR summaries and elects a DR/BDR on switch
 selectors and `add|del|replace`; `systemctl restart`. systemd-networkd adds `Gateway=`, `[Address]`, `[Route]` and
 `.netdev` VLANs and bonds.
 
+v27.7.0 adds equal-cost multipath (OSPF `ecmp`, static `via … via`, the kernel protocol's `merge paths`, `ip route`
+nexthop lists; traffic splits over the next hops and fails over), OSPF stub and NSSA areas with external routes,
+virtual links and authentication, an MTU model (large frames lost on mismatched links, BGP sessions stalling on the
+hold timer when an UPDATE does not fit, lower throughput shown in Monitor) that the customer-mtu fault now runs on, and
+BGP confederations, add-paths, dynamic (`neighbor range`) and link-local neighbours and `default bgp_local_pref`.
+
 ## Languages
 
 The game is in English, Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`) and Japanese (`ja`).

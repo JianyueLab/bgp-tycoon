@@ -104,14 +104,16 @@ export class Lab {
     cfg.bgp ??= { localAs: this.topology.devices.find((d) => d.id === dev)!.asn, sessions: [] };
     const peerAddr = ip(peer);
     const all: Policy = { kind: "all" };
+    const { source, nextHopSelf, multihop, rrClient, families, ...rest } = opts;
     const s: BgpSession = {
+      ...rest,
       name,
       peer: peerAddr,
       peerAs,
-      source: opts.source ? ip(opts.source) : null,
-      multihop: opts.multihop ?? false,
-      rrClient: opts.rrClient ?? false,
-      families: opts.families ?? [{ af: typeof peerAddr === "number" ? 4 : 6, import: all, export: all, nextHopSelf: opts.nextHopSelf ?? false }],
+      source: source ? ip(source) : null,
+      multihop: multihop ?? false,
+      rrClient: rrClient ?? false,
+      families: families ?? [{ af: typeof peerAddr === "number" ? 4 : 6, import: all, export: all, nextHopSelf: nextHopSelf ?? false }],
     };
     cfg.bgp.sessions.push(s);
     return s;

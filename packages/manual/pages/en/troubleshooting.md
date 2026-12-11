@@ -79,6 +79,7 @@ Small packets work and large ones vanish:
 
 - Ping the customer's link address with `ping -M do` and full-size packets, then lower `-s` until replies come back. The size that works tells you the MTU somewhere on the path. See [Packet size and MTU](cmd-ping.md#packet-size-and-mtu).
 - Check the MTU of your own port with `ip link`. If your side is as agreed, ask who changed theirs.
+- On Monitor's **Traffic** tab a link whose ends have different MTUs shows the share it loses. A BGP session over it that keeps failing with `Hold timer expired` is the same problem. See [Packet size and MTU](cmd-ping.md#packet-size-and-mtu).
 
 ## The port is full, or under attack
 

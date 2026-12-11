@@ -1,11 +1,10 @@
 import { shortHelp } from "@bgp-tycoon/manual";
-import { afOf, cloneAttrs, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, policyRoute, prefixCovers, prefixEq, prefixOf, prefixKey, runPolicy, type BgpAttrs, type IpAddr, type OspfSegmentRouter, type Policy, type Prefix, type Roa, type Route, type RpkiSessionState } from "@bgp-tycoon/net";
+import { afOf, cloneAttrs, linkLocal, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, policyRoute, prefixCovers, prefixEq, prefixOf, prefixKey, runPolicy, type BgpAttrs, type IpAddr, type OspfSegmentRouter, type Policy, type Prefix, type Roa, type Route, type RpkiSessionState } from "@bgp-tycoon/net";
 import { appliedBird, appliedBirdWhere, BIRD_READY as READY, BIRD_VERSION, birdConfigure, disabledProtocols, limitDisabled, markSince, rebuildBird, setDisabled, sinceOf, type Disabled } from "./apply.ts";
 import type { BirdConfig, ProtocolInfo } from "./bird/compile.ts";
 import { appendLog, BIRD_LOG } from "./fs.ts";
 import { fail, hostnameOf, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import { ifIndexes } from "./iproute.ts";
-import { linkLocal } from "./netview.ts";
 
 /** Routes keep the time of BIRD's start. */
 const ROUTE_SINCE = "00:00:00";
@@ -40,7 +39,9 @@ function protocolRows(ctx: CommandCtx, bird: BirdConfig | null): ProtoRow[] {
   const sessions = new Map(ctx.net.sessions().map((s) => [s.name, s]));
   const caches = new Map((ctx.net.rpki?.() ?? []).map((s) => [s.name, s]));
   const off = new Map(disabledProtocols(ctx.host.fs).map((d) => [d.name, d.message]));
-  return (bird?.protocols ?? []).map((p) => {
+  // Sessions a `neighbor range` listener spawned follow the configured protocols (BIRD adds them as they connect).
+  const spawned: ProtocolInfo[] = [...sessions.values()].filter((s) => s.dynamic).map((s) => ({ name: s.name, proto: "BGP", version: null }));
+  return [...(bird?.protocols ?? []), ...spawned].map((p) => {
     if (p.disabled) return { name: p.name, proto: p.proto, state: "down", info: off.get(p.name) ?? "" };
     if (p.proto === "RPKI") {
       const c = caches.get(p.name);
@@ -82,7 +83,9 @@ export const BIRD_ERROR_WAIT = [60, 120, 240, 300] as const;
 /** `show protocols all` block of a BGP protocol: neighbour, then one block per channel. */
 function bgpDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
   const bgp = bird.bgp;
-  const s = bgp?.sessions.find((x) => x.name === name);
+  const dyn = ctx.net.sessions().find((x) => x.name === name)?.dynamic;
+  const listener = dyn && bgp?.sessions.find((x) => x.name === dyn.listener);
+  const s = bgp?.sessions.find((x) => x.name === name) ?? (listener && dyn ? { ...listener, peer: dyn.peer } : undefined);
   if (!bgp || !s) return [];
   const keep = bird.protocols.find((p) => p.name === name)?.keepFiltered ?? [];
   const v = ctx.net.sessions().find((x) => x.name === name) ?? { state: "Idle", info: "", neighborId: null, routes: [] };
@@ -91,6 +94,15 @@ function bgpDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
   const down = disabled || bird.protocols.find((p) => p.name === name)?.disabled === true;
   const out = [`  BGP state:          ${down ? "Down" : v.state}`, `    Neighbor address: ${formatIp(s.peer)}`, `    Neighbor AS:      ${s.peerAs}`, `    Local AS:         ${s.localAs?.asn ?? bgp.localAs}`];
   if (v.neighborId !== null) out.push(`    Neighbor ID:      ${formatIp(v.neighborId)}`);
+  // proto/bgp/bgp.c bgp_show_capabilities, ADD-PATH only (the game models no other capability).
+  const paths = v.routes.filter((r) => r.addPaths);
+  if (paths.length > 0) {
+    const afis = (side: "local" | "peer", dir: "rx" | "tx") => paths.filter((r) => r.addPaths![side] === dir || r.addPaths![side] === "both").map((r) => ` ipv${r.af}`).join("");
+    for (const [label, side] of [["Local capabilities", "local"], ["Neighbor capabilities", "peer"]] as const) {
+      if (!paths.some((r) => r.addPaths![side])) continue;
+      out.push(`    ${label}`, "      ADD-PATH", `        RX:${afis(side, "rx")}`, `        TX:${afis(side, "tx")}`);
+    }
+  }
   // Restarted by its limit: Idle until the startup delay runs out (shown half gone).
   if (limit?.action === "restart") {
     const wait = BIRD_ERROR_WAIT[(limit.trips - 1) % BIRD_ERROR_WAIT.length]!;
@@ -176,18 +188,26 @@ function rpkiDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] 
 function routeLines(r: Route & { set?: BgpAttrs }, proto: string, first: boolean, all: boolean): string[] {
   const nh = r.nexthop;
   const type = nh.kind === "iface" ? "unicast" : nh.kind;
-  const path = r.bgp ? ` [AS${r.bgp.asPath.length > 0 ? r.bgp.asPath[r.bgp.asPath.length - 1] : ""}${r.bgp.origin === "igp" ? "i" : r.bgp.origin === "egp" ? "e" : "?"}]` : "";
+  // The origin AS: the path's last, else the last of the confederation segment.
+  const originAs = r.bgp ? (r.bgp.asPath.at(-1) ?? r.bgp.confed?.at(-1) ?? "") : "";
+  const path = r.bgp ? ` [AS${originAs}${r.bgp.origin === "igp" ? "i" : r.bgp.origin === "egp" ? "e" : "?"}]` : "";
   // proto/ospf/ospf.c ospf_get_route_info: type, (preference/metric), [router id]; BGP: (preference) [ASnnn origin].
-  const info = r.ospf ? ` ${r.ospf.type === "inter" ? "IA" : "I"} (${r.pref}/${r.metric}) [${formatIp(r.ospf.router)}]` : ` (${r.pref})${path}`;
+  const ospfType = r.ospf?.type === "inter" ? "IA" : r.ospf?.type === "ext2" ? "E2" : "I";
+  const metrics = r.ospf?.type === "ext2" ? `${r.metric}/${r.ospf.metric2}` : `${r.metric}`;
+  const info = r.ospf ? ` ${ospfType} (${r.pref}/${metrics}) [${formatIp(r.ospf.router)}]` : ` (${r.pref})${path}`;
   const head = `${(first ? formatPrefix(r.prefix) : "").padEnd(20)} ${type} [${proto} ${ROUTE_SINCE}]${r.best ? " *" : ""}${info}`;
   const out = [head];
-  if (nh.kind === "iface") out.push(nh.via === null ? `\tdev ${nh.iface}` : `\tvia ${formatIp(nh.via)} on ${nh.iface}`);
+  // nest/rt-show.c rt_show_rte: one line per next hop, with its weight when there are several.
+  if (r.multipath) for (const h of r.multipath) out.push(h.via === null ? `\tdev ${h.iface} weight ${h.weight}` : `\tvia ${formatIp(h.via)} on ${h.iface} weight ${h.weight}`);
+  else if (nh.kind === "iface") out.push(nh.via === null ? `\tdev ${nh.iface}` : `\tvia ${formatIp(nh.via)} on ${nh.iface}`);
   if (all) {
-    const kind = r.source === "bgp" ? "BGP" : r.source === "ospf" ? (r.ospf?.type === "inter" ? "OSPF-IA" : "OSPF") : r.source === "direct" ? "device" : "static";
+    const kind = r.source === "bgp" ? "BGP" : r.source === "ospf" ? (r.ospf?.type === "inter" ? "OSPF-IA" : r.ospf?.type === "ext2" ? "OSPF-E2" : "OSPF") : r.source === "direct" ? "device" : "static";
     out.push(`\tType: ${kind} univ`);
-    if (r.ospf) out.push(`\tOSPF.metric1: ${r.metric}`, `\tOSPF.router_id: ${formatIp(r.ospf.router)}`);
+    if (r.bgp?.pathId !== undefined) out.push(`\tBGP.path_id: ${r.bgp.pathId}`);
+    if (r.ospf?.type === "ext2") out.push(`\tOSPF.metric1: ${r.metric}`, `\tOSPF.metric2: ${r.ospf.metric2}`, "\tOSPF.tag: 0x00000000", `\tOSPF.router_id: ${formatIp(r.ospf.router)}`);
+    else if (r.ospf) out.push(`\tOSPF.metric1: ${r.metric}`, `\tOSPF.router_id: ${formatIp(r.ospf.router)}`);
     if (r.bgp) {
-      out.push(`\tBGP.origin: ${r.bgp.origin === "igp" ? "IGP" : r.bgp.origin === "egp" ? "EGP" : "Incomplete"}`, `\tBGP.as_path: ${r.bgp.asPath.join(" ")}`.trimEnd());
+      out.push(`\tBGP.origin: ${r.bgp.origin === "igp" ? "IGP" : r.bgp.origin === "egp" ? "EGP" : "Incomplete"}`, `\tBGP.as_path: ${[...(r.bgp.confed?.length ? [`(${r.bgp.confed.join(" ")})`] : []), ...r.bgp.asPath].join(" ")}`.trimEnd());
       if (r.bgp.nextHop !== null) out.push(`\tBGP.next_hop: ${formatIp(r.bgp.nextHop)}`);
       if (r.bgp.med !== null) out.push(`\tBGP.med: ${r.bgp.med}`);
       out.push(`\tBGP.local_pref: ${r.bgp.localPref}`);
@@ -527,18 +547,21 @@ const byIfIndex = <T>(ctx: CommandCtx, list: T[], iface: (x: T) => string): T[] 
   return [...list].sort((x, y) => index(iface(x)) - index(iface(y)));
 };
 
-/** `show ospf interface [NAME]` (proto/ospf/iface.c `ospf_iface_info`; no ECMP line, the game has no ECMP yet). */
+/** `show ospf interface [NAME]` (proto/ospf/iface.c `ospf_iface_info`). */
 function showOspfInterfaces(ctx: CommandCtx, name: string | undefined): CommandOut {
   return walkOspf(ctx, name, (p) => {
     const zero = p.version === 2 ? "0.0.0.0" : "::";
     const addr = (r: OspfSegmentRouter | null): string => (r?.addr != null ? formatIp(r.addr) : zero);
     const out = [`${p.name}:`];
     for (const i of byIfIndex(ctx, (ctx.net.ospfIfaces?.() ?? []).filter((x) => x.version === p.version), (x) => x.iface)) {
-      out.push(p.version === 3 ? `Interface ${i.iface} (IID 0)` : `Interface ${i.iface} (${formatPrefix(i.prefix!)})`);
-      out.push(`\tType: ${i.type}`, `\tArea: ${formatIp(i.area)} (${i.area})`, `\tState: ${i.state}${i.stub ? " (stub)" : ""}`, `\tPriority: ${i.priority}`, `\tCost: ${i.cost}`, "\tHello timer: 10");
+      if (i.vlink) out.push(`Virtual link ${i.iface} to ${formatIp(i.vlink.peer)}`, `\tPeer IP: ${i.vlink.peerAddr === null ? zero : formatIp(i.vlink.peerAddr)}`, `\tTransit area: ${formatIp(i.vlink.transit)} (${i.vlink.transit})`);
+      else out.push(p.version === 3 ? `Interface ${i.iface} (IID 0)` : `Interface ${i.iface} (${formatPrefix(i.prefix!)})`);
+      out.push(`\tType: ${i.type === "vlink" ? "virtual link" : i.type}`, `\tArea: ${formatIp(i.area)} (${i.area})`, `\tState: ${i.state}${i.stub ? " (stub)" : ""}`, `\tPriority: ${i.priority}`, `\tCost: ${i.cost}`);
+      if (i.ecmp) out.push(`\tECMP weight: ${i.weight}`);
+      out.push("\tHello timer: 10");
       if (i.type === "nbma") out.push("\tPoll timer: 20");
       out.push("\tWait timer: 40", "\tDead timer: 40", "\tRetransmit timer: 5");
-      if (i.type !== "ptp") {
+      if (i.type !== "ptp" && i.type !== "vlink") {
         out.push(`\tDesignated router (ID): ${formatIp(i.dr?.id ?? 0)}`, `\tDesignated router (IP): ${addr(i.dr)}`, `\tBackup designated router (ID): ${formatIp(i.bdr?.id ?? 0)}`, `\tBackup designated router (IP): ${addr(i.bdr)}`);
       }
     }
@@ -564,7 +587,10 @@ function showOspfState(ctx: CommandCtx, name: string | undefined, verbose: boole
       out.push("", `\trouter ${formatIp(r.id)}`, `\t\tdistance ${r.distance}`);
       for (const l of r.links) {
         if (l.kind === "router") out.push(`\t\trouter ${formatIp(l.id)} metric ${l.metric}`);
+        else if (l.kind === "vlink") out.push(`\t\tvirtual link ${formatIp(l.id)} metric ${l.metric}`);
         else if (l.kind === "network") out.push(`\t\tnetwork ${net(l.prefix, l.dr, l.drIface)} metric ${l.metric}`);
+        // topology.c show_lsa_external: externals show in both forms.
+        else if ("metric2" in l) out.push(`\t\t${l.kind} ${formatPrefix(l.prefix)} metric2 ${l.metric2}`);
         else if (verbose) out.push(`\t\t${l.kind} ${formatPrefix(l.prefix)} metric ${l.metric}`);
       }
     }

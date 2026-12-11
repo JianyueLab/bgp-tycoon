@@ -132,6 +132,62 @@ protocol bgp cr1 from ibgp {
 
 Options in the protocol are added to the template's. A template can itself use `from` another template of the same type.
 
+## Confederations
+
+A large AS can split into member ASes that run eBGP between them but look like one AS from outside. Every router sets `local as` to its member AS and `confederation` to the public AS; sessions to another member AS add `confederation member yes;`. Inside the confederation, local preference, MED and next hop cross unchanged and the member ASes appear in the path in parentheses (`BGP.as_path: (65002) 64600`); outside it, only the confederation AS shows. `NO_EXPORT` stays inside the confederation, `NO_EXPORT_SUBCONFED` inside the member AS. All protocols of a router name the same confederation.
+
+```bird
+protocol bgp core2 {
+  local as 65001;
+  confederation 207257;
+  confederation member yes;
+  neighbor 10.0.12.1 as 65002;
+  ipv4 { import all; export all; };
+}
+```
+
+## add paths
+
+Normally a router sends each neighbour only its best path to a prefix. With the channel option `add paths` the two ends agree to send and receive several: `tx` sends every path, `rx` receives them, `on` does both. A route reflector with `add paths tx;` and a client with `add paths rx;` give the client every path, each with its own path id (`BGP.path_id` in `show route all`); `show protocols all` lists the ADD-PATH capability.
+
+```bird
+protocol bgp client1 {
+  local as 207257;
+  neighbor 10.0.12.1 as 207257;
+  rr client;
+  ipv4 { import all; export all; add paths tx; };
+}
+```
+
+## Dynamic neighbours
+
+`neighbor range PREFIX as N;` makes the protocol a listener: it never connects, and each neighbour that connects from an address in the range with AS N gets a session of its own, named `dynbgp1`, `dynbgp2` and so on (`dynamic name "TEXT";` changes the prefix). The spawned sessions take the listener's channels and follow the configured protocols in `show protocols`.
+
+```bird
+protocol bgp customers {
+  local as 207257;
+  neighbor range 10.0.12.0/24 as 64600;
+  dynamic name "cust";
+  ipv4 { import all; export none; };
+}
+```
+
+## Link-local neighbours
+
+An IPv6 session can run between link-local addresses: `neighbor fe80::1%eth1 as N;`, or `interface "eth1";` next to the neighbour. The interface is required and the session is always direct; `multihop` is an error. Routes learned over it have the neighbour's link-local address as next hop on that interface. Such a session carries the `ipv6` channel only.
+
+```bird
+protocol bgp peer6 {
+  local as 207257;
+  neighbor fe80::5054:ff:fe00:201%eth1 as 25834;
+  ipv6 { import all; export none; };
+}
+```
+
+## default bgp_local_pref {#default-bgp-local-pref}
+
+`default bgp_local_pref N;` gives the routes of an eBGP neighbour local preference N instead of 100 before the import filter runs.
+
 ## Not supported
 
-`password`, `bfd`, confederations, `neighbor range` (dynamic neighbours), link-local neighbours (`%eth1`), `port`, `vrf`, `disabled`, a per-protocol `router id`, `default bgp_med` and `default bgp_local_pref`, `add paths`, `gateway`, `igp table`, and route reflector cluster options. `neighbor … external` (any remote AS) is not supported either.
+`password`, `bfd`, `port`, `vrf`, `disabled`, a per-protocol `router id`, `default bgp_med`, `gateway`, `igp table`, route reflector cluster options, and an `ipv4` channel on a link-local session. `neighbor … external` (any remote AS) is not supported either.

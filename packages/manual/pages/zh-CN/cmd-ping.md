@@ -57,6 +57,8 @@ root@br1:~# ping -c 2 -M do -s 1472 212.103.28.48
 root@br1:~# ping -c 2 -M do -s 1372 212.103.28.48
 ```
 
+这种不一致影响的不只是 ping。在这样的链路上，朝 MTU 较小一端发送的过大帧会丢失，所以该方向的 TCP 流量只能通过大约三分之一；Monitor 会显示丢失和下降的吞吐量。经过它的 BGP 会话能建立，但只要某个 UPDATE 大于较小的 MTU 就会卡住：接收方的保持计时器超时（`Error: Hold timer expired`，另一端显示 `Received: Hold timer expired`），会话断开、重连、再断开。路由表很小时不受影响。
+
 你自己端口的 MTU 由 `.network` 文件 [Link] 段中的 `MTUBytes=` 设置；参见 [systemd.network](networkd.md#link)。`ip link` 会显示它。
 
 ## 从指定接口发送 {#sending-from-one-interface}

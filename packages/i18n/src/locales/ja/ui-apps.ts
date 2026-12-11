@@ -416,6 +416,7 @@ export const uiApps: { readonly [K in keyof typeof en]: string } = {
   "monitorApp.direction": "{from} → {to} {mbps} Mbps",
   "monitorApp.p95": "95th {mbps} Mbps",
   "monitorApp.of": "/ {mbps} Mbps",
+  "monitorApp.loss": "{from} → {to} 損失 {pct}%",
   "monitorApp.traffic": "トラフィック {link}",
   "monitorApp.watts": "{w} W / {max} W（{pct}%）",
   "monitorApp.down": "ダウン",

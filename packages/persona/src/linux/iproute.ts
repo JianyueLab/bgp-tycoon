@@ -1,7 +1,7 @@
-import { afOf, comparePrefix, formatIp, formatPrefix, hasHostBits, parseCidr, parseIp, prefixContains, prefixCovers, prefixOf, BIRD_KERNEL_METRIC, PREFERENCE, type Af, type IpAddr, type KernelRoute, type KernelStatic, type Prefix, type Route } from "@bgp-tycoon/net";
+import { afOf, comparePrefix, formatIp, formatPrefix, hasHostBits, hopsOf, linkLocal, macOf, parseCidr, parseIp, prefixContains, prefixCovers, prefixOf, BIRD_KERNEL_METRIC, PREFERENCE, type Af, type IpAddr, type KernelRoute, type KernelStatic, type Prefix, type Route } from "@bgp-tycoon/net";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import { DEFAULT_METRIC } from "./networkd.ts";
-import { linkLocal, macOf, type IfaceView } from "./netview.ts";
+import type { IfaceView } from "./netview.ts";
 
 /** `ip` object names accept any prefix (`a`, `addr`, `r`, `ro`, …). */
 const OBJECTS = ["address", "link", "route"] as const;
@@ -97,6 +97,17 @@ const SHOW_ALL: Hide = { dev: false, proto: false, scope: false, via: false };
 function routeScope(k: KernelRoute): "link" | "global" {
   const nh = k.route.nexthop;
   return afOf(k.route.prefix.addr) === 4 && nh.kind === "iface" && nh.via === null && k.proto !== "bird" ? "link" : "global";
+}
+
+/** A route's lines: one, or (multipath) the route without a gateway, then one `nexthop` line per next hop (iproute2 `print_rta_multipath`). */
+function routeLines(k: KernelRoute, ctx: CommandCtx, hide: Hide = SHOW_ALL): string[] {
+  const r = k.route;
+  if (!r.multipath) return [routeLine(k, ctx, hide)];
+  const v6 = afOf(r.prefix.addr) === 6;
+  const dst = r.prefix.len === 0 ? "default" : formatPrefix(r.prefix);
+  const proto = hide.proto ? "" : ` proto ${k.proto}`;
+  const metric = k.proto === "static" && !v6 && k.metric === 0 ? "" : ` metric ${k.metric}`;
+  return [`${dst}${proto}${metric}${v6 && k.proto === "static" ? " pref medium" : ""}`, ...r.multipath.map((h) => `\tnexthop${h.via === null ? "" : ` via ${formatIp(h.via)}`} dev ${h.iface} weight ${h.weight}`)];
 }
 
 function routeLine(k: KernelRoute, ctx: CommandCtx, hide: Hide = SHOW_ALL): string {
@@ -225,11 +236,11 @@ function routeShow(ctx: CommandCtx, af: Af | null, words: string[]): CommandOut 
   const lines = mainTable(ctx)
     .filter((k) => {
       const r = k.route;
-      const nh = r.nexthop;
+      const hops = hopsOf(r);
       if (afOf(r.prefix.addr) !== family) return false;
-      if (dev !== null && !(nh.kind === "iface" && nh.iface === dev)) return false;
+      if (dev !== null && !hops.some((h) => h.iface === dev)) return false;
       if (proto !== null && k.proto !== proto) return false;
-      if (via !== null && !(nh.kind === "iface" && nh.via === via)) return false;
+      if (via !== null && !hops.some((h) => h.via === via)) return false;
       if (scope !== null && routeScope(k) !== scope) return false;
       if (to !== null) {
         const q = to.prefix;
@@ -240,21 +251,44 @@ function routeShow(ctx: CommandCtx, af: Af | null, words: string[]): CommandOut 
       return true;
     })
     .sort((a, b) => comparePrefix(a.route.prefix, b.route.prefix) || a.metric - b.metric)
-    .map((k) => routeLine(k, ctx, hide));
+    .flatMap((k) => routeLines(k, ctx, hide));
   return ok(lines);
 }
 
 /**
- * `ip [-4|-6] route add|del|replace PREFIX [via ADDRESS] [dev IFACE] [metric N]`: runtime `proto static` routes.
- * The family is -4/-6, else the gateway's, else the destination's; `default` alone is IPv4, as in iproute2.
+ * `ip [-4|-6] route add|del|replace PREFIX [via ADDRESS] [dev IFACE] [metric N] [nexthop via ADDRESS [dev IFACE]
+ * [weight N]]…`: runtime `proto static` routes. The family is -4/-6, else the gateway's, else the destination's;
+ * `default` alone is IPv4, as in iproute2.
  */
 function routeEdit(ctx: CommandCtx, af: Af | null, verb: "add" | "del" | "replace", words: string[]): CommandOut {
   let dstWord: string | null = null;
   let via: IpAddr | null = null;
   let dev: string | null = null;
   let metric: number | null = null;
+  /** `nexthop` groups; the words after one belong to it. */
+  const hops: { via: IpAddr | null; dev: string | null; weight: number }[] = [];
   for (let i = 0; i < words.length; i++) {
     const w = words[i]!;
+    if (w === "nexthop") {
+      hops.push({ via: null, dev: null, weight: 1 });
+      continue;
+    }
+    const hop = hops.at(-1);
+    if (hop && (w === "via" || w === "dev" || w === "weight")) {
+      const v = words[++i];
+      if (v === undefined) return fail([INCOMPLETE]);
+      if (w === "via") {
+        const a = parseIp(v);
+        if (a === null || (af !== null && afOf(a) !== af)) return fail([`Error: ${af === 6 ? "inet6" : "inet"} address is expected rather than "${v}".`]);
+        hop.via = a;
+      } else if (w === "dev") hop.dev = v;
+      else {
+        const n = /^\d+$/.test(v) ? Number(v) : NaN;
+        if (!(n >= 1 && n <= 256)) return fail([`Error: argument "${v}" is wrong: "weight" is invalid`]);
+        hop.weight = n;
+      }
+      continue;
+    }
     if (["via", "dev", "oif", "metric", "priority", "preference"].includes(w)) {
       const v = words[++i];
       if (v === undefined) return fail([INCOMPLETE]);
@@ -276,6 +310,12 @@ function routeEdit(ctx: CommandCtx, af: Af | null, verb: "add" | "del" | "replac
     dstWord = word;
   }
   if (dstWord === null) return fail([INCOMPLETE]);
+  if (hops.length > 0) {
+    if (hops.some((h) => h.via === null)) return fail(["Error: Nexthop has invalid gateway."]);
+    if (via !== null || dev !== null) return fail([`Error: either "to" is duplicate, or "${via !== null ? "via" : "dev"}" is a garbage.`]);
+    via = hops[0]!.via;
+    dev = hops[0]!.dev;
+  }
   const want = af ?? (via !== null ? afOf(via) : null);
   const dst = routePrefix(dstWord, want);
   if (dst === null || (want !== null && afOf(dst.addr) !== want)) return fail([`Error: ${want === null ? "any valid" : want === 4 ? "inet" : "inet6"} prefix is expected rather than "${dstWord}".`]);
@@ -289,18 +329,22 @@ function routeEdit(ctx: CommandCtx, af: Af | null, verb: "add" | "del" | "replac
     if (i === -1) return fail(["RTNETLINK answers: No such process"]);
     return commitRoutes(ctx, statics.filter((_, j) => j !== i));
   }
-  if (dev !== null && !hasDevice(ctx, dev)) return fail([`Cannot find device "${dev}"`]);
   const views = ctx.net.ifaces();
-  if (dev !== null && !views.find((v) => v.name === dev)?.admin) return fail(["Error: Nexthop device is not up."]);
-  if (via !== null) {
-    // The gateway's family already matches the destination's: it chose `want`, or was checked against -4/-6.
-    const out = views.find((v) => v.admin && (dev === null || v.name === dev) && v.addrs.some((a) => afOf(a.addr) === family && prefixContains(prefixOf(a.addr, a.len), via!)));
-    if (out === undefined) return fail(["Error: Nexthop has invalid gateway."]);
-  } else if (dev === null) return fail(["RTNETLINK answers: No such device"]);
+  for (const h of hops.length > 0 ? hops : [{ via, dev, weight: 1 }]) {
+    if (h.dev !== null && !hasDevice(ctx, h.dev)) return fail([`Cannot find device "${h.dev}"`]);
+    if (h.dev !== null && !views.find((v) => v.name === h.dev)?.admin) return fail(["Error: Nexthop device is not up."]);
+    if (h.via !== null) {
+      if (afOf(h.via) !== family) return fail([`Error: ${family === 6 ? "inet6" : "inet"} address is expected rather than "${formatIp(h.via)}".`]);
+      // The gateway's family already matches the destination's: it chose `want`, or was checked against -4/-6.
+      const out = views.find((v) => v.admin && (h.dev === null || v.name === h.dev) && v.addrs.some((a) => afOf(a.addr) === family && prefixContains(prefixOf(a.addr, a.len), h.via!)));
+      if (out === undefined) return fail(["Error: Nexthop has invalid gateway."]);
+    } else if (h.dev === null) return fail(["RTNETLINK answers: No such device"]);
+  }
   const m = metric ?? DEFAULT_METRIC[family];
   if (verb === "add" && statics.some((k) => same(k) && k.metric === m)) return fail(["RTNETLINK answers: File exists"]);
   const kept = verb === "replace" ? statics.filter((k) => !(same(k) && k.metric === m)) : statics;
-  return commitRoutes(ctx, [...kept, { net, via, dev, metric: m, runtime: true }]);
+  const multipath = hops.length > 1 ? { nexthops: hops.map((h) => ({ via: h.via!, dev: h.dev, weight: h.weight })) } : {};
+  return commitRoutes(ctx, [...kept, { net, via, dev, metric: m, runtime: true, ...multipath }]);
 }
 
 /** `host.applied` exists here: an edit only passes its checks against an interface networkd configured. */
@@ -407,6 +451,7 @@ export function ip(args: string[], ctx: CommandCtx): CommandOut {
       "Usage: ip [ -4 | -6 ] [ -brief ] [ -s ] { addr | link | route } [ show [ dev IFACE ] ]",
       "       ip route get ADDRESS [ from ADDRESS ]",
       "       ip route { add | del | replace } PREFIX [ via ADDRESS ] [ dev IFACE ] [ metric N ]",
+      "                                        [ nexthop via ADDRESS [ dev IFACE ] [ weight N ] ]...",
     ]);
   const obj = OBJECTS.find((full) => full.startsWith(objWord));
   if (!obj) return fail([`Object "${objWord}" is unknown, try "ip help".`]);

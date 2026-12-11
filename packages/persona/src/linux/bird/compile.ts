@@ -4,6 +4,7 @@ import {
   formatIp,
   formatPrefix,
   hasHostBits,
+  MAX_PATHS,
   prefixKey,
   prefixOf,
   type AsPathToken,
@@ -70,7 +71,7 @@ export interface BirdConfig {
   routerId: number;
   statics: StaticRoute[];
   ospf: OspfInstance[];
-  bgp: { localAs: number; sessions: BgpSession[] } | null;
+  bgp: { localAs: number; sessions: BgpSession[]; confederation?: number } | null;
   originate: Prefix[];
   originateOspf: boolean;
   /** ROA tables in declaration order, and the RPKI caches filling them. */
@@ -105,6 +106,10 @@ interface ChannelSettings {
   nextHopSelf: boolean;
   keepFiltered: boolean;
   limits: RouteLimits;
+  /** Kernel channels: `merge paths`. */
+  merge: { on: boolean; limit: number | null } | null;
+  /** BGP channels: `add paths`. */
+  addPaths: "rx" | "tx" | "both" | null;
 }
 
 /** An expression with its static type. */
@@ -890,10 +895,12 @@ class Compiler {
     const out = new Map<4 | 6, ChannelSettings>();
     for (const it of items) {
       if (it.k !== "channel") continue;
-      const ch = out.get(it.af) ?? { pos: it.pos, import: null, export: null, nextHopSelf: false, keepFiltered: false, limits: {} };
+      const ch: ChannelSettings = out.get(it.af) ?? { pos: it.pos, import: null, export: null, nextHopSelf: false, keepFiltered: false, limits: {}, merge: null, addPaths: null };
       for (const o of it.opts as ChannelOpt[]) {
         if (o.k === "nextHopSelf") ch.nextHopSelf = true;
         else if (o.k === "keepFiltered") ch.keepFiltered = o.on;
+        else if (o.k === "merge") ch.merge = { on: o.on, limit: o.limit };
+        else if (o.k === "addPaths") ch.addPaths = o.mode;
         else if (o.k === "limit") {
           if (o.max === null) delete ch.limits[o.dir];
           else ch.limits[o.dir] = { max: this.num(o.max), action: o.action };
@@ -956,6 +963,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
   const off = new Set(ctx.disabled ?? []);
   const kernelSeen = new Set<4 | 6>();
   let device = false;
+  let confederation: number | null = null;
   const addOrigin = (p: Prefix): void => {
     originate.set(prefixKey(p), p);
   };
@@ -1015,7 +1023,9 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
             if (kernelSeen.has(af)) unsupported(ch.pos, `several kernel protocols for ipv${af}`);
             kernelSeen.add(af);
             const exp: Policy = ch.export ? c.policy(ch.export) : { kind: "none" };
-            if (!disabled) kernel[af] = { export: exp };
+            // `merge paths` as a protocol option (BIRD 1 style) or a channel option; the channel's wins.
+            const merge = ch.merge ?? items.reduce<{ on: boolean; limit: number | null } | null>((m, it) => (it.k === "merge" ? { on: it.on, limit: it.limit } : m), null);
+            if (!disabled) kernel[af] = { export: exp, ...(merge?.on && { mergePaths: Math.min(merge.limit ?? MAX_PATHS, MAX_PATHS) }) };
             break;
           }
           case "direct": {
@@ -1042,13 +1052,13 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
               const net = c.checkPrefix(it.net.addr, it.net.len, it.net.pos);
               const af = afOf(net.addr);
               if (channels.size > 0 && !channels.has(af)) fail(it.net.pos, `Route ${formatPrefix(net)} does not match the ipv${[...channels.keys()][0]} channel of ${name}`);
-              let via: IpAddr | null = null;
-              if (it.via) {
-                via = c.ip(it.via);
-                if (afOf(via) !== af) fail(it.via.pos, `Next hop ${formatIp(via)} does not match the address family of ${formatPrefix(net)}`);
-              }
+              const vias = it.vias.map((v) => {
+                const via = c.ip(v.via);
+                if (afOf(via) !== af) fail(v.via.pos, `Next hop ${formatIp(via)} does not match the address family of ${formatPrefix(net)}`);
+                return { via, weight: v.weight ?? 1 };
+              });
               if (imports.get(af) === "none" || disabled) continue;
-              statics.push({ net, via, blackhole: it.kind === "blackhole" });
+              statics.push({ net, via: vias[0]?.via ?? null, blackhole: it.kind === "blackhole", ...(vias.length > 1 && { multipath: vias }) });
               (protocols.at(-1)!.nets ??= []).push(net);
               addOrigin(net);
             }
@@ -1056,31 +1066,49 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
           }
           case "ospf": {
             const af = s.version === 2 ? 4 : 6;
+            let exp: Policy | null = null;
             for (const [chAf, ch] of channels) {
               if (chAf !== af) unsupported(ch.pos, `OSPFv${s.version} with an ipv${chAf} channel`);
               if (c.simplePolicy(ch.import, "all", "OSPF import filters") === "none") unsupported(ch.import!.pos, "OSPF import none");
-              if (c.simplePolicy(ch.export, "none", "OSPF export filters (redistribution into OSPF)") === "all") {
-                unsupported(ch.export!.pos, "OSPF export all (redistribution into OSPF)");
-              }
+              // Redistribution: static routes and direct-protocol prefixes the filter accepts become externals.
+              if (ch.export) exp = c.policy(ch.export);
             }
             const areas: OspfInstance["areas"] = [];
             for (const it of items) {
               if (it.k !== "area") continue;
               let area = areas.find((a) => a.id === it.id);
               if (!area) areas.push((area = { id: it.id, ifaces: [] }));
+              if (it.type) area.type = it.type;
+              if (it.summary) area.summary = true;
+              if (it.defaultCost !== null) area.defaultCost = it.defaultCost;
+              if (it.translator) area.translator = true;
+              if (it.vlinks.length > 0) {
+                if (it.type) unsupported(it.vlinks[0]!.pos, "virtual links through a stub or NSSA area");
+                area.vlinks = [...(area.vlinks ?? []), ...it.vlinks.map((v) => v.id)];
+              }
               for (const iface of it.ifaces) {
+                if (s.version === 3 && iface.auth?.type === "simple") fail(iface.auth.pos, "Plaintext authentication not supported in OSPFv3");
+                const first = iface.passwords[0];
+                const auth = iface.auth && iface.auth.type !== "none" ? { type: iface.auth.type, password: first?.v ?? "", id: first?.id ?? 1 } : null;
                 for (const n of c.matchIfaces(iface.patterns)) {
                   if (areas.some((a) => a.ifaces.some((x) => x.name === n))) continue;
-                  area.ifaces.push({ name: n, cost: iface.cost ?? 10, passive: iface.stub ?? n === "lo", ...(iface.priority !== null && { priority: iface.priority }) });
+                  area.ifaces.push({ name: n, cost: iface.cost ?? 10, passive: iface.stub ?? n === "lo", ...(iface.priority !== null && { priority: iface.priority }), ...(iface.weight !== null && { weight: iface.weight }), ...(auth && { auth }) });
                 }
               }
             }
-            if (!disabled) ospf.push({ version: s.version, areas });
+            // BIRD's default: ECMP on, limit 16 (the game's FIB holds no more).
+            const ecmp = items.reduce<{ on: boolean; limit: number | null }>((e, it) => (it.k === "ecmp" ? { on: it.on, limit: it.limit } : e), { on: true, limit: null });
+            const limit = ecmp.on ? Math.max(1, Math.min(ecmp.limit ?? MAX_PATHS, MAX_PATHS)) : 1;
+            if (!disabled) ospf.push({ version: s.version, areas, ecmp: limit, name, ...(exp && exp.kind !== "none" && { export: exp }) });
             break;
           }
           case "bgp": {
             const session = bgpSession(c, s, name, items, channels);
             sessionAses.push(session.localAs);
+            if (session.confederation) {
+              if (confederation !== null && confederation !== session.confederation.as) unsupported(session.confederation.pos, "different confederations on one router");
+              confederation = session.confederation.as;
+            }
             sessions.push(disabled ? { ...session.session, disabled: true } : session.session);
             const keep = [...channels].filter(([, ch]) => ch.keepFiltered).map(([af]) => af);
             if (keep.length > 0) protocols.at(-1)!.keepFiltered = keep;
@@ -1117,7 +1145,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
       routerId,
       statics,
       ospf,
-      bgp: routerAs === null ? null : { localAs: routerAs, sessions },
+      bgp: routerAs === null ? null : { localAs: routerAs, sessions, ...(confederation !== null && { confederation }) },
       originate: [...originate.values()].sort(comparePrefix),
       // OSPF routes are in BIRD's table, so BGP export filters see them.
       originateOspf: ospf.length > 0,
@@ -1163,7 +1191,7 @@ function rpkiCache(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[]):
   return { cache: { name, remote, port, tables: list, expire: timers.expire, ...(local === null ? {} : { local }) }, info: { remote, port, ...timers, tables: list } };
 }
 
-function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[], channels: Map<4 | 6, ChannelSettings>): { localAs: number; session: BgpSession } {
+function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[], channels: Map<4 | 6, ChannelSettings>): { localAs: number; confederation: { as: number; pos: Pos } | null; session: BgpSession } {
   let localAs: number | null = null;
   let source: IpAddr | null = null;
   let neighbor: (ProtoItem & { k: "neighbor" }) | null = null;
@@ -1173,6 +1201,11 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   let passive = false;
   let allowLocalAs: number | "all" | null = null;
   let disableAfterError = false;
+  let confederation: { as: number; pos: Pos } | null = null;
+  let confedMember = false;
+  let iface: string | null = null;
+  let dynamicName: string | null = null;
+  let defaultLocalPref: number | null = null;
   for (const it of items) {
     if (it.k === "local") {
       if (it.as) localAs = c.asn(it.as);
@@ -1185,7 +1218,13 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
     else if (it.k === "passive") passive = it.on;
     else if (it.k === "allowLocalAs") allowLocalAs = it.n ?? "all";
     else if (it.k === "disableAfterError") disableAfterError = it.on;
+    else if (it.k === "confederation") confederation = { as: c.asn(it.as), pos: it.pos };
+    else if (it.k === "confedMember") confedMember = it.on;
+    else if (it.k === "iface") iface = it.name;
+    else if (it.k === "dynamicName") dynamicName = it.name;
+    else if (it.k === "defaultLocalPref") defaultLocalPref = it.value;
   }
+  if (neighbor?.iface) iface = neighbor.iface;
   const pos = s.namePos;
   if (localAs === null) return fail(pos, "Local AS number must be set");
   if (neighbor === null) return fail(pos, "Neighbor must be configured");
@@ -1198,6 +1237,12 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   const ebgp = peerAs !== localAs;
   if (rrClient && ebgp) fail(pos, "Only internal neighbor can be RR client");
   if (rsClient && !ebgp) fail(pos, "Only external neighbor can be RS client");
+  if (confedMember && confederation === null) fail(pos, "Confederation ID must be set for member sessions");
+  // proto/bgp/bgp.c bgp_postconfig.
+  const linkLocal = typeof peer === "bigint" && peer >> 118n === 0x3fan;
+  if (linkLocal && iface === null) fail(pos, "Link-local neighbor address requires specified interface");
+  if (linkLocal && multihop === true) fail(pos, "Multihop BGP cannot be used with link-local addresses");
+  if (linkLocal && channels.has(4)) unsupported(channels.get(4)!.pos, "IPv4 channel on a link-local session");
   if (source !== null && afOf(source) !== afOf(peer)) fail(pos, `Source address ${formatIp(source)} does not match the neighbor address family`);
   const families: BgpSession["families"] = [];
   const list: [4 | 6, ChannelSettings | null][] = channels.size > 0 ? [...channels] : [[afOf(peer), null]];
@@ -1210,21 +1255,28 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
       nextHopSelf: ch?.nextHopSelf ?? false,
       ...(ch && Object.keys(ch.limits).length > 0 && { limits: { ...ch.limits } }),
       ...(ch?.keepFiltered && { keepFiltered: true as const }),
+      ...(ch?.addPaths && { addPaths: ch.addPaths }),
     });
   }
   return {
     localAs,
+    confederation,
     session: {
       name,
       peer,
       peerAs,
       source,
-      multihop: multihop ?? !ebgp,
+      multihop: multihop ?? (!ebgp && !linkLocal),
       rrClient,
       ...(rsClient && { rsClient: true as const }),
       ...(passive && { passive: true as const }),
       ...(allowLocalAs !== null && { allowLocalAs }),
       ...(disableAfterError && { disableAfterError: true as const }),
+      ...(confedMember && { confedMember: true as const }),
+      ...(iface !== null && { iface }),
+      ...(neighbor.range && { range: prefixOf(neighbor.range.addr, neighbor.range.len) }),
+      ...(dynamicName !== null && { dynamicName }),
+      ...(defaultLocalPref !== null && { defaultLocalPref }),
       families,
     },
   };
