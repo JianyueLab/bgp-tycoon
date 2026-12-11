@@ -87,3 +87,36 @@ describe("BGP add-paths in BIRD (spec §3)", () => {
     expect(error("protocol bgp a { local as 1; neighbor 10.0.0.1 as 2; add paths on; }")).toBe("2:54 'add paths' is a channel option in BIRD 2; put it inside ipv4 { … } or ipv6 { … }");
   });
 });
+
+describe("dynamic and link-local neighbours, default bgp_local_pref (spec §3)", () => {
+  test("syntax: neighbor range, dynamic name, link-local with %iface or interface, default bgp_local_pref", () => {
+    const r = compile(`protocol bgp edge { local as 65000; neighbor range 10.0.0.0/16 as 65010; dynamic name "cust"; dynamic name digits 2; default bgp_local_pref 150; ipv4 { import all; export none; }; }
+protocol bgp ll { local as 65000; neighbor fe80::1%eth1 as 65020; ipv6 { import all; export none; }; }
+protocol bgp ll2 { local as 65000; neighbor fe80::2 as 65000; interface "eth2"; ipv6 { import all; export none; }; }`);
+    if (!r.ok) throw new Error(r.error.message);
+    const [edge, ll, ll2] = r.config.bgp!.sessions;
+    expect([edge!.range, edge!.dynamicName, edge!.defaultLocalPref]).toEqual([{ addr: 0x0a000000, len: 16 }, "cust", 150]);
+    expect([ll!.iface, ll2!.iface, ll2!.multihop]).toEqual(["eth1", "eth2", false]);
+  });
+
+  test("errors", () => {
+    expect(error("protocol bgp a { local as 1; neighbor fe80::1 as 2; ipv6; }")).toBe("2:14 Link-local neighbor address requires specified interface");
+    expect(error("protocol bgp a { local as 1; neighbor fe80::1%eth1 as 2; multihop; ipv6; }")).toBe("2:14 Multihop BGP cannot be used with link-local addresses");
+    expect(error("protocol bgp a { local as 1; neighbor fe80::1%eth1 as 2; ipv4; }")).toBe("2:58 IPv4 channel on a link-local session: not supported by the game");
+    expect(error("protocol bgp a { local as 1; neighbor 10.0.0.1 as 2; default bgp_med 10; }")).toBe("2:62 default bgp_med: not supported by the game");
+  });
+
+  test("spawned sessions follow the configured protocols in show protocols; the listener is Passive", () => {
+    const lab = new Lab();
+    lab.device("r1", 65000, "10.255.0.1");
+    lab.device("r2", 65010, "10.255.0.2");
+    lab.link("r1:eth1", "r2:eth1");
+    lab.iface("r2:eth1", "10.0.0.1/31");
+    lab.session("r2", "r1", "10.0.0.0", 65000);
+    const run = withR1(lab, `protocol bgp edge { local as 65000; neighbor range 10.0.0.0/24 as 65010; ipv4 { import all; export none; }; }`);
+    const out = run("birdc show protocols");
+    expect(out).toMatch(/\nedge\s+BGP\s+---\s+start\s+\S+\s+Passive\n/);
+    expect(out).toMatch(/\ndynbgp1\s+BGP\s+---\s+up\s+\S+\s+Established$/);
+    expect(run("birdc show protocols all dynbgp1")).toContain("    Neighbor address: 10.0.0.1\n    Neighbor AS:      65010\n");
+  });
+});

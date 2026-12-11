@@ -1,11 +1,10 @@
 import { shortHelp } from "@bgp-tycoon/manual";
-import { afOf, cloneAttrs, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, policyRoute, prefixCovers, prefixEq, prefixOf, prefixKey, runPolicy, type BgpAttrs, type IpAddr, type OspfSegmentRouter, type Policy, type Prefix, type Roa, type Route, type RpkiSessionState } from "@bgp-tycoon/net";
+import { afOf, cloneAttrs, linkLocal, comparePrefix, formatIp, formatPrefix, parseIp, parsePrefix, policyRoute, prefixCovers, prefixEq, prefixOf, prefixKey, runPolicy, type BgpAttrs, type IpAddr, type OspfSegmentRouter, type Policy, type Prefix, type Roa, type Route, type RpkiSessionState } from "@bgp-tycoon/net";
 import { appliedBird, appliedBirdWhere, BIRD_READY as READY, BIRD_VERSION, birdConfigure, disabledProtocols, limitDisabled, markSince, rebuildBird, setDisabled, sinceOf, type Disabled } from "./apply.ts";
 import type { BirdConfig, ProtocolInfo } from "./bird/compile.ts";
 import { appendLog, BIRD_LOG } from "./fs.ts";
 import { fail, hostnameOf, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import { ifIndexes } from "./iproute.ts";
-import { linkLocal } from "./netview.ts";
 
 /** Routes keep the time of BIRD's start. */
 const ROUTE_SINCE = "00:00:00";
@@ -40,7 +39,9 @@ function protocolRows(ctx: CommandCtx, bird: BirdConfig | null): ProtoRow[] {
   const sessions = new Map(ctx.net.sessions().map((s) => [s.name, s]));
   const caches = new Map((ctx.net.rpki?.() ?? []).map((s) => [s.name, s]));
   const off = new Map(disabledProtocols(ctx.host.fs).map((d) => [d.name, d.message]));
-  return (bird?.protocols ?? []).map((p) => {
+  // Sessions a `neighbor range` listener spawned follow the configured protocols (BIRD adds them as they connect).
+  const spawned: ProtocolInfo[] = [...sessions.values()].filter((s) => s.dynamic).map((s) => ({ name: s.name, proto: "BGP", version: null }));
+  return [...(bird?.protocols ?? []), ...spawned].map((p) => {
     if (p.disabled) return { name: p.name, proto: p.proto, state: "down", info: off.get(p.name) ?? "" };
     if (p.proto === "RPKI") {
       const c = caches.get(p.name);
@@ -82,7 +83,9 @@ export const BIRD_ERROR_WAIT = [60, 120, 240, 300] as const;
 /** `show protocols all` block of a BGP protocol: neighbour, then one block per channel. */
 function bgpDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
   const bgp = bird.bgp;
-  const s = bgp?.sessions.find((x) => x.name === name);
+  const dyn = ctx.net.sessions().find((x) => x.name === name)?.dynamic;
+  const listener = dyn && bgp?.sessions.find((x) => x.name === dyn.listener);
+  const s = bgp?.sessions.find((x) => x.name === name) ?? (listener && dyn ? { ...listener, peer: dyn.peer } : undefined);
   if (!bgp || !s) return [];
   const keep = bird.protocols.find((p) => p.name === name)?.keepFiltered ?? [];
   const v = ctx.net.sessions().find((x) => x.name === name) ?? { state: "Idle", info: "", neighborId: null, routes: [] };

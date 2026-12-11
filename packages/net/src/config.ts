@@ -198,6 +198,18 @@ export interface BgpSession {
   disableAfterError?: true;
   /** BIRD `confederation member`: the neighbour is in another member AS of our confederation. */
   confedMember?: true;
+  /** A link-local neighbour (BIRD `neighbor fe80::1%eth1`): the interface it is reached on; the session is single-hop. */
+  iface?: string;
+  /**
+   * BIRD `neighbor range PREFIX as N`: a listener that never connects; each remote session from an address in the
+   * range with AS `peerAs` spawns a passive session `<dynamicName><N>` (default `dynbgp`). `peer` is the range's address.
+   */
+  range?: Prefix;
+  dynamicName?: string;
+  /** A spawned dynamic session: the listener's name. */
+  dynamic?: string;
+  /** BIRD `default bgp_local_pref N`: eBGP-received routes start with this local-pref instead of 100. */
+  defaultLocalPref?: number;
   /** Per family; `nextHopSelf` rewrites the next hop of every route exported over iBGP, reflected ones included. */
   /** `addPaths`: BIRD `add paths rx|tx|on` (RFC 7911): received with `rx`, sent with `tx`, `both` for on. */
   families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean; limits?: RouteLimits; keepFiltered?: true; addPaths?: "rx" | "tx" | "both" }[];

@@ -3,7 +3,7 @@ import type { Fib } from "./fib.ts";
 import { cloneAttrs, newFilterLog, type FilterLog, type PolicyRoute } from "./filter.ts";
 import { traceFrom } from "./forward.ts";
 import { afOf, compareIp, formatIp, prefixContains, prefixKey, prefixOf, type Af, type IpAddr, type Prefix } from "./ip.ts";
-import { connectedIface, type L2 } from "./l2.ts";
+import { connectedIface, resolveOnLink, type L2 } from "./l2.ts";
 import { runPolicy } from "./policy.ts";
 import type { RoaDb } from "./rpki.ts";
 import { PREFERENCE, type BgpAttrs, type NextHop, type Origin, type Route } from "./route.ts";
@@ -83,6 +83,8 @@ export interface SessionState {
   info: SessionInfo;
   /** BIRD `passive` and not Established: it waits for the neighbour to connect. */
   passive?: true;
+  /** A spawned dynamic session: its listener's name. */
+  dynamic?: string;
   ebgp: boolean;
   peer: IpAddr;
   peerAs: number;
@@ -121,6 +123,9 @@ export const NO_ADVERTISE: [number, number] = [65535, 65282];
 export const NO_EXPORT_SUBCONFED: [number, number] = [65535, 65283];
 
 const carries = (attrs: BgpAttrs, [a, b]: [number, number]): boolean => attrs.communities.some(([x, y]) => x === a && y === b);
+
+/** fe80::/10. */
+const isLinkLocal = (a: IpAddr): boolean => typeof a === "bigint" && a >> 118n === 0x3fan;
 
 /** BGP's largest message (RFC 4271). */
 const MAX_MESSAGE = 4096;
@@ -296,15 +301,56 @@ export function computeBgp(
     if (m.hold && m.down && !down.has(key)) down.set(key, { code: "limit", side: "local", dir: m.down.dir, action: m.down.action, trips: m.down.trips, fresh: 0 });
   }
   const devs = [...l2.ifaces.keys()];
-  const cfgOf = (dev: string): RunningConfig | null => l2.configs[dev] ?? null;
   const owns = (dev: string, addr: IpAddr): boolean => l2.ifaces.get(dev)?.some((i) => i.admin && i.addrs.some((a) => a.addr === addr)) ?? false;
   const addrOn = (dev: string, iface: string | null, af: Af): IpAddr | null => {
     const list = l2.ifaces.get(dev) ?? [];
     const pick = (i: (typeof list)[number] | undefined) => i?.addrs.find((a) => afOf(a.addr) === af)?.addr ?? null;
     return pick(list.find((i) => i.name === iface)) ?? list.filter((i) => i.admin).map(pick).find((a) => a !== null) ?? null;
   };
-  /** A BGP next hop through BIRD's table (IGP and connected routes): the resolved next hop and its metric. */
-  const resolve = (dev: string, nh: IpAddr | null): { nexthop: NextHop; metric: number } | null => {
+  /** The source address `dev` connects from over `s`: its configured one, the connected one, or the egress one. */
+  const sourceOf = (dev: string, s: BgpSession): IpAddr | null => {
+    if (s.source !== null) return s.source;
+    const af = afOf(s.peer);
+    const on = connectedIface(l2, dev, s.peer)?.addrs.find((a) => afOf(a.addr) === af && prefixContains(prefixOf(a.addr, a.len), s.peer));
+    if (on) return on.addr;
+    const r = kernelFibs.get(dev)?.lookup(s.peer)?.value;
+    return r?.nexthop.kind === "iface" ? addrOn(dev, r.nexthop.iface, af) : null;
+  };
+  // Dynamic neighbours (BIRD `neighbor range`, proto/bgp/bgp.c bgp_spawn): each remote session aimed at an address of
+  // the listener's router, from an address in the range and with the listener's AS, spawns a passive session named
+  // `<dynamic name><N>` with the listener's channels, in topology order.
+  const spawned = new Map<string, RunningConfig>();
+  for (const dev of devs) {
+    const base = l2.configs[dev];
+    const listeners = base?.bgp?.sessions.filter((s) => s.range) ?? [];
+    if (listeners.length === 0) continue;
+    const extra: BgpSession[] = [];
+    const counts = new Map<string, number>();
+    for (const other of devs) {
+      const ob = l2.configs[other]?.bgp;
+      if (other === dev || !ob) continue;
+      for (const s of ob.sessions) {
+        if (s.range || !owns(dev, s.peer)) continue;
+        const local = sourceOf(other, s);
+        if (local === null || base!.bgp!.sessions.some((x) => !x.range && x.peer === local)) continue;
+        const l = listeners.find((x) => prefixContains(x.range!, local) && x.peerAs === (s.localAs?.asn ?? ob.localAs));
+        if (!l) continue;
+        const prefix = l.dynamicName ?? "dynbgp";
+        const n = (counts.get(prefix) ?? 0) + 1;
+        counts.set(prefix, n);
+        const { range: _range, dynamicName: _name, ...rest } = l;
+        extra.push({ ...rest, name: `${prefix}${n}`, peer: local, passive: true, dynamic: l.name });
+      }
+    }
+    spawned.set(dev, { ...base!, bgp: { ...base!.bgp!, sessions: [...base!.bgp!.sessions, ...extra] } });
+  }
+  const cfgOf = (dev: string): RunningConfig | null => spawned.get(dev) ?? l2.configs[dev] ?? null;
+  /**
+   * A BGP next hop through BIRD's table (IGP and connected routes): the resolved next hop and its metric. A link-local
+   * next hop of a session bound to `iface` is on that interface.
+   */
+  const resolve = (dev: string, nh: IpAddr | null, iface?: string): { nexthop: NextHop; metric: number } | null => {
+    if (iface !== undefined && nh !== null && isLinkLocal(nh)) return { nexthop: { kind: "iface", iface, via: nh }, metric: 0 };
     const r = nh === null ? undefined : igpFibs.get(dev)?.lookup(nh)?.value;
     if (r?.nexthop.kind !== "iface") return null;
     return { nexthop: { kind: "iface", iface: r.nexthop.iface, via: r.source === "direct" ? nh : r.nexthop.via }, metric: r.metric };
@@ -318,11 +364,31 @@ export function computeBgp(
 
   const connect = (dev: string, s: BgpSession): Conn => {
     if (s.disabled) return { ok: false, info: { code: "disabled", side: "local" }, local: s.source };
-    const bgp = cfgOf(dev)!.bgp!;
     if (cfgOf(dev)!.device === false) return { ok: false, info: { code: "waiting", addr: s.peer }, local: s.source };
-    if (s.passive) return { ok: false, info: { code: "passive" }, local: s.source };
+    // A dynamic listener only takes connections, in the sessions it spawns.
+    if (s.passive || s.range) return { ok: false, info: { code: "passive" }, local: s.source };
     const af = afOf(s.peer);
     const fail = (info: SessionInfo, local: IpAddr | null): Conn => ({ ok: false, info, local });
+    /** The neighbour's side of a connection that reached `peerDev` (on `farIface` for a link-local session). */
+    const answer = (peerDev: string, local: IpAddr, egress: string | null, farIface?: string): Conn => {
+      const pb = cfgOf(peerDev)?.bgp;
+      const t = pb?.sessions.find((x) => x.peer === local && !x.range && (farIface === undefined || x.iface === farIface));
+      if (!pb || !t || (t.source !== null && t.source !== s.peer)) return fail({ code: "refused" }, local);
+      if (t.disabled) return fail({ code: "disabled", side: "remote" }, local);
+      if (t.iface === undefined && !ases(peerDev, t).includes(t.peerAs) && !t.multihop && !connectedIface(l2, peerDev, local)) return fail({ code: "refused" }, local);
+      // A BIRD without interfaces does not take the connection.
+      if (cfgOf(peerDev)?.device === false) return fail({ code: "refused" }, local);
+      if (!ases(peerDev, t).includes(s.peerAs)) return { ok: false, info: { code: "badPeerAs", side: "local", as: ases(peerDev, t)[0]! }, local, at: sk(peerDev, t.name) };
+      if (!ases(dev, s).includes(t.peerAs)) return { ok: false, info: { code: "badPeerAs", side: "remote", as: ases(dev, s)[0]! }, local, at: sk(peerDev, t.name) };
+      return { ok: true, peerDev, t, local, egress };
+    };
+    // A link-local neighbour: on its interface, from our link-local address there.
+    if (s.iface !== undefined) {
+      const ifc = l2.ifaces.get(dev)?.find((i) => i.name === s.iface && i.oper);
+      if (!ifc?.ll) return fail({ code: "noRoute" }, null);
+      const far = resolveOnLink(l2, ifc, s.peer);
+      return far ? answer(far.dev, ifc.ll, ifc.name, far.iface) : fail({ code: "timeout" }, ifc.ll);
+    }
     let local: IpAddr | null = null;
     if (s.source !== null) {
       if (afOf(s.source) !== af || !owns(dev, s.source)) return fail({ code: "noSource" }, s.source);
@@ -346,16 +412,7 @@ export function computeBgp(
     if (there.outcome !== "delivered" || peerDev === dev) return fail({ code: there.hops.length === 1 ? "noRoute" : "timeout" }, local);
     const back = traceFrom(l2, kernelFibs, peerDev, local);
     if (back.outcome !== "delivered" || back.hops.at(-1)!.dev !== dev) return fail({ code: "timeout" }, local);
-    const pb = cfgOf(peerDev)?.bgp;
-    const t = pb?.sessions.find((x) => x.peer === local);
-    if (!pb || !t || (t.source !== null && t.source !== s.peer)) return fail({ code: "refused" }, local);
-    if (t.disabled) return fail({ code: "disabled", side: "remote" }, local);
-    if (!ases(peerDev, t).includes(t.peerAs) && !t.multihop && !connectedIface(l2, peerDev, local)) return fail({ code: "refused" }, local);
-    // A BIRD without interfaces does not take the connection.
-    if (cfgOf(peerDev)?.device === false) return fail({ code: "refused" }, local);
-    if (!ases(peerDev, t).includes(s.peerAs)) return { ok: false, info: { code: "badPeerAs", side: "local", as: ases(peerDev, t)[0]! }, local, at: sk(peerDev, t.name) };
-    if (!ases(dev, s).includes(t.peerAs)) return { ok: false, info: { code: "badPeerAs", side: "remote", as: ases(dev, s)[0]! }, local, at: sk(peerDev, t.name) };
-    return { ok: true, peerDev, t, local, egress };
+    return answer(peerDev, local, egress);
   };
 
   // Sessions: established when either side's connection succeeds.
@@ -387,7 +444,7 @@ export function computeBgp(
         const inc = incoming.get(sk(dev, s.name));
         if (inc) {
           const r = kernelFibs.get(dev)?.lookup(s.peer)?.value;
-          const egress = connectedIface(l2, dev, s.peer)?.name ?? (r?.nexthop.kind === "iface" ? r.nexthop.iface : null);
+          const egress = s.iface ?? connectedIface(l2, dev, s.peer)?.name ?? (r?.nexthop.kind === "iface" ? r.nexthop.iface : null);
           pair = { dev, s, ebgp: s.peerAs !== inc.s.peerAs, peerDev: inc.from, t: inc.s, local: inc.s.peer, egress, as: inc.s.peerAs, member };
         }
       }
@@ -586,9 +643,9 @@ export function computeBgp(
             // Blocked by the receive limit: forgotten.
             if (lim.receive.action === "block") continue;
           }
-          if (p.ebgp && !p.member) attrs.localPref = 100;
+          if (p.ebgp && !p.member) attrs.localPref = p.s.defaultLocalPref ?? 100;
           // gw and ifname in the import filter: the next hop as received, resolved.
-          const pre = resolve(p.dev, attrs.nextHop);
+          const pre = resolve(p.dev, attrs.nextHop, p.s.iface);
           let accepted = runPolicy(fam.import, { prefix: adv.prefix, source: "bgp", attrs, ...(pre && { nexthop: pre.nexthop }) }, roaDbs?.get(p.dev), log);
           if (accepted && lim?.import && imp >= lim.import.max) {
             hit.add("import");
@@ -601,7 +658,7 @@ export function computeBgp(
           if (inbound !== null) attrs.asPath = [inbound, ...attrs.asPath];
           const nh = attrs.nextHop;
           if (accepted && nh !== null && owns(p.dev, nh)) continue;
-          const res = resolve(p.dev, nh);
+          const res = resolve(p.dev, nh, p.s.iface);
           (accepted ? cands : dropped).push({
             prefix: adv.prefix,
             key: adv.key,
@@ -757,9 +814,9 @@ export function computeBgp(
           dev,
           name: s.name,
           // BIRD's passive side never leaves Idle (birdc shows Passive).
-          state: s.passive ? "Idle" : c.ok ? "Established" : stateOf(c.info),
+          state: s.passive || s.range ? "Idle" : c.ok ? "Established" : stateOf(c.info),
           info: c.ok ? { code: "established" } : c.info,
-          ...(s.passive && { passive: true as const }),
+          ...((s.passive || s.range) && { passive: true as const }),
           ebgp,
           peer: s.peer,
           peerAs: s.peerAs,
@@ -805,6 +862,10 @@ export function computeBgp(
     }
     routes.set(dev, [...first, ...out]);
     if (rejected.length > 0) filteredRoutes.set(dev, rejected);
+  }
+  for (const x of sessions) {
+    const dyn = cfgOf(x.dev)?.bgp?.sessions.find((y) => y.name === x.name)?.dynamic;
+    if (dyn !== undefined) x.dynamic = dyn;
   }
   // Program filters run once more over what they see now, for their prints and runtime errors.
   const filterLog = new Map<string, FilterLog>();

@@ -1203,6 +1203,9 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   let disableAfterError = false;
   let confederation: { as: number; pos: Pos } | null = null;
   let confedMember = false;
+  let iface: string | null = null;
+  let dynamicName: string | null = null;
+  let defaultLocalPref: number | null = null;
   for (const it of items) {
     if (it.k === "local") {
       if (it.as) localAs = c.asn(it.as);
@@ -1217,7 +1220,11 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
     else if (it.k === "disableAfterError") disableAfterError = it.on;
     else if (it.k === "confederation") confederation = { as: c.asn(it.as), pos: it.pos };
     else if (it.k === "confedMember") confedMember = it.on;
+    else if (it.k === "iface") iface = it.name;
+    else if (it.k === "dynamicName") dynamicName = it.name;
+    else if (it.k === "defaultLocalPref") defaultLocalPref = it.value;
   }
+  if (neighbor?.iface) iface = neighbor.iface;
   const pos = s.namePos;
   if (localAs === null) return fail(pos, "Local AS number must be set");
   if (neighbor === null) return fail(pos, "Neighbor must be configured");
@@ -1231,6 +1238,11 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   if (rrClient && ebgp) fail(pos, "Only internal neighbor can be RR client");
   if (rsClient && !ebgp) fail(pos, "Only external neighbor can be RS client");
   if (confedMember && confederation === null) fail(pos, "Confederation ID must be set for member sessions");
+  // proto/bgp/bgp.c bgp_postconfig.
+  const linkLocal = typeof peer === "bigint" && peer >> 118n === 0x3fan;
+  if (linkLocal && iface === null) fail(pos, "Link-local neighbor address requires specified interface");
+  if (linkLocal && multihop === true) fail(pos, "Multihop BGP cannot be used with link-local addresses");
+  if (linkLocal && channels.has(4)) unsupported(channels.get(4)!.pos, "IPv4 channel on a link-local session");
   if (source !== null && afOf(source) !== afOf(peer)) fail(pos, `Source address ${formatIp(source)} does not match the neighbor address family`);
   const families: BgpSession["families"] = [];
   const list: [4 | 6, ChannelSettings | null][] = channels.size > 0 ? [...channels] : [[afOf(peer), null]];
@@ -1254,13 +1266,17 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
       peer,
       peerAs,
       source,
-      multihop: multihop ?? !ebgp,
+      multihop: multihop ?? (!ebgp && !linkLocal),
       rrClient,
       ...(rsClient && { rsClient: true as const }),
       ...(passive && { passive: true as const }),
       ...(allowLocalAs !== null && { allowLocalAs }),
       ...(disableAfterError && { disableAfterError: true as const }),
       ...(confedMember && { confedMember: true as const }),
+      ...(iface !== null && { iface }),
+      ...(neighbor.range && { range: prefixOf(neighbor.range.addr, neighbor.range.len) }),
+      ...(dynamicName !== null && { dynamicName }),
+      ...(defaultLocalPref !== null && { defaultLocalPref }),
       families,
     },
   };

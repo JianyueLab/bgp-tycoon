@@ -70,6 +70,8 @@ export interface SessionView {
   limit?: { dir: LimitDir; action: "restart" | "disable"; trips: number; fresh: number };
   /** BIRD `passive` and not up: `birdc show protocols` says Passive. */
   passive?: true;
+  /** A session a `neighbor range` listener spawned: the listener and the neighbour's address. */
+  dynamic?: { listener: string; peer: IpAddr };
   /** The session failed on a Bad peer AS (either side): an error for `disable after error`. */
   badPeerAs?: true;
   /** A stalled UPDATE takes the session down on the hold timer (either side): an error for `disable after error`. */
@@ -117,16 +119,3 @@ export const EMPTY_NET: NetView = {
   ospfNeighbors: () => [],
   trace: () => ({ outcome: "noRoute", hops: [] }),
 };
-
-/** QEMU-style MAC of a device's interface: device number and interface number (1-based, `lo` excluded). */
-export function macOf(devIndex: number, ifaceIndex: number): string {
-  const hex = (n: number) => (n & 0xff).toString(16).padStart(2, "0");
-  return `52:54:00:${hex(devIndex >> 8)}:${hex(devIndex)}:${hex(ifaceIndex)}`;
-}
-
-/** EUI-64 IPv6 link-local address of a MAC (`fe80::5054:ff:fe00:102`). */
-export function linkLocal(mac: string): bigint {
-  const b = mac.split(":").map((x) => Number.parseInt(x, 16));
-  const bytes = [b[0]! ^ 0x02, b[1]!, b[2]!, 0xff, 0xfe, b[3]!, b[4]!, b[5]!];
-  return (0xfe80n << 112n) | bytes.reduce((acc, x) => (acc << 8n) | BigInt(x), 0n);
-}

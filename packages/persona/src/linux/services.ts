@@ -1,8 +1,8 @@
-import { afOf, formatIp } from "@bgp-tycoon/net";
+import { afOf, formatIp, linkLocal } from "@bgp-tycoon/net";
 import { appliedNetworkFiles, birdConfigure, birdRestart, limitDisabled, networkdReload } from "./apply.ts";
 import { BIRD_LOG, type Files } from "./fs.ts";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
-import { linkLocal, type IfaceView } from "./netview.ts";
+import type { IfaceView } from "./netview.ts";
 
 interface LinkRow {
   idx: number;

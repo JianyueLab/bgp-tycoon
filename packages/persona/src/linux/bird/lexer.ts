@@ -38,7 +38,7 @@ export type Token = Pos &
   );
 
 const PUNCT2 = ["!~", "!=", "==", "<=", ">=", "&&", "||", "[=", "=]", "->"];
-const PUNCT1 = ";{}()[],=~!<>+-*?./:";
+const PUNCT1 = ";{}()[],=~!<>+-*?./:%";
 /** BIRD's MAX_INCLUDE_DEPTH: files open at once, the main file included. */
 const MAX_INCLUDE_DEPTH = 8;
 

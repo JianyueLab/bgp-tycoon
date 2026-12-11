@@ -1,7 +1,7 @@
-import { afOf, comparePrefix, formatIp, formatPrefix, hasHostBits, hopsOf, parseCidr, parseIp, prefixContains, prefixCovers, prefixOf, BIRD_KERNEL_METRIC, PREFERENCE, type Af, type IpAddr, type KernelRoute, type KernelStatic, type Prefix, type Route } from "@bgp-tycoon/net";
+import { afOf, comparePrefix, formatIp, formatPrefix, hasHostBits, hopsOf, linkLocal, macOf, parseCidr, parseIp, prefixContains, prefixCovers, prefixOf, BIRD_KERNEL_METRIC, PREFERENCE, type Af, type IpAddr, type KernelRoute, type KernelStatic, type Prefix, type Route } from "@bgp-tycoon/net";
 import { fail, ok, type CommandCtx, type CommandOut } from "./host.ts";
 import { DEFAULT_METRIC } from "./networkd.ts";
-import { linkLocal, macOf, type IfaceView } from "./netview.ts";
+import type { IfaceView } from "./netview.ts";
 
 /** `ip` object names accept any prefix (`a`, `addr`, `r`, `ro`, …). */
 const OBJECTS = ["address", "link", "route"] as const;

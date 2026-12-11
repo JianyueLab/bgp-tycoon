@@ -124,7 +124,14 @@ export type ProtoItem =
   /** `type` null: a normal area. */
   | { k: "area"; pos: Pos; id: number; ifaces: OspfIfaceAst[]; type: "stub" | "nssa" | null; summary: boolean; defaultCost: number | null; translator: boolean; vlinks: { id: number; pos: Pos }[] }
   | { k: "local"; pos: Pos; addr: IpExpr | null; as: NumExpr | null }
-  | { k: "neighbor"; pos: Pos; addr: IpExpr; as: NumExpr | null; kind: "as" | "internal" | "external" | null }
+  /** `range`: `neighbor range PREFIX` (then `addr` is the range's address); `iface`: `neighbor ADDR%IFACE`. */
+  | { k: "neighbor"; pos: Pos; addr: IpExpr; as: NumExpr | null; kind: "as" | "internal" | "external" | null; range: { addr: IpAddr; len: number; pos: Pos } | null; iface: string | null }
+  /** BGP `interface "NAME"`. */
+  | { k: "iface"; pos: Pos; name: string }
+  /** BGP `dynamic name "TEXT"`. */
+  | { k: "dynamicName"; pos: Pos; name: string }
+  /** BGP `default bgp_local_pref N`. */
+  | { k: "defaultLocalPref"; pos: Pos; value: number }
   | { k: "source"; pos: Pos; addr: IpExpr }
   | { k: "multihop"; pos: Pos; on: boolean }
   | { k: "rrClient"; pos: Pos; on: boolean }
@@ -244,11 +251,9 @@ const BGP_UNSUPPORTED: Record<string, string> = {
   password: "BGP passwords",
   bfd: "BFD",
   igp: "igp table",
-  dynamic: "dynamic BGP neighbors",
   vrf: "VRFs",
   disabled: "disabled protocols",
   router: "per-protocol router id",
-  default: "default bgp_med / bgp_local_pref options",
   route: "route limits",
   gateway: "gateway selection",
 };
@@ -990,9 +995,22 @@ class Parser {
       }
       case "neighbor": {
         this.next();
-        if (this.isW("range")) this.unsupported(this.peek(), "dynamic BGP neighbors");
-        const addr = this.ip();
-        if (this.isP("%")) this.unsupported(this.peek(), "link-local neighbors");
+        let range: { addr: IpAddr; len: number; pos: Pos } | null = null;
+        let addr: IpExpr;
+        if (this.optW("range")) {
+          const p = this.peek();
+          if (p.t !== "prefix") return this.unexpected(p, "prefix");
+          this.next();
+          range = { addr: p.addr, len: p.len, pos: p };
+          addr = { k: "ip", v: p.addr, pos: p };
+        } else addr = this.ip();
+        let iface: string | null = null;
+        if (this.optP("%")) {
+          const n = this.peek();
+          if (n.t !== "sym" && n.t !== "str") this.unexpected(n, "interface name");
+          this.next();
+          iface = n.t === "str" ? n.v : n.text;
+        }
         if (this.isW("port")) this.unsupported(this.peek(), "BGP ports");
         let as: NumExpr | null = null;
         let kind: "as" | "internal" | "external" | null = null;
@@ -1001,7 +1019,7 @@ class Parser {
           kind = "as";
         } else if (this.isW("internal") || this.isW("external")) kind = this.next().text as "internal" | "external";
         this.punct(";");
-        return { k: "neighbor", pos: t, addr, as, kind };
+        return { k: "neighbor", pos: t, addr, as, kind, range, iface };
       }
       case "source": {
         this.next();
@@ -1048,6 +1066,35 @@ class Parser {
         }
         this.skipOption();
         return null;
+      case "interface": {
+        this.next();
+        const name = this.str().v;
+        this.punct(";");
+        return { k: "iface", pos: t, name };
+      }
+      case "dynamic": {
+        this.next();
+        this.word("name");
+        if (this.optW("digits")) {
+          this.rawNum();
+          this.punct(";");
+          return null;
+        }
+        const name = this.str().v;
+        this.punct(";");
+        return { k: "dynamicName", pos: t, name };
+      }
+      case "default": {
+        this.next();
+        const w = this.peek();
+        if (this.optW("bgp_local_pref")) {
+          const value = this.rawNum();
+          this.punct(";");
+          return { k: "defaultLocalPref", pos: t, value };
+        }
+        if (this.isW("bgp_med")) this.unsupported(w, "default bgp_med");
+        return this.unexpected(w, "BGP_LOCAL_PREF or BGP_MED");
+      }
       case "confederation": {
         this.next();
         if (this.optW("member")) {

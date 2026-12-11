@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { computeNet, formatIp, type IpAddr } from "@bgp-tycoon/net";
+import { computeNet, formatIp, linkLocal, type IpAddr } from "@bgp-tycoon/net";
 import { ip } from "@bgp-tycoon/net/lab";
 import { golden, goldenFiles, readText } from "../testing/golden.ts";
 import { labNetwork, SYNTHETIC } from "../testing/network.ts";
 import { newSession, type Effect } from "./host.ts";
 import { netView, sessionInfo } from "./net-adapter.ts";
-import { linkLocal } from "./netview.ts";
 import { runShell } from "./shell.ts";
 
 const DIR = join(import.meta.dir, "../golden/net");

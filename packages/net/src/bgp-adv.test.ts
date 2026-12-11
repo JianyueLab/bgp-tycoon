@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { NO_EXPORT, NO_EXPORT_SUBCONFED } from "./bgp.ts";
 import { computeNet, type NetState } from "./compute.ts";
 import type { Policy } from "./config.ts";
-import { formatPrefix } from "./ip.ts";
+import { forward } from "./forward.ts";
+import { formatIp, formatPrefix } from "./ip.ts";
+import { linkLocal, macOf } from "./l2.ts";
 import type { Route } from "./route.ts";
-import { Lab } from "./scenarios/lab.ts";
+import { ip, Lab, pfx } from "./scenarios/lab.ts";
 
 const P = "192.0.2.0/24";
 const bgpRoutes = (n: NetState, dev: string): Route[] => n.rib.get(dev)!.filter((r) => r.source === "bgp" && formatPrefix(r.prefix) === P);
@@ -99,5 +101,50 @@ describe("BGP add-paths (spec §3)", () => {
     const got = bgpRoutes(n, "c");
     expect(got.map((r) => `${r.bgp!.pathId} ${r.bgp!.asPath.join(" ")} ${r.best}`).sort()).toEqual(["1 64600 true", "2 64700 false"]);
     expect(n.sessions.find((s) => s.dev === "c")!.families[0]!.addPaths).toEqual({ local: "both", peer: "tx" });
+  });
+});
+
+describe("dynamic BGP neighbours (spec §3)", () => {
+  test("a range listener spawns dynbgp1, dynbgp2 for neighbours connecting from inside the range with its AS", () => {
+    const lab = new Lab();
+    lab.device("r1", 65000);
+    for (const [d, asn] of [["r2", 65010], ["r3", 65010], ["r4", 65010], ["r5", 65020]] as const) lab.device(d, asn);
+    lab.p2p("r1:e2", "r2:e1", "10.0.0.0/31");
+    lab.p2p("r1:e3", "r3:e1", "10.0.0.2/31");
+    lab.p2p("r1:e4", "r4:e1", "192.168.0.0/31");
+    lab.p2p("r1:e5", "r5:e1", "10.0.0.4/31");
+    lab.cfg("r1").bgp = { localAs: 65000, sessions: [{ name: "edge", peer: ip("10.0.0.0"), peerAs: 65010, source: null, multihop: false, rrClient: false, range: pfx("10.0.0.0/16"), families: [{ af: 4, import: all, export: all, nextHopSelf: false }] }] };
+    lab.session("r2", "r1", "10.0.0.0", 65000);
+    lab.session("r3", "r1", "10.0.0.2", 65000);
+    lab.session("r4", "r1", "192.168.0.0", 65000);
+    lab.session("r5", "r1", "10.0.0.4", 65000);
+    lab.announce("r3", P);
+    const n = computeNet(lab.topology, lab.configs);
+    expect(n.sessions.filter((s) => s.dev === "r1").map((s) => `${s.name} ${s.state} ${s.dynamic ?? "-"} ${formatIp(s.peer)}`)).toEqual(["edge Idle - 10.0.0.0", "dynbgp1 Established edge 10.0.0.1", "dynbgp2 Established edge 10.0.0.3"]);
+    expect(n.sessions.find((s) => s.dev === "r4")!.state).toBe("Active");
+    expect(n.sessions.find((s) => s.dev === "r5")!.state).toBe("Active");
+    expect(bgpRoutes(n, "r1").map((r) => r.proto)).toEqual(["dynbgp2"]);
+  });
+});
+
+describe("link-local neighbours and default bgp_local_pref (spec §3)", () => {
+  test("a session to fe80::… on an interface; its routes resolve and forward over that interface", () => {
+    const lab = new Lab();
+    lab.device("r1", 65000);
+    lab.device("r2", 65010);
+    lab.link("r1:eth1", "r2:eth1");
+    lab.iface("r1:eth1");
+    lab.iface("r2:eth1");
+    lab.iface("r2:lo", "2001:db8:9::1/128");
+    const ll = (dev: number) => linkLocal(macOf(dev, 1));
+    const six = (peer: bigint, peerAs: number) => ({ name: "ll", peer, peerAs, source: null, multihop: false, rrClient: false, iface: "eth1", families: [{ af: 6 as const, import: all, export: all, nextHopSelf: false }] });
+    lab.cfg("r1").bgp = { localAs: 65000, sessions: [{ ...six(ll(2), 65010), defaultLocalPref: 150 }] };
+    lab.cfg("r2").bgp = { localAs: 65010, sessions: [six(ll(1), 65000)] };
+    lab.announce("r2", "2001:db8:9::/48");
+    const n = computeNet(lab.topology, lab.configs);
+    expect(n.sessions.map((s) => s.state)).toEqual(["Established", "Established"]);
+    const r = n.rib.get("r1")!.find((x) => x.source === "bgp")!;
+    expect([r.nexthop, r.bgp!.localPref]).toEqual([{ kind: "iface", iface: "eth1", via: ll(2) }, 150]);
+    expect(forward(n, "r1", ip("2001:db8:9::1")).outcome).toBe("delivered");
   });
 });

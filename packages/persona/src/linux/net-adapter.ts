@@ -1,5 +1,5 @@
-import { afOf, formatIp, forward, newFilterLog, sourceFor, type IpAddr, type NetState, type OspfSegmentRouter, type SessionInfo } from "@bgp-tycoon/net";
-import { linkLocal, macOf, type IfaceView, type NetView, type SessionView, type TraceView } from "./netview.ts";
+import { afOf, formatIp, forward, linkLocal, macOf, newFilterLog, sourceFor, type IpAddr, type NetState, type OspfSegmentRouter, type SessionInfo } from "@bgp-tycoon/net";
+import type { IfaceView, NetView, SessionView, TraceView } from "./netview.ts";
 
 /** A router of the abstract Internet that traceroute shows before reaching a device. */
 export interface SyntheticHop {
@@ -138,6 +138,7 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
           info: sessionInfo(s.info),
           ...(s.info.code === "limit" && s.info.side === "local" && { limit: { dir: s.info.dir, action: s.info.action, trips: s.info.trips, fresh: s.info.fresh } }),
           ...(s.passive && { passive: true as const }),
+          ...(s.dynamic !== undefined && { dynamic: { listener: s.dynamic, peer: s.peer } }),
           ...(s.info.code === "badPeerAs" && { badPeerAs: true as const }),
           ...(s.info.code === "holdTimer" && { holdTimer: true as const }),
           ...(s.flaps > 0 && { flaps: s.flaps }),
