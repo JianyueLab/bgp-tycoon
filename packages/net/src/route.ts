@@ -73,9 +73,12 @@ export interface BgpRouteInfo extends BgpAttrs {
 export interface OspfRouteInfo {
   version: 2 | 3;
   area: number;
-  type: "intra" | "inter";
-  /** Router id of the advertising router. */
+  /** `ext2`: an external route of type 2 (`metric` is the distance to the ASBR). */
+  type: "intra" | "inter" | "ext2";
+  /** Router id of the advertising router (externals: the ASBR). */
   router: number;
+  /** Externals: the type-2 metric. */
+  metric2?: number;
 }
 
 export interface Route {

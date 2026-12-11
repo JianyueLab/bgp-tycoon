@@ -129,9 +129,29 @@ export interface StaticRoute {
 export interface OspfInstance {
   /** 2 carries IPv4, 3 carries IPv6. */
   version: 2 | 3;
-  areas: { id: number; ifaces: OspfIface[] }[];
+  areas: OspfArea[];
   /** BIRD `ecmp yes limit N`: next hops per route at most (absent or 1: a single path). */
   ecmp?: number;
+  /** The BIRD protocol name, for log lines. */
+  name?: string;
+  /**
+   * Redistribution (BIRD's OSPF channel `export`): the device's static routes and the connected prefixes it
+   * originates that this policy accepts become external routes (type 2, metric 10000). Absent: none.
+   */
+  export?: Policy;
+}
+
+export interface OspfArea {
+  id: number;
+  ifaces: OspfIface[];
+  /** Absent: a normal area. Stub areas carry no externals; NSSAs carry their own as type 7. */
+  type?: "stub" | "nssa";
+  /** BIRD `summary yes`: inter-area summaries go into the stub area or NSSA too (default: only a default route). */
+  summary?: true;
+  /** BIRD `default cost`: cost of the default route an ABR injects into the stub area or NSSA (default 1000). */
+  defaultCost?: number;
+  /** BIRD `translator yes`: this ABR translates the NSSA's type-7 routes (default: elected, highest router id). */
+  translator?: true;
 }
 
 export interface OspfIface {

@@ -153,6 +153,7 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
       return net.ospfIfaces.filter((i) => i.dev === dev).map((i) => (i.version === 2 ? i : { ...i, dr: ll(i.dr), bdr: ll(i.bdr) }));
     },
     ospfLsdb: () => net.ospfLsdb.filter((d) => d.dev === dev),
+    ospfProblems: () => net.ospfProblems.filter((p) => p.dev === dev),
     trace,
     rpki: () => net.rpki.filter((s) => s.dev === dev),
     roaTables: () => net.roa.get(dev) ?? new Map(),

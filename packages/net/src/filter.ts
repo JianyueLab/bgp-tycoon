@@ -14,7 +14,7 @@ export interface PolicyRoute {
   source: RouteSource;
   attrs: BgpAttrs;
   /** OSPF routes: intra-area (`RTS_OSPF`) or inter-area (`RTS_OSPF_IA`); absent counts as intra-area. */
-  ospf?: "intra" | "inter";
+  ospf?: "intra" | "inter" | "ext2";
   /** Where the route points, for `gw` and `ifname`; absent: no gateway and no interface. */
   nexthop?: NextHop;
   /** Set by a program filter: the attributes it wrote. */
@@ -197,7 +197,7 @@ export function sourceName(r: PolicyRoute): SourceName {
     case "bgp":
       return "bgp";
     case "ospf":
-      return r.ospf === "inter" ? "ospf_ia" : "ospf";
+      return r.ospf === "inter" ? "ospf_ia" : r.ospf === "ext2" ? "ospf_ext2" : "ospf";
   }
 }
 

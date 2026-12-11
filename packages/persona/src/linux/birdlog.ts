@@ -1,4 +1,4 @@
-import type { RunningConfig } from "@bgp-tycoon/net";
+import { formatIp, type RunningConfig } from "@bgp-tycoon/net";
 import type { NetView } from "./netview.ts";
 
 /** How many limit trips of one session are written out: the log keeps only its last 200 lines anyway. */
@@ -6,7 +6,8 @@ const MAX_TRIPS_LOGGED = 100;
 
 /**
  * The `/var/log/bird.log` lines of the network's current state, in BIRD 2.15's words: route limits hit (nest/proto.c
- * `channel_notify_limit`, proto/bgp/bgp.c `bgp_shutdown`) and filter runtime errors (filter/filter.c).
+ * `channel_notify_limit`, proto/bgp/bgp.c `bgp_shutdown`), OSPF hellos dropped (proto/ospf/hello.c) and filter
+ * runtime errors (filter/filter.c).
  * - `state`: lines for limits that warn or block, and filter runtime errors; the game appends those that were not
  *   there at the previous computation.
  * - `events`: lines for each time a limit took a session down since the previous computation (a restart limit
@@ -33,6 +34,11 @@ export function birdEvents(cfg: RunningConfig | null, net: NetView): { state: st
         for (let i = 0; i < Math.min(v.limit.fresh, MAX_TRIPS_LOGGED); i++) events.push(...trip);
       }
     }
+  }
+  // OSPF hellos dropped (proto/ospf/hello.c): rate-limited too, one line while it holds.
+  for (const p of net.ospfProblems?.() ?? []) {
+    const name = cfg?.ospf.find((o) => o.version === p.version)?.name ?? `ospf${p.version === 2 ? 1 : 2}`;
+    state.push(`<RMT> ${name}: Bad HELLO packet from nbr ${formatIp(p.nbr)} on ${p.iface} - area type mismatch (${p.opts})`);
   }
   // Filter runtime errors (filter/filter.c): BIRD rate-limits the message, so one line while it holds.
   for (const e of net.filterLog?.().errors ?? []) state.push(`<ERR> ${e}`);

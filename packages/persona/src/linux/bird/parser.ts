@@ -115,7 +115,8 @@ export type ProtoItem =
   | { k: "ecmp"; pos: Pos; on: boolean; limit: number | null }
   /** Kernel protocol `merge paths switch [limit N]`. */
   | { k: "merge"; pos: Pos; on: boolean; limit: number | null }
-  | { k: "area"; pos: Pos; id: number; ifaces: OspfIfaceAst[] }
+  /** `type` null: a normal area. */
+  | { k: "area"; pos: Pos; id: number; ifaces: OspfIfaceAst[]; type: "stub" | "nssa" | null; summary: boolean; defaultCost: number | null; translator: boolean }
   | { k: "local"; pos: Pos; addr: IpExpr | null; as: NumExpr | null }
   | { k: "neighbor"; pos: Pos; addr: IpExpr; as: NumExpr | null; kind: "as" | "internal" | "external" | null }
   | { k: "source"; pos: Pos; addr: IpExpr }
@@ -846,6 +847,10 @@ class Parser {
     } else return this.unexpected(idTok, "area id");
     this.punct("{");
     const ifaces: OspfIfaceAst[] = [];
+    let type: "stub" | "nssa" | null = null;
+    let summary = false;
+    let defaultCost: number | null = null;
+    let translator = false;
     while (!this.isP("}")) {
       const o = this.peek();
       if (o.t !== "sym") this.unexpected(o);
@@ -881,13 +886,39 @@ class Parser {
           this.optP(";");
         } else this.punct(";");
         ifaces.push(iface);
-      } else if (["stub", "nssa", "stubnet", "networks", "external", "virtual", "summary", "default"].includes(o.text)) {
+      } else if (o.text === "stub" || o.text === "nssa") {
+        this.next();
+        const on = this.yesNo();
+        this.punct(";");
+        if (on && id === 0) fail(o, "Backbone area cannot be stub/NSSA");
+        if (on) type = o.text;
+        else if (type === o.text) type = null;
+      } else if (o.text === "summary" || o.text === "translator") {
+        this.next();
+        if (o.text === "translator" && this.isW("stability")) {
+          this.skipOption();
+          continue;
+        }
+        const on = this.yesNo();
+        this.punct(";");
+        if (o.text === "summary") summary = on;
+        else translator = on;
+      } else if (o.text === "default") {
+        this.next();
+        const w = this.peek();
+        if (this.isW("cost")) {
+          this.next();
+          defaultCost = this.rawNum();
+          this.punct(";");
+        } else if (this.isW("cost2") || this.isW("nssa")) this.unsupported(w, `default ${w.text}`);
+        else this.unexpected(w, "COST, COST2 or NSSA");
+      } else if (["stubnet", "networks", "external", "virtual"].includes(o.text)) {
         this.unsupported(o, o.text === "virtual" ? "OSPF virtual links" : o.text === "stubnet" ? "OSPF stubnets" : `OSPF area option '${o.text}'`);
       } else this.unexpected(o);
     }
     this.punct("}");
     this.optP(";");
-    return { k: "area", pos: t, id, ifaces };
+    return { k: "area", pos: t, id, ifaces, type, summary, defaultCost, translator };
   }
 
   bgpItem(): ProtoItem | null {

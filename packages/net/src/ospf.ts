@@ -1,5 +1,8 @@
+import type { OspfArea } from "./config.ts";
+import { emptyAttrs, policyRoute } from "./filter.ts";
 import { afOf, comparePrefix, prefixKey, prefixOf, type IpAddr, type Prefix } from "./ip.ts";
-import type { IfaceState, L2 } from "./l2.ts";
+import { connectedRoutes, staticRoutes, type IfaceState, type L2 } from "./l2.ts";
+import { runPolicy } from "./policy.ts";
 import { PREFERENCE, unionHops, withHops, type EcmpHop, type Route } from "./route.ts";
 
 export interface OspfNeighbor {
@@ -21,12 +24,19 @@ export interface OspfNeighbor {
   state: "Full" | "ExStart" | "2-Way";
 }
 
+/**
+ * Why two routers on a link form no adjacency, seen from `dev` (BIRD logs it): `areaType`: their areas differ in type
+ * (`opts`: the options the neighbour's hellos carry, 2 normal, 0 stub, 8 NSSA).
+ */
+export type OspfProblem = { dev: string; version: 2 | 3; iface: string; nbr: number; kind: "areaType"; opts: number };
+
 export interface OspfResult {
   neighbors: OspfNeighbor[];
   /** OSPF routes per device (one per prefix). */
   routes: Map<string, Route[]>;
   ifaces: OspfIfaceState[];
   lsdb: OspfLsdb[];
+  problems: OspfProblem[];
 }
 
 /** The DR or BDR of a segment: its router id and the device, interface and address it has there. */
@@ -65,7 +75,12 @@ export interface OspfIfaceState {
  * A link of a router in the link-state database. `network`: a transit segment, named by its prefix (v2) or by its DR
  * and the DR's interface index (v3). `xnetwork`: a summary an ABR advertises into the area.
  */
-export type OspfLink = { kind: "router"; id: number; metric: number } | { kind: "network"; prefix: Prefix | null; dr: number; drIface: number; metric: number } | { kind: "stubnet" | "xnetwork"; prefix: Prefix; metric: number };
+export type OspfLink =
+  | { kind: "router"; id: number; metric: number }
+  | { kind: "network"; prefix: Prefix | null; dr: number; drIface: number; metric: number }
+  | { kind: "stubnet" | "xnetwork"; prefix: Prefix; metric: number }
+  /** An ASBR's external route: type 5 (`external`) or, in an NSSA, type 7 (`nssa-ext`). */
+  | { kind: "external" | "nssa-ext"; prefix: Prefix; metric2: number };
 
 /** The link-state database of one area as device `dev` holds it: the routers and transit segments it reaches. */
 export interface OspfLsdb {
@@ -82,6 +97,12 @@ export interface OspfLsdb {
 }
 
 export const BACKBONE = 0;
+/** BIRD's type-2 metric of a redistributed route without `ospf_metric2`. */
+export const EXTERNAL_METRIC = 10000;
+/** BIRD's `default cost` of the default route into a stub area or NSSA. */
+export const DEFAULT_COST = 1000;
+/** Hello options by area type (E bit 2, N bit 8). */
+const AREA_OPTS = { normal: 2, stub: 0, nssa: 8 } as const;
 
 export interface Enabled {
   iface: IfaceState;
@@ -167,8 +188,16 @@ export function computeOspf(l2: L2): OspfResult {
   for (const dev of l2.ifaces.keys()) routes.set(dev, []);
   const ifaces: OspfIfaceState[] = [];
   const lsdb: OspfLsdb[] = [];
-  for (const version of [2, 3] as const) runVersion(l2, version, neighbors, routes, ifaces, lsdb);
-  return { neighbors, routes, ifaces, lsdb };
+  const problems: OspfProblem[] = [];
+  for (const version of [2, 3] as const) runVersion(l2, version, neighbors, routes, ifaces, lsdb, problems);
+  return { neighbors, routes, ifaces, lsdb, problems };
+}
+
+/** An external route: its ASBR (a translating ABR for translated NSSA routes) and type-2 metric. */
+interface External {
+  prefix: Prefix;
+  asbr: string;
+  metric2: number;
 }
 
 /** A router's interface on a broadcast segment. */
@@ -179,11 +208,14 @@ interface Member {
   addr: IpAddr | null;
 }
 
-function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: Map<string, Route[]>, ifaces: OspfIfaceState[], lsdb: OspfLsdb[]): void {
+function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: Map<string, Route[]>, ifaces: OspfIfaceState[], lsdb: OspfLsdb[], problems: OspfProblem[]): void {
   const af = version === 2 ? 4 : 6;
   const devs = [...l2.ifaces.keys()];
   const enabled = new Map<string, Map<string, Enabled>>();
   const routerId = new Map<string, number>();
+  const instanceOf = (dev: string) => l2.configs[dev]?.ospf.find((o) => o.version === version);
+  const areaCfg = (dev: string, area: number): OspfArea | undefined => instanceOf(dev)?.areas.find((a) => a.id === area);
+  const typeOf = (dev: string, area: number): "normal" | "stub" | "nssa" => areaCfg(dev, area)?.type ?? "normal";
   for (const dev of devs) {
     const cfg = l2.configs[dev];
     const map = new Map<string, Enabled>();
@@ -213,6 +245,12 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
       if (e.passive || !e.iface.peer || l2.bridges.has(e.iface.peer.dev)) continue;
       const far = enabled.get(e.iface.peer.dev)?.get(e.iface.peer.iface);
       if (!far || far.passive || far.area !== e.area) continue;
+      // hello.c: the E and N option bits must match, or hellos are dropped and no neighbour appears.
+      const theirs = typeOf(e.iface.peer.dev, far.area);
+      if (theirs !== typeOf(dev, e.area)) {
+        problems.push({ dev, version, iface: e.iface.name, nbr: routerId.get(e.iface.peer.dev)!, kind: "areaType", opts: AREA_OPTS[theirs] });
+        continue;
+      }
       let addr: IpAddr | null = null;
       if (version === 2) {
         const shared = famAddrs(far.iface).find((b) => famAddrs(e.iface).some((a) => a.len === b.len && prefixOf(a.addr, a.len).addr === prefixOf(b.addr, b.len).addr));
@@ -242,6 +280,14 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
       list.push({ dev, e, rid: routerId.get(dev)!, addr: a?.addr ?? null });
       segments.set(key, list);
     }
+  }
+  // Routers of one segment whose areas differ in type drop each other's hellos: each type forms its own segment.
+  for (const [key, list] of [...segments]) {
+    const types = new Set(list.map((m) => typeOf(m.dev, m.e.area)));
+    if (types.size < 2) continue;
+    for (const m of list) for (const n of list) if (typeOf(m.dev, m.e.area) !== typeOf(n.dev, n.e.area)) problems.push({ dev: m.dev, version, iface: m.e.iface.name, nbr: n.rid, kind: "areaType", opts: AREA_OPTS[typeOf(n.dev, n.e.area)] });
+    segments.delete(key);
+    for (const t of types) segments.set(`${key}\0${t}`, list.filter((m) => typeOf(m.dev, m.e.area) === t));
   }
   /** `attached`: the DR, then by router id the routers Full with it (same MTU); a transit network needs two of them. */
   const segmentOf = new Map<string, { prefix: Prefix | null; dr: Member | null; bdr: Member | null; attached: Member[] }>();
@@ -296,7 +342,8 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
 
   /**
    * What ABR `b` advertises into `area`: its own prefixes and intra-area routes of its other areas, and, into a
-   * non-backbone area, the inter-area routes it learned from the backbone (`inter`).
+   * non-backbone area, the inter-area routes it learned from the backbone (`inter`). Into a stub area or NSSA it sends
+   * these only with `summary yes`, and a default route into a stub area always, into an NSSA without `summary`.
    */
   const memo = new Map<string, Map<string, { prefix: Prefix; cost: number }>>();
   const summaries = (b: string, area: number, inter: Map<string, Cand> | undefined): Map<string, { prefix: Prefix; cost: number }> => {
@@ -309,9 +356,13 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
       const cur = out.get(k);
       if (!cur || cost < cur.cost) out.set(k, { prefix, cost });
     };
-    for (const s of stubs.get(b)!) if (s.area !== area) add(s.prefix, s.cost);
-    for (const c of intra.get(b)!.values()) if (c.area !== area) add(c.prefix, c.metric);
-    if (area !== BACKBONE) for (const c of inter?.values() ?? []) add(c.prefix, c.metric);
+    const ac = areaCfg(b, area);
+    if (!ac?.type || ac.summary) {
+      for (const s of stubs.get(b)!) if (s.area !== area) add(s.prefix, s.cost);
+      for (const c of intra.get(b)!.values()) if (c.area !== area) add(c.prefix, c.metric);
+      if (area !== BACKBONE) for (const c of inter?.values() ?? []) add(c.prefix, c.metric);
+    }
+    if (ac?.type === "stub" || (ac?.type === "nssa" && !ac.summary)) add(prefixOf(af === 4 ? 0 : 0n, 0), ac.defaultCost ?? DEFAULT_COST);
     memo.set(key, out);
     return out;
   };
@@ -336,7 +387,7 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
   // ABRs consider only the backbone's summaries (RFC 2328 §16.2); every other router takes those of its ABRs.
   const abrInter = new Map<string, Map<string, Cand>>();
   for (const dev of devs) if (isAbr(dev)) abrInter.set(dev, interOf(dev, true, (b) => summaries(b, BACKBONE, undefined)));
-  const route = (c: Cand, type: "intra" | "inter", limit: number): Route => ({
+  const route = (c: Cand, type: "intra" | "inter" | "ext2", limit: number, metric2?: number): Route => ({
     prefix: c.prefix,
     source: "ospf",
     proto: `ospf${version}`,
@@ -344,16 +395,118 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
     metric: c.metric,
     pref: PREFERENCE.ospf,
     best: false,
-    ospf: { version, area: c.area, type, router: c.router },
+    ospf: { version, area: c.area, type, router: c.router, ...(metric2 !== undefined && { metric2 }) },
     bgp: null,
   });
+
+  // Externals (BIRD's OSPF export filter): type 5 from a router with a normal area, type 7 into each of its NSSAs.
+  const ext5: External[] = [];
+  const ext7 = new Map<number, External[]>();
+  for (const dev of devs) {
+    const policy = instanceOf(dev)?.export;
+    if (!policy || policy.kind === "none" || enabled.get(dev)!.size === 0) continue;
+    const offered = new Set(l2.configs[dev]!.originate.map(prefixKey));
+    const seen = new Set<string>();
+    const areas = [...areasOf(dev)];
+    for (const r of [...staticRoutes(l2, dev), ...connectedRoutes(l2, dev).filter((x) => offered.has(prefixKey(x.prefix)))]) {
+      const key = prefixKey(r.prefix);
+      if (afOf(r.prefix.addr) !== af || seen.has(key)) continue;
+      seen.add(key);
+      if (!runPolicy(policy, policyRoute(r, emptyAttrs()))) continue;
+      const e = { prefix: r.prefix, asbr: dev, metric2: EXTERNAL_METRIC };
+      if (areas.some((a) => typeOf(dev, a) === "normal")) ext5.push(e);
+      for (const a of areas) if (typeOf(dev, a) === "nssa") ext7.set(a, [...(ext7.get(a) ?? []), e]);
+    }
+  }
+  // NSSA translation: of the ABRs that reach the type-7 ASBR inside the NSSA, the one with `translator yes`, else the
+  // highest router id, re-originates the route as type 5.
+  for (const [area, list] of ext7) {
+    const abrs = devs.filter((d) => isAbr(d) && areasOf(d).has(area));
+    for (const e of list) {
+      const reach = abrs.filter((b) => trees.get(b)!.get(area)!.dist.has(e.asbr));
+      const flagged = reach.filter((b) => areaCfg(b, area)?.translator);
+      const pool = flagged.length > 0 ? flagged : reach;
+      if (pool.length === 0) continue;
+      const t = pool.reduce((x, y) => (routerId.get(y)! > routerId.get(x)! ? y : x));
+      if (!ext5.some((x) => x.asbr === t && prefixKey(x.prefix) === prefixKey(e.prefix))) ext5.push({ prefix: e.prefix, asbr: t, metric2: e.metric2 });
+    }
+  }
+
+  // ASBR reachability for type-5 routes, like prefixes: intra-area in a normal area, else through ABRs (ABRs look at
+  // the backbone only). Keyed by device; `prefix` is unused.
+  const anyPrefix = prefixOf(af === 4 ? 0 : 0n, 0);
+  const intraAsbr = new Map<string, Map<string, Cand>>();
+  for (const src of devs) {
+    const best = new Map<string, Cand>();
+    for (const [area, tree] of trees.get(src)!) {
+      if (typeOf(src, area) !== "normal") continue;
+      for (const [r, d] of tree.dist) if (r !== src) offer(best, r, { prefix: anyPrefix, metric: d, hops: tree.first.get(r)!, router: routerId.get(r)!, area });
+    }
+    intraAsbr.set(src, best);
+  }
+  const abrAsbr = new Map<string, Map<string, Cand>>();
+  for (const b of devs) {
+    if (!isAbr(b)) continue;
+    const best = new Map(intraAsbr.get(b)!);
+    const tree = trees.get(b)!.get(BACKBONE)!;
+    for (const [x, d] of tree.dist) {
+      if (x === b || !isAbr(x)) continue;
+      for (const [asbr, c] of intraAsbr.get(x)!) if (c.area !== BACKBONE && asbr !== b) offer(best, asbr, { prefix: anyPrefix, metric: d + c.metric, hops: tree.first.get(x)!, router: c.router, area: BACKBONE });
+    }
+    abrAsbr.set(b, best);
+  }
+  const asbrOf = (src: string): Map<string, Cand> => {
+    const hit = abrAsbr.get(src);
+    if (hit) return hit;
+    const best = new Map(intraAsbr.get(src)!);
+    for (const [area, tree] of trees.get(src)!) {
+      if (typeOf(src, area) !== "normal") continue;
+      for (const [b, d] of tree.dist) {
+        if (b === src || !isAbr(b)) continue;
+        for (const [asbr, c] of abrAsbr.get(b)!) if (asbr !== src) offer(best, asbr, { prefix: anyPrefix, metric: d + c.metric, hops: tree.first.get(b)!, router: c.router, area });
+      }
+    }
+    return best;
+  };
+
+  /** External routes of `src`: lowest type-2 metric, then distance to the ASBR, then ASBR router id; ties add hops. */
+  const externalsOf = (src: string, taken: (key: string) => boolean): Map<string, { c: Cand; metric2: number }> => {
+    const best = new Map<string, { c: Cand; metric2: number }>();
+    const consider = (c: Cand, metric2: number): void => {
+      const key = prefixKey(c.prefix);
+      if (taken(key)) return;
+      const cur = best.get(key);
+      if (!cur || metric2 < cur.metric2 || (metric2 === cur.metric2 && better(c, cur.c))) best.set(key, { c: cur && metric2 === cur.metric2 && c.metric === cur.c.metric ? { ...c, hops: unionHops(c.hops, cur.c.hops) } : c, metric2 });
+      else if (metric2 === cur.metric2 && c.metric === cur.c.metric) cur.c.hops = unionHops(cur.c.hops, c.hops);
+    };
+    if ([...areasOf(src)].some((a) => typeOf(src, a) === "normal")) {
+      const reach = asbrOf(src);
+      for (const e of ext5) {
+        const r = e.asbr === src ? undefined : reach.get(e.asbr);
+        if (r) consider({ prefix: e.prefix, metric: r.metric, hops: r.hops, router: routerId.get(e.asbr)!, area: r.area }, e.metric2);
+      }
+    }
+    for (const [area, list] of ext7) {
+      const tree = trees.get(src)!.get(area);
+      if (!tree) continue;
+      for (const e of list) {
+        const d = e.asbr === src ? undefined : tree.dist.get(e.asbr);
+        if (d !== undefined) consider({ prefix: e.prefix, metric: d, hops: tree.first.get(e.asbr)!, router: routerId.get(e.asbr)!, area }, e.metric2);
+      }
+    }
+    return best;
+  };
+
   for (const dev of devs) {
     if (enabled.get(dev)!.size === 0) continue;
     const inter = abrInter.get(dev) ?? interOf(dev, false, (b, area) => summaries(b, area, abrInter.get(b)));
     const out = routes.get(dev)!;
-    const limit = l2.configs[dev]?.ospf.find((o) => o.version === version)?.ecmp ?? 1;
+    const limit = instanceOf(dev)?.ecmp ?? 1;
     for (const c of intra.get(dev)!.values()) out.push(route(c, "intra", limit));
     for (const c of inter.values()) out.push(route(c, "inter", limit));
+    // Intra-area routes win over inter-area ones, both over externals (RFC 2328 §16.4).
+    const taken = (key: string) => ownKeys.get(dev)!.has(key) || intra.get(dev)!.has(key) || inter.has(key);
+    for (const { c, metric2 } of externalsOf(dev, taken).values()) out.push(route(c, "ext2", limit, metric2));
   }
   const who = (m: Member | null | undefined): OspfSegmentRouter | null => (m ? { id: m.rid, addr: m.addr, dev: m.dev, iface: m.e.iface.name } : null);
   for (const dev of devs) {
@@ -399,6 +552,10 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
         }
         for (const st of stubs.get(r)!) if (st.area === area && !covered.has(prefixKey(st.prefix))) links.push({ kind: "stubnet", prefix: st.prefix, metric: st.cost });
         if (isAbr(r)) for (const s of [...summaries(r, area, abrInter.get(r)).values()].sort((x, y) => comparePrefix(x.prefix, y.prefix))) links.push({ kind: "xnetwork", prefix: s.prefix, metric: s.cost });
+        // An area holds the type-5 routes unless it is a stub area or NSSA, and an NSSA its own type-7 routes.
+        const own = (list: External[]) => list.filter((e) => e.asbr === r).sort((x, y) => comparePrefix(x.prefix, y.prefix));
+        if (typeOf(dev, area) === "normal") for (const e of own(ext5)) links.push({ kind: "external", prefix: e.prefix, metric2: e.metric2 });
+        for (const e of own(ext7.get(area) ?? [])) links.push({ kind: "nssa-ext", prefix: e.prefix, metric2: e.metric2 });
         return { id: routerId.get(r)!, distance: tree.dist.get(r)!, links };
       });
       const networks = here

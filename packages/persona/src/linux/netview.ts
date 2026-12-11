@@ -1,4 +1,4 @@
-import type { FilterLog, IpAddr, KernelRoute, LimitDir, OspfIfaceState, OspfLsdb, Prefix, RoaDb, Route, RpkiSessionState } from "@bgp-tycoon/net";
+import type { FilterLog, IpAddr, KernelRoute, LimitDir, OspfIfaceState, OspfLsdb, OspfProblem, Prefix, RoaDb, Route, RpkiSessionState } from "@bgp-tycoon/net";
 
 /**
  * What the network-dependent commands (`ip`, `ping`, `traceroute`, `mtr`, `networkctl`, `birdc show`)
@@ -19,6 +19,8 @@ export interface NetView {
   ospfIfaces?(): OspfIfaceState[];
   /** The OSPF link-state databases this device holds, per version and area. */
   ospfLsdb?(): OspfLsdb[];
+  /** Why this device's OSPF forms no adjacency with a neighbour (absent on stub views: none). */
+  ospfProblems?(): OspfProblem[];
   /** Forwarding path from this device towards `dst`; replies go to `src` (default: the egress interface's address). */
   trace(dst: IpAddr, src?: IpAddr): TraceView;
   /** M6: this device's RPKI cache sessions (absent on stub views: none). */

@@ -1062,18 +1062,22 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
           }
           case "ospf": {
             const af = s.version === 2 ? 4 : 6;
+            let exp: Policy | null = null;
             for (const [chAf, ch] of channels) {
               if (chAf !== af) unsupported(ch.pos, `OSPFv${s.version} with an ipv${chAf} channel`);
               if (c.simplePolicy(ch.import, "all", "OSPF import filters") === "none") unsupported(ch.import!.pos, "OSPF import none");
-              if (c.simplePolicy(ch.export, "none", "OSPF export filters (redistribution into OSPF)") === "all") {
-                unsupported(ch.export!.pos, "OSPF export all (redistribution into OSPF)");
-              }
+              // Redistribution: static routes and direct-protocol prefixes the filter accepts become externals.
+              if (ch.export) exp = c.policy(ch.export);
             }
             const areas: OspfInstance["areas"] = [];
             for (const it of items) {
               if (it.k !== "area") continue;
               let area = areas.find((a) => a.id === it.id);
               if (!area) areas.push((area = { id: it.id, ifaces: [] }));
+              if (it.type) area.type = it.type;
+              if (it.summary) area.summary = true;
+              if (it.defaultCost !== null) area.defaultCost = it.defaultCost;
+              if (it.translator) area.translator = true;
               for (const iface of it.ifaces) {
                 for (const n of c.matchIfaces(iface.patterns)) {
                   if (areas.some((a) => a.ifaces.some((x) => x.name === n))) continue;
@@ -1084,7 +1088,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
             // BIRD's default: ECMP on, limit 16 (the game's FIB holds no more).
             const ecmp = items.reduce<{ on: boolean; limit: number | null }>((e, it) => (it.k === "ecmp" ? { on: it.on, limit: it.limit } : e), { on: true, limit: null });
             const limit = ecmp.on ? Math.max(1, Math.min(ecmp.limit ?? MAX_PATHS, MAX_PATHS)) : 1;
-            if (!disabled) ospf.push({ version: s.version, areas, ecmp: limit });
+            if (!disabled) ospf.push({ version: s.version, areas, ecmp: limit, name, ...(exp && exp.kind !== "none" && { export: exp }) });
             break;
           }
           case "bgp": {

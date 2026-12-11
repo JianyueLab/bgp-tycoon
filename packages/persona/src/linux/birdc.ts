@@ -178,16 +178,19 @@ function routeLines(r: Route & { set?: BgpAttrs }, proto: string, first: boolean
   const type = nh.kind === "iface" ? "unicast" : nh.kind;
   const path = r.bgp ? ` [AS${r.bgp.asPath.length > 0 ? r.bgp.asPath[r.bgp.asPath.length - 1] : ""}${r.bgp.origin === "igp" ? "i" : r.bgp.origin === "egp" ? "e" : "?"}]` : "";
   // proto/ospf/ospf.c ospf_get_route_info: type, (preference/metric), [router id]; BGP: (preference) [ASnnn origin].
-  const info = r.ospf ? ` ${r.ospf.type === "inter" ? "IA" : "I"} (${r.pref}/${r.metric}) [${formatIp(r.ospf.router)}]` : ` (${r.pref})${path}`;
+  const ospfType = r.ospf?.type === "inter" ? "IA" : r.ospf?.type === "ext2" ? "E2" : "I";
+  const metrics = r.ospf?.type === "ext2" ? `${r.metric}/${r.ospf.metric2}` : `${r.metric}`;
+  const info = r.ospf ? ` ${ospfType} (${r.pref}/${metrics}) [${formatIp(r.ospf.router)}]` : ` (${r.pref})${path}`;
   const head = `${(first ? formatPrefix(r.prefix) : "").padEnd(20)} ${type} [${proto} ${ROUTE_SINCE}]${r.best ? " *" : ""}${info}`;
   const out = [head];
   // nest/rt-show.c rt_show_rte: one line per next hop, with its weight when there are several.
   if (r.multipath) for (const h of r.multipath) out.push(h.via === null ? `\tdev ${h.iface} weight ${h.weight}` : `\tvia ${formatIp(h.via)} on ${h.iface} weight ${h.weight}`);
   else if (nh.kind === "iface") out.push(nh.via === null ? `\tdev ${nh.iface}` : `\tvia ${formatIp(nh.via)} on ${nh.iface}`);
   if (all) {
-    const kind = r.source === "bgp" ? "BGP" : r.source === "ospf" ? (r.ospf?.type === "inter" ? "OSPF-IA" : "OSPF") : r.source === "direct" ? "device" : "static";
+    const kind = r.source === "bgp" ? "BGP" : r.source === "ospf" ? (r.ospf?.type === "inter" ? "OSPF-IA" : r.ospf?.type === "ext2" ? "OSPF-E2" : "OSPF") : r.source === "direct" ? "device" : "static";
     out.push(`\tType: ${kind} univ`);
-    if (r.ospf) out.push(`\tOSPF.metric1: ${r.metric}`, `\tOSPF.router_id: ${formatIp(r.ospf.router)}`);
+    if (r.ospf?.type === "ext2") out.push(`\tOSPF.metric1: ${r.metric}`, `\tOSPF.metric2: ${r.ospf.metric2}`, "\tOSPF.tag: 0x00000000", `\tOSPF.router_id: ${formatIp(r.ospf.router)}`);
+    else if (r.ospf) out.push(`\tOSPF.metric1: ${r.metric}`, `\tOSPF.router_id: ${formatIp(r.ospf.router)}`);
     if (r.bgp) {
       out.push(`\tBGP.origin: ${r.bgp.origin === "igp" ? "IGP" : r.bgp.origin === "egp" ? "EGP" : "Incomplete"}`, `\tBGP.as_path: ${r.bgp.asPath.join(" ")}`.trimEnd());
       if (r.bgp.nextHop !== null) out.push(`\tBGP.next_hop: ${formatIp(r.bgp.nextHop)}`);
@@ -569,6 +572,8 @@ function showOspfState(ctx: CommandCtx, name: string | undefined, verbose: boole
       for (const l of r.links) {
         if (l.kind === "router") out.push(`\t\trouter ${formatIp(l.id)} metric ${l.metric}`);
         else if (l.kind === "network") out.push(`\t\tnetwork ${net(l.prefix, l.dr, l.drIface)} metric ${l.metric}`);
+        // topology.c show_lsa_external: externals show in both forms.
+        else if ("metric2" in l) out.push(`\t\t${l.kind} ${formatPrefix(l.prefix)} metric2 ${l.metric2}`);
         else if (verbose) out.push(`\t\t${l.kind} ${formatPrefix(l.prefix)} metric ${l.metric}`);
       }
     }

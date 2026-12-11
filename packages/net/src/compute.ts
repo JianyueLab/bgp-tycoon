@@ -5,7 +5,7 @@ import { cloneAttrs, emptyAttrs, FILTER_LOG_CAP, newFilterLog, policyRoute, type
 import { afOf, comparePrefix, prefixKey, prefixOf, type IpAddr } from "./ip.ts";
 import { computeL2, connectedIface, connectedRoutes, staticRoutes, type Configs, type IfaceState, type L2 } from "./l2.ts";
 import { Lpm } from "./lpm.ts";
-import { computeOspf, type OspfIfaceState, type OspfLsdb, type OspfNeighbor } from "./ospf.ts";
+import { computeOspf, type OspfIfaceState, type OspfLsdb, type OspfNeighbor, type OspfProblem } from "./ospf.ts";
 import { runPolicy } from "./policy.ts";
 import { hopsOf, MAX_PATHS, PREFERENCE, unionHops, withHops, type EcmpHop, type Route } from "./route.ts";
 import { computeRpki, type RoaDb, type RpkiCarry, type RpkiSessionState } from "./rpki.ts";
@@ -115,6 +115,8 @@ export interface NetState {
   ospfIfaces: OspfIfaceState[];
   /** Per device, version and area: the link-state database it holds. */
   ospfLsdb: OspfLsdb[];
+  /** Why OSPF neighbours form no adjacency (area type, authentication), as each side's BIRD logs it. */
+  ospfProblems: OspfProblem[];
   sessions: SessionState[];
   /** Per device: every route, ordered by prefix then preference; `best` marks the FIB entry. */
   rib: Map<string, Route[]>;
@@ -196,5 +198,5 @@ export function computeNet(topology: Topology, configs: Configs, memory: NetMemo
       if (!more) break;
     }
   }
-  return { l2, ifaceState: l2.ifaces, ospfNeighbors: ospf.neighbors, ospfIfaces: ospf.ifaces, ospfLsdb: ospf.lsdb, sessions: bgp.sessions, rib: t.rib, kernel: t.kernel, fib: t.fib, oscillating: bgp.oscillating, rpki: rpki.sessions, roa: rpki.dbs, filtered: bgp.filtered, filterLog: t.filterLog };
+  return { l2, ifaceState: l2.ifaces, ospfNeighbors: ospf.neighbors, ospfIfaces: ospf.ifaces, ospfLsdb: ospf.lsdb, ospfProblems: ospf.problems, sessions: bgp.sessions, rib: t.rib, kernel: t.kernel, fib: t.fib, oscillating: bgp.oscillating, rpki: rpki.sessions, roa: rpki.dbs, filtered: bgp.filtered, filterLog: t.filterLog };
 }
