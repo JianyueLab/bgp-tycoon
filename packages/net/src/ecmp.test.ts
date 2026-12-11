@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { computeNet, type NetState } from "./compute.ts";
+import { forward } from "./forward.ts";
+import { routeFlows } from "./traffic.ts";
 import { formatIp, formatPrefix } from "./ip.ts";
 import { hopsOf, type Route } from "./route.ts";
 import { ip, Lab, pfx } from "./scenarios/lab.ts";
@@ -93,5 +95,45 @@ describe("BIRD merge paths (spec §1)", () => {
     const lab = twoUpstreams(16);
     lab.cfg("b").bgp!.sessions[0]!.families[0]!.export = { kind: "rules", rules: [{ match: [], actions: [{ kind: "prepend", asn: 64600, count: 1 }], terminal: "accept" }], default: "reject" };
     expect(hops(fibRoute(computeNet(lab.topology, lab.configs), "r1", "192.0.2.1"))).toEqual(["198.51.100.0 eth1 1"]);
+  });
+});
+
+describe("ECMP forwarding and traffic (spec §1)", () => {
+  const lo4 = ip("10.255.0.4");
+  test("a flow splits evenly over equal next hops, by weight when weighted", () => {
+    const lab = square();
+    const t = routeFlows(computeNet(lab.topology, lab.configs), [{ src: "r1", dst: lo4, mbps: 100 }]);
+    expect([t.links[0]!.aToB, t.links[1]!.aToB]).toEqual([50, 50]);
+    expect(t.flows[0]!.delivered).toBeCloseTo(100);
+    lab.cfg("r1").ospf[0]!.areas[0]!.ifaces.find((i) => i.name === "e13")!.weight = 3;
+    const w = routeFlows(computeNet(lab.topology, lab.configs), [{ src: "r1", dst: lo4, mbps: 100 }]);
+    expect([w.links[0]!.aToB, w.links[1]!.aToB]).toEqual([25, 75]);
+  });
+
+  test("a dead next hop's share moves to the others at once", () => {
+    const lab = square();
+    // r2's address on the r1 link goes away: the route keeps both hops, but r2 no longer answers for 10.0.0.1.
+    const n = computeNet(lab.topology, lab.configs);
+    lab.cfg("r2").interfaces.find((i) => i.name === "e21")!.addrs = [];
+    const dead = { ...n, l2: computeNet(lab.topology, lab.configs).l2 };
+    const t = routeFlows(dead, [{ src: "r1", dst: lo4, mbps: 100 }]);
+    expect([t.links[0]!.aToB, t.links[1]!.aToB]).toEqual([0, 100]);
+    expect(forward(dead, "r1", lo4).hops.map((h) => h.dev)).toEqual(["r1", "r3", "r4"]);
+  });
+
+  test("one flow keeps one path; different flows use both", () => {
+    const lab = square();
+    const n = computeNet(lab.topology, lab.configs);
+    expect(forward(n, "r1", lo4).hops[1]!.dev).toBe(forward(n, "r1", lo4).hops[1]!.dev);
+    // From two different sources the same destination may hash differently; across many sources both paths appear.
+    const lab2 = square();
+    for (let k = 0; k < 12; k++) {
+      lab2.device(`h${k}`);
+      lab2.p2p(`h${k}:e`, `r1:h${k}`, `10.1.${k}.0/31`);
+      lab2.cfg(`h${k}`).statics.push({ net: pfx("0.0.0.0/0"), via: ip(`10.1.${k}.1`), blackhole: false });
+    }
+    const n2 = computeNet(lab2.topology, lab2.configs);
+    const paths = new Set(Array.from({ length: 12 }, (_, k) => forward(n2, `h${k}`, lo4).hops[2]!.dev));
+    expect([...paths].sort()).toEqual(["r2", "r3"]);
   });
 });
