@@ -13,7 +13,8 @@ export interface RunningConfig {
   interfaces: Interface[];
   statics: StaticRoute[];
   ospf: OspfInstance[];
-  bgp: { localAs: number; sessions: BgpSession[] } | null;
+  /** `confederation`: the confederation AS when `localAs` is a member AS of a BGP confederation (RFC 5065). */
+  bgp: { localAs: number; sessions: BgpSession[]; confederation?: number } | null;
   /**
    * Prefixes offered to BGP from non-BGP routes (static/direct/OSPF), resolved by the personality.
    * An entry is advertised only while the device has a non-BGP route for exactly that prefix;
@@ -195,6 +196,8 @@ export interface BgpSession {
   allowLocalAs?: number | "all";
   /** BIRD `disable after error`: a session error disables the protocol (the personality applies it). */
   disableAfterError?: true;
+  /** BIRD `confederation member`: the neighbour is in another member AS of our confederation. */
+  confedMember?: true;
   /** Per family; `nextHopSelf` rewrites the next hop of every route exported over iBGP, reflected ones included. */
   families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean; limits?: RouteLimits; keepFiltered?: true }[];
   /**

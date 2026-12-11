@@ -33,6 +33,7 @@ export const emptyAttrs = (): BgpAttrs => ({ asPath: [], origin: "incomplete", l
 export const cloneAttrs = (a: BgpAttrs): BgpAttrs => ({
   ...a,
   asPath: [...a.asPath],
+  ...(a.confed && { confed: [...a.confed] }),
   communities: a.communities.map(([x, y]) => [x, y]),
   largeCommunities: a.largeCommunities.map(([x, y, z]) => [x, y, z]),
   clusterList: [...a.clusterList],

@@ -71,7 +71,7 @@ export interface BirdConfig {
   routerId: number;
   statics: StaticRoute[];
   ospf: OspfInstance[];
-  bgp: { localAs: number; sessions: BgpSession[] } | null;
+  bgp: { localAs: number; sessions: BgpSession[]; confederation?: number } | null;
   originate: Prefix[];
   originateOspf: boolean;
   /** ROA tables in declaration order, and the RPKI caches filling them. */
@@ -960,6 +960,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
   const off = new Set(ctx.disabled ?? []);
   const kernelSeen = new Set<4 | 6>();
   let device = false;
+  let confederation: number | null = null;
   const addOrigin = (p: Prefix): void => {
     originate.set(prefixKey(p), p);
   };
@@ -1101,6 +1102,10 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
           case "bgp": {
             const session = bgpSession(c, s, name, items, channels);
             sessionAses.push(session.localAs);
+            if (session.confederation) {
+              if (confederation !== null && confederation !== session.confederation.as) unsupported(session.confederation.pos, "different confederations on one router");
+              confederation = session.confederation.as;
+            }
             sessions.push(disabled ? { ...session.session, disabled: true } : session.session);
             const keep = [...channels].filter(([, ch]) => ch.keepFiltered).map(([af]) => af);
             if (keep.length > 0) protocols.at(-1)!.keepFiltered = keep;
@@ -1137,7 +1142,7 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
       routerId,
       statics,
       ospf,
-      bgp: routerAs === null ? null : { localAs: routerAs, sessions },
+      bgp: routerAs === null ? null : { localAs: routerAs, sessions, ...(confederation !== null && { confederation }) },
       originate: [...originate.values()].sort(comparePrefix),
       // OSPF routes are in BIRD's table, so BGP export filters see them.
       originateOspf: ospf.length > 0,
@@ -1183,7 +1188,7 @@ function rpkiCache(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[]):
   return { cache: { name, remote, port, tables: list, expire: timers.expire, ...(local === null ? {} : { local }) }, info: { remote, port, ...timers, tables: list } };
 }
 
-function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[], channels: Map<4 | 6, ChannelSettings>): { localAs: number; session: BgpSession } {
+function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[], channels: Map<4 | 6, ChannelSettings>): { localAs: number; confederation: { as: number; pos: Pos } | null; session: BgpSession } {
   let localAs: number | null = null;
   let source: IpAddr | null = null;
   let neighbor: (ProtoItem & { k: "neighbor" }) | null = null;
@@ -1193,6 +1198,8 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   let passive = false;
   let allowLocalAs: number | "all" | null = null;
   let disableAfterError = false;
+  let confederation: { as: number; pos: Pos } | null = null;
+  let confedMember = false;
   for (const it of items) {
     if (it.k === "local") {
       if (it.as) localAs = c.asn(it.as);
@@ -1205,6 +1212,8 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
     else if (it.k === "passive") passive = it.on;
     else if (it.k === "allowLocalAs") allowLocalAs = it.n ?? "all";
     else if (it.k === "disableAfterError") disableAfterError = it.on;
+    else if (it.k === "confederation") confederation = { as: c.asn(it.as), pos: it.pos };
+    else if (it.k === "confedMember") confedMember = it.on;
   }
   const pos = s.namePos;
   if (localAs === null) return fail(pos, "Local AS number must be set");
@@ -1218,6 +1227,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   const ebgp = peerAs !== localAs;
   if (rrClient && ebgp) fail(pos, "Only internal neighbor can be RR client");
   if (rsClient && !ebgp) fail(pos, "Only external neighbor can be RS client");
+  if (confedMember && confederation === null) fail(pos, "Confederation ID must be set for member sessions");
   if (source !== null && afOf(source) !== afOf(peer)) fail(pos, `Source address ${formatIp(source)} does not match the neighbor address family`);
   const families: BgpSession["families"] = [];
   const list: [4 | 6, ChannelSettings | null][] = channels.size > 0 ? [...channels] : [[afOf(peer), null]];
@@ -1234,6 +1244,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
   }
   return {
     localAs,
+    confederation,
     session: {
       name,
       peer,
@@ -1245,6 +1256,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
       ...(passive && { passive: true as const }),
       ...(allowLocalAs !== null && { allowLocalAs }),
       ...(disableAfterError && { disableAfterError: true as const }),
+      ...(confedMember && { confedMember: true as const }),
       families,
     },
   };

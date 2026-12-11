@@ -183,6 +183,8 @@ interface Pair {
   afs: Af[];
   /** The AS this side runs the session as (with `alias`, the one the neighbour expected). */
   as: number;
+  /** A confederation member session: eBGP between member ASes, internal for local-pref, MED and next hop. */
+  member: boolean;
 }
 
 /** ASes a session may send in its OPEN, preferred first: its local AS (and with `alias` the router's), or the router's. */
@@ -292,6 +294,12 @@ export function computeBgp(
     return { nexthop: { kind: "iface", iface: r.nexthop.iface, via: r.source === "direct" ? nh : r.nexthop.via }, metric: r.metric };
   };
 
+  /** ASes `dev` may send in its OPEN over `s`: a confederation member speaks to outsiders as the confederation AS. */
+  const ases = (dev: string, s: BgpSession): number[] => {
+    const b = cfgOf(dev)!.bgp!;
+    return b.confederation !== undefined && !s.confedMember && !s.localAs && s.peerAs !== b.localAs ? [b.confederation] : openAses(s, b.localAs);
+  };
+
   const connect = (dev: string, s: BgpSession): Conn => {
     if (s.disabled) return { ok: false, info: { code: "disabled", side: "local" }, local: s.source };
     const bgp = cfgOf(dev)!.bgp!;
@@ -305,7 +313,7 @@ export function computeBgp(
       local = s.source;
     }
     let egress: string | null;
-    if (!openAses(s, bgp.localAs).includes(s.peerAs) && !s.multihop) {
+    if (!ases(dev, s).includes(s.peerAs) && !s.multihop) {
       const ifc = connectedIface(l2, dev, s.peer);
       if (!ifc) return fail({ code: "noRoute" }, local);
       egress = ifc.name;
@@ -326,11 +334,11 @@ export function computeBgp(
     const t = pb?.sessions.find((x) => x.peer === local);
     if (!pb || !t || (t.source !== null && t.source !== s.peer)) return fail({ code: "refused" }, local);
     if (t.disabled) return fail({ code: "disabled", side: "remote" }, local);
-    if (!openAses(t, pb.localAs).includes(t.peerAs) && !t.multihop && !connectedIface(l2, peerDev, local)) return fail({ code: "refused" }, local);
+    if (!ases(peerDev, t).includes(t.peerAs) && !t.multihop && !connectedIface(l2, peerDev, local)) return fail({ code: "refused" }, local);
     // A BIRD without interfaces does not take the connection.
     if (cfgOf(peerDev)?.device === false) return fail({ code: "refused" }, local);
-    if (!openAses(t, pb.localAs).includes(s.peerAs)) return { ok: false, info: { code: "badPeerAs", side: "local", as: openAses(t, pb.localAs)[0]! }, local, at: sk(peerDev, t.name) };
-    if (!openAses(s, bgp.localAs).includes(t.peerAs)) return { ok: false, info: { code: "badPeerAs", side: "remote", as: openAses(s, bgp.localAs)[0]! }, local, at: sk(peerDev, t.name) };
+    if (!ases(peerDev, t).includes(s.peerAs)) return { ok: false, info: { code: "badPeerAs", side: "local", as: ases(peerDev, t)[0]! }, local, at: sk(peerDev, t.name) };
+    if (!ases(dev, s).includes(t.peerAs)) return { ok: false, info: { code: "badPeerAs", side: "remote", as: ases(dev, s)[0]! }, local, at: sk(peerDev, t.name) };
     return { ok: true, peerDev, t, local, egress };
   };
 
@@ -357,13 +365,14 @@ export function computeBgp(
     for (const s of bgp?.sessions ?? []) {
       const c = conns.get(sk(dev, s.name))!;
       let pair: Omit<Pair, "afs"> | null = null;
-      if (c.ok) pair = { dev, s, ebgp: s.peerAs !== c.t.peerAs, peerDev: c.peerDev, t: c.t, local: c.local, egress: c.egress, as: c.t.peerAs };
+      const member = s.confedMember === true && bgp!.confederation !== undefined;
+      if (c.ok) pair = { dev, s, ebgp: s.peerAs !== c.t.peerAs, peerDev: c.peerDev, t: c.t, local: c.local, egress: c.egress, as: c.t.peerAs, member };
       else {
         const inc = incoming.get(sk(dev, s.name));
         if (inc) {
           const r = kernelFibs.get(dev)?.lookup(s.peer)?.value;
           const egress = connectedIface(l2, dev, s.peer)?.name ?? (r?.nexthop.kind === "iface" ? r.nexthop.iface : null);
-          pair = { dev, s, ebgp: s.peerAs !== inc.s.peerAs, peerDev: inc.from, t: inc.s, local: inc.s.peer, egress, as: inc.s.peerAs };
+          pair = { dev, s, ebgp: s.peerAs !== inc.s.peerAs, peerDev: inc.from, t: inc.s, local: inc.s.peer, egress, as: inc.s.peerAs, member };
         }
       }
       if (pair) {
@@ -444,17 +453,29 @@ export function computeBgp(
       const learnedIbgp = c.pair !== null && !c.pair.ebgp;
       if (learnedIbgp && !p.ebgp && !c.pair!.s.rrClient && !p.s.rrClient) continue;
       // Well-known communities on the route as it stands, before the export filter (BIRD's `interpret communities`):
-      // NO_ADVERTISE goes to nobody, NO_EXPORT (and, with no confederations, NO_EXPORT_SUBCONFED) not over eBGP.
-      if (carries(c.attrs, NO_ADVERTISE) || (p.ebgp && (carries(c.attrs, NO_EXPORT) || carries(c.attrs, NO_EXPORT_SUBCONFED)))) continue;
+      // NO_ADVERTISE goes to nobody, NO_EXPORT not out of the AS or confederation, NO_EXPORT_SUBCONFED not over eBGP
+      // (confederation members included).
+      if (carries(c.attrs, NO_ADVERTISE) || (p.ebgp && !p.member && carries(c.attrs, NO_EXPORT)) || (p.ebgp && carries(c.attrs, NO_EXPORT_SUBCONFED))) continue;
       const attrs = cloneAttrs(c.attrs);
-      if (p.ebgp && c.pair) attrs.med = null;
+      if (p.ebgp && !p.member && c.pair) attrs.med = null;
       const route: PolicyRoute = { prefix: c.prefix, source: c.local?.source ?? "bgp", attrs, nexthop: c.nexthop, ...(c.local?.ospf && { ospf: c.local.ospf.type }) };
       if (!runPolicy(policy, route, roaDbs?.get(p.dev), log)) continue;
       // A next hop the export filter set is kept; only `next hop self` overrides it (BIRD's bgp_use_next_hop).
       const keepHop = route.written?.has("bgp_next_hop") === true && !fam.nextHopSelf;
-      if (p.ebgp) {
+      if (p.member) {
+        // RFC 5065: the member AS goes into AS_CONFED_SEQUENCE; local-pref, MED and next hop cross unchanged.
+        attrs.confed = [localAs, ...(attrs.confed ?? [])];
+        if (!keepHop && (!c.pair || fam.nextHopSelf)) attrs.nextHop = self;
+        attrs.originatorId = null;
+        attrs.clusterList = [];
+      } else if (p.ebgp) {
+        const confed = cfg.bgp!.confederation;
         // A route server is transparent to its clients: no AS prepended, next hop kept (own routes still get ours).
-        if (!p.s.rsClient) attrs.asPath = [...prependOut(p.s, p.as, localAs, c.pair === null), ...attrs.asPath];
+        // Out of a confederation, its segments are replaced by the confederation AS.
+        if (confed !== undefined && !p.s.localAs) {
+          delete attrs.confed;
+          attrs.asPath = [confed, ...attrs.asPath];
+        } else if (!p.s.rsClient) attrs.asPath = [...prependOut(p.s, p.as, localAs, c.pair === null), ...attrs.asPath];
         if (!keepHop && (!p.s.rsClient || !c.pair)) attrs.nextHop = self;
         attrs.localPref = 100;
         attrs.originatorId = null;
@@ -496,7 +517,8 @@ export function computeBgp(
   const receive = (p: Pair, log?: FilterLog): AdjIn => {
     const cfg = cfgOf(p.dev)!;
     const la = p.s.localAs;
-    const loops = la?.separate ? [la.asn] : ownAses(p.dev);
+    const confed = cfg.bgp!.confederation;
+    const loops = la?.separate ? [la.asn] : confed !== undefined ? [...ownAses(p.dev), confed] : ownAses(p.dev);
     const allowed = p.s.allowLocalAs === "all" ? Number.POSITIVE_INFINITY : (p.s.allowLocalAs ?? 0);
     // Junos `local-as` without `private` or `alias`: received routes carry the local AS.
     const inbound = p.ebgp && la && !la.private && !la.alias && !la.separate && p.as === la.asn ? la.asn : null;
@@ -516,13 +538,15 @@ export function computeBgp(
         let imp = 0;
         for (const adv of advertise(back, af)) {
           const attrs = adv.attrs;
-          if (p.ebgp ? attrs.asPath.filter((a) => loops.includes(a)).length > allowed : attrs.originatorId === cfg.routerId || attrs.clusterList.includes(cfg.routerId)) continue;
+          // A confederation member drops routes that already passed its member AS.
+          const looped = p.member ? (attrs.confed?.includes(cfg.bgp!.localAs) ?? false) || attrs.asPath.includes(confed!) : attrs.asPath.filter((a) => loops.includes(a)).length > allowed;
+          if (p.ebgp ? looped : attrs.originatorId === cfg.routerId || attrs.clusterList.includes(cfg.routerId)) continue;
           if (lim?.receive && rx >= lim.receive.max) {
             hit.add("receive");
             // Blocked by the receive limit: forgotten.
             if (lim.receive.action === "block") continue;
           }
-          if (p.ebgp) attrs.localPref = 100;
+          if (p.ebgp && !p.member) attrs.localPref = 100;
           // gw and ifname in the import filter: the next hop as received, resolved.
           const pre = resolve(p.dev, attrs.nextHop);
           let accepted = runPolicy(fam.import, { prefix: adv.prefix, source: "bgp", attrs, ...(pre && { nexthop: pre.nexthop }) }, roaDbs?.get(p.dev), log);
@@ -542,7 +566,8 @@ export function computeBgp(
             prefix: adv.prefix,
             key: adv.key,
             attrs,
-            ebgp: p.ebgp,
+            // Confederation members count as internal in best-path selection.
+            ebgp: p.ebgp && !p.member,
             peerRouterId: routerId(p.peerDev),
             peerAddr: p.s.peer,
             local: null,
@@ -559,7 +584,7 @@ export function computeBgp(
   };
 
   const signature = (c: Cand): string =>
-    [c.pair!.s.name, c.attrs.asPath.join(" "), c.attrs.localPref, c.attrs.med, c.attrs.origin, c.attrs.communities.join(" "), c.attrs.largeCommunities.join(" "), c.attrs.nextHop === null ? "-" : formatIp(c.attrs.nextHop), c.igpMetric, c.attrs.originatorId, c.attrs.clusterList.join(" ")].join("|");
+    [c.pair!.s.name, c.attrs.asPath.join(" "), c.attrs.confed?.join(" ") ?? "", c.attrs.localPref, c.attrs.med, c.attrs.origin, c.attrs.communities.join(" "), c.attrs.largeCommunities.join(" "), c.attrs.nextHop === null ? "-" : formatIp(c.attrs.nextHop), c.igpMetric, c.attrs.originatorId, c.attrs.clusterList.join(" ")].join("|");
 
   // Gauss-Seidel rounds. A device's Adj-RIB-In from a peer only changes when that peer's best paths
   // change, so received routes are cached against the peer's version.
@@ -720,7 +745,7 @@ export function computeBgp(
         pref: PREFERENCE.bgp,
         best: false,
         ospf: null,
-        bgp: { ...x.attrs, ebgp: p.ebgp, peerAddr: s.peer, peerRouterId: routerId(p.peerDev), peerAs: s.peerAs, igpMetric: x.igpMetric },
+        bgp: { ...x.attrs, ebgp: p.ebgp && !p.member, peerAddr: s.peer, peerRouterId: routerId(p.peerDev), peerAs: s.peerAs, igpMetric: x.igpMetric },
       });
       for (const x of got.cands) (devBest.get(x.key) === x ? first : out).push(route(x));
       for (const x of got.dropped) rejected.push(route(x));

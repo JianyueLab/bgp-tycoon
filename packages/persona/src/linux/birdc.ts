@@ -176,7 +176,9 @@ function rpkiDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] 
 function routeLines(r: Route & { set?: BgpAttrs }, proto: string, first: boolean, all: boolean): string[] {
   const nh = r.nexthop;
   const type = nh.kind === "iface" ? "unicast" : nh.kind;
-  const path = r.bgp ? ` [AS${r.bgp.asPath.length > 0 ? r.bgp.asPath[r.bgp.asPath.length - 1] : ""}${r.bgp.origin === "igp" ? "i" : r.bgp.origin === "egp" ? "e" : "?"}]` : "";
+  // The origin AS: the path's last, else the last of the confederation segment.
+  const originAs = r.bgp ? (r.bgp.asPath.at(-1) ?? r.bgp.confed?.at(-1) ?? "") : "";
+  const path = r.bgp ? ` [AS${originAs}${r.bgp.origin === "igp" ? "i" : r.bgp.origin === "egp" ? "e" : "?"}]` : "";
   // proto/ospf/ospf.c ospf_get_route_info: type, (preference/metric), [router id]; BGP: (preference) [ASnnn origin].
   const ospfType = r.ospf?.type === "inter" ? "IA" : r.ospf?.type === "ext2" ? "E2" : "I";
   const metrics = r.ospf?.type === "ext2" ? `${r.metric}/${r.ospf.metric2}` : `${r.metric}`;
@@ -192,7 +194,7 @@ function routeLines(r: Route & { set?: BgpAttrs }, proto: string, first: boolean
     if (r.ospf?.type === "ext2") out.push(`\tOSPF.metric1: ${r.metric}`, `\tOSPF.metric2: ${r.ospf.metric2}`, "\tOSPF.tag: 0x00000000", `\tOSPF.router_id: ${formatIp(r.ospf.router)}`);
     else if (r.ospf) out.push(`\tOSPF.metric1: ${r.metric}`, `\tOSPF.router_id: ${formatIp(r.ospf.router)}`);
     if (r.bgp) {
-      out.push(`\tBGP.origin: ${r.bgp.origin === "igp" ? "IGP" : r.bgp.origin === "egp" ? "EGP" : "Incomplete"}`, `\tBGP.as_path: ${r.bgp.asPath.join(" ")}`.trimEnd());
+      out.push(`\tBGP.origin: ${r.bgp.origin === "igp" ? "IGP" : r.bgp.origin === "egp" ? "EGP" : "Incomplete"}`, `\tBGP.as_path: ${[...(r.bgp.confed?.length ? [`(${r.bgp.confed.join(" ")})`] : []), ...r.bgp.asPath].join(" ")}`.trimEnd());
       if (r.bgp.nextHop !== null) out.push(`\tBGP.next_hop: ${formatIp(r.bgp.nextHop)}`);
       if (r.bgp.med !== null) out.push(`\tBGP.med: ${r.bgp.med}`);
       out.push(`\tBGP.local_pref: ${r.bgp.localPref}`);

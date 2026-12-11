@@ -131,6 +131,9 @@ export type ProtoItem =
   /** `allow local as [n]`; `n` null without a number. */
   | { k: "allowLocalAs"; pos: Pos; n: number | null }
   | { k: "disableAfterError"; pos: Pos; on: boolean }
+  /** `confederation ASN`. */
+  | { k: "confederation"; pos: Pos; as: NumExpr }
+  | { k: "confedMember"; pos: Pos; on: boolean }
   /** RPKI: `roa4 [{ table T; }]`; `table: null` uses the first table of that type. */
   | { k: "roaChannel"; af: 4 | 6; pos: Pos; table: { name: string; pos: Pos } | null }
   | { k: "remote"; pos: Pos; addr: IpExpr; port: number | null }
@@ -239,7 +242,6 @@ const BGP_UNSUPPORTED: Record<string, string> = {
   password: "BGP passwords",
   bfd: "BFD",
   igp: "igp table",
-  confederation: "BGP confederations",
   dynamic: "dynamic BGP neighbors",
   vrf: "VRFs",
   disabled: "disabled protocols",
@@ -1036,6 +1038,17 @@ class Parser {
         }
         this.skipOption();
         return null;
+      case "confederation": {
+        this.next();
+        if (this.optW("member")) {
+          const on = this.yesNo();
+          this.punct(";");
+          return { k: "confedMember", pos: t, on };
+        }
+        const as = this.num();
+        this.punct(";");
+        return { k: "confederation", pos: t, as };
+      }
       case "rs":
         if (this.isW("client", 1)) {
           this.next();

@@ -1,0 +1,69 @@
+import { describe, expect, test } from "bun:test";
+import { NO_EXPORT, NO_EXPORT_SUBCONFED } from "./bgp.ts";
+import { computeNet, type NetState } from "./compute.ts";
+import type { Policy } from "./config.ts";
+import { formatPrefix } from "./ip.ts";
+import type { Route } from "./route.ts";
+import { Lab } from "./scenarios/lab.ts";
+
+const P = "192.0.2.0/24";
+const bgpRoutes = (n: NetState, dev: string): Route[] => n.rib.get(dev)!.filter((r) => r.source === "bgp" && formatPrefix(r.prefix) === P);
+const all: Policy = { kind: "all" };
+
+/**
+ * Confederation 64512: r1 and r2 in member AS 65001 (iBGP), r3 in 65002 (member session r2–r3), x (AS64700) an
+ * outsider peering with r3. r1 announces P; `tag` adds a community and MED 50 on r1's export.
+ */
+function confed(tag?: [number, number]): Lab {
+  const lab = new Lab();
+  lab.device("r1", 65001);
+  lab.device("r2", 65001);
+  lab.device("r3", 65002);
+  lab.device("x", 64700);
+  lab.p2p("r1:e12", "r2:e21", "10.0.0.0/31");
+  lab.p2p("r2:e23", "r3:e32", "10.0.1.0/31");
+  lab.p2p("r3:e3x", "x:ex3", "198.51.100.0/31");
+  const r1Export: Policy = { kind: "rules", rules: [{ match: [], actions: [{ kind: "med", value: 50 }, ...(tag ? [{ kind: "communityAdd" as const, value: tag }] : [])], terminal: "accept" }], default: "reject" };
+  lab.session("r1", "r2", "10.0.0.1", 65001, { families: [{ af: 4, import: all, export: r1Export, nextHopSelf: false }] });
+  const lp200: Policy = { kind: "rules", rules: [{ match: [], actions: [{ kind: "localPref", value: 200 }], terminal: "accept" }], default: "reject" };
+  lab.session("r2", "r1", "10.0.0.0", 65001, { families: [{ af: 4, import: lp200, export: all, nextHopSelf: true }] });
+  // Next hop self: the confederation runs no IGP across member ASes here.
+  lab.session("r2", "r3", "10.0.1.1", 65002, { confedMember: true, nextHopSelf: true });
+  lab.session("r3", "r2", "10.0.1.0", 65001, { confedMember: true });
+  lab.session("r3", "x", "198.51.100.1", 64700);
+  lab.session("x", "r3", "198.51.100.0", 64512);
+  for (const d of ["r1", "r2", "r3"]) lab.cfg(d).bgp!.confederation = 64512;
+  lab.announce("r1", P);
+  return lab;
+}
+
+describe("BGP confederations (spec §3)", () => {
+  test("inside: AS_CONFED_SEQUENCE, local-pref and MED kept; outside only the confederation AS", () => {
+    const n = computeNet(confed().topology, confed().configs);
+    expect(n.sessions.every((s) => s.state === "Established")).toBe(true);
+    const r3 = bgpRoutes(n, "r3")[0]!.bgp!;
+    expect([r3.confed, r3.asPath, r3.localPref, r3.med, r3.ebgp]).toEqual([[65001], [], 200, 50, false]);
+    const x = bgpRoutes(n, "x")[0]!.bgp!;
+    expect([x.confed, x.asPath, x.med]).toEqual([undefined, [64512], null]);
+  });
+
+  test("NO_EXPORT stays in the confederation; NO_EXPORT_SUBCONFED in the member AS", () => {
+    const ne = confed(NO_EXPORT);
+    const n1 = computeNet(ne.topology, ne.configs);
+    expect([bgpRoutes(n1, "r3").length, bgpRoutes(n1, "x").length]).toEqual([1, 0]);
+    const sub = confed(NO_EXPORT_SUBCONFED);
+    const n2 = computeNet(sub.topology, sub.configs);
+    expect([bgpRoutes(n2, "r2").length, bgpRoutes(n2, "r3").length]).toEqual([1, 0]);
+  });
+
+  test("a route back into its member AS is a loop; an outsider expecting the member AS gets Bad peer AS", () => {
+    const lab = confed();
+    lab.p2p("r1:e13", "r3:e31", "10.0.2.0/31");
+    lab.session("r1", "r3", "10.0.2.1", 65002, { confedMember: true });
+    lab.session("r3", "r1", "10.0.2.0", 65001, { confedMember: true });
+    expect(bgpRoutes(computeNet(lab.topology, lab.configs), "r1")).toEqual([]);
+    lab.cfg("x").bgp!.sessions[0]!.peerAs = 65002;
+    const bad = computeNet(lab.topology, lab.configs).sessions.find((s) => s.dev === "x")!;
+    expect(bad.info).toEqual({ code: "badPeerAs", side: "local", as: 64512 });
+  });
+});
