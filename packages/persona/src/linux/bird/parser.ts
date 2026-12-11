@@ -93,6 +93,8 @@ export type ChannelOpt =
   | { k: "keepFiltered"; on: boolean; pos: Pos }
   /** `receive|import|export limit (N [action A] | off)`; `max` null for off. BIRD's default action is disable. */
   | { k: "limit"; dir: LimitDir; max: NumExpr | null; action: LimitAction; pos: Pos }
+  /** `add paths switch|rx|tx` (BGP channels); `mode` null for off. */
+  | { k: "addPaths"; mode: "rx" | "tx" | "both" | null; pos: Pos }
   /** `merge paths [switch] [limit N]` (kernel channels only); `limit` null for the default. */
   | { k: "merge"; on: boolean; limit: number | null; pos: Pos };
 
@@ -248,7 +250,6 @@ const BGP_UNSUPPORTED: Record<string, string> = {
   router: "per-protocol router id",
   default: "default bgp_med / bgp_local_pref options",
   route: "route limits",
-  add: "add paths",
   gateway: "gateway selection",
 };
 const CHANNEL_IGNORED = new Set(["gateway", "extended", "missing", "secondary", "rpki", "aigp", "mandatory", "require"]);
@@ -783,6 +784,15 @@ class Parser {
         const m = this.switchLimit(true);
         this.punct(";");
         opts.push({ k: "merge", pos: o, ...m });
+      } else if (o.text === "add" && this.isW("paths", 1) && proto === "bgp") {
+        this.next();
+        this.next();
+        let mode: "rx" | "tx" | "both" | null;
+        if (this.optW("rx")) mode = "rx";
+        else if (this.optW("tx")) mode = "tx";
+        else mode = this.yesNo() ? "both" : null;
+        this.punct(";");
+        opts.push({ k: "addPaths", mode, pos: o });
       } else if (["preference", "add", "igp", "next"].includes(o.text)) {
         this.unsupported(o, o.text === "add" ? "add paths" : o.text === "igp" ? "igp table" : o.text === "preference" ? "channel preference" : `next ${this.peek(1).text}`);
       } else if (o.text === "import" && this.isW("keep", 1)) {
@@ -1070,6 +1080,9 @@ class Parser {
     }
     if (t.text === "next") {
       return fail(t, "'next hop self' is a channel option in BIRD 2; put it inside ipv4 { … } or ipv6 { … }", "semantic");
+    }
+    if (t.text === "add" && this.isW("paths", 1)) {
+      return fail(t, "'add paths' is a channel option in BIRD 2; put it inside ipv4 { … } or ipv6 { … }", "semantic");
     }
     if (BGP_IGNORED.has(t.text)) {
       this.skipOption();

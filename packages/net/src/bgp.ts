@@ -70,6 +70,8 @@ export interface SessionFamily {
   exported: Prefix[];
   /** Imported routes that are the BGP best path. */
   preferred: number;
+  /** add-paths as each side configured it, for the capabilities `show protocols all` lists. */
+  addPaths?: { local: "rx" | "tx" | "both" | null; peer: "rx" | "tx" | "both" | null };
   /** Directions whose route limit is over its maximum (BIRD `[HIT]`). */
   limitHit: LimitDir[];
 }
@@ -131,13 +133,14 @@ const attrBytes = (value: number): number => (value > 255 ? 4 : 3) + value;
  * routes with identical attributes share an UPDATE (split at 4096 bytes); attributes are counted as encoded (IPv6
  * routes in MP_REACH_NLRI), each prefix as `1 + ceil(len / 8)` bytes. 0 when nothing is sent.
  */
-export function updatePacketSize(adv: readonly { prefix: Prefix; attrs: BgpAttrs }[], af: Af, ibgp: boolean, headers: number): number {
+export function updatePacketSize(adv: readonly { prefix: Prefix; attrs: BgpAttrs; pathId?: number }[], af: Af, ibgp: boolean, headers: number): number {
   const groups = new Map<string, { attrs: BgpAttrs; nlri: number }>();
   for (const a of adv) {
     const x = a.attrs;
     const key = [x.asPath.join(" "), x.confed?.join(" ") ?? "", x.origin, x.med, ibgp ? x.localPref : "", x.communities.join(" "), x.largeCommunities.join(" "), x.nextHop === null ? "" : formatIp(x.nextHop), x.originatorId, x.clusterList.join(" ")].join("|");
     const g = groups.get(key) ?? { attrs: x, nlri: 0 };
-    g.nlri += 1 + Math.ceil(a.prefix.len / 8);
+    // add-paths puts a four-byte path identifier in front of each prefix.
+    g.nlri += 1 + Math.ceil(a.prefix.len / 8) + (a.pathId === undefined ? 0 : 4);
     groups.set(key, g);
   }
   let largest = 0;
@@ -215,7 +218,20 @@ interface Cand extends PathCandidate {
   local: Route | null;
   pair: Pair | null;
   nexthop: NextHop;
+  /** add-paths: the path identifier it was received with. */
+  pathId?: number;
 }
+
+/** An UPDATE entry: with add-paths, its path identifier. */
+interface Advert {
+  prefix: Prefix;
+  key: string;
+  attrs: BgpAttrs;
+  pathId?: number;
+}
+
+/** Whether `mode` lets a side send (`tx`) or receive (`rx`) several paths. */
+const addPathMode = (mode: "rx" | "tx" | "both" | undefined, dir: "rx" | "tx"): boolean => mode === dir || mode === "both";
 
 /**
  * RFC 4271 best path: highest local-pref, shortest AS path, lowest origin, lowest MED among routes from the
@@ -438,16 +454,40 @@ export function computeBgp(
     exportCache.set(dev, { v, list });
     return list;
   };
+  /** add-paths: every usable path per prefix (the best first, then session order), numbered from 1 per prefix. */
+  const allCache = new Map<string, { v: number; list: { c: Cand; id: number }[] }>();
+  const allCands = (dev: string): { c: Cand; id: number }[] => {
+    const v = version.get(dev)!;
+    const hit = allCache.get(dev);
+    if (hit?.v === v) return hit.list;
+    const igp = igpKeys.get(dev)!;
+    const others = new Map<string, Cand[]>();
+    for (const s of cfgOf(dev)?.bgp?.sessions ?? []) {
+      for (const c of adjIn.get(sk(dev, s.name))?.cands ?? []) if (c.igpMetric !== null) others.set(c.key, [...(others.get(c.key) ?? []), c]);
+    }
+    const list = locals.get(dev)!.map((c) => ({ c, id: 1 }));
+    for (const [key, b] of best.get(dev)!) {
+      if (igp.has(key)) continue;
+      list.push({ c: b, id: 1 });
+      let id = 1;
+      for (const c of others.get(key) ?? []) if (c !== b) list.push({ c, id: ++id });
+    }
+    allCache.set(dev, { v, list });
+    return list;
+  };
+  /** add-paths is negotiated from `p.dev` to its neighbour in family `af`: it may send, the neighbour may receive. */
+  const sendsAll = (p: Pair, af: Af): boolean => addPathMode(p.s.families.find((f) => f.af === af)?.addPaths, "tx") && addPathMode(p.t.families.find((f) => f.af === af)?.addPaths, "rx");
 
   /** Advertisements `p.dev` sends over `p` in family `af` before its export limit. */
-  const advertiseAll = (p: Pair, af: Af, log?: FilterLog): { prefix: Prefix; key: string; attrs: BgpAttrs }[] => {
+  const advertiseAll = (p: Pair, af: Af, log?: FilterLog): Advert[] => {
     const cfg = cfgOf(p.dev)!;
     const localAs = cfg.bgp!.localAs;
     const fam = p.s.families.find((f) => f.af === af)!;
     const policy = fam.export;
     const self = afOf(p.local) === af ? p.local : addrOn(p.dev, p.egress, af);
-    const out: { prefix: Prefix; key: string; attrs: BgpAttrs }[] = [];
-    for (const c of exportCands(p.dev)) {
+    const out: Advert[] = [];
+    const all = sendsAll(p, af);
+    for (const { c, id } of all ? allCands(p.dev) : exportCands(p.dev).map((c) => ({ c, id: 0 }))) {
       if (afOf(c.prefix.addr) !== af) continue;
       if (c.pair && c.pair.s === p.s) continue;
       const learnedIbgp = c.pair !== null && !c.pair.ebgp;
@@ -487,12 +527,12 @@ export function computeBgp(
           attrs.clusterList = [cfg.routerId, ...attrs.clusterList];
         }
       }
-      out.push({ prefix: c.prefix, key: c.key, attrs });
+      out.push({ prefix: c.prefix, key: c.key, attrs, ...(all && { pathId: id }) });
     }
     return out;
   };
   /** What `p.dev` sends over `p` in family `af`: with an export limit that blocks, only the first `max` routes. */
-  const advertise = (p: Pair, af: Af): { prefix: Prefix; key: string; attrs: BgpAttrs }[] => {
+  const advertise = (p: Pair, af: Af): Advert[] => {
     const out = advertiseAll(p, af);
     const lim = p.s.families.find((f) => f.af === af)!.limits?.export;
     return lim?.action === "block" && out.length > lim.max ? out.slice(0, lim.max) : out;
@@ -574,6 +614,7 @@ export function computeBgp(
             pair: p,
             igpMetric: res ? res.metric : null,
             nexthop: res ? res.nexthop : { kind: "unreachable" },
+            ...(adv.pathId !== undefined && { pathId: adv.pathId }),
           });
         }
       }
@@ -584,10 +625,12 @@ export function computeBgp(
   };
 
   const signature = (c: Cand): string =>
-    [c.pair!.s.name, c.attrs.asPath.join(" "), c.attrs.confed?.join(" ") ?? "", c.attrs.localPref, c.attrs.med, c.attrs.origin, c.attrs.communities.join(" "), c.attrs.largeCommunities.join(" "), c.attrs.nextHop === null ? "-" : formatIp(c.attrs.nextHop), c.igpMetric, c.attrs.originatorId, c.attrs.clusterList.join(" ")].join("|");
+    [c.pair!.s.name, c.pathId ?? 0, c.attrs.asPath.join(" "), c.attrs.confed?.join(" ") ?? "", c.attrs.localPref, c.attrs.med, c.attrs.origin, c.attrs.communities.join(" "), c.attrs.largeCommunities.join(" "), c.attrs.nextHop === null ? "-" : formatIp(c.attrs.nextHop), c.igpMetric, c.attrs.originatorId, c.attrs.clusterList.join(" ")].join("|");
 
   // Gauss-Seidel rounds. A device's Adj-RIB-In from a peer only changes when that peer's best paths
-  // change, so received routes are cached against the peer's version.
+  // change (with add-paths, any of its paths), so received routes are cached against the peer's version.
+  const txDevs = new Set(devs.filter((d) => cfgOf(d)?.bgp?.sessions.some((s) => s.families.some((f) => addPathMode(f.addPaths, "tx")))));
+  const allSigs = new Map<string, string>();
   const seen = new Map<string, number>();
   let oscillating = true;
   for (let round = 0; round < BGP_ROUND_CAP; round++) {
@@ -619,7 +662,14 @@ export function computeBgp(
         if (b) next.set(key, b);
       }
       best.set(dev, next);
-      if (next.size !== prev.size || [...next].some(([k, c]) => prev.get(k) === undefined || signature(prev.get(k)!) !== signature(c))) {
+      // With add-paths every path is advertised: a change among the others counts too.
+      let others = false;
+      if (txDevs.has(dev)) {
+        const sig = [...byKey.values()].flatMap((list) => list.map(signature)).join("\n");
+        others = sig !== allSigs.get(dev);
+        allSigs.set(dev, sig);
+      }
+      if (others || next.size !== prev.size || [...next].some(([k, c]) => prev.get(k) === undefined || signature(prev.get(k)!) !== signature(c))) {
         changed = true;
         version.set(dev, version.get(dev)! + 1);
       }
@@ -732,6 +782,9 @@ export function computeBgp(
           filtered: got.filtered[i] ?? 0,
           exported: back && back.peerDev === dev ? advertise(p, af).map((x) => x.prefix) : [],
           preferred: mine.filter((x) => devBest.get(x.key) === x).length,
+          ...((p.s.families.find((f) => f.af === af)?.addPaths || p.t.families.find((f) => f.af === af)?.addPaths) && {
+            addPaths: { local: p.s.families.find((f) => f.af === af)?.addPaths ?? null, peer: p.t.families.find((f) => f.af === af)?.addPaths ?? null },
+          }),
           limitHit: [...(got.hits[i] ?? []), ...(exportHit(p, af) ? (["export"] as const) : [])],
         };
       });
@@ -745,7 +798,7 @@ export function computeBgp(
         pref: PREFERENCE.bgp,
         best: false,
         ospf: null,
-        bgp: { ...x.attrs, ebgp: p.ebgp && !p.member, peerAddr: s.peer, peerRouterId: routerId(p.peerDev), peerAs: s.peerAs, igpMetric: x.igpMetric },
+        bgp: { ...x.attrs, ebgp: p.ebgp && !p.member, peerAddr: s.peer, peerRouterId: routerId(p.peerDev), peerAs: s.peerAs, igpMetric: x.igpMetric, ...(x.pathId !== undefined && { pathId: x.pathId }) },
       });
       for (const x of got.cands) (devBest.get(x.key) === x ? first : out).push(route(x));
       for (const x of got.dropped) rejected.push(route(x));

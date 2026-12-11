@@ -67,3 +67,37 @@ describe("BGP confederations (spec §3)", () => {
     expect(bad.info).toEqual({ code: "badPeerAs", side: "local", as: 64512 });
   });
 });
+
+/** rr (AS65000) learns P from a (AS64600) and b (AS64700); c is its iBGP client (next hop self towards c). */
+function addPaths(rr?: "rx" | "tx" | "both", c?: "rx" | "tx" | "both"): Lab {
+  const lab = new Lab();
+  lab.device("rr", 65000);
+  lab.device("c", 65000);
+  lab.device("a", 64600);
+  lab.device("b", 64700);
+  lab.peer("a:eth1", "rr:eth1", "198.51.100.0/31");
+  lab.peer("b:eth1", "rr:eth2", "198.51.100.2/31");
+  lab.p2p("rr:eth3", "c:eth1", "10.0.0.0/31");
+  lab.session("rr", "c", "10.0.0.1", 65000, { rrClient: true, families: [{ af: 4, import: all, export: all, nextHopSelf: true, ...(rr && { addPaths: rr }) }] });
+  lab.session("c", "rr", "10.0.0.0", 65000, { families: [{ af: 4, import: all, export: all, nextHopSelf: false, ...(c && { addPaths: c }) }] });
+  lab.announce("a", P);
+  lab.announce("b", P);
+  return lab;
+}
+
+describe("BGP add-paths (spec §3)", () => {
+  test("not negotiated: the client gets the best path only", () => {
+    for (const [rr, c] of [[undefined, undefined], ["tx", undefined], [undefined, "rx"], ["rx", "rx"]] as const) {
+      const lab = addPaths(rr, c);
+      expect(bgpRoutes(computeNet(lab.topology, lab.configs), "c").map((r) => r.bgp!.pathId)).toEqual([undefined]);
+    }
+  });
+
+  test("tx on the sender, rx on the receiver: every path, numbered per prefix; the best is still chosen", () => {
+    const lab = addPaths("tx", "both");
+    const n = computeNet(lab.topology, lab.configs);
+    const got = bgpRoutes(n, "c");
+    expect(got.map((r) => `${r.bgp!.pathId} ${r.bgp!.asPath.join(" ")} ${r.best}`).sort()).toEqual(["1 64600 true", "2 64700 false"]);
+    expect(n.sessions.find((s) => s.dev === "c")!.families[0]!.addPaths).toEqual({ local: "both", peer: "tx" });
+  });
+});

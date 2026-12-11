@@ -108,6 +108,8 @@ interface ChannelSettings {
   limits: RouteLimits;
   /** Kernel channels: `merge paths`. */
   merge: { on: boolean; limit: number | null } | null;
+  /** BGP channels: `add paths`. */
+  addPaths: "rx" | "tx" | "both" | null;
 }
 
 /** An expression with its static type. */
@@ -893,11 +895,12 @@ class Compiler {
     const out = new Map<4 | 6, ChannelSettings>();
     for (const it of items) {
       if (it.k !== "channel") continue;
-      const ch: ChannelSettings = out.get(it.af) ?? { pos: it.pos, import: null, export: null, nextHopSelf: false, keepFiltered: false, limits: {}, merge: null };
+      const ch: ChannelSettings = out.get(it.af) ?? { pos: it.pos, import: null, export: null, nextHopSelf: false, keepFiltered: false, limits: {}, merge: null, addPaths: null };
       for (const o of it.opts as ChannelOpt[]) {
         if (o.k === "nextHopSelf") ch.nextHopSelf = true;
         else if (o.k === "keepFiltered") ch.keepFiltered = o.on;
         else if (o.k === "merge") ch.merge = { on: o.on, limit: o.limit };
+        else if (o.k === "addPaths") ch.addPaths = o.mode;
         else if (o.k === "limit") {
           if (o.max === null) delete ch.limits[o.dir];
           else ch.limits[o.dir] = { max: this.num(o.max), action: o.action };
@@ -1240,6 +1243,7 @@ function bgpSession(c: Compiler, s: ProtoStmt, name: string, items: ProtoItem[],
       nextHopSelf: ch?.nextHopSelf ?? false,
       ...(ch && Object.keys(ch.limits).length > 0 && { limits: { ...ch.limits } }),
       ...(ch?.keepFiltered && { keepFiltered: true as const }),
+      ...(ch?.addPaths && { addPaths: ch.addPaths }),
     });
   }
   return {

@@ -199,7 +199,8 @@ export interface BgpSession {
   /** BIRD `confederation member`: the neighbour is in another member AS of our confederation. */
   confedMember?: true;
   /** Per family; `nextHopSelf` rewrites the next hop of every route exported over iBGP, reflected ones included. */
-  families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean; limits?: RouteLimits; keepFiltered?: true }[];
+  /** `addPaths`: BIRD `add paths rx|tx|on` (RFC 7911): received with `rx`, sent with `tx`, `both` for on. */
+  families: { af: 4 | 6; import: Policy; export: Policy; nextHopSelf: boolean; limits?: RouteLimits; keepFiltered?: true; addPaths?: "rx" | "tx" | "both" }[];
   /**
    * M7: the AS this session runs as when it is not the router's own (`bgp.localAs`).
    *

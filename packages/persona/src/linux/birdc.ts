@@ -91,6 +91,15 @@ function bgpDetails(ctx: CommandCtx, bird: BirdConfig, name: string): string[] {
   const down = disabled || bird.protocols.find((p) => p.name === name)?.disabled === true;
   const out = [`  BGP state:          ${down ? "Down" : v.state}`, `    Neighbor address: ${formatIp(s.peer)}`, `    Neighbor AS:      ${s.peerAs}`, `    Local AS:         ${s.localAs?.asn ?? bgp.localAs}`];
   if (v.neighborId !== null) out.push(`    Neighbor ID:      ${formatIp(v.neighborId)}`);
+  // proto/bgp/bgp.c bgp_show_capabilities, ADD-PATH only (the game models no other capability).
+  const paths = v.routes.filter((r) => r.addPaths);
+  if (paths.length > 0) {
+    const afis = (side: "local" | "peer", dir: "rx" | "tx") => paths.filter((r) => r.addPaths![side] === dir || r.addPaths![side] === "both").map((r) => ` ipv${r.af}`).join("");
+    for (const [label, side] of [["Local capabilities", "local"], ["Neighbor capabilities", "peer"]] as const) {
+      if (!paths.some((r) => r.addPaths![side])) continue;
+      out.push(`    ${label}`, "      ADD-PATH", `        RX:${afis(side, "rx")}`, `        TX:${afis(side, "tx")}`);
+    }
+  }
   // Restarted by its limit: Idle until the startup delay runs out (shown half gone).
   if (limit?.action === "restart") {
     const wait = BIRD_ERROR_WAIT[(limit.trips - 1) % BIRD_ERROR_WAIT.length]!;
@@ -191,6 +200,7 @@ function routeLines(r: Route & { set?: BgpAttrs }, proto: string, first: boolean
   if (all) {
     const kind = r.source === "bgp" ? "BGP" : r.source === "ospf" ? (r.ospf?.type === "inter" ? "OSPF-IA" : r.ospf?.type === "ext2" ? "OSPF-E2" : "OSPF") : r.source === "direct" ? "device" : "static";
     out.push(`\tType: ${kind} univ`);
+    if (r.bgp?.pathId !== undefined) out.push(`\tBGP.path_id: ${r.bgp.pathId}`);
     if (r.ospf?.type === "ext2") out.push(`\tOSPF.metric1: ${r.metric}`, `\tOSPF.metric2: ${r.ospf.metric2}`, "\tOSPF.tag: 0x00000000", `\tOSPF.router_id: ${formatIp(r.ospf.router)}`);
     else if (r.ospf) out.push(`\tOSPF.metric1: ${r.metric}`, `\tOSPF.router_id: ${formatIp(r.ospf.router)}`);
     if (r.bgp) {

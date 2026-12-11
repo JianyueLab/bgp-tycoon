@@ -144,7 +144,7 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
           neighborId: s.peerRouterId,
           localAs: s.localAs,
           localAddr: s.localAddr,
-          routes: s.families.map((f) => ({ af: f.af, imported: f.imported, filtered: f.filtered, exported: f.exported, preferred: f.preferred, limitHit: f.limitHit })),
+          routes: s.families.map((f) => ({ af: f.af, imported: f.imported, filtered: f.filtered, exported: f.exported, preferred: f.preferred, limitHit: f.limitHit, ...(f.addPaths && { addPaths: f.addPaths }) })),
         })),
     ospfNeighbors: () =>
       net.ospfNeighbors

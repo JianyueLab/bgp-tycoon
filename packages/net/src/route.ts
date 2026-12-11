@@ -70,6 +70,8 @@ export interface BgpRouteInfo extends BgpAttrs {
   peerAs: number;
   /** IGP metric to the next hop; `null` when unresolvable. */
   igpMetric: number | null;
+  /** add-paths: the path identifier the neighbour sent it with. */
+  pathId?: number;
 }
 
 export interface OspfRouteInfo {

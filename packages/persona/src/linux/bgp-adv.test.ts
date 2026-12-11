@@ -53,3 +53,37 @@ describe("BGP confederations in BIRD (spec §3)", () => {
     expect(run("birdc show route 192.0.2.0/24 all")).toContain("192.0.2.0/24         unicast [m 00:00:00] * (100) [AS65002?]\n\tvia 10.0.0.1 on eth1\n\tType: BGP univ\n\tBGP.origin: Incomplete\n\tBGP.as_path: (65002)\n");
   });
 });
+
+describe("BGP add-paths in BIRD (spec §3)", () => {
+  /** rr (AS65000, r2) learns 192.0.2.0/24 from a and b and sends r1 (its client) every path when r1 receives them. */
+  function reflector(r1Channel: string) {
+    const lab = new Lab();
+    lab.device("r1", 65000, "10.255.0.1");
+    lab.device("r2", 65000, "10.255.0.2");
+    lab.device("a", 64600);
+    lab.device("b", 64700);
+    lab.link("r1:eth1", "r2:eth1");
+    lab.iface("r2:eth1", "10.0.0.1/31");
+    lab.peer("a:eth1", "r2:eth2", "198.51.100.0/31");
+    lab.peer("b:eth1", "r2:eth3", "198.51.100.2/31");
+    lab.session("r2", "r1", "10.0.0.0", 65000, { rrClient: true, families: [{ af: 4, import: { kind: "all" }, export: { kind: "all" }, nextHopSelf: true, addPaths: "tx" }] });
+    lab.announce("a", "192.0.2.0/24");
+    lab.announce("b", "192.0.2.0/24");
+    return withR1(lab, `protocol bgp rr { local as 65000; neighbor 10.0.0.1 as 65000; ipv4 { import all; export none; ${r1Channel} }; }`);
+  }
+
+  test("both paths arrive with their path ids; show protocols all lists the ADD-PATH capability", () => {
+    const run = reflector("add paths rx;");
+    const out = run("birdc show route 192.0.2.0/24 all");
+    expect(out).toContain("\tType: BGP univ\n\tBGP.path_id: 1\n");
+    expect(out).toContain("\tType: BGP univ\n\tBGP.path_id: 2\n");
+    expect(run("birdc show protocols all rr")).toContain("    Local capabilities\n      ADD-PATH\n        RX: ipv4\n        TX:\n    Neighbor capabilities\n      ADD-PATH\n        RX:\n        TX: ipv4\n");
+    expect(reflector("")("birdc show route 192.0.2.0/24 all")).not.toContain("BGP.path_id");
+  });
+
+  test("add paths is a channel option", () => {
+    const r = compile("protocol bgp a { local as 1; neighbor 10.0.0.1 as 2; ipv4 { add paths on; }; ipv6 { add paths tx; }; }");
+    expect(r.ok && r.config.bgp!.sessions[0]!.families.map((f) => f.addPaths)).toEqual(["both", "tx"]);
+    expect(error("protocol bgp a { local as 1; neighbor 10.0.0.1 as 2; add paths on; }")).toBe("2:54 'add paths' is a channel option in BIRD 2; put it inside ipv4 { … } or ipv6 { … }");
+  });
+});

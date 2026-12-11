@@ -61,7 +61,8 @@ export interface SessionView {
   /** Neighbour's router id once Established. */
   neighborId: number | null;
   /** Route counts per negotiated family, and the prefixes exported to the neighbour; empty unless Established. */
-  routes: { af: 4 | 6; imported: number; filtered: number; exported: Prefix[]; preferred: number; limitHit?: LimitDir[] }[];
+  /** `addPaths`: each side's add-paths setting, when either has one. */
+  routes: { af: 4 | 6; imported: number; filtered: number; exported: Prefix[]; preferred: number; limitHit?: LimitDir[]; addPaths?: { local: "rx" | "tx" | "both" | null; peer: "rx" | "tx" | "both" | null } }[];
   /**
    * Our own route limit took the session down (`disable`: the protocol is down until enabled or reconfigured).
    * `trips`: times in a row; `fresh`: how many of them happened since the network was last computed.
