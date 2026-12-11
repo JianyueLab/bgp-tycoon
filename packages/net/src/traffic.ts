@@ -18,6 +18,9 @@ export interface LinkLoad {
   offeredAToB: number;
   offeredBToA: number;
   capacity: number;
+  /** Mbps lost to an MTU mismatch: large frames the smaller end drops (absent: none). */
+  lostAToB?: number;
+  lostBToA?: number;
 }
 
 export interface FlowResult {
@@ -36,6 +39,9 @@ export interface Traffic {
 
 /** Rounds of the share computation; paths in a loop-free network settle within their hop count. */
 const SHARE_ROUNDS = 64;
+
+/** Share of traffic in frames too large for a smaller MTU: lost on a link direction towards a smaller MTU. */
+export const LARGE_PACKET_SHARE = 0.7;
 
 /**
  * Routes flows along their forwarding paths and sums per-direction loads. A flow splits over the next hops of
@@ -56,6 +62,14 @@ export function routeFlows(net: NetState, flows: Flow[]): Traffic {
     })),
   );
   const capacity = links.flatMap((l) => [l.capacity, l.capacity]);
+  // A direction whose sender has the larger MTU keeps only the small frames (a switch's ports are not compared).
+  const mtuOf = (end: { dev: string; iface: string }): number | null => (net.l2.bridges.has(end.dev) ? null : (net.l2.ifaces.get(end.dev)?.find((i) => i.name === end.iface)?.mtu ?? null));
+  const keep = net.l2.topology.links.flatMap((l) => {
+    const a = mtuOf(l.a);
+    const b = mtuOf(l.b);
+    if (a === null || b === null) return [1, 1];
+    return [a > b ? 1 - LARGE_PACKET_SHARE : 1, b > a ? 1 - LARGE_PACKET_SHARE : 1];
+  });
   let share = capacity.map(() => 1);
   let offered = capacity.map(() => 0);
   for (let round = 0; round < SHARE_ROUNDS; round++) {
@@ -64,7 +78,7 @@ export function routeFlows(net: NetState, flows: Flow[]): Traffic {
       let rate = p.mbps;
       for (const s of p.slots) {
         offered[s]! += rate;
-        rate *= share[s]!;
+        rate *= share[s]! * keep[s]!;
       }
     }
     const next = offered.map((o, s) => (o > capacity[s]! ? capacity[s]! / o : 1));
@@ -73,11 +87,14 @@ export function routeFlows(net: NetState, flows: Flow[]): Traffic {
     if (settled) break;
   }
   const carried = capacity.map(() => 0);
+  const lost = capacity.map(() => 0);
   const delivered = flows.map(() => 0);
   for (const p of parts) {
     let rate = p.mbps;
     for (const s of p.slots) {
       rate *= share[s]!;
+      lost[s]! += rate * (1 - keep[s]!);
+      rate *= keep[s]!;
       carried[s]! += rate;
     }
     if (p.delivered) delivered[p.flow]! += rate;
@@ -92,6 +109,8 @@ export function routeFlows(net: NetState, flows: Flow[]): Traffic {
     l.bToA = carried[2 * l.link + 1]!;
     l.offeredAToB = offered[2 * l.link]!;
     l.offeredBToA = offered[2 * l.link + 1]!;
+    if (lost[2 * l.link]! > 0) l.lostAToB = lost[2 * l.link]!;
+    if (lost[2 * l.link + 1]! > 0) l.lostBToA = lost[2 * l.link + 1]!;
   }
   return { links, flows: results };
 }

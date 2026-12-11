@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { updatePacketSize } from "./bgp.ts";
 import { computeNet } from "./compute.ts";
 import { emptyAttrs } from "./filter.ts";
-import { Lab, pfx } from "./scenarios/lab.ts";
+import { ip, Lab, pfx } from "./scenarios/lab.ts";
+import { routeFlows } from "./traffic.ts";
 
 
 /** r1 (AS64512, MTU `mtu1`) announces `n` /24s to r2 (AS64600, MTU 1400) over eBGP. */
@@ -43,5 +44,23 @@ describe("BGP over a link whose MTUs differ (spec §2 MTU)", () => {
     expect(updatePacketSize(adv, 4, true, 40)).toBe(106);
     expect(updatePacketSize([...adv, { prefix: pfx("10.9.0.0/16"), attrs: { ...attrs, asPath: [64512, 1] } }], 4, false, 40)).toBe(99);
     expect(updatePacketSize([], 4, false, 40)).toBe(0);
+  });
+});
+
+describe("throughput over a link whose MTUs differ (spec §2 MTU)", () => {
+  test("towards the smaller MTU only small frames pass; the other way carries everything", () => {
+    const lab = new Lab();
+    lab.device("r1");
+    lab.device("r2");
+    lab.p2p("r1:eth1", "r2:eth1", "10.0.0.0/31");
+    lab.cfg("r2").interfaces[0]!.mtu = 1400;
+    const t = routeFlows(computeNet(lab.topology, lab.configs), [
+      { src: "r1", dst: ip("10.0.0.1"), mbps: 100 },
+      { src: "r2", dst: ip("10.0.0.0"), mbps: 100 },
+    ]);
+    const l = t.links[0]!;
+    expect([l.aToB, l.bToA, l.offeredAToB, l.lostAToB!].map(Math.round)).toEqual([30, 100, 100, 70]);
+    expect(l.lostBToA).toBeUndefined();
+    expect(t.flows.map((f) => Math.round(f.delivered))).toEqual([30, 100]);
   });
 });

@@ -414,6 +414,7 @@ export const uiApps = {
   "monitorApp.direction": "{from} → {to} {mbps} Mbps",
   "monitorApp.p95": "95th {mbps} Mbps",
   "monitorApp.of": "/ {mbps} Mbps",
+  "monitorApp.loss": "{from} → {to} 丢失 {pct}%",
   "monitorApp.traffic": "流量 {link}",
   "monitorApp.watts": "{w} W / {max} W（{pct}%）",
   "monitorApp.down": "中断",

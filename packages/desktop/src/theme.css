@@ -253,6 +253,8 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .series.ba, .legend.ba::before { stroke: #00902a; background: #00902a; }
 .series.p95, .legend.p95::before { stroke: var(--c-alert); stroke-dasharray: 5 3; background: var(--c-alert); }
 .legend::before { content: ""; display: inline-block; width: 12px; height: 3px; margin-right: 4px; vertical-align: middle; }
+.legend.loss { color: var(--c-alert); }
+.legend.loss::before { display: none; }
 .axis { font-size: 10px; fill: var(--c-shadow); }
 .bar-row { display: grid; grid-template-columns: 5em minmax(80px, 260px) auto auto; gap: 8px; align-items: center; margin: 3px 0; }
 .bar { position: relative; height: 12px; border: 2px solid; border-color: var(--c-shadow) var(--c-light) var(--c-light) var(--c-shadow); background: var(--c-light); }

@@ -14,6 +14,8 @@ export interface LinkSample {
   ab: number;
   ba: number;
   capacity: number;
+  /** Percent of the offered traffic lost to an MTU mismatch, per direction; absent when none is lost. */
+  loss?: { ab: number; ba: number };
 }
 
 export interface Sample {
@@ -95,7 +97,9 @@ export function takeSample({ day, net, dc, power, devices, names, flows = [] }: 
   net.l2.topology.links.forEach((l, i) => {
     if (!devices.has(l.a.dev) && !devices.has(l.b.dev)) return;
     const t = traffic.links[i]!;
-    links[`${l.a.dev}:${l.a.iface}|${l.b.dev}:${l.b.iface}`] = { ab: Math.round(t.aToB), ba: Math.round(t.bToA), capacity: l.mbps };
+    const pct = (lost: number | undefined, offered: number) => (lost && offered > 0 ? Math.round((100 * lost) / offered) : 0);
+    const loss = { ab: pct(t.lostAToB, t.offeredAToB), ba: pct(t.lostBToA, t.offeredBToA) };
+    links[`${l.a.dev}:${l.a.iface}|${l.b.dev}:${l.b.iface}`] = { ab: Math.round(t.aToB), ba: Math.round(t.bToA), capacity: l.mbps, ...((loss.ab > 0 || loss.ba > 0) && { loss }) };
   });
   const sessions: Record<string, string> = {};
   for (const s of net.sessions) if (devices.has(s.dev)) sessions[`bgp:${s.dev}:${s.name}`] = s.state;

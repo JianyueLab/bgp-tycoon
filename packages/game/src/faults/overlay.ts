@@ -21,8 +21,6 @@ import type { Fault } from "./types.ts";
 
 /** One-way queueing delay a congested upstream adds inside its network, from its second internal hop on. */
 export const CONGESTION_DELAY_US = 45_000;
-/** Throughput a customer still gets through a link whose MTUs differ: large packets vanish, TCP crawls. */
-export const MTU_THROUGHPUT = 0.3;
 
 export const activeFaults = (s: GameState): Fault[] => s.faults.faults.filter((f) => f.state === "active");
 
@@ -163,18 +161,10 @@ export function faultSynthetic(s: GameState, base: Record<string, SyntheticHop[]
   return out;
 }
 
-/** The MTU of the player's end of a customer's link, from the saved world (1500 when not configured). */
-export function playerMtuTowards(s: GameState, c: Customer): number | null {
-  const l = s.world.topology.links.find((x) => x.a.dev === c.device || x.b.dev === c.device);
-  if (!l) return null;
-  const ours = l.a.dev === c.device ? l.b : l.a;
-  return s.world.devices.find((d) => d.id === ours.dev)?.applied?.interfaces.find((i) => i.name === ours.iface)?.mtu ?? 1500;
-}
-
 /**
- * Today's traffic with active faults: a customer's surge fills its port, a flood arrives through the upstream that
- * carries it (unless that upstream scrubs it), and a customer behind mismatched MTUs gets a fraction of its traffic
- * through. Running side stories add theirs (an attack).
+ * Today's traffic with active faults: a customer's surge fills its port, and a flood arrives through the upstream that
+ * carries it (unless that upstream scrubs it). A customer behind mismatched MTUs needs nothing here: the network
+ * model loses the large frames on its link. Running side stories add theirs (an attack).
  */
 export function faultFlows(s: GameState, flows: Flow[]): Flow[] {
   let out = flows;
@@ -182,10 +172,7 @@ export function faultFlows(s: GameState, flows: Flow[]): Flow[] {
   for (const f of activeFaults(s)) {
     const c = customerById(s, f.customer);
     if (!c?.device) continue;
-    if (f.kind === "customer-mtu" && playerMtuTowards(s, c) !== f.value) {
-      const mine = firstHost(c.prefix4);
-      out = out.map((x) => (x.src === c.device || x.dst === mine ? { ...x, mbps: x.mbps * MTU_THROUGHPUT } : x));
-    } else if (f.kind === "customer-saturation" && cabled.length > 0) {
+    if (f.kind === "customer-saturation" && cabled.length > 0) {
       out = [...out, ...cabled.map((u) => ({ src: c.device!, dst: firstHost(u.specific4), mbps: f.value! / cabled.length }))];
     } else if (f.kind === "ddos") {
       const u = upstreamOf(s, f.upstream);

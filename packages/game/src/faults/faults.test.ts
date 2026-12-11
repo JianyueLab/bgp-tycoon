@@ -341,6 +341,9 @@ describe("faults in someone else's network: a supplier ticket to the right party
     expect(sh(twin, us.dev, `ping -c 2 -M do -s 1472 ${c.peer4}`)).toContain(" 0% packet loss");
     g.endDay();
     expect(sample(g).links[us.key]!.ab).toBeLessThan(0.5 * sample(twin).links[us.key]!.ab);
+    // The network model loses the large frames towards the customer's smaller MTU; monitoring shows the loss.
+    expect(sample(g).links[us.key]!.loss).toEqual({ ab: 70, ba: 0 });
+    expect(sample(twin).links[us.key]!.loss).toBeUndefined();
     const t = ticketOf(g, f)!;
     expect(english(t.subject)).toContain("Large transfers stall");
     symptomOnly(t, f);
