@@ -35,10 +35,12 @@ export function birdEvents(cfg: RunningConfig | null, net: NetView): { state: st
       }
     }
   }
-  // OSPF hellos dropped (proto/ospf/hello.c): rate-limited too, one line while it holds.
+  // OSPF packets dropped (proto/ospf/hello.c, packet.c): rate-limited too, one line while it holds.
   for (const p of net.ospfProblems?.() ?? []) {
     const name = cfg?.ospf.find((o) => o.version === p.version)?.name ?? `ospf${p.version === 2 ? 1 : 2}`;
-    state.push(`<RMT> ${name}: Bad HELLO packet from nbr ${formatIp(p.nbr)} on ${p.iface} - area type mismatch (${p.opts})`);
+    // packet.c LOG_PKT_AUTH for authentication, hello.c LOG_PKT for the area type.
+    if (p.kind === "auth") state.push(`<AUTH> ${name}: Authentication failed for nbr ${formatIp(p.nbr)} on ${p.iface} - ${p.desc} (${p.val})`);
+    else state.push(`<RMT> ${name}: Bad HELLO packet from nbr ${formatIp(p.nbr)} on ${p.iface} - area type mismatch (${p.opts})`);
   }
   // Filter runtime errors (filter/filter.c): BIRD rate-limits the message, so one line while it holds.
   for (const e of net.filterLog?.().errors ?? []) state.push(`<ERR> ${e}`);

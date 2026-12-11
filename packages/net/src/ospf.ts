@@ -1,4 +1,4 @@
-import type { OspfArea } from "./config.ts";
+import type { OspfArea, OspfAuth } from "./config.ts";
 import { emptyAttrs, policyRoute } from "./filter.ts";
 import { afOf, comparePrefix, prefixKey, prefixOf, type IpAddr, type Prefix } from "./ip.ts";
 import { connectedRoutes, staticRoutes, type IfaceState, type L2 } from "./l2.ts";
@@ -20,15 +20,21 @@ export interface OspfNeighbor {
   priority: number;
   /** The neighbour's position: point-to-point, or DR / BDR / other router of a broadcast segment. */
   role: "PtP" | "DR" | "BDR" | "Other";
-  /** `2-Way`: two routers of a segment that are neither DR nor BDR; `ExStart`: MTUs differ, the adjacency never forms. */
-  state: "Full" | "ExStart" | "2-Way";
+  /**
+   * `2-Way`: two routers of a segment that are neither DR nor BDR; `ExStart`: MTUs differ, the adjacency never forms;
+   * `Init`: authentication does not match.
+   */
+  state: "Full" | "ExStart" | "2-Way" | "Init";
 }
 
 /**
  * Why two routers on a link form no adjacency, seen from `dev` (BIRD logs it): `areaType`: their areas differ in type
  * (`opts`: the options the neighbour's hellos carry, 2 normal, 0 stub, 8 NSSA).
  */
-export type OspfProblem = { dev: string; version: 2 | 3; iface: string; nbr: number; kind: "areaType"; opts: number };
+export type OspfProblem =
+  | { dev: string; version: 2 | 3; iface: string; nbr: number; kind: "areaType"; opts: number }
+  /** `auth`: packets from the neighbour fail authentication (packet.c `ospf_pkt_checkauth`): `desc` and `val` as BIRD logs them. */
+  | { dev: string; version: 2 | 3; iface: string; nbr: number; kind: "auth"; desc: string; val: number };
 
 export interface OspfResult {
   neighbors: OspfNeighbor[];
@@ -61,8 +67,12 @@ export interface OspfIfaceState {
   weight: number;
   /** Sends no hellos: passive, a loopback, or (v2) a host address. */
   stub: boolean;
-  /** `nbma`: a loopback, which has no multicast. Adjacency-forming interfaces follow the cabling: `broadcast` on a switch, `ptp` on a cable. */
-  type: "ptp" | "broadcast" | "nbma";
+  /**
+   * `nbma`: a loopback, which has no multicast. Adjacency-forming interfaces follow the cabling: `broadcast` on a
+   * switch, `ptp` on a cable. `vlink`: a virtual link (`vlink` holds its far end and transit area).
+   */
+  type: "ptp" | "broadcast" | "nbma" | "vlink";
+  vlink?: { peer: number; peerAddr: IpAddr | null; transit: number };
   /** `Waiting`: a non-ptp stub, which has no wait timer to end it. */
   state: "PtP" | "DR" | "Backup" | "DROther" | "Waiting";
   dr: OspfSegmentRouter | null;
@@ -77,6 +87,7 @@ export interface OspfIfaceState {
  */
 export type OspfLink =
   | { kind: "router"; id: number; metric: number }
+  | { kind: "vlink"; id: number; metric: number }
   | { kind: "network"; prefix: Prefix | null; dr: number; drIface: number; metric: number }
   | { kind: "stubnet" | "xnetwork"; prefix: Prefix; metric: number }
   /** An ASBR's external route: type 5 (`external`) or, in an NSSA, type 7 (`nssa-ext`). */
@@ -103,6 +114,15 @@ export const EXTERNAL_METRIC = 10000;
 export const DEFAULT_COST = 1000;
 /** Hello options by area type (E bit 2, N bit 8). */
 const AREA_OPTS = { normal: 2, stub: 0, nssa: 8 } as const;
+/** OSPF authentication type numbers (none 0, simple 1, cryptographic 2). */
+const AUTYPE = { none: 0, simple: 1, cryptographic: 2 } as const;
+
+/** Whether packets from `theirs` pass `mine`'s check; otherwise what BIRD logs (packet.c `ospf_pkt_checkauth`). */
+function authCheck(mine: OspfAuth | null, theirs: OspfAuth | null): { desc: string; val: number } | null {
+  if ((mine?.type ?? "none") !== (theirs?.type ?? "none")) return { desc: "authentication method mismatch", val: AUTYPE[theirs?.type ?? "none"] };
+  if (!mine || mine.password === theirs!.password) return null;
+  return mine.type === "simple" ? { desc: "wrong password", val: mine.id } : { desc: "wrong authentication code", val: mine.id };
+}
 
 export interface Enabled {
   iface: IfaceState;
@@ -112,6 +132,7 @@ export interface Enabled {
   priority: number;
   /** ECMP weight of this interface's next hops. */
   weight: number;
+  auth: OspfAuth | null;
 }
 
 export interface Edge {
@@ -124,6 +145,8 @@ export interface Edge {
   seg: string | null;
   /** ECMP weight of the next hop this edge gives (default 1). */
   weight?: number;
+  /** A virtual link's backbone edge (through the transit area's first hop `iface`). */
+  vlink?: true;
 }
 
 export interface Stub {
@@ -225,7 +248,7 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
       for (const area of inst.areas) {
         for (const oi of area.ifaces) {
           const iface = l2.ifaces.get(dev)!.find((i) => i.name === oi.name);
-          if (iface?.oper && !map.has(oi.name)) map.set(oi.name, { iface, area: area.id, cost: oi.cost, passive: oi.passive, priority: oi.priority ?? 1, weight: oi.weight ?? 1 });
+          if (iface?.oper && !map.has(oi.name)) map.set(oi.name, { iface, area: area.id, cost: oi.cost, passive: oi.passive, priority: oi.priority ?? 1, weight: oi.weight ?? 1, auth: oi.auth ?? null });
         }
       }
     }
@@ -234,6 +257,8 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
   }
 
   const famAddrs = (i: IfaceState) => i.addrs.filter((a) => afOf(a.addr) === af);
+  /** A virtual link's far-end address: the first address of its interfaces in the transit area. */
+  const transitAddr = (dev: string, area: number): IpAddr | null => [...enabled.get(dev)!.values()].filter((e) => e.area === area).flatMap((e) => famAddrs(e.iface))[0]?.addr ?? null;
   const edges = new Map<string, Edge[]>(devs.map((d) => [d, []]));
   const stubs = new Map<string, Stub[]>();
   for (const dev of devs) {
@@ -260,7 +285,11 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
         addr = famAddrs(far.iface)[0]?.addr ?? null;
       }
       const full = e.iface.mtu === far.iface.mtu;
-      neighbors.push({ dev, version, iface: e.iface.name, area: e.area, neighbor: e.iface.peer.dev, neighborIface: e.iface.peer.iface, routerId: routerId.get(e.iface.peer.dev)!, addr, priority: far.priority, role: "PtP", state: full ? "Full" : "ExStart" });
+      // Authentication is checked both ways with the same outcome: a mismatch leaves both ends in Init.
+      const bad = authCheck(e.auth, far.auth);
+      if (bad) problems.push({ dev, version, iface: e.iface.name, nbr: routerId.get(e.iface.peer.dev)!, kind: "auth", ...bad });
+      neighbors.push({ dev, version, iface: e.iface.name, area: e.area, neighbor: e.iface.peer.dev, neighborIface: e.iface.peer.iface, routerId: routerId.get(e.iface.peer.dev)!, addr, priority: far.priority, role: "PtP", state: bad ? "Init" : full ? "Full" : "ExStart" });
+      if (bad) continue;
       if (full) edges.get(dev)!.push({ to: e.iface.peer.dev, cost: e.cost, iface: e.iface.name, via: addr, area: e.area, seg: null, weight: e.weight });
     }
     stubs.set(dev, own);
@@ -281,13 +310,26 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
       segments.set(key, list);
     }
   }
-  // Routers of one segment whose areas differ in type drop each other's hellos: each type forms its own segment.
+  // Routers of one segment whose areas differ in type drop each other's hellos, and so do routers whose
+  // authentication does not match (they stay Init): each group forms its own segment.
+  const group = (m: Member): string => `${typeOf(m.dev, m.e.area)}\0${m.e.auth?.type ?? "none"}\0${m.e.auth?.password ?? ""}`;
   for (const [key, list] of [...segments]) {
-    const types = new Set(list.map((m) => typeOf(m.dev, m.e.area)));
-    if (types.size < 2) continue;
-    for (const m of list) for (const n of list) if (typeOf(m.dev, m.e.area) !== typeOf(n.dev, n.e.area)) problems.push({ dev: m.dev, version, iface: m.e.iface.name, nbr: n.rid, kind: "areaType", opts: AREA_OPTS[typeOf(n.dev, n.e.area)] });
+    const groups = new Set(list.map(group));
+    if (groups.size < 2) continue;
+    for (const m of list) {
+      for (const n of list) {
+        if (m === n || group(m) === group(n)) continue;
+        if (typeOf(m.dev, m.e.area) !== typeOf(n.dev, n.e.area)) {
+          problems.push({ dev: m.dev, version, iface: m.e.iface.name, nbr: n.rid, kind: "areaType", opts: AREA_OPTS[typeOf(n.dev, n.e.area)] });
+          continue;
+        }
+        const mine = authCheck(m.e.auth, n.e.auth);
+        if (mine) problems.push({ dev: m.dev, version, iface: m.e.iface.name, nbr: n.rid, kind: "auth", ...mine });
+        neighbors.push({ dev: m.dev, version, iface: m.e.iface.name, area: m.e.area, neighbor: n.dev, neighborIface: n.e.iface.name, routerId: n.rid, addr: n.addr, priority: n.e.priority, role: "Other", state: "Init" });
+      }
+    }
     segments.delete(key);
-    for (const t of types) segments.set(`${key}\0${t}`, list.filter((m) => typeOf(m.dev, m.e.area) === t));
+    for (const g of groups) segments.set(`${key}\0${g}`, list.filter((m) => group(m) === g));
   }
   /** `attached`: the DR, then by router id the routers Full with it (same MTU); a transit network needs two of them. */
   const segmentOf = new Map<string, { prefix: Prefix | null; dr: Member | null; bdr: Member | null; attached: Member[] }>();
@@ -311,12 +353,48 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
     for (const m of full) for (const n of full) if (m !== n) edges.get(m.dev)!.push({ to: n.dev, cost: m.e.cost, iface: m.e.iface.name, via: n.addr, area: m.e.area, seg: key, weight: m.e.weight });
   }
 
-  const areasOf = (dev: string): Set<number> => new Set([...enabled.get(dev)!.values()].map((e) => e.area));
+  /** Devices with a virtual link up: they are in the backbone through it. */
+  const vlinked = new Set<string>();
+  const areasOf = (dev: string): Set<number> => {
+    const out = new Set([...enabled.get(dev)!.values()].map((e) => e.area));
+    if (vlinked.has(dev)) out.add(BACKBONE);
+    return out;
+  };
   const ownKeys = new Map(devs.map((d) => [d, new Set(stubs.get(d)!.map((s) => prefixKey(s.prefix)))]));
   const isAbr = (dev: string): boolean => {
     const a = areasOf(dev);
     return a.has(BACKBONE) && a.size > 1;
   };
+
+  // Virtual links (RFC 2328 §15): both ends name each other in the same normal transit area and reach each other
+  // inside it; the link is a backbone point-to-point link of the transit distance, through the transit first hops.
+  // Interfaces are numbered vlink1, vlink2, … per router in config order (iface.c `ospf_iface_new_vlink`).
+  const vlinks = new Map<string, { name: string; peer: string; transit: number; cost: number }[]>();
+  for (const dev of devs) {
+    if (enabled.get(dev)!.size === 0) continue;
+    let n = 0;
+    for (const area of instanceOf(dev)?.areas ?? []) {
+      for (const rid of area.vlinks ?? []) {
+        n++;
+        const peer = devs.find((d) => d !== dev && routerId.get(d) === rid && enabled.get(d)!.size > 0);
+        if (!peer || area.id === BACKBONE || typeOf(dev, area.id) !== "normal") continue;
+        if (!areaCfg(peer, area.id)?.vlinks?.includes(routerId.get(dev)!) || !areasOf(dev).has(area.id) || !areasOf(peer).has(area.id)) continue;
+        const tree = spf(devs, edges, dev, area.id);
+        const cost = tree.dist.get(peer);
+        if (cost === undefined) continue;
+        for (const h of tree.first.get(peer)!) edges.get(dev)!.push({ to: peer, cost, iface: h.iface, via: h.via, area: BACKBONE, seg: null, weight: h.weight, vlink: true });
+        vlinks.set(dev, [...(vlinks.get(dev) ?? []), { name: `vlink${n}`, peer, transit: area.id, cost }]);
+        vlinked.add(dev);
+      }
+    }
+  }
+  for (const [dev, list] of vlinks) {
+    for (const v of list) {
+      const back = vlinks.get(v.peer)?.find((x) => x.peer === dev && x.transit === v.transit);
+      if (!back) continue;
+      neighbors.push({ dev, version, iface: v.name, area: BACKBONE, neighbor: v.peer, neighborIface: back.name, routerId: routerId.get(v.peer)!, addr: transitAddr(v.peer, v.transit), priority: 1, role: "PtP", state: "Full" });
+    }
+  }
 
   // Intra-area routes: an SPF tree per area the router is in; a stub counts in its own area only.
   const trees = new Map<string, Map<number, ReturnType<typeof spf>>>();
@@ -527,6 +605,13 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
     }
   }
 
+  for (const [dev, list] of vlinks) {
+    const ecmp = (instanceOf(dev)?.ecmp ?? 1) > 1;
+    for (const v of list) {
+      ifaces.push({ dev, version, iface: v.name, area: BACKBONE, cost: v.cost, priority: 1, ecmp, weight: 1, stub: false, type: "vlink", state: "PtP", dr: null, bdr: null, prefix: null, vlink: { peer: routerId.get(v.peer)!, peerAddr: transitAddr(v.peer, v.transit), transit: v.transit } });
+    }
+  }
+
   const phys = new Map(l2.topology.devices.map((d) => [d.id, d.ifaces.filter((n) => n !== "lo")]));
   /** The kernel interface index (`ip link`), which names a v3 network: `lo` is 1, the topology's interfaces follow. */
   const ifIndex = (m: Member): number => (m.e.iface.name === "lo" ? 1 : phys.get(m.dev)!.indexOf(m.e.iface.name) + 2);
@@ -540,7 +625,12 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
       const reached = [...tree.dist.keys()].sort((x, y) => routerId.get(x)! - routerId.get(y)!);
       const routers = reached.map((r) => {
         const links: OspfLink[] = [];
-        for (const e of edges.get(r)!) if (e.area === area && e.seg === null) links.push({ kind: "router", id: routerId.get(e.to)!, metric: e.cost });
+        const seen = new Set<string>();
+        for (const e of edges.get(r)!) {
+          if (e.area !== area || e.seg !== null || (e.vlink && seen.has(e.to))) continue;
+          if (e.vlink) seen.add(e.to);
+          links.push({ kind: e.vlink ? "vlink" : "router", id: routerId.get(e.to)!, metric: e.cost });
+        }
         const covered = new Set<string>();
         for (const s of here) {
           const m = s.attached.find((x) => x.dev === r);

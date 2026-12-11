@@ -104,6 +104,10 @@ export interface OspfIfaceAst {
   priority: number | null;
   /** `ecmp weight N`. */
   weight: number | null;
+  /** `authentication none|simple|cryptographic`. */
+  auth: { type: "none" | "simple" | "cryptographic"; pos: Pos } | null;
+  /** `password "TEXT" [{ id N; … }]`, in order. */
+  passwords: { v: string; id: number | null }[];
 }
 
 export type ProtoItem =
@@ -116,7 +120,7 @@ export type ProtoItem =
   /** Kernel protocol `merge paths switch [limit N]`. */
   | { k: "merge"; pos: Pos; on: boolean; limit: number | null }
   /** `type` null: a normal area. */
-  | { k: "area"; pos: Pos; id: number; ifaces: OspfIfaceAst[]; type: "stub" | "nssa" | null; summary: boolean; defaultCost: number | null; translator: boolean }
+  | { k: "area"; pos: Pos; id: number; ifaces: OspfIfaceAst[]; type: "stub" | "nssa" | null; summary: boolean; defaultCost: number | null; translator: boolean; vlinks: { id: number; pos: Pos }[] }
   | { k: "local"; pos: Pos; addr: IpExpr | null; as: NumExpr | null }
   | { k: "neighbor"; pos: Pos; addr: IpExpr; as: NumExpr | null; kind: "as" | "internal" | "external" | null }
   | { k: "source"; pos: Pos; addr: IpExpr }
@@ -247,7 +251,7 @@ const BGP_UNSUPPORTED: Record<string, string> = {
 };
 const CHANNEL_IGNORED = new Set(["gateway", "extended", "missing", "secondary", "rpki", "aigp", "mandatory", "require"]);
 const OSPF_IFACE_IGNORED = new Set(["type", "hello", "dead", "retransmit", "wait", "poll", "transmit", "rx", "tx", "link", "real", "check", "strict"]);
-const OSPF_IFACE_UNSUPPORTED: Record<string, string> = { authentication: "OSPF authentication", password: "OSPF authentication", bfd: "BFD", neighbors: "OSPF neighbor lists" };
+const OSPF_IFACE_UNSUPPORTED: Record<string, string> = { bfd: "BFD", neighbors: "OSPF neighbor lists" };
 const OSPF_IGNORED = new Set(["rfc1583compat", "rfc5838", "tick", "merge", "instance", "stub", "graceful"]);
 
 // ---------------------------------------------------------------- parser
@@ -851,12 +855,13 @@ class Parser {
     let summary = false;
     let defaultCost: number | null = null;
     let translator = false;
+    const vlinks: { id: number; pos: Pos }[] = [];
     while (!this.isP("}")) {
       const o = this.peek();
       if (o.t !== "sym") this.unexpected(o);
       if (o.text === "interface") {
         this.next();
-        const iface: OspfIfaceAst = { pos: o, patterns: this.patterns(), cost: null, stub: null, priority: null, weight: null };
+        const iface: OspfIfaceAst = { pos: o, patterns: this.patterns(), cost: null, stub: null, priority: null, weight: null, auth: null, passwords: [] };
         if (this.optP("{")) {
           while (!this.isP("}")) {
             const x = this.peek();
@@ -873,6 +878,29 @@ class Parser {
               this.next();
               iface.stub = this.yesNo();
               this.punct(";");
+            } else if (x.text === "authentication") {
+              this.next();
+              const a = this.peek();
+              if (!this.isW("none") && !this.isW("simple") && !this.isW("cryptographic")) this.unexpected(a, "NONE, SIMPLE or CRYPTOGRAPHIC");
+              this.next();
+              iface.auth = { type: a.text as "none" | "simple" | "cryptographic", pos: a };
+              this.punct(";");
+            } else if (x.text === "password") {
+              this.next();
+              const v = this.str().v;
+              let id: number | null = null;
+              // nest/config.Y password_item_params: only `id` matters to the game; times and algorithms are skipped.
+              if (this.optP("{")) {
+                while (!this.isP("}")) {
+                  if (this.optW("id")) {
+                    id = this.rawNum();
+                    this.punct(";");
+                  } else this.skipOption();
+                }
+                this.punct("}");
+              }
+              this.punct(";");
+              iface.passwords.push({ v, id });
             } else if (x.text === "ecmp" && this.isW("weight", 1)) {
               this.next();
               this.next();
@@ -912,13 +940,28 @@ class Parser {
           this.punct(";");
         } else if (this.isW("cost2") || this.isW("nssa")) this.unsupported(w, `default ${w.text}`);
         else this.unexpected(w, "COST, COST2 or NSSA");
-      } else if (["stubnet", "networks", "external", "virtual"].includes(o.text)) {
-        this.unsupported(o, o.text === "virtual" ? "OSPF virtual links" : o.text === "stubnet" ? "OSPF stubnets" : `OSPF area option '${o.text}'`);
+      } else if (o.text === "virtual" && this.isW("link", 1)) {
+        this.next();
+        this.next();
+        if (id === 0) fail(o, "Virtual link cannot be in backbone");
+        const r = this.peek();
+        let rid: number;
+        if (r.t === "ip" && typeof r.v === "number") {
+          this.next();
+          rid = r.v;
+        } else rid = this.rawNum();
+        if (this.optW("instance")) this.rawNum();
+        // The block holds timers and authentication of the virtual link; the game does not model them.
+        if (this.isP("{")) this.skipOption();
+        else this.punct(";");
+        vlinks.push({ id: rid, pos: o });
+      } else if (["stubnet", "networks", "external"].includes(o.text)) {
+        this.unsupported(o, o.text === "stubnet" ? "OSPF stubnets" : `OSPF area option '${o.text}'`);
       } else this.unexpected(o);
     }
     this.punct("}");
     this.optP(";");
-    return { k: "area", pos: t, id, ifaces, type, summary, defaultCost, translator };
+    return { k: "area", pos: t, id, ifaces, type, summary, defaultCost, translator, vlinks };
   }
 
   bgpItem(): ProtoItem | null {

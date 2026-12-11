@@ -87,8 +87,8 @@ export interface OspfNeighborView {
   priority: number;
   /** The neighbour's position: point-to-point, or DR / BDR / other router of a broadcast segment. */
   role: "PtP" | "DR" | "BDR" | "Other";
-  /** `ExStart`: the adjacency never forms (MTU mismatch); `2-Way`: two DROthers of a segment. */
-  state: "Full" | "ExStart" | "2-Way";
+  /** `ExStart`: the adjacency never forms (MTU mismatch); `2-Way`: two DROthers of a segment; `Init`: authentication fails. */
+  state: "Full" | "ExStart" | "2-Way" | "Init";
 }
 
 export interface TraceView {

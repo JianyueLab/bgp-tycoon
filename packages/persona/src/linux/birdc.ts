@@ -539,13 +539,14 @@ function showOspfInterfaces(ctx: CommandCtx, name: string | undefined): CommandO
     const addr = (r: OspfSegmentRouter | null): string => (r?.addr != null ? formatIp(r.addr) : zero);
     const out = [`${p.name}:`];
     for (const i of byIfIndex(ctx, (ctx.net.ospfIfaces?.() ?? []).filter((x) => x.version === p.version), (x) => x.iface)) {
-      out.push(p.version === 3 ? `Interface ${i.iface} (IID 0)` : `Interface ${i.iface} (${formatPrefix(i.prefix!)})`);
-      out.push(`\tType: ${i.type}`, `\tArea: ${formatIp(i.area)} (${i.area})`, `\tState: ${i.state}${i.stub ? " (stub)" : ""}`, `\tPriority: ${i.priority}`, `\tCost: ${i.cost}`);
+      if (i.vlink) out.push(`Virtual link ${i.iface} to ${formatIp(i.vlink.peer)}`, `\tPeer IP: ${i.vlink.peerAddr === null ? zero : formatIp(i.vlink.peerAddr)}`, `\tTransit area: ${formatIp(i.vlink.transit)} (${i.vlink.transit})`);
+      else out.push(p.version === 3 ? `Interface ${i.iface} (IID 0)` : `Interface ${i.iface} (${formatPrefix(i.prefix!)})`);
+      out.push(`\tType: ${i.type === "vlink" ? "virtual link" : i.type}`, `\tArea: ${formatIp(i.area)} (${i.area})`, `\tState: ${i.state}${i.stub ? " (stub)" : ""}`, `\tPriority: ${i.priority}`, `\tCost: ${i.cost}`);
       if (i.ecmp) out.push(`\tECMP weight: ${i.weight}`);
       out.push("\tHello timer: 10");
       if (i.type === "nbma") out.push("\tPoll timer: 20");
       out.push("\tWait timer: 40", "\tDead timer: 40", "\tRetransmit timer: 5");
-      if (i.type !== "ptp") {
+      if (i.type !== "ptp" && i.type !== "vlink") {
         out.push(`\tDesignated router (ID): ${formatIp(i.dr?.id ?? 0)}`, `\tDesignated router (IP): ${addr(i.dr)}`, `\tBackup designated router (ID): ${formatIp(i.bdr?.id ?? 0)}`, `\tBackup designated router (IP): ${addr(i.bdr)}`);
       }
     }
@@ -571,6 +572,7 @@ function showOspfState(ctx: CommandCtx, name: string | undefined, verbose: boole
       out.push("", `\trouter ${formatIp(r.id)}`, `\t\tdistance ${r.distance}`);
       for (const l of r.links) {
         if (l.kind === "router") out.push(`\t\trouter ${formatIp(l.id)} metric ${l.metric}`);
+        else if (l.kind === "vlink") out.push(`\t\tvirtual link ${formatIp(l.id)} metric ${l.metric}`);
         else if (l.kind === "network") out.push(`\t\tnetwork ${net(l.prefix, l.dr, l.drIface)} metric ${l.metric}`);
         // topology.c show_lsa_external: externals show in both forms.
         else if ("metric2" in l) out.push(`\t\t${l.kind} ${formatPrefix(l.prefix)} metric2 ${l.metric2}`);

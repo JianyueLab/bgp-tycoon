@@ -146,7 +146,7 @@ export function netView(net: NetState, dev: string, opts: NetViewOptions = {}): 
     ospfNeighbors: () =>
       net.ospfNeighbors
         .filter((n) => n.dev === dev)
-        .map((n) => ({ version: n.version, routerId: n.routerId, iface: n.iface, addr: (n.version === 3 ? linkLocal(macFor(n.neighbor, n.neighborIface)) : n.addr) ?? 0, state: n.state, priority: n.priority, role: n.role })),
+        .map((n) => ({ version: n.version, routerId: n.routerId, iface: n.iface, addr: (n.version === 3 && !n.iface.startsWith("vlink") ? linkLocal(macFor(n.neighbor, n.neighborIface)) : n.addr) ?? 0, state: n.state, priority: n.priority, role: n.role })),
     ospfIfaces: () => {
       // OSPFv3 routers know each other by link-local address.
       const ll = (r: OspfSegmentRouter | null): OspfSegmentRouter | null => r && { ...r, addr: linkLocal(macFor(r.dev, r.iface)) };

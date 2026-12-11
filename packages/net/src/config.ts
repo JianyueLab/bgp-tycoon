@@ -152,6 +152,16 @@ export interface OspfArea {
   defaultCost?: number;
   /** BIRD `translator yes`: this ABR translates the NSSA's type-7 routes (default: elected, highest router id). */
   translator?: true;
+  /** BIRD `virtual link RID`: virtual links through this (transit) area to the routers with these ids. */
+  vlinks?: number[];
+}
+
+/** OSPF packet authentication of an interface (absent: none). */
+export interface OspfAuth {
+  type: "simple" | "cryptographic";
+  /** The first configured password, and its id. */
+  password: string;
+  id: number;
 }
 
 export interface OspfIface {
@@ -162,6 +172,7 @@ export interface OspfIface {
   priority?: number;
   /** BIRD `ecmp weight`: this interface's next hops weigh N (default 1). */
   weight?: number;
+  auth?: OspfAuth;
 }
 
 export interface BgpSession {

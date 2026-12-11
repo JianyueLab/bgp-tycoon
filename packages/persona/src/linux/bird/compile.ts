@@ -1078,10 +1078,17 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
               if (it.summary) area.summary = true;
               if (it.defaultCost !== null) area.defaultCost = it.defaultCost;
               if (it.translator) area.translator = true;
+              if (it.vlinks.length > 0) {
+                if (it.type) unsupported(it.vlinks[0]!.pos, "virtual links through a stub or NSSA area");
+                area.vlinks = [...(area.vlinks ?? []), ...it.vlinks.map((v) => v.id)];
+              }
               for (const iface of it.ifaces) {
+                if (s.version === 3 && iface.auth?.type === "simple") fail(iface.auth.pos, "Plaintext authentication not supported in OSPFv3");
+                const first = iface.passwords[0];
+                const auth = iface.auth && iface.auth.type !== "none" ? { type: iface.auth.type, password: first?.v ?? "", id: first?.id ?? 1 } : null;
                 for (const n of c.matchIfaces(iface.patterns)) {
                   if (areas.some((a) => a.ifaces.some((x) => x.name === n))) continue;
-                  area.ifaces.push({ name: n, cost: iface.cost ?? 10, passive: iface.stub ?? n === "lo", ...(iface.priority !== null && { priority: iface.priority }), ...(iface.weight !== null && { weight: iface.weight }) });
+                  area.ifaces.push({ name: n, cost: iface.cost ?? 10, passive: iface.stub ?? n === "lo", ...(iface.priority !== null && { priority: iface.priority }), ...(iface.weight !== null && { weight: iface.weight }), ...(auth && { auth }) });
                 }
               }
             }

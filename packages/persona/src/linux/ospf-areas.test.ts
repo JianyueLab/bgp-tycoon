@@ -9,7 +9,7 @@ import { netView } from "./net-adapter.ts";
 import { runShell } from "./shell.ts";
 
 /** r1 (files, `ospf` is its OSPF protocol body) and r2 on eth1; r2 redistributes 198.51.100.0/24 in area `r2Area`. */
-function pair(ospf: string, r2Area: { id: number; type?: "stub" | "nssa" } = { id: 0 }) {
+function pair(ospf: string, r2Area: { id: number; type?: "stub" | "nssa"; password?: string; vlink?: number } = { id: 0 }) {
   const lab = new Lab();
   lab.device("r1", 65000, "10.255.0.1");
   lab.device("r2", 65000, "10.255.0.2");
@@ -19,6 +19,15 @@ function pair(ospf: string, r2Area: { id: number; type?: "stub" | "nssa" } = { i
   lab.ospf("r2:eth1", 2, 10, { area: r2Area.id });
   lab.ospf("r2:lo", 2, 0, { passive: true, area: r2Area.id });
   if (r2Area.type) lab.cfg("r2").ospf[0]!.areas[0]!.type = r2Area.type;
+  if (r2Area.password) lab.cfg("r2").ospf[0]!.areas[0]!.ifaces[0]!.auth = { type: "simple", password: r2Area.password, id: 1 };
+  if (r2Area.vlink) {
+    lab.cfg("r2").ospf[0]!.areas[0]!.vlinks = [r2Area.vlink];
+    // r2 is an ABR: a backbone link to r3.
+    lab.device("r3", 65000, "10.255.0.3");
+    lab.p2p("r2:eth2", "r3:eth1", "10.0.9.0/31");
+    lab.ospf("r2:eth2", 2);
+    lab.ospf("r3:eth1", 2);
+  }
   lab.static("r2", "198.51.100.0/24", null, true);
   lab.cfg("r2").ospf[0]!.export = { kind: "all" };
   const host: LinuxHost = {
@@ -82,5 +91,45 @@ describe("OSPF area options", () => {
     expect(error('area 0 { stub; interface "eth1"; };')).toBe("3:31 Backbone area cannot be stub/NSSA");
     expect(error('area 1 { nssa; default nssa yes; interface "eth1"; };')).toBe("3:45 default nssa: not supported by the game");
     expect(error('area 1 { stub; default cost2 10; interface "eth1"; };')).toBe("3:45 default cost2: not supported by the game");
+  });
+});
+
+describe("virtual links and authentication in birdc (spec §2)", () => {
+  test("mismatched passwords: Init in show ospf neighbors, and an AUTH log line", () => {
+    const { run, events } = pair('area 0 { interface "eth1" { authentication simple; password "abc"; }; };', { id: 0, password: "xyz" });
+    expect(run("birdc show ospf neighbors")).toContain("10.255.0.2  \t  1\tInit/PtP      \t30.000\teth1       10.0.0.1");
+    expect(events().state).toContain("<AUTH> core: Authentication failed for nbr 10.255.0.2 on eth1 - wrong password (1)");
+    expect(pair('area 0 { interface "eth1" { authentication simple; password "xyz"; }; };', { id: 0, password: "xyz" }).run("birdc show ospf neighbors")).toContain("Full/PtP");
+  });
+
+  test("a virtual link: neighbour on vlink1, its interface block, its router link", () => {
+    const { run } = pair('area 1 { interface "eth1"; virtual link 10.255.0.2; };', { id: 1, vlink: 0x0aff0001 });
+    expect(run("birdc show ospf neighbors")).toContain("10.255.0.2  \t  1\tFull/PtP      \t30.000\tvlink1     10.0.0.1");
+    expect(run("birdc show ospf interface")).toContain("Virtual link vlink1 to 10.255.0.2\n\tPeer IP: 10.0.0.1\n\tTransit area: 0.0.0.1 (1)\n\tType: virtual link\n\tArea: 0.0.0.0 (0)\n\tState: PtP\n");
+    expect(run("birdc show ospf state")).toContain("\t\tvirtual link 10.255.0.2 metric 10");
+    expect(run("birdc show route 10.0.9.0/31")).toContain("I (150/20) [10.255.0.2]");
+  });
+});
+
+describe("virtual link and authentication options", () => {
+  const ctx = { ifaces: ["eth1"], interfaces: [{ name: "eth1", up: true, mtu: 1500, addrs: [{ addr: 0x0a000000, len: 31 }] }] };
+  const compile = (v: 2 | 3, body: string) => compileBird(`router id 10.255.0.1;\nprotocol ospf v${v} o { ${body} }\n`, ctx);
+  const error = (v: 2 | 3, body: string): string => {
+    const r = compile(v, body);
+    return r.ok ? "compiled" : `${r.error.line}:${r.error.col} ${r.error.message}`;
+  };
+
+  test("virtual link with a block; authentication with passwords", () => {
+    const r = compile(2, 'area 1 { virtual link 10.255.0.2 { hello 5; dead 20; }; interface "eth1" { authentication cryptographic; password "s3cret" { id 5; generate from "01-01-2026"; }; password "next"; }; };');
+    if (!r.ok) throw new Error(r.error.message);
+    expect(r.config.ospf[0]!.areas[0]).toEqual({ id: 1, ifaces: [{ name: "eth1", cost: 10, passive: false, auth: { type: "cryptographic", password: "s3cret", id: 5 } }], vlinks: [0x0aff0002] });
+    const none = compile(2, 'area 0 { interface "eth1" { authentication none; }; };');
+    expect(none.ok && none.config.ospf[0]!.areas[0]!.ifaces[0]!.auth).toBeUndefined();
+  });
+
+  test("errors", () => {
+    expect(error(2, 'area 0 { virtual link 10.255.0.2; interface "eth1"; };')).toBe("2:31 Virtual link cannot be in backbone");
+    expect(error(2, 'area 1 { stub; virtual link 10.255.0.2; interface "eth1"; };')).toBe("2:37 virtual links through a stub or NSSA area: not supported by the game");
+    expect(error(3, 'area 0 { interface "eth1" { authentication simple; }; };')).toBe("2:65 Plaintext authentication not supported in OSPFv3");
   });
 });

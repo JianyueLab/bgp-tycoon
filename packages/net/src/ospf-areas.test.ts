@@ -99,3 +99,73 @@ describe("area type mismatch (spec §2)", () => {
     ]);
   });
 });
+
+/** r1 —(0)— r2 —(1)— r3 —(2)— r4: area 2 hangs off area 1 with no backbone; `vlink` connects r2 and r3 through area 1. */
+function detached(vlink: "both" | "one" | "none"): Lab {
+  const lab = new Lab();
+  for (const n of [1, 2, 3, 4]) lab.device(`r${n}`, 65000, `10.255.0.${n}`);
+  lab.iface("r1:lo", "10.255.0.1/32");
+  lab.ospf("r1:lo", 2, 0, { passive: true });
+  lab.p2p("r1:e12", "r2:e21", "10.0.0.0/31");
+  lab.p2p("r2:e23", "r3:e32", "10.0.1.0/31");
+  lab.p2p("r3:e34", "r4:e43", "10.0.2.0/31");
+  lab.ospf("r1:e12", 2);
+  lab.ospf("r2:e21", 2);
+  lab.ospf("r2:e23", 2, 10, { area: 1 });
+  lab.ospf("r3:e32", 2, 10, { area: 1 });
+  lab.ospf("r3:e34", 2, 10, { area: 2 });
+  lab.ospf("r4:e43", 2, 10, { area: 2 });
+  if (vlink !== "none") lab.cfg("r2").ospf[0]!.areas.find((a) => a.id === 1)!.vlinks = [0x0aff0003];
+  if (vlink === "both") lab.cfg("r3").ospf[0]!.areas.find((a) => a.id === 1)!.vlinks = [0x0aff0002];
+  return lab;
+}
+
+describe("virtual links (spec §2)", () => {
+  test("without a virtual link the detached area has no route to the backbone", () => {
+    expect(show(run(detached("none")).routes.get("r4")!).some((r) => r.startsWith("10.255.0.1/32"))).toBe(false);
+    expect(show(run(detached("one")).routes.get("r4")!).some((r) => r.startsWith("10.255.0.1/32"))).toBe(false);
+  });
+
+  test("with one both ways, the far router is an ABR: the backbone's routes reach area 2", () => {
+    const res = run(detached("both"));
+    expect(show(res.routes.get("r4")!)).toContain("10.255.0.1/32 inter 30 [10.255.0.3]");
+    expect(show(res.routes.get("r3")!)).toContain("10.255.0.1/32 intra 20 [10.255.0.1]");
+    expect(res.neighbors.filter((n) => n.iface === "vlink1").map((n) => `${n.dev} ${formatIp(n.routerId)} ${n.state} ${formatIp(n.addr!)}`)).toEqual(["r2 10.255.0.3 Full 10.0.1.1", "r3 10.255.0.2 Full 10.0.1.0"]);
+    expect(res.ifaces.find((i) => i.dev === "r3" && i.iface === "vlink1")).toMatchObject({ type: "vlink", area: 0, cost: 10, vlink: { peer: 0x0aff0002, transit: 1 } });
+    expect(res.lsdb.find((d) => d.dev === "r3" && d.area === 0)!.routers.find((r) => r.id === 0x0aff0003)!.links).toContainEqual({ kind: "vlink", id: 0x0aff0002, metric: 10 });
+    // Traffic over the virtual link takes the transit area's links.
+    expect(res.routes.get("r3")!.find((r) => formatPrefix(r.prefix) === "10.255.0.1/32")!.nexthop).toEqual({ kind: "iface", iface: "e32", via: 0x0a000100 });
+  });
+});
+
+describe("OSPF authentication (spec §2)", () => {
+  const auth = (lab: Lab, dev: string, iface: string, a: { type: "simple" | "cryptographic"; password: string; id?: number } | null) => {
+    const i = lab.cfg(dev).ospf[0]!.areas.flatMap((x) => x.ifaces).find((x) => x.name === iface)!;
+    if (a) i.auth = { id: 1, ...a };
+    else delete i.auth;
+  };
+
+  test("matching passwords: Full; different ones: both Init, no routes, wrong password", () => {
+    const lab = detached("none");
+    auth(lab, "r2", "e23", { type: "simple", password: "s3cret" });
+    auth(lab, "r3", "e32", { type: "simple", password: "s3cret" });
+    expect(run(lab).neighbors.find((n) => n.dev === "r2" && n.iface === "e23")!.state).toBe("Full");
+    auth(lab, "r3", "e32", { type: "simple", password: "other", id: 7 });
+    const res = run(lab);
+    expect(res.neighbors.filter((n) => n.iface === "e23" || n.iface === "e32").map((n) => n.state)).toEqual(["Init", "Init"]);
+    expect(show(res.routes.get("r3")!).some((r) => r.startsWith("10.255.0.1/32"))).toBe(false);
+    expect(res.problems).toEqual([
+      { dev: "r2", version: 2, iface: "e23", nbr: 0x0aff0003, kind: "auth", desc: "wrong password", val: 1 },
+      { dev: "r3", version: 2, iface: "e32", nbr: 0x0aff0002, kind: "auth", desc: "wrong password", val: 7 },
+    ]);
+  });
+
+  test("a type mismatch names the type each side received; cryptographic passwords: wrong authentication code", () => {
+    const lab = detached("none");
+    auth(lab, "r2", "e23", { type: "simple", password: "x" });
+    expect(run(lab).problems.map((p) => (p.kind === "auth" ? `${p.dev} ${p.desc} (${p.val})` : ""))).toEqual(["r2 authentication method mismatch (0)", "r3 authentication method mismatch (1)"]);
+    auth(lab, "r2", "e23", { type: "cryptographic", password: "a" });
+    auth(lab, "r3", "e32", { type: "cryptographic", password: "b" });
+    expect(run(lab).problems.map((p) => (p.kind === "auth" ? p.desc : ""))).toEqual(["wrong authentication code", "wrong authentication code"]);
+  });
+});
