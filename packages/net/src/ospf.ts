@@ -1,6 +1,6 @@
 import { afOf, comparePrefix, prefixKey, prefixOf, type IpAddr, type Prefix } from "./ip.ts";
 import type { IfaceState, L2 } from "./l2.ts";
-import { PREFERENCE, type Route } from "./route.ts";
+import { PREFERENCE, unionHops, withHops, type EcmpHop, type Route } from "./route.ts";
 
 export interface OspfNeighbor {
   dev: string;
@@ -45,6 +45,10 @@ export interface OspfIfaceState {
   area: number;
   cost: number;
   priority: number;
+  /** The protocol makes ECMP routes (`show ospf interface` then shows the weight). */
+  ecmp: boolean;
+  /** ECMP weight of the interface's next hops. */
+  weight: number;
   /** Sends no hellos: passive, a loopback, or (v2) a host address. */
   stub: boolean;
   /** `nbma`: a loopback, which has no multicast. Adjacency-forming interfaces follow the cabling: `broadcast` on a switch, `ptp` on a cable. */
@@ -85,6 +89,8 @@ export interface Enabled {
   cost: number;
   passive: boolean;
   priority: number;
+  /** ECMP weight of this interface's next hops. */
+  weight: number;
 }
 
 export interface Edge {
@@ -95,6 +101,8 @@ export interface Edge {
   area: number;
   /** The broadcast segment the edge crosses; null for a point-to-point link. */
   seg: string | null;
+  /** ECMP weight of the next hop this edge gives (default 1). */
+  weight?: number;
 }
 
 export interface Stub {
@@ -103,11 +111,12 @@ export interface Stub {
   area: number;
 }
 
-/** A route candidate: its metric, first hop and advertising router, and the area it was learned in. */
+/** A route candidate: its metric, first hops and advertising router, and the area it was learned in. */
 interface Cand {
   prefix: Prefix;
   metric: number;
-  hop: { iface: string; via: IpAddr | null };
+  /** Every first hop of an equal-cost path, the first path found first. */
+  hops: EcmpHop[];
   router: number;
   area: number;
 }
@@ -115,10 +124,20 @@ interface Cand {
 /** Lower metric wins, then the lower advertising router id; an earlier candidate keeps a tie. */
 const better = (a: Cand, b: Cand | undefined): boolean => !b || a.metric < b.metric || (a.metric === b.metric && a.router < b.router);
 
-/** Dijkstra from `src` over the edges of `area`; ties keep the first path found, scanning devices in order. */
-export function spf(devs: readonly string[], edges: ReadonlyMap<string, Edge[]>, src: string, area: number): { dist: Map<string, number>; first: Map<string, { iface: string; via: IpAddr | null }> } {
+/** Keeps the better of `c` and the candidate under `key`; an equal metric adds the other's first hops (ECMP). */
+function offer(best: Map<string, Cand>, key: string, c: Cand): void {
+  const cur = best.get(key);
+  if (better(c, cur)) best.set(key, cur && cur.metric === c.metric ? { ...c, hops: unionHops(c.hops, cur.hops) } : c);
+  else if (cur && cur.metric === c.metric) cur.hops = unionHops(cur.hops, c.hops);
+}
+
+/**
+ * Dijkstra from `src` over the edges of `area`. `first`: every first hop of the shortest paths, the first path found
+ * (scanning devices in order) first; the rest only matter with ECMP.
+ */
+export function spf(devs: readonly string[], edges: ReadonlyMap<string, Edge[]>, src: string, area: number): { dist: Map<string, number>; first: Map<string, EcmpHop[]> } {
   const dist = new Map<string, number>([[src, 0]]);
-  const first = new Map<string, { iface: string; via: IpAddr | null }>();
+  const first = new Map<string, EcmpHop[]>();
   const done = new Set<string>();
   for (;;) {
     let cur: string | null = null;
@@ -126,11 +145,16 @@ export function spf(devs: readonly string[], edges: ReadonlyMap<string, Edge[]>,
     if (cur === null) break;
     done.add(cur);
     for (const e of edges.get(cur) ?? []) {
-      if (e.area !== area) continue;
+      if (e.area !== area || done.has(e.to)) continue;
       const nd = dist.get(cur)! + e.cost;
-      if (done.has(e.to) || (dist.has(e.to) && dist.get(e.to)! <= nd)) continue;
-      dist.set(e.to, nd);
-      first.set(e.to, cur === src ? { iface: e.iface, via: e.via } : first.get(cur)!);
+      const hops = cur === src ? [{ iface: e.iface, via: e.via, weight: e.weight ?? 1 }] : first.get(cur)!;
+      const old = dist.get(e.to);
+      if (old !== undefined && old < nd) continue;
+      if (old === nd) first.set(e.to, unionHops(first.get(e.to)!, hops));
+      else {
+        dist.set(e.to, nd);
+        first.set(e.to, hops);
+      }
     }
   }
   return { dist, first };
@@ -169,7 +193,7 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
       for (const area of inst.areas) {
         for (const oi of area.ifaces) {
           const iface = l2.ifaces.get(dev)!.find((i) => i.name === oi.name);
-          if (iface?.oper && !map.has(oi.name)) map.set(oi.name, { iface, area: area.id, cost: oi.cost, passive: oi.passive, priority: oi.priority ?? 1 });
+          if (iface?.oper && !map.has(oi.name)) map.set(oi.name, { iface, area: area.id, cost: oi.cost, passive: oi.passive, priority: oi.priority ?? 1, weight: oi.weight ?? 1 });
         }
       }
     }
@@ -199,7 +223,7 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
       }
       const full = e.iface.mtu === far.iface.mtu;
       neighbors.push({ dev, version, iface: e.iface.name, area: e.area, neighbor: e.iface.peer.dev, neighborIface: e.iface.peer.iface, routerId: routerId.get(e.iface.peer.dev)!, addr, priority: far.priority, role: "PtP", state: full ? "Full" : "ExStart" });
-      if (full) edges.get(dev)!.push({ to: e.iface.peer.dev, cost: e.cost, iface: e.iface.name, via: addr, area: e.area, seg: null });
+      if (full) edges.get(dev)!.push({ to: e.iface.peer.dev, cost: e.cost, iface: e.iface.name, via: addr, area: e.area, seg: null, weight: e.weight });
     }
     stubs.set(dev, own);
   }
@@ -238,7 +262,7 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
         neighbors.push({ dev: m.dev, version, iface: m.e.iface.name, area: m.e.area, neighbor: n.dev, neighborIface: n.e.iface.name, routerId: n.rid, addr: n.addr, priority: n.e.priority, role, state: adjacent ? (full ? "Full" : "ExStart") : "2-Way" });
       }
     }
-    for (const m of full) for (const n of full) if (m !== n) edges.get(m.dev)!.push({ to: n.dev, cost: m.e.cost, iface: m.e.iface.name, via: n.addr, area: m.e.area, seg: key });
+    for (const m of full) for (const n of full) if (m !== n) edges.get(m.dev)!.push({ to: n.dev, cost: m.e.cost, iface: m.e.iface.name, via: n.addr, area: m.e.area, seg: key, weight: m.e.weight });
   }
 
   const areasOf = (dev: string): Set<number> => new Set([...enabled.get(dev)!.values()].map((e) => e.area));
@@ -262,8 +286,7 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
         for (const s of stubs.get(r)!) {
           const key = prefixKey(s.prefix);
           if (s.area !== area || ownKeys.get(src)!.has(key)) continue;
-          const c: Cand = { prefix: s.prefix, metric: d + s.cost, hop: tree.first.get(r)!, router: routerId.get(r)!, area };
-          if (better(c, best.get(key))) best.set(key, c);
+          offer(best, key, { prefix: s.prefix, metric: d + s.cost, hops: tree.first.get(r)!, router: routerId.get(r)!, area });
         }
       }
     }
@@ -303,8 +326,7 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
         for (const s of into(b, area).values()) {
           const key = prefixKey(s.prefix);
           if (ownKeys.get(src)!.has(key) || intra.get(src)!.has(key)) continue;
-          const c: Cand = { prefix: s.prefix, metric: d + s.cost, hop: tree.first.get(b)!, router: routerId.get(b)!, area };
-          if (better(c, best.get(key))) best.set(key, c);
+          offer(best, key, { prefix: s.prefix, metric: d + s.cost, hops: tree.first.get(b)!, router: routerId.get(b)!, area });
         }
       }
     }
@@ -314,11 +336,11 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
   // ABRs consider only the backbone's summaries (RFC 2328 §16.2); every other router takes those of its ABRs.
   const abrInter = new Map<string, Map<string, Cand>>();
   for (const dev of devs) if (isAbr(dev)) abrInter.set(dev, interOf(dev, true, (b) => summaries(b, BACKBONE, undefined)));
-  const route = (c: Cand, type: "intra" | "inter"): Route => ({
+  const route = (c: Cand, type: "intra" | "inter", limit: number): Route => ({
     prefix: c.prefix,
     source: "ospf",
     proto: `ospf${version}`,
-    nexthop: { kind: "iface", iface: c.hop.iface, via: c.hop.via },
+    ...withHops(c.hops, limit),
     metric: c.metric,
     pref: PREFERENCE.ospf,
     best: false,
@@ -329,8 +351,9 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
     if (enabled.get(dev)!.size === 0) continue;
     const inter = abrInter.get(dev) ?? interOf(dev, false, (b, area) => summaries(b, area, abrInter.get(b)));
     const out = routes.get(dev)!;
-    for (const c of intra.get(dev)!.values()) out.push(route(c, "intra"));
-    for (const c of inter.values()) out.push(route(c, "inter"));
+    const limit = l2.configs[dev]?.ospf.find((o) => o.version === version)?.ecmp ?? 1;
+    for (const c of intra.get(dev)!.values()) out.push(route(c, "intra", limit));
+    for (const c of inter.values()) out.push(route(c, "inter", limit));
   }
   const who = (m: Member | null | undefined): OspfSegmentRouter | null => (m ? { id: m.rid, addr: m.addr, dev: m.dev, iface: m.e.iface.name } : null);
   for (const dev of devs) {
@@ -346,7 +369,8 @@ function runVersion(l2: L2, version: 2 | 3, neighbors: OspfNeighbor[], routes: M
       const type = e.iface.loopback ? "nbma" : !stub ? (bridged ? "broadcast" : "ptp") : version === 2 && (a!.len === 30 || a!.len === 31) ? "ptp" : "broadcast";
       // iface.c ospf_iface_sm: priority 0 is DROther at once; a stub sends no hellos and starts no wait timer.
       const state = type === "ptp" ? "PtP" : stub || !seg?.dr ? (e.priority === 0 ? "DROther" : "Waiting") : seg.dr.dev === dev ? "DR" : seg.bdr?.dev === dev ? "Backup" : "DROther";
-      ifaces.push({ dev, version, iface: e.iface.name, area: e.area, cost: e.cost, priority: e.priority, stub, type, state, dr: stub ? null : who(seg?.dr), bdr: stub ? null : who(seg?.bdr), prefix: version === 2 ? prefixOf(a!.addr, a!.len) : null });
+      const ecmp = (l2.configs[dev]?.ospf.find((o) => o.version === version)?.ecmp ?? 1) > 1;
+      ifaces.push({ dev, version, iface: e.iface.name, area: e.area, cost: e.cost, priority: e.priority, ecmp, weight: e.weight, stub, type, state, dr: stub ? null : who(seg?.dr), bdr: stub ? null : who(seg?.bdr), prefix: version === 2 ? prefixOf(a!.addr, a!.len) : null });
     }
   }
 

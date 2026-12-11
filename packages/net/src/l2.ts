@@ -1,6 +1,6 @@
 import type { RunningConfig } from "./config.ts";
 import { prefixContains, prefixOf, type IpAddr } from "./ip.ts";
-import { PREFERENCE, type Route } from "./route.ts";
+import { MAX_PATHS, PREFERENCE, withHops, type EcmpHop, type Route } from "./route.ts";
 import { linkIndex, type LinkEnd, type Topology } from "./topology.ts";
 
 /** Running config per device id; a missing or `null` entry is a device with nothing configured. */
@@ -177,20 +177,25 @@ export function connectedIface(l2: L2, dev: string, addr: IpAddr): IfaceState | 
   return l2.ifaces.get(dev)?.find((i) => i.oper && i.addrs.some((a) => prefixContains(prefixOf(a.addr, a.len), addr)));
 }
 
-/** Installed static routes: blackhole, unreachable, or via a gateway in a connected prefix. */
+/** Installed static routes: blackhole, unreachable, or via gateways in connected prefixes (every one that resolves). */
 export function staticRoutes(l2: L2, dev: string): Route[] {
   const out: Route[] = [];
   for (const s of l2.configs[dev]?.statics ?? []) {
-    let nexthop: Route["nexthop"];
-    if (s.blackhole) nexthop = { kind: "blackhole" };
-    else if (s.via === null) nexthop = { kind: "unreachable" };
+    let hops: Pick<Route, "nexthop"> & { multipath?: EcmpHop[] };
+    if (s.blackhole) hops = { nexthop: { kind: "blackhole" } };
+    else if (s.via === null) hops = { nexthop: { kind: "unreachable" } };
     else {
       // BIRD without a device protocol knows no interface to reach a gateway through.
-      const via = l2.configs[dev]?.device === false ? undefined : connectedIface(l2, dev, s.via);
-      if (!via) continue;
-      nexthop = { kind: "iface", iface: via.name, via: s.via };
+      if (l2.configs[dev]?.device === false) continue;
+      const list: EcmpHop[] = [];
+      for (const g of s.multipath ?? [{ via: s.via, weight: 1 }]) {
+        const via = connectedIface(l2, dev, g.via);
+        if (via) list.push({ iface: via.name, via: g.via, weight: g.weight });
+      }
+      if (list.length === 0) continue;
+      hops = withHops(list, MAX_PATHS);
     }
-    out.push({ prefix: prefixOf(s.net.addr, s.net.len), source: "static", proto: "static", nexthop, metric: 0, pref: PREFERENCE.static, best: false, ospf: null, bgp: null });
+    out.push({ prefix: prefixOf(s.net.addr, s.net.len), source: "static", proto: "static", ...hops, metric: 0, pref: PREFERENCE.static, best: false, ospf: null, bgp: null });
   }
   return out;
 }

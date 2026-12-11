@@ -92,7 +92,9 @@ export type ChannelOpt =
   | { k: "nextHopSelf"; pos: Pos }
   | { k: "keepFiltered"; on: boolean; pos: Pos }
   /** `receive|import|export limit (N [action A] | off)`; `max` null for off. BIRD's default action is disable. */
-  | { k: "limit"; dir: LimitDir; max: NumExpr | null; action: LimitAction; pos: Pos };
+  | { k: "limit"; dir: LimitDir; max: NumExpr | null; action: LimitAction; pos: Pos }
+  /** `merge paths [switch] [limit N]` (kernel channels only); `limit` null for the default. */
+  | { k: "merge"; on: boolean; limit: number | null; pos: Pos };
 
 export interface OspfIfaceAst {
   pos: Pos;
@@ -100,12 +102,19 @@ export interface OspfIfaceAst {
   cost: number | null;
   stub: boolean | null;
   priority: number | null;
+  /** `ecmp weight N`. */
+  weight: number | null;
 }
 
 export type ProtoItem =
   | { k: "channel"; af: 4 | 6; pos: Pos; opts: ChannelOpt[] }
   | { k: "interfaces"; pos: Pos; patterns: { v: string; pos: Pos }[] }
-  | { k: "route"; pos: Pos; net: { addr: IpAddr; len: number; pos: Pos }; kind: "via" | "blackhole" | "unreachable"; via: IpExpr | null }
+  /** `vias`: every gateway of a `via` route with its `weight` (null: the default). */
+  | { k: "route"; pos: Pos; net: { addr: IpAddr; len: number; pos: Pos }; kind: "via" | "blackhole" | "unreachable"; vias: { via: IpExpr; weight: number | null }[] }
+  /** OSPF `ecmp switch [limit N]`. */
+  | { k: "ecmp"; pos: Pos; on: boolean; limit: number | null }
+  /** Kernel protocol `merge paths switch [limit N]`. */
+  | { k: "merge"; pos: Pos; on: boolean; limit: number | null }
   | { k: "area"; pos: Pos; id: number; ifaces: OspfIfaceAst[] }
   | { k: "local"; pos: Pos; addr: IpExpr | null; as: NumExpr | null }
   | { k: "neighbor"; pos: Pos; addr: IpExpr; as: NumExpr | null; kind: "as" | "internal" | "external" | null }
@@ -235,10 +244,10 @@ const BGP_UNSUPPORTED: Record<string, string> = {
   add: "add paths",
   gateway: "gateway selection",
 };
-const CHANNEL_IGNORED = new Set(["gateway", "extended", "missing", "secondary", "merge", "rpki", "aigp", "mandatory", "require"]);
-const OSPF_IFACE_IGNORED = new Set(["type", "hello", "dead", "retransmit", "wait", "poll", "transmit", "ecmp", "rx", "tx", "link", "real", "check", "strict"]);
+const CHANNEL_IGNORED = new Set(["gateway", "extended", "missing", "secondary", "rpki", "aigp", "mandatory", "require"]);
+const OSPF_IFACE_IGNORED = new Set(["type", "hello", "dead", "retransmit", "wait", "poll", "transmit", "rx", "tx", "link", "real", "check", "strict"]);
 const OSPF_IFACE_UNSUPPORTED: Record<string, string> = { authentication: "OSPF authentication", password: "OSPF authentication", bfd: "BFD", neighbors: "OSPF neighbor lists" };
-const OSPF_IGNORED = new Set(["rfc1583compat", "rfc5838", "tick", "ecmp", "merge", "instance", "stub", "graceful"]);
+const OSPF_IGNORED = new Set(["rfc1583compat", "rfc5838", "tick", "merge", "instance", "stub", "graceful"]);
 
 // ---------------------------------------------------------------- parser
 
@@ -322,6 +331,27 @@ class Parser {
     if (this.optW("yes") || this.optW("on")) return true;
     if (this.optW("no") || this.optW("off")) return false;
     return true;
+  }
+  /**
+   * `merge paths [switch] [limit N]` (`merge`: BIRD checks 1–255) or `ecmp [switch] [limit N]`, after the keyword(s),
+   * up to `;` (not consumed).
+   */
+  switchLimit(merge: boolean): { on: boolean; limit: number | null } {
+    const on = this.yesNo();
+    let limit: number | null = null;
+    if (this.optW("limit")) {
+      const t = this.peek();
+      limit = this.rawNum();
+      if (merge && (limit < 1 || limit > 255)) fail(t, "Merge paths limit must be in range 1-255");
+    }
+    return { on, limit };
+  }
+  /** `weight N` of an ECMP next hop (BIRD: 1–256). */
+  weight(what: string): number {
+    const t = this.peek();
+    const v = this.rawNum();
+    if (v < 1 || v > 256) fail(t, `${what} must be in range 1-256`);
+    return v;
   }
 
   num(): NumExpr {
@@ -535,7 +565,14 @@ class Parser {
         }
         return this.unexpected(t);
       case "kernel":
-        if (["persist", "scan", "learn", "device", "kernel", "graceful", "merge", "metric"].includes(t.v)) {
+        if (t.v === "merge" && this.isW("paths", 1)) {
+          this.next();
+          this.next();
+          const m = this.switchLimit(true);
+          this.punct(";");
+          return { k: "merge", pos: t, ...m };
+        }
+        if (["persist", "scan", "learn", "device", "kernel", "graceful", "metric"].includes(t.v)) {
           this.skipOption();
           return null;
         }
@@ -562,6 +599,12 @@ class Parser {
         return this.unexpected(t);
       case "ospf":
         if (t.v === "area") return this.area();
+        if (t.v === "ecmp") {
+          this.next();
+          const m = this.switchLimit(false);
+          this.punct(";");
+          return { k: "ecmp", pos: t, ...m };
+        }
         if (OSPF_IGNORED.has(t.v)) {
           this.skipOption();
           return null;
@@ -726,6 +769,13 @@ class Parser {
         opts.push({ k: "limit", dir: o.text as LimitDir, max, action, pos: o });
       } else if (o.text === "import" && this.isW("table", 1)) {
         this.skipOption();
+      } else if (o.text === "merge" && this.isW("paths", 1)) {
+        this.next();
+        this.next();
+        if (proto !== "kernel") this.unsupported(o, "merge paths outside a kernel protocol");
+        const m = this.switchLimit(true);
+        this.punct(";");
+        opts.push({ k: "merge", pos: o, ...m });
       } else if (["preference", "add", "igp", "next"].includes(o.text)) {
         this.unsupported(o, o.text === "add" ? "add paths" : o.text === "igp" ? "igp table" : o.text === "preference" ? "channel preference" : `next ${this.peek(1).text}`);
       } else if (o.text === "import" && this.isW("keep", 1)) {
@@ -765,12 +815,19 @@ class Parser {
     const net = { addr: n.addr, len: n.len, pos: n as Pos };
     const k = this.peek();
     let item: ProtoItem;
-    if (this.optW("via")) {
-      if (this.peek().t === "str") this.unsupported(this.peek(), "interface routes (via \"iface\")");
-      item = { k: "route", pos: t, net, kind: "via", via: this.ip() };
-      if (this.isW("via")) this.unsupported(this.peek(), "multipath static routes");
-    } else if (this.optW("blackhole")) item = { k: "route", pos: t, net, kind: "blackhole", via: null };
-    else if (this.optW("unreachable") || this.optW("prohibit")) item = { k: "route", pos: t, net, kind: "unreachable", via: null };
+    if (this.isW("via") || this.isW("multipath")) {
+      // BIRD 2: `via A [weight N] via B …`; BIRD 1's `multipath via A via B` is still accepted.
+      this.optW("multipath");
+      const vias: { via: IpExpr; weight: number | null }[] = [];
+      while (this.optW("via")) {
+        if (this.peek().t === "str") this.unsupported(this.peek(), "interface routes (via \"iface\")");
+        const via = this.ip();
+        vias.push({ via, weight: this.optW("weight") ? this.weight("Weight") : null });
+      }
+      if (vias.length === 0) this.unexpected(this.peek(), "VIA");
+      item = { k: "route", pos: t, net, kind: "via", vias };
+    } else if (this.optW("blackhole")) item = { k: "route", pos: t, net, kind: "blackhole", vias: [] };
+    else if (this.optW("unreachable") || this.optW("prohibit")) item = { k: "route", pos: t, net, kind: "unreachable", vias: [] };
     else if (this.isW("recursive")) return this.unsupported(k, "recursive static routes");
     else return this.unexpected(k, "VIA, BLACKHOLE, UNREACHABLE or PROHIBIT");
     if (this.isP("{")) this.unsupported(this.peek(), "per-route attributes");
@@ -794,7 +851,7 @@ class Parser {
       if (o.t !== "sym") this.unexpected(o);
       if (o.text === "interface") {
         this.next();
-        const iface: OspfIfaceAst = { pos: o, patterns: this.patterns(), cost: null, stub: null, priority: null };
+        const iface: OspfIfaceAst = { pos: o, patterns: this.patterns(), cost: null, stub: null, priority: null, weight: null };
         if (this.optP("{")) {
           while (!this.isP("}")) {
             const x = this.peek();
@@ -810,6 +867,11 @@ class Parser {
             } else if (x.text === "stub") {
               this.next();
               iface.stub = this.yesNo();
+              this.punct(";");
+            } else if (x.text === "ecmp" && this.isW("weight", 1)) {
+              this.next();
+              this.next();
+              iface.weight = this.weight("ECMP weight");
               this.punct(";");
             } else if (lookup(OSPF_IFACE_UNSUPPORTED, x.text)) this.unsupported(x, OSPF_IFACE_UNSUPPORTED[x.text]!);
             else if (OSPF_IFACE_IGNORED.has(x.text)) this.skipOption();

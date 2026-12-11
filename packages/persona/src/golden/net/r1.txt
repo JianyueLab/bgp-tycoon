@@ -327,6 +327,7 @@ Interface lo (203.0.113.1/32)
 	State: Waiting (stub)
 	Priority: 1
 	Cost: 10
+	ECMP weight: 1
 	Hello timer: 10
 	Poll timer: 20
 	Wait timer: 40
@@ -342,6 +343,7 @@ Interface eth2 (10.0.0.0/31)
 	State: PtP
 	Priority: 1
 	Cost: 10
+	ECMP weight: 1
 	Hello timer: 10
 	Wait timer: 40
 	Dead timer: 40
@@ -354,6 +356,7 @@ Interface eth2 (IID 0)
 	State: PtP
 	Priority: 1
 	Cost: 10
+	ECMP weight: 1
 	Hello timer: 10
 	Wait timer: 40
 	Dead timer: 40

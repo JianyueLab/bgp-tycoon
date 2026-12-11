@@ -181,7 +181,9 @@ function routeLines(r: Route & { set?: BgpAttrs }, proto: string, first: boolean
   const info = r.ospf ? ` ${r.ospf.type === "inter" ? "IA" : "I"} (${r.pref}/${r.metric}) [${formatIp(r.ospf.router)}]` : ` (${r.pref})${path}`;
   const head = `${(first ? formatPrefix(r.prefix) : "").padEnd(20)} ${type} [${proto} ${ROUTE_SINCE}]${r.best ? " *" : ""}${info}`;
   const out = [head];
-  if (nh.kind === "iface") out.push(nh.via === null ? `\tdev ${nh.iface}` : `\tvia ${formatIp(nh.via)} on ${nh.iface}`);
+  // nest/rt-show.c rt_show_rte: one line per next hop, with its weight when there are several.
+  if (r.multipath) for (const h of r.multipath) out.push(h.via === null ? `\tdev ${h.iface} weight ${h.weight}` : `\tvia ${formatIp(h.via)} on ${h.iface} weight ${h.weight}`);
+  else if (nh.kind === "iface") out.push(nh.via === null ? `\tdev ${nh.iface}` : `\tvia ${formatIp(nh.via)} on ${nh.iface}`);
   if (all) {
     const kind = r.source === "bgp" ? "BGP" : r.source === "ospf" ? (r.ospf?.type === "inter" ? "OSPF-IA" : "OSPF") : r.source === "direct" ? "device" : "static";
     out.push(`\tType: ${kind} univ`);
@@ -527,7 +529,7 @@ const byIfIndex = <T>(ctx: CommandCtx, list: T[], iface: (x: T) => string): T[] 
   return [...list].sort((x, y) => index(iface(x)) - index(iface(y)));
 };
 
-/** `show ospf interface [NAME]` (proto/ospf/iface.c `ospf_iface_info`; no ECMP line, the game has no ECMP yet). */
+/** `show ospf interface [NAME]` (proto/ospf/iface.c `ospf_iface_info`). */
 function showOspfInterfaces(ctx: CommandCtx, name: string | undefined): CommandOut {
   return walkOspf(ctx, name, (p) => {
     const zero = p.version === 2 ? "0.0.0.0" : "::";
@@ -535,7 +537,9 @@ function showOspfInterfaces(ctx: CommandCtx, name: string | undefined): CommandO
     const out = [`${p.name}:`];
     for (const i of byIfIndex(ctx, (ctx.net.ospfIfaces?.() ?? []).filter((x) => x.version === p.version), (x) => x.iface)) {
       out.push(p.version === 3 ? `Interface ${i.iface} (IID 0)` : `Interface ${i.iface} (${formatPrefix(i.prefix!)})`);
-      out.push(`\tType: ${i.type}`, `\tArea: ${formatIp(i.area)} (${i.area})`, `\tState: ${i.state}${i.stub ? " (stub)" : ""}`, `\tPriority: ${i.priority}`, `\tCost: ${i.cost}`, "\tHello timer: 10");
+      out.push(`\tType: ${i.type}`, `\tArea: ${formatIp(i.area)} (${i.area})`, `\tState: ${i.state}${i.stub ? " (stub)" : ""}`, `\tPriority: ${i.priority}`, `\tCost: ${i.cost}`);
+      if (i.ecmp) out.push(`\tECMP weight: ${i.weight}`);
+      out.push("\tHello timer: 10");
       if (i.type === "nbma") out.push("\tPoll timer: 20");
       out.push("\tWait timer: 40", "\tDead timer: 40", "\tRetransmit timer: 5");
       if (i.type !== "ptp") {

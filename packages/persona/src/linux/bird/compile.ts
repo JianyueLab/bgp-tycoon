@@ -4,6 +4,7 @@ import {
   formatIp,
   formatPrefix,
   hasHostBits,
+  MAX_PATHS,
   prefixKey,
   prefixOf,
   type AsPathToken,
@@ -105,6 +106,8 @@ interface ChannelSettings {
   nextHopSelf: boolean;
   keepFiltered: boolean;
   limits: RouteLimits;
+  /** Kernel channels: `merge paths`. */
+  merge: { on: boolean; limit: number | null } | null;
 }
 
 /** An expression with its static type. */
@@ -890,10 +893,11 @@ class Compiler {
     const out = new Map<4 | 6, ChannelSettings>();
     for (const it of items) {
       if (it.k !== "channel") continue;
-      const ch = out.get(it.af) ?? { pos: it.pos, import: null, export: null, nextHopSelf: false, keepFiltered: false, limits: {} };
+      const ch: ChannelSettings = out.get(it.af) ?? { pos: it.pos, import: null, export: null, nextHopSelf: false, keepFiltered: false, limits: {}, merge: null };
       for (const o of it.opts as ChannelOpt[]) {
         if (o.k === "nextHopSelf") ch.nextHopSelf = true;
         else if (o.k === "keepFiltered") ch.keepFiltered = o.on;
+        else if (o.k === "merge") ch.merge = { on: o.on, limit: o.limit };
         else if (o.k === "limit") {
           if (o.max === null) delete ch.limits[o.dir];
           else ch.limits[o.dir] = { max: this.num(o.max), action: o.action };
@@ -1015,7 +1019,9 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
             if (kernelSeen.has(af)) unsupported(ch.pos, `several kernel protocols for ipv${af}`);
             kernelSeen.add(af);
             const exp: Policy = ch.export ? c.policy(ch.export) : { kind: "none" };
-            if (!disabled) kernel[af] = { export: exp };
+            // `merge paths` as a protocol option (BIRD 1 style) or a channel option; the channel's wins.
+            const merge = ch.merge ?? items.reduce<{ on: boolean; limit: number | null } | null>((m, it) => (it.k === "merge" ? { on: it.on, limit: it.limit } : m), null);
+            if (!disabled) kernel[af] = { export: exp, ...(merge?.on && { mergePaths: Math.min(merge.limit ?? MAX_PATHS, MAX_PATHS) }) };
             break;
           }
           case "direct": {
@@ -1042,13 +1048,13 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
               const net = c.checkPrefix(it.net.addr, it.net.len, it.net.pos);
               const af = afOf(net.addr);
               if (channels.size > 0 && !channels.has(af)) fail(it.net.pos, `Route ${formatPrefix(net)} does not match the ipv${[...channels.keys()][0]} channel of ${name}`);
-              let via: IpAddr | null = null;
-              if (it.via) {
-                via = c.ip(it.via);
-                if (afOf(via) !== af) fail(it.via.pos, `Next hop ${formatIp(via)} does not match the address family of ${formatPrefix(net)}`);
-              }
+              const vias = it.vias.map((v) => {
+                const via = c.ip(v.via);
+                if (afOf(via) !== af) fail(v.via.pos, `Next hop ${formatIp(via)} does not match the address family of ${formatPrefix(net)}`);
+                return { via, weight: v.weight ?? 1 };
+              });
               if (imports.get(af) === "none" || disabled) continue;
-              statics.push({ net, via, blackhole: it.kind === "blackhole" });
+              statics.push({ net, via: vias[0]?.via ?? null, blackhole: it.kind === "blackhole", ...(vias.length > 1 && { multipath: vias }) });
               (protocols.at(-1)!.nets ??= []).push(net);
               addOrigin(net);
             }
@@ -1071,11 +1077,14 @@ function compile(stmts: Stmt[], ctx: BirdContext): { config: BirdConfig; compile
               for (const iface of it.ifaces) {
                 for (const n of c.matchIfaces(iface.patterns)) {
                   if (areas.some((a) => a.ifaces.some((x) => x.name === n))) continue;
-                  area.ifaces.push({ name: n, cost: iface.cost ?? 10, passive: iface.stub ?? n === "lo", ...(iface.priority !== null && { priority: iface.priority }) });
+                  area.ifaces.push({ name: n, cost: iface.cost ?? 10, passive: iface.stub ?? n === "lo", ...(iface.priority !== null && { priority: iface.priority }), ...(iface.weight !== null && { weight: iface.weight }) });
                 }
               }
             }
-            if (!disabled) ospf.push({ version: s.version, areas });
+            // BIRD's default: ECMP on, limit 16 (the game's FIB holds no more).
+            const ecmp = items.reduce<{ on: boolean; limit: number | null }>((e, it) => (it.k === "ecmp" ? { on: it.on, limit: it.limit } : e), { on: true, limit: null });
+            const limit = ecmp.on ? Math.max(1, Math.min(ecmp.limit ?? MAX_PATHS, MAX_PATHS)) : 1;
+            if (!disabled) ospf.push({ version: s.version, areas, ecmp: limit });
             break;
           }
           case "bgp": {

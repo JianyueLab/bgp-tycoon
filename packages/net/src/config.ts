@@ -44,6 +44,8 @@ export interface RunningConfig {
 
 export interface KernelChannel {
   export: Policy;
+  /** BIRD `merge paths yes limit N`: a BGP best route reaches the kernel with the next hops of the equal BGP routes. */
+  mergePaths?: number;
 }
 
 export interface KernelChannels {
@@ -60,6 +62,8 @@ export interface KernelStatic {
   metric: number;
   /** Added with `ip route`: a networkd reload drops it. */
   runtime?: true;
+  /** `ip route add … nexthop via A [dev X] [weight N] …`: every next hop (`via`/`dev` are the first one's). */
+  nexthops?: { via: IpAddr; dev: string | null; weight: number }[];
 }
 
 /** Route origin authorisation as a validator hands it to routers: `prefix` up to `maxLen` may be originated by `asn`. */
@@ -118,12 +122,16 @@ export interface StaticRoute {
   via: IpAddr | null;
   /** Discard silently. A route with neither `via` nor `blackhole` is an unreachable route. */
   blackhole: boolean;
+  /** BIRD `via A via B …`: every gateway with its weight (`via` is the first); unresolved ones are skipped. */
+  multipath?: { via: IpAddr; weight: number }[];
 }
 
 export interface OspfInstance {
   /** 2 carries IPv4, 3 carries IPv6. */
   version: 2 | 3;
   areas: { id: number; ifaces: OspfIface[] }[];
+  /** BIRD `ecmp yes limit N`: next hops per route at most (absent or 1: a single path). */
+  ecmp?: number;
 }
 
 export interface OspfIface {
@@ -132,6 +140,8 @@ export interface OspfIface {
   passive: boolean;
   /** BIRD `priority`: DR election on a broadcast segment (default 1; 0 never DR). */
   priority?: number;
+  /** BIRD `ecmp weight`: this interface's next hops weigh N (default 1). */
+  weight?: number;
 }
 
 export interface BgpSession {
